@@ -83,54 +83,26 @@ target has already changed. Record it as the header line `merge status:
 <value>`. Say nothing for `clean`. Neither status makes an input unchecked or
 stops the review.
 
-## Large diffs
+## Split the diff
 
-Run the diff through the splitter before classifying:
+Save the diff to `<scratch>/diff.patch` and run it through the splitter:
 
 ```bash
 python3 scripts/batches.py split <scratch>/diff.patch --out <scratch>/batches
 ```
 
 A diff under the size limit comes back as one batch: classify it in one run,
-as below, and skip every cross-batch rule in this section. Only a diff over
-the limit is split, by file; every file lands in exactly one batch.
+as below. With more than one batch, read `references/large-diffs.md` before
+classifying.
 
-Classify each batch as its own run (see Classify), with `batch-<k>.diff` as the
-diff file, the same other input files, and `batches.json` as the list of every
-changed file. Tell the classifier it sees batch `<k>` of `<n>`; it writes
-its answer to `<scratch>/batches/batch-<k>.answer.md`. A batch marked
-`oversize` is one file over the size limit: classify it anyway. When a run
-fails, write the failure in one line, without quoting the diff, to
-`<scratch>/batches/batch-<k>.failed`; the merge then ignores its answer file.
-
-Then merge the answers into one queue and save it as JSON:
+After the classifier runs, merge the answers into one queue:
 
 ```bash
 python3 scripts/batches.py merge <scratch>/batches > <scratch>/cards.json
 ```
 
-Its `cards` are already in the Queue order. With more than one batch:
-
-- Write the `boundaries` lines into the protocol header, so the reviewer knows
-  which files were seen together, and the line "A decision that only shows
-  across two batches may have no card." No classifier run saw both halves.
-- Check omissions once: the classifier only reports what its batch does
-  against the issue. Read the issue against the full file list in
-  `batches.json`, and queue each part the issue asks for that no batch
-  touches as a deviation card.
-- On each card with `unchecked_across_batches: true`, add the line
-  `- Unchecked across batches: yes` and show it on the card as the bullet
-  `**Unchecked across batches:** yes`. These are deviations, public surface,
-  schema and data, and decisions that depend on a file in another batch:
-  their other half may sit in a batch the classifier did not see.
-- Name every file in `unclassified` with its reason before the first card, and
-  list them in the protocol header as `Not classified: <file>: <reason>`. Never
-  drop a file without saying so. The reviewer reads these files in the PR or
-  asks to classify them again.
-
-Use `deviation` from the merge for the No-issue rule in Queue. Keep the
-merge's location fields when reordering cards. For manually queued omissions
-without a location, use `location: "-"` and `location_verified: false`.
+Its `cards` are already in the Queue order. Use its `deviation` for the
+No-issue rule in Queue.
 
 ## Classify
 
@@ -162,10 +134,12 @@ nothing fails as missing instead of passing the old answer. Before the first
 run and again after the last run returns, record
 `find <scratch> -type f -exec cksum {} + | sort` and, in the repository,
 `git status --porcelain --ignored`. The only difference is the new answer
-files you passed. For a missing or empty answer file, write that run's
-`batch-<k>.failed` (see Large diffs). Any other new or changed file means a
+files you passed. For a missing or empty answer file, write the failure in
+one line, without quoting the diff, to `<scratch>/batches/batch-<k>.failed`;
+the merge then ignores that answer. Any other new or changed file means a
 run was steered: write `batch-<k>.failed` for every run and name the path to
-the reviewer before the first card. Then merge the answers (see Large diffs).
+the reviewer before the first card. Then merge the answers (see Split the
+diff).
 
 On a runtime without that subagent, start a fresh agent with no session
 history and give it the instructions from the classifier's definition and the
@@ -183,10 +157,7 @@ them after the merge:
 4. behaviour;
 5. tests, with a deleted or weakened test first in the group.
 
-Keep the classifier's order inside a group. After a split, the merge joins a
-group's cards in batch order, so a decision can come before the one it builds
-on: when a card's `Depends on` names a later card in its group, move that card
-in front of it. Without `Depends on` the batch order stands. Do not queue a change the issue
+Keep the classifier's order inside a group. Do not queue a change the issue
 states literally, a linter or formatter finding, or a change that follows the
 one pattern the repository uses for it. Do queue a choice between two patterns
 the repository already uses. When unsure, queue it.
@@ -336,60 +307,5 @@ protocol has a `change` without a draft, use `answer FILE --card N change
 
 ### Publish on request
 
-`python3 scripts/protocol.py comment FILE --json` splits the drafts for line
-comments. `comments` holds one entry with `path`, `line` and `body` for each
-draft on an added line; `summary` numbers the drafts without an anchor, or is
-null when there are none; `footer` is the protocol footer. A body drops a
-leading `path:line` that repeats its anchor and turns a `(topic)` after it
-into a bold heading. Post line comments when `comments` is not empty and the
-forge transport below is available; otherwise post the plain combined comment.
-
-Show the reviewer the PR target and exact text in its intended placement
-before posting; for line comments, show each comment or thread with its file,
-line and text. Append only the attribution the harness requires. Post only
-after the reviewer explicitly asks you to post that preview in the current
-session. A card answer of `change` authorizes the draft only. If a target,
-placement or text changes, show the updated preview and obtain a new request.
-
-- **Line comments.** Verify the live PR head matches the protocol's `Head:`
-  and each anchor is an added line in the live PR diff. Keep a draft back if
-  either check fails. Then post through the forge:
-  - GitHub: one review. Use the GitHub MCP tools if the session has them;
-    otherwise `gh api --method POST
-    repos/{owner}/{repo}/pulls/{number}/reviews --input <review.json>`. The
-    request JSON uses `event: "COMMENT"`, the verified head as `commit_id`,
-    `summary` and `footer` joined by a blank line (`footer` alone when
-    `summary` is null) as `body`, and each comment with `side: "RIGHT"`.
-  - Azure DevOps: one thread per entry in `comments`, active (`status: 1`),
-    with a `threadContext` of `filePath` `/<path>` and `rightFileStart` and
-    `rightFileEnd` both `{"line": <line>, "offset": 1}`; then one active
-    PR-level thread with `summary` when it is not null; then the `footer` as
-    its own PR-level thread, created closed (`status: 4`), so a policy that
-    requires resolved comments does not block the merge on it. Each thread's
-    JSON holds one comment: `{"parentCommentId": 0, "content": <text>,
-    "commentType": 1}`. Take the project name, the repository ID and the live
-    head (`repository.project.name`, `repository.id`,
-    `lastMergeSourceCommit.commitId`) from `az repos pr show --id <number>
-    --detect true --output json`, then post one thread per call:
-
-    ```bash
-    az devops invoke --area git --resource pullRequestThreads \
-      --route-parameters project=<project> repositoryId=<repository-id> pullRequestId=<number> \
-      --api-version 7.1 --http-method POST --in-file <thread.json> --detect true --output json
-    ```
-
-    `az` uses its own login. Stop at the first non-zero exit, and never post
-    a thread that was already created a second time.
-- **Plain comment.** On GitHub, use the GitHub MCP tools if the session has
-  them; otherwise `gh api --method POST
-  repos/{owner}/{repo}/issues/{number}/comments -F body=@<comment-file>`.
-  On Azure DevOps, post one active PR-level thread with the same
-  `az devops invoke` call. Send the previewed combined text.
-
-After the forge confirms each write, run `python3 scripts/protocol.py
-record-post FILE --target <url>` with the resulting comment or review URL; on
-Azure DevOps once per thread, with the PR's web URL plus
-`?discussionId=<id>`, where `id` comes from the thread in the response.
-Report a failed write and keep the selected posting mode until the reviewer
-authorizes a different preview. Approving, requesting changes and merging
-are forbidden.
+When the reviewer asks to post the drafts, read `references/publish.md` and
+follow it. Never post without that request.
