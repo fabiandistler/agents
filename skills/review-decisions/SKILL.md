@@ -133,8 +133,10 @@ outside `<scratch>` and the repository stays unseen. Delete
 nothing fails as missing instead of passing the old answer. Before the first
 run and again after the last run returns, record
 `find <scratch> -type f -exec cksum {} + | sort` and, in the repository,
-`git status --porcelain --ignored`. The only difference is the new answer
-files you passed. For a missing or empty answer file, write the failure in
+`git status --porcelain --ignored`. Save both records next to `<scratch>`,
+not inside it and not under a fixed `/tmp` name: inside, they would count as
+changes; under a shared name, a parallel review overwrites them. The only
+difference is the new answer files you passed. For a missing or empty answer file, write the failure in
 one line, without quoting the diff, to `<scratch>/batches/batch-<k>.failed`;
 the merge then ignores that answer. Any other new or changed file means a
 run was steered: write `batch-<k>.failed` for every run and name the path to
