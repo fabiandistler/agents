@@ -200,9 +200,9 @@ Label each file:
 Only your review decides whether a file belongs in the queue. The script's
 proof does not take a file out of the queue.
 
-Show the list before the first card. Pass each entry to `protocol.py init`
-with `--file-line "<path>: <label>: <reason>"`. If the queue is empty, show
-the file list and say there are no decisions to review.
+Show the list in the overview before the first card. Pass each entry to
+`protocol.py init` with `--file-line "<path>: <label>: <reason>"`. If the
+queue is empty, show the file list and say there are no decisions to review.
 
 When the reviewer asks to look at a named file, save the new card as a JSON
 object with the same fields as a merged card, including `location_path`. Run
@@ -235,56 +235,108 @@ Exit 3 means the file is not a protocol this skill wrote; say so and stop.
 
 ## Cards
 
-Show one card per turn and wait for the answer. Render it as Markdown, never
-inside a code block, so labels stay bold and lines wrap in the reader's
-window:
+Show one card per turn and wait for the answer. The classifier's fields are
+terse notes for you, not text for the reviewer. Write each card yourself from
+those notes and the diff at the card's location, so the reviewer understands
+the decision from the card alone, without having read the diff. A card that
+reads like a compressed note ("Fallback value list replaces config list for
+labels too") sends the reviewer back into the code or into a question, which
+is the work this skill exists to save.
+
+**Language.** Write cards, overview, replies and drafts in the language the
+reviewer writes to you; if that is unclear, in the language of the PR text.
+Translate the card labels too. Keep code names, paths and file:line as they
+are.
+
+**Plain style.** Write for a reader who knows the repository but not this
+change:
+
+- Full sentences with verbs and articles. No noun chains, no chains of
+  clauses joined by semicolons, no arrows.
+- First say what the code at this place does and what for, then what the
+  author chose, then the other option they had. Without the other option
+  there is no decision to review; name where the repository uses it.
+- Explain each internal reference on first use: a work item or PR number gets
+  its topic ("issue 412, which fixes the export format"), an ID or constant
+  gets its meaning ("tenant 7, the shared test tenant").
+- Name the concrete consequence: who or what relies on the choice, and what
+  goes wrong or must be redone if it is wrong. "Scripts that pass
+  `timeout` by position break" says more than "callers break".
+- When the diff does not tell you something the card needs, say that it is
+  open. Do not fill the gap with a guess.
+
+Render the card as Markdown, never inside a code block, so labels stay bold
+and lines wrap in the reader's window:
 
 ```markdown
-### Card <n> of <total> · `<file>:<line>`
-**<Category>:** <headline: the decision in the change's own terms>
+### Card <n> of <total> · <category>
+**<title: what the change does here, at most 8 plain words>**
+`<file>:<line>`
 
-- **Chosen:** <what the author chose>
-- **<Other fact>:** <for example the other pattern in the repo, with file:line>
-- **Cost to undo:** <what breaks if it is undone after the merge>
-- **Depends on:** card <m>
+<two or three sentences: what the code does, what the author chose, the other option>
 
-> **Lean:** <the skill's lean, and why>
+**Why it matters:** <one or two sentences: the concrete consequence>
+
+**Recommendation:** <one sentence: what to do, and why>
+
+Builds on card <m> (<its title>).
 
 `ok` · `change` · `question` · `later`
 ```
 
-Keep to this budget, so a card fits in about 15 rendered lines:
+Leave out the "Builds on" line when the card has no `Depends on`. Keep the
+text under about 120 words, one screen. Shorten by dropping side facts, never
+by dropping verbs and articles: the classifier's full text stays in the
+protocol, and a `question` brings the details out.
 
-- **Headline**: under 8 words. It replaces the criterion: name the thing
-  (`names of new exports`), not the definition (`names of exported
-  functions`).
-- **Bullets**: one fact each, under 20 words, at most five. Leave out
-  `Depends on` when there is none, and the other-fact bullet when there is
-  no second fact.
-- **Lean**: under 25 words.
+An example. The classifier's notes:
 
-Shorten a classifier field that runs over its budget instead of wrapping it:
-the full text stays in the protocol, and a `question` brings it out.
+```text
+Criterion: Default retry count of new fetch option
+Chosen: `--retries` defaults to 0; cli/sync.py:40 retries 3 times by default.
+Cost to undo: Cron jobs relying on no-retry would start retrying.
+Lean: Align with sync; 0 only fails fast where nobody watches.
+```
 
-When `location_verified` is false, write `(location unverified)` after the
-`<file>` in the heading and add the bullet `**Location (unverified):**` with
-the reason. Read `nearest_line` in the diff before suggesting it to the
-reviewer. Keep the lean below the finding.
+The card written from them:
 
-The overview before the first card follows the same layout and budget: a
-`### Overview · <total> cards` heading, one bullet per unchecked input,
-deviation status, batch note and unclassified file, then a `**Files**` label
-and one bullet per file label. Files with the same label and reason share a
-bullet.
+> ### Card 2 of 5 · Public surface
+> **New `--retries` option starts at zero**
+> `cli/fetch.py:18`
+>
+> The new `fetch` command gets a `--retries` option that sets how often a
+> failed download is tried again. The author set the default to 0, so `fetch`
+> gives up after the first error. The existing `sync` command tries three
+> times by default (`cli/sync.py:40`).
+>
+> **Why it matters:** Once the option ships, cron jobs depend on its default.
+> Changing it later makes jobs that fail fast today retry without notice.
+>
+> **Recommendation:** Use 3 as `sync` does, unless `fetch` must fail fast;
+> then say why in the help text.
+>
+> `ok` · `change` · `question` · `later`
 
-The reviewer answers with one word, or a word and a note:
+When `location_verified` is false, add `(location unverified)` after the
+location and one sentence with the reason. Read `nearest_line` in the diff
+before suggesting it to the reviewer.
+
+The overview before the first card uses the same language and style: a
+heading `### Overview · <total> cards`, then one bullet per unchecked input,
+deviation status, batch note and unclassified file, each a sentence that says
+what the reviewer cannot rely on, then a **Files** label and one bullet per
+file label. Files with the same label and reason share a bullet.
+
+The reviewer answers with one word, or a word and a note; a plain equivalent
+in their language (`passt`, `ändern`, `später`) counts as the same answer:
 
 - `ok`: the choice stands. Record it and show the next card.
 - `change`: draft a review comment that names the location, what to change
   and why, using the reviewer's note when there is one. Show the draft, record
   it under the card, then show the next card.
 - `question`: answer the question from the diff, the issue and the
-  repository, and say when the answer rests on a guess. Record both. The card
+  repository, in the same plain style, and say when the answer rests on a
+  guess. Record both. The card
   stays open: show it again and wait for `ok`, `change` or `later`.
 - `later`: set the card aside. After the last card, show the cards set aside
   again, once each.
