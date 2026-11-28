@@ -68,10 +68,10 @@ else
   check_status=$?
   [ "$check_status" -eq 3 ] || exit "$check_status"
 fi
-# --update cannot repair an untrusted Codex hook (Codex /hooks does); replay
-# only when the report holds another kind of drift.
-awk -F '\t' 'NR > 1 && $4 != "untrusted-hook" { found = 1 } END { exit !found }' \
-  "$drift_report" || exit 0
+# --update cannot repair an untrusted Codex hook (Codex /hooks does); skip the
+# replay only when the report has rows and every one is untrusted-hook.
+awk -F '\t' 'NR > 1 { rows++; if ($4 != "untrusted-hook") other = 1 }
+  END { exit !(other || !rows) }' "$drift_report" || exit 0
 rm -f "$drift_report"
 exec ./install.sh --update
 HOOK

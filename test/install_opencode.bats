@@ -359,6 +359,15 @@ symlinked_root_home() {
     fail "opencode uninstall removed codex links"
 }
 
+@test "in a symlinked opencode root, an opencode-only install is removed by its own uninstall" {
+  symlinked_root_home
+  HOME="$HOME_SYM" "$INSTALL" --target=opencode >/dev/null
+  [[ "$(count_links "$HOME_SYM/.agents/skills")" -gt 0 ]] || fail "opencode linked no skills"
+  out="$(HOME="$HOME_SYM" "$INSTALL" --target=opencode --uninstall 2>&1)"
+  [[ "$(count_links "$HOME_SYM/.agents/skills")" -eq 0 ]] ||
+    fail "opencode-only uninstall left orphaned links: $out"
+}
+
 @test "opencode links what codex lacks, and dry-run plans the shared state" {
   # a narrower --env for codex leaves the rest to opencode's own links, and
   # a whole-tree dry-run plans exactly what the real run does.

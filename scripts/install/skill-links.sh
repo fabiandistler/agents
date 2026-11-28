@@ -34,6 +34,14 @@ opencode_shared_root_for() {
   printf '%s' "$root"
 }
 
+# True when codex is selected in this run or saved in the install state: the
+# links in a shared skills root then belong to codex. An opencode-only install
+# made them itself, and its uninstall must remove them.
+codex_installed_or_selected() {
+  [[ "$(resolve_targets)" == *codex* ]] && return 0
+  (read_install_state >/dev/null 2>&1 && [[ ",$SAVED_TARGETS_CSV," == *,codex,* ]])
+}
+
 # Remove our opencode link to src, if any: opencode reads src from `root`.
 drop_opencode_duplicate() {
   local src="$1" root="$2" dest
@@ -217,11 +225,14 @@ cleanup_codex_prompts_legacy() {
 # prune links to skills the repo no longer ships.
 sync_skill_links() {
   local target="$1" skills="$2" routed="$3"
-  local dest_dir shared_root shared_note_printed=0 shared_warned=0
+  local dest_dir shared_root shared_note_printed=0 shared_warned=0 same_root=0
   dest_dir="$(target_dir_for "$target")"
   if ((UNINSTALL == 0)); then
     ensure_parent "$dest_dir"
   fi
+  # After ensure_parent: a symlink whose target the codex run creates only
+  # resolves then.
+  ! opencode_root_is_codex_root || same_root=1
   while IFS= read -r skill; do
     local src dest activation category
     activation="$(skill_activation "$REPO_ROOT/skills/$skill/SKILL.md")"
@@ -251,8 +262,8 @@ sync_skill_links() {
     # here; unlinking instead keeps the tree self-healing when the field is
     # added to a skill that was already installed.
     if ((UNINSTALL)) || ! skill_matches_target "$REPO_ROOT/skills/$skill/SKILL.md" "$target"; then
-      if opencode_root_is_codex_root; then
-        if [[ "$target" == "opencode" ]] && ((UNINSTALL)); then
+      if ((same_root)); then
+        if [[ "$target" == "opencode" ]] && ((UNINSTALL)) && codex_installed_or_selected; then
           # The links in this directory belong to codex.
           if ((! shared_note_printed)); then
             printf '  note      %s is the codex skills root; its links stay for codex (--target=codex --uninstall removes them)\n' \
@@ -278,7 +289,7 @@ sync_skill_links() {
     elif [[ "$target" == "opencode" && "$dest" == "$dest_dir/"* ]] &&
       shared_root="$(opencode_shared_root_for "$src")"; then
       drop_opencode_duplicate "$src" "$shared_root"
-      if ((DRY_RUN)) && ! opencode_root_is_codex_root &&
+      if ((DRY_RUN)) && ((! same_root)) &&
         [[ "$(readlink "$dest" 2>/dev/null)" == "$src" ]]; then
         continue
       fi
