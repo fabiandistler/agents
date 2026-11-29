@@ -101,6 +101,7 @@ One standing caveat:
 | 5 | `test-flakiness` | yes | PR | 30d |
 | 6 | `perf-quickwins` | no | Report | 30d |
 | 7 | `asset-drift` | yes | Report | 30d |
+| 8 | `semantic-duplication` | no | Report | 30d |
 
 Open question per job (details in the external `repo-maintenance` skill's `references/jobs.md`):
 
@@ -117,6 +118,9 @@ Open question per job (details in the external `repo-maintenance` skill's `refer
 7. **asset-drift** - Is the adapted copy a change to keep, or drift to resolve? The scanner
    compares each copy with `maintenance/assets.lock` and the installed plugin; only copies
    unchanged since their lock row are updated, adapted ones are reported with their diff.
+8. **semantic-duplication** - Does this logic already exist elsewhere in a different shape?
+   Also parameters no caller passes, single-implementation abstractions, pure wrappers.
+   Evidence: both locations and a shared input with the same output. Report, no PR.
 
 ## Notes on the pre-stages in this repository
 
