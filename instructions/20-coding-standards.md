@@ -10,6 +10,7 @@ targets: all
 - Do not catch broad exceptions or return a default (`None`, `NULL`, `NA`, `{}`) just to make code run. Let the error surface unless there is a real recovery path. In R, that means no `tryCatch(..., error = function(e) NULL)`.
 - Never put record values into error or log messages (salaries, names, person IDs, free-text fields). Name the field and the expected type or range instead.
 - Either raise an error (`stop()`, `raise`) or log it, never both. The top-level handler logs it once.
+- Report expected domain violations (validation, policy checks) as return values that carry all findings. Raise only for broken invariants and technical failures.
 - Before adding a dependency or component library, check the standard library, a native platform feature (`<input type="date">`, a CSS rule, a DB constraint), and an already-installed dependency, in that order. Add a new one only if none covers the task, and confirm in the index (PyPI, CRAN) that it exists and is the intended package; never add one from memory, because hallucinated names get squatted.
 - Name variables and functions by domain meaning, not `data`, `result`, `tmp`, `process()`, `handle()`.
 - No option, parameter, or strategy hook until a caller passes it.
