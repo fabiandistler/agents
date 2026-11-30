@@ -131,6 +131,52 @@ def test_main_fails_without_a_summary_file(tmp_path):
     assert "Ended early." in output.read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize(
+    ("sdk_fields", "reason"),
+    [
+        ({"subtype": "success"}, "Claude API request failed"),
+        (
+            {"subtype": "success", "api_error_status": 429},
+            "Claude API rate limit (HTTP 429)",
+        ),
+        (
+            {"subtype": "success", "api_error_status": "private provider input"},
+            "Claude API request failed",
+        ),
+        ({"subtype": "error_max_turns"}, "Claude reached its turn limit"),
+    ],
+)
+def test_missing_summary_reports_a_safe_sdk_failure(tmp_path, capsys, sdk_fields, reason):
+    execution = _write_execution(
+        tmp_path,
+        [
+            {
+                "type": "result",
+                "is_error": True,
+                "result": "private provider result",
+                "errors": ["private provider errors"],
+                **sdk_fields,
+            }
+        ],
+    )
+    output = tmp_path / "step-summary.md"
+    code = report.main(
+        [
+            "--summary",
+            str(tmp_path / "absent.md"),
+            "--execution-file",
+            str(execution),
+            "--output",
+            str(output),
+        ]
+    )
+    assert code == report.EXIT_RUN_FAILED
+    assert capsys.readouterr().out == f"::error::RUN FAILED: {reason}\n"
+    text = output.read_text(encoding="utf-8")
+    assert text.startswith(f"RUN FAILED: {reason}\n")
+    assert "private provider" not in text
+
+
 @pytest.mark.parametrize("missing_flag", ["--summary", "--output"])
 def test_main_rejects_a_missing_required_flag_and_writes_nothing(
     tmp_path, assert_exit_cause, missing_flag
