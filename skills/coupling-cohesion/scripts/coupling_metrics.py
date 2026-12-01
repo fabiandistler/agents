@@ -100,6 +100,10 @@ def compute(
         instability = ce / (ce + ca) if (ce + ca) > 0 else 0.0
         abstract = abstractness(component)
         distance = abs(abstract + instability - 1) if abstract is not None else None
+        if ce + ca == 0:
+            # I = 0 here means "no dependencies", not "everyone depends on it";
+            # a standalone entry point is not brittle, so it gets no zone.
+            distance = None
         rows.append(
             {
                 "name": name,
@@ -108,7 +112,11 @@ def compute(
                 "I": round(instability, 3),
                 "A": round(abstract, 3) if abstract is not None else None,
                 "D": round(distance, 3) if distance is not None else None,
-                "zone": classify(abstract, instability, distance, threshold),
+                "zone": (
+                    "isolated (no edges)"
+                    if ce + ca == 0
+                    else classify(abstract, instability, distance, threshold)
+                ),
             }
         )
 
@@ -153,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
         "  abstractness (A) 0 concrete..1 abstract; distance (D) from the Main Sequence.\n"
         "zones: Zone of Pain = concrete, much depended-upon (brittle) |\n"
         "  Zone of Uselessness = abstract, used by nobody | near main sequence |\n"
-        "  unknown = no abstractness data\n"
+        "  unknown = no abstractness data | isolated = no edges either way\n"
         "examples:\n"
         "  coupling_metrics.py input.json\n"
         "  coupling_metrics.py input.json --json --threshold 0.4\n"
