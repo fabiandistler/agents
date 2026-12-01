@@ -83,54 +83,26 @@ target has already changed. Record it as the header line `merge status:
 <value>`. Say nothing for `clean`. Neither status makes an input unchecked or
 stops the review.
 
-## Large diffs
+## Split the diff
 
-Run the diff through the splitter before classifying:
+Save the diff to `<scratch>/diff.patch` and run it through the splitter:
 
 ```bash
 python3 scripts/batches.py split <scratch>/diff.patch --out <scratch>/batches
 ```
 
 A diff under the size limit comes back as one batch: classify it in one run,
-as below, and skip every cross-batch rule in this section. Only a diff over
-the limit is split, by file; every file lands in exactly one batch.
+as below. With more than one batch, read `references/large-diffs.md` before
+classifying.
 
-Classify each batch as its own run (see Classify), with `batch-<k>.diff` as the
-diff file, the same other input files, and `batches.json` as the list of every
-changed file. Tell the classifier it sees batch `<k>` of `<n>`; it writes
-its answer to `<scratch>/batches/batch-<k>.answer.md`. A batch marked
-`oversize` is one file over the size limit: classify it anyway. When a run
-fails, write the failure in one line, without quoting the diff, to
-`<scratch>/batches/batch-<k>.failed`; the merge then ignores its answer file.
-
-Then merge the answers into one queue and save it as JSON:
+After the classifier runs, merge the answers into one queue:
 
 ```bash
 python3 scripts/batches.py merge <scratch>/batches > <scratch>/cards.json
 ```
 
-Its `cards` are already in the Queue order. With more than one batch:
-
-- Write the `boundaries` lines into the protocol header, so the reviewer knows
-  which files were seen together, and the line "A decision that only shows
-  across two batches may have no card." No classifier run saw both halves.
-- Check omissions once: the classifier only reports what its batch does
-  against the issue. Read the issue against the full file list in
-  `batches.json`, and queue each part the issue asks for that no batch
-  touches as a deviation card.
-- On each card with `unchecked_across_batches: true`, add the line
-  `- Unchecked across batches: yes` and show it on the card as the bullet
-  `**Unchecked across batches:** yes`. These are deviations, public surface,
-  schema and data, and decisions that depend on a file in another batch:
-  their other half may sit in a batch the classifier did not see.
-- Name every file in `unclassified` with its reason before the first card, and
-  list them in the protocol header as `Not classified: <file>: <reason>`. Never
-  drop a file without saying so. The reviewer reads these files in the PR or
-  asks to classify them again.
-
-Use `deviation` from the merge for the No-issue rule in Queue. Keep the
-merge's location fields when reordering cards. For manually queued omissions
-without a location, use `location: "-"` and `location_verified: false`.
+Its `cards` are already in the Queue order. Use its `deviation` for the
+No-issue rule in Queue.
 
 ## Classify
 
@@ -161,11 +133,15 @@ outside `<scratch>` and the repository stays unseen. Delete
 nothing fails as missing instead of passing the old answer. Before the first
 run and again after the last run returns, record
 `find <scratch> -type f -exec cksum {} + | sort` and, in the repository,
-`git status --porcelain --ignored`. The only difference is the new answer
-files you passed. For a missing or empty answer file, write that run's
-`batch-<k>.failed` (see Large diffs). Any other new or changed file means a
+`git status --porcelain --ignored`. Save both records next to `<scratch>`,
+not inside it and not under a fixed `/tmp` name: inside, they would count as
+changes; under a shared name, a parallel review overwrites them. The only
+difference is the new answer files you passed. For a missing or empty answer file, write the failure in
+one line, without quoting the diff, to `<scratch>/batches/batch-<k>.failed`;
+the merge then ignores that answer. Any other new or changed file means a
 run was steered: write `batch-<k>.failed` for every run and name the path to
-the reviewer before the first card. Then merge the answers (see Large diffs).
+the reviewer before the first card. Then merge the answers (see Split the
+diff).
 
 On a runtime without that subagent, start a fresh agent with no session
 history and give it the instructions from the classifier's definition and the
@@ -183,10 +159,7 @@ them after the merge:
 4. behaviour;
 5. tests, with a deleted or weakened test first in the group.
 
-Keep the classifier's order inside a group. After a split, the merge joins a
-group's cards in batch order, so a decision can come before the one it builds
-on: when a card's `Depends on` names a later card in its group, move that card
-in front of it. Without `Depends on` the batch order stands. Do not queue a change the issue
+Keep the classifier's order inside a group. Do not queue a change the issue
 states literally, a linter or formatter finding, or a change that follows the
 one pattern the repository uses for it. Do queue a choice between two patterns
 the repository already uses. When unsure, queue it.
@@ -229,9 +202,9 @@ Label each file:
 Only your review decides whether a file belongs in the queue. The script's
 proof does not take a file out of the queue.
 
-Show the list before the first card. Pass each entry to `protocol.py init`
-with `--file-line "<path>: <label>: <reason>"`. If the queue is empty, show
-the file list and say there are no decisions to review.
+Show the list in the overview before the first card. Pass each entry to
+`protocol.py init` with `--file-line "<path>: <label>: <reason>"`. If the
+queue is empty, show the file list and say there are no decisions to review.
 
 When the reviewer asks to look at a named file, save the new card as a JSON
 object with the same fields as a merged card, including `location_path`. Run
@@ -246,8 +219,18 @@ run `python3 scripts/protocol.py init --repo <repo-root> --base <base-ref>
 --cards <cards.json>`. Repeat `--file-line` for the file labels and
 `--header-line` for the input files (including `inputs.json`), unchecked
 inputs and reasons, a `conflicts` or `unknown` merge status, deviation
-status, and batch notes. Print the path it
-returns. On exit 4 set `XDG_STATE_HOME` outside the repository and retry.
+status, and batch notes, and pass the overview as you will show it (see
+Cards) as one `--overview` argument. Print the path it returns. On exit 4 set
+`XDG_STATE_HOME` outside the repository and retry.
+
+The protocol is for the reviewer to read later: it holds the overview and
+each card exactly as shown, followed by the answers. The script keeps the
+classifier notes, anchors, file labels and input lines in HTML comments, which
+a Markdown viewer hides. Each time you show a card, run `python3
+scripts/protocol.py show FILE --card N --text <card>` with the card's Markdown
+as one argument; showing it again after a question replaces the text. A
+protocol written before this command existed rejects it with exit 3; go on
+without it.
 
 Record each answer as it is given with `python3 scripts/protocol.py answer
 FILE --card N ok|change|later`. Supply the draft as one `--draft` argument
@@ -264,56 +247,108 @@ Exit 3 means the file is not a protocol this skill wrote; say so and stop.
 
 ## Cards
 
-Show one card per turn and wait for the answer. Render it as Markdown, never
-inside a code block, so labels stay bold and lines wrap in the reader's
-window:
+Show one card per turn and wait for the answer. The classifier's fields are
+terse notes for you, not text for the reviewer. Write each card yourself from
+those notes and the diff at the card's location, so the reviewer understands
+the decision from the card alone, without having read the diff. A card that
+reads like a compressed note ("Fallback value list replaces config list for
+labels too") sends the reviewer back into the code or into a question, which
+is the work this skill exists to save.
+
+**Language.** Write cards, overview, replies and drafts in the language the
+reviewer writes to you; if that is unclear, in the language of the PR text.
+Translate the card labels too. Keep code names, paths and file:line as they
+are.
+
+**Plain style.** Write for a reader who knows the repository but not this
+change:
+
+- Full sentences with verbs and articles. No noun chains, no chains of
+  clauses joined by semicolons, no arrows.
+- First say what the code at this place does and what for, then what the
+  author chose, then the other option they had. Without the other option
+  there is no decision to review; name where the repository uses it.
+- Explain each internal reference on first use: a work item or PR number gets
+  its topic ("issue 412, which fixes the export format"), an ID or constant
+  gets its meaning ("tenant 7, the shared test tenant").
+- Name the concrete consequence: who or what relies on the choice, and what
+  goes wrong or must be redone if it is wrong. "Scripts that pass
+  `timeout` by position break" says more than "callers break".
+- When the diff does not tell you something the card needs, say that it is
+  open. Do not fill the gap with a guess.
+
+Render the card as Markdown, never inside a code block, so labels stay bold
+and lines wrap in the reader's window:
 
 ```markdown
-### Card <n> of <total> · `<file>:<line>`
-**<Category>:** <headline: the decision in the change's own terms>
+### Card <n> of <total> · <category>
+**<title: what the change does here, at most 8 plain words>**
+`<file>:<line>`
 
-- **Chosen:** <what the author chose>
-- **<Other fact>:** <for example the other pattern in the repo, with file:line>
-- **Cost to undo:** <what breaks if it is undone after the merge>
-- **Depends on:** card <m>
+<two or three sentences: what the code does, what the author chose, the other option>
 
-> **Lean:** <the skill's lean, and why>
+**Why it matters:** <one or two sentences: the concrete consequence>
+
+**Recommendation:** <one sentence: what to do, and why>
+
+Builds on card <m> (<its title>).
 
 `ok` · `change` · `question` · `later`
 ```
 
-Keep to this budget, so a card fits in about 15 rendered lines:
+Leave out the "Builds on" line when the card has no `Depends on`. Keep the
+text under about 120 words, one screen. Shorten by dropping side facts, never
+by dropping verbs and articles: the classifier's full text stays in the
+protocol, and a `question` brings the details out.
 
-- **Headline**: under 8 words. It replaces the criterion: name the thing
-  (`names of new exports`), not the definition (`names of exported
-  functions`).
-- **Bullets**: one fact each, under 20 words, at most five. Leave out
-  `Depends on` when there is none, and the other-fact bullet when there is
-  no second fact.
-- **Lean**: under 25 words.
+An example. The classifier's notes:
 
-Shorten a classifier field that runs over its budget instead of wrapping it:
-the full text stays in the protocol, and a `question` brings it out.
+```text
+Criterion: Default retry count of new fetch option
+Chosen: `--retries` defaults to 0; cli/sync.py:40 retries 3 times by default.
+Cost to undo: Cron jobs relying on no-retry would start retrying.
+Lean: Align with sync; 0 only fails fast where nobody watches.
+```
 
-When `location_verified` is false, write `(location unverified)` after the
-`<file>` in the heading and add the bullet `**Location (unverified):**` with
-the reason. Read `nearest_line` in the diff before suggesting it to the
-reviewer. Keep the lean below the finding.
+The card written from them:
 
-The overview before the first card follows the same layout and budget: a
-`### Overview · <total> cards` heading, one bullet per unchecked input,
-deviation status, batch note and unclassified file, then a `**Files**` label
-and one bullet per file label. Files with the same label and reason share a
-bullet.
+> ### Card 2 of 5 · Public surface
+> **New `--retries` option starts at zero**
+> `cli/fetch.py:18`
+>
+> The new `fetch` command gets a `--retries` option that sets how often a
+> failed download is tried again. The author set the default to 0, so `fetch`
+> gives up after the first error. The existing `sync` command tries three
+> times by default (`cli/sync.py:40`).
+>
+> **Why it matters:** Once the option ships, cron jobs depend on its default.
+> Changing it later makes jobs that fail fast today retry without notice.
+>
+> **Recommendation:** Use 3 as `sync` does, unless `fetch` must fail fast;
+> then say why in the help text.
+>
+> `ok` · `change` · `question` · `later`
 
-The reviewer answers with one word, or a word and a note:
+When `location_verified` is false, add `(location unverified)` after the
+location and one sentence with the reason. Read `nearest_line` in the diff
+before suggesting it to the reviewer.
+
+The overview before the first card uses the same language and style: a
+heading `### Overview · <total> cards`, then one bullet per unchecked input,
+deviation status, batch note and unclassified file, each a sentence that says
+what the reviewer cannot rely on, then a **Files** label and one bullet per
+file label. Files with the same label and reason share a bullet.
+
+The reviewer answers with one word, or a word and a note; a plain equivalent
+in their language (`passt`, `ändern`, `später`) counts as the same answer:
 
 - `ok`: the choice stands. Record it and show the next card.
 - `change`: draft a review comment that names the location, what to change
   and why, using the reviewer's note when there is one. Show the draft, record
   it under the card, then show the next card.
 - `question`: answer the question from the diff, the issue and the
-  repository, and say when the answer rests on a guess. Record both. The card
+  repository, in the same plain style, and say when the answer rests on a
+  guess. Record both. The card
   stays open: show it again and wait for `ok`, `change` or `later`.
 - `later`: set the card aside. After the last card, show the cards set aside
   again, once each.
@@ -336,60 +371,5 @@ protocol has a `change` without a draft, use `answer FILE --card N change
 
 ### Publish on request
 
-`python3 scripts/protocol.py comment FILE --json` splits the drafts for line
-comments. `comments` holds one entry with `path`, `line` and `body` for each
-draft on an added line; `summary` numbers the drafts without an anchor, or is
-null when there are none; `footer` is the protocol footer. A body drops a
-leading `path:line` that repeats its anchor and turns a `(topic)` after it
-into a bold heading. Post line comments when `comments` is not empty and the
-forge transport below is available; otherwise post the plain combined comment.
-
-Show the reviewer the PR target and exact text in its intended placement
-before posting; for line comments, show each comment or thread with its file,
-line and text. Append only the attribution the harness requires. Post only
-after the reviewer explicitly asks you to post that preview in the current
-session. A card answer of `change` authorizes the draft only. If a target,
-placement or text changes, show the updated preview and obtain a new request.
-
-- **Line comments.** Verify the live PR head matches the protocol's `Head:`
-  and each anchor is an added line in the live PR diff. Keep a draft back if
-  either check fails. Then post through the forge:
-  - GitHub: one review. Use the GitHub MCP tools if the session has them;
-    otherwise `gh api --method POST
-    repos/{owner}/{repo}/pulls/{number}/reviews --input <review.json>`. The
-    request JSON uses `event: "COMMENT"`, the verified head as `commit_id`,
-    `summary` and `footer` joined by a blank line (`footer` alone when
-    `summary` is null) as `body`, and each comment with `side: "RIGHT"`.
-  - Azure DevOps: one thread per entry in `comments`, active (`status: 1`),
-    with a `threadContext` of `filePath` `/<path>` and `rightFileStart` and
-    `rightFileEnd` both `{"line": <line>, "offset": 1}`; then one active
-    PR-level thread with `summary` when it is not null; then the `footer` as
-    its own PR-level thread, created closed (`status: 4`), so a policy that
-    requires resolved comments does not block the merge on it. Each thread's
-    JSON holds one comment: `{"parentCommentId": 0, "content": <text>,
-    "commentType": 1}`. Take the project name, the repository ID and the live
-    head (`repository.project.name`, `repository.id`,
-    `lastMergeSourceCommit.commitId`) from `az repos pr show --id <number>
-    --detect true --output json`, then post one thread per call:
-
-    ```bash
-    az devops invoke --area git --resource pullRequestThreads \
-      --route-parameters project=<project> repositoryId=<repository-id> pullRequestId=<number> \
-      --api-version 7.1 --http-method POST --in-file <thread.json> --detect true --output json
-    ```
-
-    `az` uses its own login. Stop at the first non-zero exit, and never post
-    a thread that was already created a second time.
-- **Plain comment.** On GitHub, use the GitHub MCP tools if the session has
-  them; otherwise `gh api --method POST
-  repos/{owner}/{repo}/issues/{number}/comments -F body=@<comment-file>`.
-  On Azure DevOps, post one active PR-level thread with the same
-  `az devops invoke` call. Send the previewed combined text.
-
-After the forge confirms each write, run `python3 scripts/protocol.py
-record-post FILE --target <url>` with the resulting comment or review URL; on
-Azure DevOps once per thread, with the PR's web URL plus
-`?discussionId=<id>`, where `id` comes from the thread in the response.
-Report a failed write and keep the selected posting mode until the reviewer
-authorizes a different preview. Approving, requesting changes and merging
-are forbidden.
+When the reviewer asks to post the drafts, read `references/publish.md` and
+follow it. Never post without that request.

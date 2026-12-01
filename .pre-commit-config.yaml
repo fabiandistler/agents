@@ -20,6 +20,12 @@ repos:
       - id: check-toml
       - id: check-added-large-files
       - id: check-merge-conflict
+      # Some vendored .claude/skills/ templates ship with shebangs and
+      # non-executable modes. Keep their upstream modes when refreshing.
+      - id: check-executables-have-shebangs
+        exclude: ^\.claude/skills/
+      - id: check-shebang-scripts-are-executable
+        exclude: ^\.claude/skills/
 
   # Python: formatting and linting.
   # ruff-check runs before ruff-format so --fix results still get formatted.

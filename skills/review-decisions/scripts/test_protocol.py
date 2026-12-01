@@ -5,16 +5,9 @@ Run from the repo root with: uv run --with pytest pytest skills/review-decisions
 
 import json
 import subprocess
-import sys
 from pathlib import Path
 
-SCRIPT = Path(__file__).with_name("protocol.py")
-
-
-def run(*args, env=None):
-    return subprocess.run(  # noqa: S603 -- test invokes protocol.py with argv, no shell.
-        [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, env=env, check=False
-    )
+from protocol_testkit import ANSWERED, protocol, run
 
 
 def git(*args) -> str:
@@ -77,25 +70,6 @@ def test_path_rejects_a_directory_that_is_not_a_repo(tmp_path, assert_exit_cause
     assert "--repo is not inside a git repository" in stderr
 
 
-CARD = """\
-## Card {n} of 3
-
-- Location: `src/app.py:{n}`
-- Criterion: public surface
-{answer}
-"""
-
-
-def protocol(tmp_path: Path, answers: list[str], closing: bool = False) -> Path:
-    cards = "\n".join(CARD.format(n=i + 1, answer=a) for i, a in enumerate(answers))
-    text = "# Review decisions protocol\n\n" + cards
-    if closing:
-        text += "\nReview decisions settled, no defect review.\n"
-    path = tmp_path / "p.md"
-    path.write_text(text)
-    return path
-
-
 def test_resume_starts_at_the_first_card_without_an_answer(tmp_path):
     path = protocol(tmp_path, ["- Answer: ok", "- Answer: later", "- Answer:"])
 
@@ -143,188 +117,6 @@ def test_resume_rejects_a_missing_protocol(tmp_path):
     proc = run("resume", str(tmp_path / "missing.md"))
 
     assert proc.returncode == 2
-
-
-ANSWERED = """\
-# Review decisions protocol
-
-A defect review was not run.
-
-## Card 1 of 3
-
-- Location: `src/config.py:12`
-- Answer: change
-- Draft comment: `src/config.py:12`: keep `timeout` in seconds; the new
-  `timeout_ms` key breaks existing config files.
-
-## Card 2 of 3
-
-- Location: `src/app.py:40`
-- Answer: ok
-
-## Card 3 of 3
-
-- Location: `tests/test_app.py:8`
-- Question: why was this test removed?
-- Reply: the diff does not say.
-- Answer: change
-- Draft comment: `tests/test_app.py:8`: restore the deleted retry test.
-
-Review decisions settled, no defect review.
-"""
-
-
-def test_comment_combines_the_change_drafts_in_card_order(tmp_path):
-    path = tmp_path / "p.md"
-    path.write_text(ANSWERED)
-
-    proc = run("comment", str(path))
-
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout == (
-        "1. `src/config.py:12`: keep `timeout` in seconds; the new\n"
-        "   `timeout_ms` key breaks existing config files.\n"
-        "2. `tests/test_app.py:8`: restore the deleted retry test.\n"
-        "\n"
-        "This comment covers review decisions only; no defect review was done.\n"
-    )
-
-
-def test_comment_rejects_a_change_without_a_draft(tmp_path):
-    path = protocol(tmp_path, ["- Answer: ok", "- Answer: change", "- Answer: ok"])
-
-    proc = run("comment", str(path))
-
-    assert proc.returncode == 3
-    assert "card 2" in proc.stderr
-    assert proc.stdout == ""
-
-
-def test_comment_reports_when_no_card_asks_for_a_change(tmp_path, assert_exit_cause):
-    path = protocol(tmp_path, ["- Answer: ok", "- Answer: later", "- Answer: ok"])
-
-    stdout, stderr = assert_exit_cause(run("comment", str(path)), 5)
-
-    assert "no card is answered change" in stderr
-    assert stdout == ""
-
-
-def test_comment_leaves_out_a_draft_whose_answer_changed_to_ok(tmp_path):
-    path = protocol(
-        tmp_path,
-        [
-            "- Answer: change\n- Draft comment: `a.py:1`: rename the flag.",
-            "- Draft comment: `src/app.py:2`: drop the new key.\n- Answer: ok",
-            "- Answer: ok",
-        ],
-    )
-
-    proc = run("comment", str(path))
-
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.splitlines()[0] == "1. `a.py:1`: rename the flag."
-    assert "drop the new key" not in proc.stdout
-
-
-def anchored(tmp_path: Path, drafts: list[tuple[str, int, str]]) -> Path:
-    """Write a closed protocol with one anchored `change` card per (path, line, draft)."""
-    sections = []
-    for number, (path, line, draft) in enumerate(drafts, start=1):
-        first, *rest = draft.splitlines()
-        sections.append(
-            f"## Card {number} of {len(drafts)}\n\n"
-            f"- Location: `{path}:{line}`\n"
-            f"- Anchor: {json.dumps({'path': path, 'line': line})}\n"
-            "- Answer: change\n"
-            f"- Draft comment: {first}\n" + "".join(f"  {more}\n" for more in rest)
-        )
-    protocol_file = tmp_path / "p.md"
-    protocol_file.write_text(
-        "# Review decisions protocol\n\n"
-        + "\n".join(sections)
-        + "\nReview decisions settled, no defect review.\n"
-    )
-    return protocol_file
-
-
-def test_comment_json_turns_a_repeated_anchor_with_topic_into_a_bold_heading(tmp_path):
-    path = anchored(
-        tmp_path,
-        [
-            ("src/config.py", 12, "`src/config.py:12` (timeout unit): keep `timeout` in seconds."),
-            ("src/app.py", 40, "`src/app.py:40 (retry)`\nRestore the retry loop.\nIt was removed."),
-            ("src/app.py", 41, "src/app.py:41 (flag name)"),
-        ],
-    )
-
-    proc = run("comment", str(path), "--json")
-
-    assert proc.returncode == 0, proc.stderr
-    assert [entry["body"] for entry in json.loads(proc.stdout)["comments"]] == [
-        "**timeout unit**\n\nkeep `timeout` in seconds.",
-        "**retry**\n\nRestore the retry loop.\nIt was removed.",
-        "**flag name**",
-    ]
-
-
-def test_comment_json_drops_a_repeated_anchor_without_topic(tmp_path):
-    path = anchored(
-        tmp_path,
-        [
-            (
-                "src/config.py",
-                12,
-                "`src/config.py:12`: keep `timeout` in seconds;\nthe new key breaks.",
-            ),
-            ("src/app.py", 40, "src/app.py:40\n\nRestore the retry loop."),
-        ],
-    )
-
-    proc = run("comment", str(path), "--json")
-
-    assert proc.returncode == 0, proc.stderr
-    assert [entry["body"] for entry in json.loads(proc.stdout)["comments"]] == [
-        "keep `timeout` in seconds;\nthe new key breaks.",
-        "Restore the retry loop.",
-    ]
-
-
-def test_comment_json_keeps_a_draft_that_does_not_open_with_its_anchor(tmp_path):
-    drafts = [
-        ("src/app.py", 4, "src/app.py:40 (other line): rename the flag."),
-        ("src/app.py", 5, "Rename the flag; see src/app.py:5."),
-        ("src/app.py", 6, "`src/app.py:6`"),
-    ]
-    path = anchored(tmp_path, drafts)
-
-    proc = run("comment", str(path), "--json")
-
-    assert proc.returncode == 0, proc.stderr
-    assert [entry["body"] for entry in json.loads(proc.stdout)["comments"]] == [
-        draft for _, _, draft in drafts
-    ]
-
-
-def test_comment_json_keeps_the_footer_apart_from_an_empty_summary(tmp_path):
-    path = anchored(tmp_path, [("src/app.py", 4, "Rename the flag.")])
-
-    proc = run("comment", str(path), "--json")
-
-    assert proc.returncode == 0, proc.stderr
-    assert json.loads(proc.stdout) == {
-        "comments": [{"path": "src/app.py", "line": 4, "body": "Rename the flag."}],
-        "summary": None,
-        "footer": "This comment covers review decisions only; no defect review was done.",
-    }
-
-
-def test_plain_comment_keeps_the_anchor_in_the_draft(tmp_path):
-    path = anchored(tmp_path, [("src/app.py", 4, "`src/app.py:4` (flag): rename it.")])
-
-    proc = run("comment", str(path))
-
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.startswith("1. `src/app.py:4` (flag): rename it.\n")
 
 
 def initialize(tmp_path: Path, cards: list[dict]) -> Path:
@@ -410,7 +202,9 @@ def test_write_protocol_and_render_both_comment_formats(tmp_path):
         "closed": True,
     }
     text = path.read_text()
-    assert "Files:\n- docs.md\n- src.py" in text
+    assert "<!-- files\n- docs.md\n- src.py\n-->" in text
+    assert "<!-- anchor: " in text
+    assert "- Anchor:" not in text
     assert "- Question: Why cache?\n- Reply: Read cost." in text
     assert text.count("- Draft comment: Keep the key.") == 1
     assert text.splitlines()[-1] == "Review decisions settled, no defect review."
@@ -487,12 +281,98 @@ def test_add_card_updates_files_and_is_safe_to_retry(tmp_path):
     )
     assert run(*args).returncode == 0
     saved = path.read_text()
-    assert "## Card 1 of 2" in saved
-    assert "## Card 2 of 2" in saved
+    assert "<!-- card 1 of 2 -->" in saved
+    assert "<!-- card 2 of 2 -->" in saved
     assert "- docs.md: queued: requested" in saved
     assert "- docs.md\n" not in saved
     assert run(*args).returncode == 0
     assert path.read_text() == saved
+
+
+def test_init_shows_the_overview_and_hides_machine_data(tmp_path):
+    path = initialize(tmp_path, [{"location": "src.py:4", "criterion": "Retry --> default"}])
+    text = path.read_text()
+    assert "<!-- inputs\n- inputs: inputs.json\n-->" in text
+    assert (
+        "<!-- classifier notes\n- Location: src.py:4\n- Criterion: Retry -- > default\n-->" in text
+    )
+    assert "- Input:" not in text
+
+
+def test_init_writes_the_overview_as_shown(tmp_path):
+    repo = git_repo(tmp_path / "demo")
+    queue = tmp_path / "queue.json"
+    queue.write_text(json.dumps({"cards": [{"location": "-"}]}))
+    proc = run(
+        "init",
+        "--repo",
+        str(repo),
+        "--base",
+        "main",
+        "--cards",
+        str(queue),
+        "--overview",
+        "### Überblick · 1 Karte\n\n- Das Issue fehlt.",
+        env=state_env(tmp_path),
+    )
+    assert proc.returncode == 0, proc.stderr
+    text = Path(proc.stdout.strip()).read_text()
+    assert "\n### Überblick · 1 Karte\n\n- Das Issue fehlt.\n\n<!-- card 1 of 1 -->" in text
+
+
+SHOWN = "### Karte 1 von 2 · Verhalten\n**Neue Option startet bei null**\n\n- Antwort: offen"
+
+
+def test_show_puts_the_card_text_above_the_hidden_notes_and_replaces_it(tmp_path):
+    path = initialize(
+        tmp_path,
+        [
+            {
+                "location": "src.py:4",
+                "location_path": "src.py",
+                "location_line": 4,
+                "location_verified": True,
+                "location_changed": True,
+            },
+            {"location": "src.py:9"},
+        ],
+    )
+    for text in ("first draft of the card", SHOWN, SHOWN):
+        proc = run("show", str(path), "--card", "1", "--text", text)
+        assert proc.returncode == 0, proc.stderr
+    assert run("answer", str(path), "--card", "1", "change", "--draft", "Use 3.").returncode == 0
+    saved = path.read_text()
+    assert "first draft" not in saved
+    assert saved.count(SHOWN) == 1
+    assert f"<!-- card 1 of 2 -->\n\n{SHOWN}\n\n<!-- anchor: " in saved
+    assert "-->\n- Answer: change\n- Draft comment: Use 3." in saved
+    assert json.loads(run("comment", str(path), "--json").stdout)["comments"] == [
+        {"path": "src.py", "line": 4, "body": "Use 3."}
+    ]
+    assert json.loads(run("resume", str(path)).stdout)["next"] == 2
+
+
+def test_add_card_stays_safe_to_retry_after_the_card_was_shown(tmp_path):
+    path = initialize(tmp_path, [{"location": "src.py"}])
+    added = tmp_path / "card.json"
+    added.write_text(json.dumps({"location": "docs.md", "location_path": "docs.md"}))
+    args = ("add-card", str(path), "--card-json", str(added), "--file-line", "docs.md: queued: x")
+    assert run(*args).returncode == 0
+    assert run("show", str(path), "--card", "2", "--text", SHOWN).returncode == 0
+    saved = path.read_text()
+    assert run(*args).returncode == 0
+    assert path.read_text() == saved
+
+
+def test_show_rejects_a_comment_an_unknown_card_and_a_legacy_protocol(tmp_path, assert_exit_cause):
+    path = initialize(tmp_path, [{"location": "-"}])
+    _, stderr = assert_exit_cause(run("show", str(path), "--card", "1", "--text", "<!-- x -->"), 3)
+    assert "must not contain an HTML comment" in stderr
+    _, stderr = assert_exit_cause(run("show", str(path), "--card", "2", "--text", SHOWN), 3)
+    assert "card 2: no open card" in stderr
+    legacy = protocol(tmp_path, ["- Answer:", "- Answer:", "- Answer:"])
+    _, stderr = assert_exit_cause(run("show", str(legacy), "--card", "1", "--text", SHOWN), 3)
+    assert "predates shown card text" in stderr
 
 
 def test_post_record_preserves_closing_line_and_is_safe_to_retry(tmp_path):

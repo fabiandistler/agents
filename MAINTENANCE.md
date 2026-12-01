@@ -4,7 +4,7 @@
 Source: prompt idea by Fabian Distler, 2026-09-01, developed with skill `idee-zu-artefakt`.
 Run by: plugin `repo-maintenance`, skill `maintenance-run` - an external Claude Code
 plugin, not part of this repository; its `references/jobs.md` holds the job details.
-Review date: 2026-12-01 - see sunset condition below.
+Reviewed 2026-12-01, then at every later review - see sunset condition below.
 Bootstrapped fresh on 2026-09-28, replacing `ROOMBA.md` (the same catalog under the
 plugin's former naming, from `repo-maintenance` v0.1.0 / skill `roomba-run`). Seven runs
 of history, six reports and a ten-item backlog were deliberately discarded with it; they
@@ -18,6 +18,8 @@ PR #412. Two findings were carried forward into *Backlog* below.
 2. **Job choice by relative overdueness:** `score = (today - last_run) / cooldown`.
    Highest score wins, `-` counts as infinite, ties go to catalog order.
    Reason: picking by absolute date, a 7-day job would take every slot.
+   A job whose cooldown is `off` is retired: it is never due, and the asset-drift job
+   does not propose it again. Retire a job instead of deleting its row.
 3. **A job with an open maintenance PR is skipped** and counts as in progress.
 4. **Every run ends in exactly one PR** on `maintenance/<job>-<YYYY-MM-DD>`, report-only jobs
    too. No commit to the default branch.
@@ -28,7 +30,8 @@ PR #412. Two findings were carried forward into *Backlog* below.
 ## What does NOT belong in this catalog
 
 Anything a tool answers conclusively belongs in the CI gate, not in an agent run. A job that
-regularly finds nothing when CI is green only burns rotation slots.
+regularly finds nothing when CI is green only burns rotation slots: retire it with the
+cooldown `off` (rule 2).
 
 | Once planned as a job | Runs in CI instead |
 |---|---|
@@ -36,7 +39,8 @@ regularly finds nothing when CI is green only burns rotation slots.
 | dead-code (local vars/imports) | `ci.yml` -> `scripts/check_all.sh` -> prek's `ruff-check` hook (`F401`/`F841` are in the default set) |
 | invisible characters in instruction files | `ci.yml` -> `scripts/check_all.sh` -> `instruction-unicode` (vendored `scripts/maintenance-instruction-unicode.py`) |
 
-Only the open question stays in the catalog: `dead-exports` (exports across the package boundary).
+Only the open question stays in the catalog: `dead-exports` (exports across the package
+boundary), retired for now - see *Retired jobs*.
 
 ## Preconditions per run
 
@@ -96,11 +100,12 @@ One standing caveat:
 |---|---|---|---|---|
 | 1 | `deps-audit` | yes | Report | 7d |
 | 2 | `doc-drift` | no | PR | 14d |
-| 3 | `dead-exports` | yes | PR | 14d |
+| 3 | `dead-exports` | yes | PR | off |
 | 4 | `error-edges` | no | Report | 14d |
-| 5 | `test-flakiness` | yes | PR | 30d |
-| 6 | `perf-quickwins` | no | Report | 30d |
+| 5 | `test-flakiness` | yes | PR | off |
+| 6 | `perf-quickwins` | no | Report | off |
 | 7 | `asset-drift` | yes | Report | 30d |
+| 8 | `semantic-duplication` | no | Report | 30d |
 
 Open question per job (details in the external `repo-maintenance` skill's `references/jobs.md`):
 
@@ -117,6 +122,20 @@ Open question per job (details in the external `repo-maintenance` skill's `refer
 7. **asset-drift** - Is the adapted copy a change to keep, or drift to resolve? The scanner
    compares each copy with `maintenance/assets.lock` and the installed plugin; only copies
    unchanged since their lock row are updated, adapted ones are reported with their diff.
+8. **semantic-duplication** - Does this logic already exist elsewhere in a different shape?
+   Also parameters no caller passes, single-implementation abstractions, pure wrappers.
+   Evidence: both locations and a shared input with the same output. Report, no PR.
+
+## Retired jobs
+
+`dead-exports`, `test-flakiness` and `perf-quickwins` are retired (cooldown `off`) at the
+2026-12-01 review, by the yield rule under *Sunset condition*. Yield of the last runs:
+`dead-exports` 0 of 2 (2026-10-10, 2026-11-09), `test-flakiness` 0 of 2 (2026-10-17,
+2026-11-22), `perf-quickwins` 0 of 1 (2026-10-24). The samples are small, so this is a
+pause: the rows and open questions stay, and a cooldown brings a job back. The scanner
+covers little of the first two here (`dead-exports` exits 3, `test-flakiness` scans only
+the Bats suites), so most of their work was by hand. Data:
+`docs/wiki/snapshots/2026-11-20-maintenance-cadence.md`.
 
 ## Notes on the pre-stages in this repository
 
@@ -187,5 +206,8 @@ Empty: the one carry-over (unpinned `prek` in `ci.yml`) is resolved by
 
 ## Sunset condition
 
-Review date 2026-12-01. Fewer than four runs or not a single merged maintenance PR ->
-replace with a manual checklist and uninstall the plugin.
+Review date 2026-12-01, then at every later review. A job's yield is counted per run: issues
+filed from its report that a merged PR closed, plus its merged change PRs. A job whose last
+three runs (all its runs, if it has fewer) yielded nothing is retired with the cooldown `off`.
+The run records name each run's report and PR branch, so no extra tooling is needed. If every
+job is retired, replace the plugin with a manual checklist and uninstall it.

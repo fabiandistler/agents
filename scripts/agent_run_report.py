@@ -4,15 +4,16 @@
 The agent-run workflows (the implementer and skill audit callers) ask the model to
 write a short summary file. This script appends it to the step summary and
 exits 1 when the summary is missing or starts with ``RUN FAILED``, so GitHub
-notifies about the failed run. A failed run also prints one ``::error::``
-workflow command with the summary's first line: GitHub turns it into a check
+notifies about the failed run. When the summary is missing and Claude reports
+an error, the report uses a reason derived from the SDK result metadata. A
+failed run prints one ``::error::`` command: GitHub turns it into a check
 annotation, which the REST API serves and the step summary is not
 (scripts/factory_failure.py reads it, ADR-0016).
 
 A run that wrote no summary, or a failed one, also gets a diagnosis from the
 action's execution file: the model's last message and a count of the tools it
-called. Tool inputs and results are never printed: they can hold secrets, and
-the run page of a public repository is public.
+called. Tool inputs, tool results and SDK error text can hold secrets, so they are
+never printed.
 
 Standard library only.
 """
@@ -33,6 +34,19 @@ MAX_LAST_MESSAGE = 3000
 # a long summary line from swamping either.
 MAX_ANNOTATION = 300
 NO_SUMMARY_LINE = f"{FAILED_PREFIX}: the model step wrote no summary"
+SDK_FAILURE_REASONS = {
+    "error_during_execution": "Claude reported an execution error",
+    "error_max_turns": "Claude reached its turn limit",
+    "error_max_budget_usd": "Claude reached its spending limit",
+    "error_max_structured_output_retries": "Claude exhausted its structured output retries",
+}
+API_FAILURE_REASONS = {
+    401: "Claude API authentication failed",
+    403: "Claude API permission denied",
+    429: "Claude API rate limit",
+    500: "Claude API internal error",
+    529: "Claude API overloaded",
+}
 
 EXIT_OK = 0
 EXIT_RUN_FAILED = 1
@@ -41,7 +55,7 @@ EXIT_USAGE = 2
 HELP_EPILOG = """\
 exit codes: 0 the run wrote a summary that does not start with RUN FAILED;
             1 the summary is missing or starts with RUN FAILED; 2 usage error.
-stdout: on exit 1, one ::error:: line with the summary's first line (capped).
+stdout: on exit 1, one ::error:: line with the failure reason (capped).
 
 examples:
   agent_run_report.py --summary "$RUNNER_TEMP/run-summary.md" \\
@@ -64,14 +78,14 @@ def load_messages(execution_file: Path | None) -> list[dict] | None:
 
 
 def last_message(messages: list[dict]) -> str | None:
-    """The text of the final result message, capped."""
-    for message in reversed(messages):
-        if message.get("type") == "result" and isinstance(message.get("result"), str):
-            text = message["result"].strip()
-            if len(text) > MAX_LAST_MESSAGE:
-                text = text[:MAX_LAST_MESSAGE] + " [truncated]"
-            return text
-    return None
+    """The text of a successful final result, capped for the run summary."""
+    result = _final_result(messages)
+    if result.get("is_error") is True or not isinstance(result.get("result"), str):
+        return None
+    text = result["result"].strip()
+    if len(text) > MAX_LAST_MESSAGE:
+        text = text[:MAX_LAST_MESSAGE] + " [truncated]"
+    return text
 
 
 def tool_counts(messages: list[dict]) -> tuple[Counter, Counter]:
@@ -127,7 +141,7 @@ def diagnosis(messages: list[dict] | None) -> str:
 def build_report(summary_text: str | None, messages: list[dict] | None) -> tuple[str, int]:
     """Return the step-summary text and the exit code for one run."""
     if summary_text is None or not summary_text.strip():
-        report = f"{NO_SUMMARY_LINE}\n\n" + diagnosis(messages)
+        report = _missing_summary_line(messages) + "\n\n" + diagnosis(messages)
         return report, EXIT_RUN_FAILED
     report = summary_text if summary_text.endswith("\n") else summary_text + "\n"
     if summary_text.lstrip().startswith(FAILED_PREFIX):
@@ -135,10 +149,10 @@ def build_report(summary_text: str | None, messages: list[dict] | None) -> tuple
     return report, EXIT_OK
 
 
-def error_annotation(summary_text: str | None) -> str | None:
+def error_annotation(summary_text: str | None, messages: list[dict] | None = None) -> str | None:
     """The one ``::error::`` command for a failed run, or None for a good one."""
     if summary_text is None or not summary_text.strip():
-        line = NO_SUMMARY_LINE
+        line = _missing_summary_line(messages)
     elif summary_text.lstrip().startswith(FAILED_PREFIX):
         line = " ".join(summary_text.strip().splitlines()[0].split())
     else:
@@ -168,8 +182,9 @@ def main(argv: list[str] | None = None) -> int:
 
     summary_text = args.summary.read_text(encoding="utf-8") if args.summary.is_file() else None
     execution_file = Path(args.execution_file) if args.execution_file else None
-    report, code = build_report(summary_text, load_messages(execution_file))
-    annotation = error_annotation(summary_text)
+    messages = load_messages(execution_file)
+    report, code = build_report(summary_text, messages)
+    annotation = error_annotation(summary_text, messages)
     if annotation is not None:
         print(annotation)
 
@@ -179,6 +194,29 @@ def main(argv: list[str] | None = None) -> int:
         with open(args.output, "a", encoding="utf-8") as handle:
             handle.write(report)
     return code
+
+
+def _final_result(messages: list[dict]) -> dict:
+    return next((message for message in reversed(messages) if message.get("type") == "result"), {})
+
+
+def _missing_summary_line(messages: list[dict] | None) -> str:
+    result = _final_result(messages or [])
+    if result.get("is_error") is not True:
+        return NO_SUMMARY_LINE
+    subtype = result.get("subtype")
+    if subtype == "success":
+        # The SDK uses subtype success for a completed turn that ended on an API error.
+        status = result.get("api_error_status")
+        if type(status) is int and status in API_FAILURE_REASONS:
+            reason = f"{API_FAILURE_REASONS[status]} (HTTP {status})"
+        else:
+            reason = "Claude API request failed"
+    else:
+        reason = "Claude reported an execution error"
+        if isinstance(subtype, str):
+            reason = SDK_FAILURE_REASONS.get(subtype, reason)
+    return f"{FAILED_PREFIX}: {reason}"
 
 
 if __name__ == "__main__":
