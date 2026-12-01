@@ -12,15 +12,51 @@ from dataclasses import dataclass, field
 
 from cli import ScriptError
 
+# The reviewer reads the protocol: it holds the overview and each card as shown.
+# Machine data (inputs, file labels, anchors, classifier notes) sits in HTML
+# comments, so a Markdown viewer hides it and the parser still finds it.
 ANSWERS = {"ok", "change", "later"}
 CLOSING = "Review decisions settled, no defect review."
-CARD = re.compile(r"^## Card (\d+)\b")
+
+# `## Card <n>` is the heading of protocols written before the card markers.
+CARD = re.compile(r"^(?:<!-- card (\d+) of \d+ -->$|## Card (\d+)\b)")
 ANSWER = re.compile(r"^- Answer:[ \t]*(\S*)[ \t]*$")
 DRAFT = re.compile(r"^- Draft comment:[ \t]*(.*)$")
 MOOT = re.compile(r"^- Not reviewed:[ \t]*moot\b")
 CONTINUATION = re.compile(r"^[ \t]+(\S.*?)[ \t]*$")
 ANCHOR = "- Anchor: "
+HIDDEN_ANCHOR = re.compile(r"^<!-- anchor: (.*) -->$")
+NOTES = "<!-- classifier notes"
+FILES = "<!-- files"
+INPUTS = "<!-- inputs"
+COMMENT_END = "-->"
 POSTED = "- Posted: "
+
+
+@dataclass
+class Overview:
+    """What the reviewer learns before the first card.
+
+    `text` is the overview as shown; `inputs` and `files` are the input notes and
+    file labels it summarizes, kept as hidden lines for resuming and `add-card`.
+    """
+
+    text: str | None
+    inputs: list[str]
+    files: list[str]
+
+    def render(self, queue_files) -> list[str]:
+        files = self.files or queue_files
+        if not isinstance(files, list):
+            raise ScriptError(3, "files must be a list")
+        lines = []
+        if self.inputs:
+            lines.extend(["", hidden_block(INPUTS, self.inputs)])
+        if self.text is not None:
+            lines.extend(["", shown_text(self.text)])
+        if files:
+            lines.extend(["", hidden_block(FILES, files)])
+        return lines
 
 
 @dataclass
@@ -36,64 +72,25 @@ def read_cards(text: str) -> dict[int, Card]:
     cards: dict[int, Card] = {}
     number = 0
     in_draft = False
-    for line in text.splitlines():
+    for line in lines_outside_blocks(text):
         continued = draft_continuation(line) if in_draft else None
         if continued is not None:
             cards[number].draft.append(continued)
             continue
         heading = CARD.match(line)
         if heading:
-            number = int(heading.group(1))
+            number = card_number(heading)
             cards[number] = Card()
             in_draft = False
             continue
         in_draft = number in cards and record_entry(cards[number], number, line)
     if not cards:
-        raise ScriptError(3, "no `## Card <n>` headings found")
+        raise ScriptError(3, "no card markers found")
     return cards
 
 
 def finish(text: str) -> str:
     return text.rstrip("\n") + "\n\n" + CLOSING + "\n"
-
-
-def draft_continuation(line: str) -> str | None:
-    if line.startswith("  "):
-        return line[2:]
-    continuation = CONTINUATION.match(line)
-    return continuation[1] if continuation else None
-
-
-def record_entry(card: Card, number: int, line: str) -> bool:
-    """Record one entry line on its card; True when it opens a draft."""
-    answer = ANSWER.match(line)
-    if answer:
-        card.answer = checked_answer(answer[1], number)
-        return False
-    if line.startswith(ANCHOR):
-        card.anchor = read_anchor(line.removeprefix(ANCHOR), number)
-        return False
-    if MOOT.match(line):
-        card.moot = True
-        return False
-    draft = DRAFT.match(line)
-    if draft:
-        card.draft = [draft[1]] if draft[1] else []
-        return True
-    return False
-
-
-def checked_answer(value: str, number: int) -> str | None:
-    if value and value not in ANSWERS:
-        raise ScriptError(3, f"card {number}: answer must be one of ok, change, later")
-    return value or None
-
-
-def read_anchor(text: str, number: int) -> tuple[str, int]:
-    anchor = read_json(text, "anchor")
-    if not isinstance(anchor, dict) or not valid_anchor(anchor.get("path"), anchor.get("line")):
-        raise ScriptError(3, f"card {number}: invalid anchor")
-    return anchor["path"], anchor["line"]
 
 
 def valid_anchor(path, line) -> bool:
@@ -112,6 +109,98 @@ def read_json(text: str, label: str):
         raise ScriptError(3, f"{label} must contain valid JSON") from None
 
 
+def card_number(match: re.Match) -> int:
+    return int(match[1] or match[2])
+
+
+def lines_outside_blocks(text: str):
+    """Yield the protocol lines, skipping hidden multi-line blocks."""
+    in_block = False
+    for line in text.splitlines():
+        if in_block:
+            in_block = line != COMMENT_END
+        elif line in {NOTES, FILES, INPUTS}:
+            in_block = True
+        else:
+            yield line
+
+
+def draft_continuation(line: str) -> str | None:
+    if line.startswith("  "):
+        return line[2:]
+    continuation = CONTINUATION.match(line)
+    return continuation[1] if continuation else None
+
+
+def record_entry(card: Card, number: int, line: str) -> bool:
+    """Record one entry line on its card; True when it opens a draft."""
+    answer = ANSWER.match(line)
+    if answer:
+        card.answer = checked_answer(answer[1], number)
+        return False
+    anchor = anchor_json(line)
+    if anchor is not None:
+        card.anchor = read_anchor(anchor, number)
+        return False
+    if MOOT.match(line):
+        card.moot = True
+        return False
+    draft = DRAFT.match(line)
+    if draft:
+        card.draft = [draft[1]] if draft[1] else []
+        return True
+    return False
+
+
+def checked_answer(value: str, number: int) -> str | None:
+    if value and value not in ANSWERS:
+        raise ScriptError(3, f"card {number}: answer must be one of ok, change, later")
+    return value or None
+
+
+def anchor_json(line: str) -> str | None:
+    hidden = HIDDEN_ANCHOR.match(line)
+    if hidden:
+        return hidden[1]
+    return line.removeprefix(ANCHOR) if line.startswith(ANCHOR) else None
+
+
+def read_anchor(text: str, number: int) -> tuple[str, int]:
+    anchor = read_json(text, "anchor")
+    if not isinstance(anchor, dict) or not valid_anchor(anchor.get("path"), anchor.get("line")):
+        raise ScriptError(3, f"card {number}: invalid anchor")
+    return anchor["path"], anchor["line"]
+
+
+def renumber(line: str, total: int) -> str:
+    match = CARD.match(line)
+    if not match:
+        return line
+    number = card_number(match)
+    if line.startswith("<!-- "):
+        return f"<!-- card {number} of {total} -->"
+    return f"## Card {number} of {total}"
+
+
+def shown_text(text: str) -> str:
+    """Reviewer-facing Markdown; it must not open a comment the parser would skip."""
+    if not isinstance(text, str) or not text.strip():
+        raise ScriptError(3, "shown text must not be empty")
+    if "<!--" in text:
+        raise ScriptError(3, "shown text must not contain an HTML comment")
+    return text.strip("\n")
+
+
+def hidden_line(text: str) -> str:
+    # `-->` inside the block would end the comment and show the rest.
+    return text.replace("-->", "-- >")
+
+
+def hidden_block(marker: str, lines: list[str]) -> str:
+    entries = [hidden_line(render_field("", line)) for line in lines]
+    return "\n".join([marker, *entries, COMMENT_END])
+
+
 def render_field(label: str, text: str) -> str:
     if not isinstance(text, str):
         raise ScriptError(3, "protocol field values must be text")
@@ -123,12 +212,13 @@ def render_field(label: str, text: str) -> str:
 def render_card(card: dict, number: int, total: int) -> str:
     if not isinstance(card, dict) or not isinstance(card.get("location"), str):
         raise ScriptError(3, f"card {number}: missing location text")
-    fields = [f"## Card {number} of {total}", "", render_field("Location", card["location"])]
+    section = [f"<!-- card {number} of {total} -->"]
     path, line = card.get("location_path"), card.get("location_line")
     if card.get("location_verified") is True and card.get("location_changed") is True:
         if not valid_anchor(path, line):
             raise ScriptError(3, f"card {number}: invalid anchor")
-        fields.append(ANCHOR + json.dumps({"path": path, "line": line}))
+        section.append(f"<!-- anchor: {json.dumps({'path': path, 'line': line})} -->")
+    fields = [render_field("Location", card["location"])]
     for key, label in (
         ("category", "Category"),
         ("criterion", "Criterion"),
@@ -144,13 +234,15 @@ def render_card(card: dict, number: int, total: int) -> str:
         fields.append(render_field("Nearest changed line", str(card["nearest_line"])))
     if card.get("unchecked_across_batches"):
         fields.append("- Unchecked across batches")
-    return "\n".join(fields)
+    return "\n".join([*section, NOTES, *(hidden_line(field) for field in fields), COMMENT_END])
 
 
 def append_to_cards(text: str, entries: dict[int, list[str]]) -> str:
     lines = text.rstrip("\n").splitlines()
     sections = [
-        (index, int(match[1])) for index, line in enumerate(lines) if (match := CARD.match(line))
+        (index, card_number(match))
+        for index, line in enumerate(lines)
+        if (match := CARD.match(line))
     ]
     end = len(lines)
     for start, number in reversed(sections):

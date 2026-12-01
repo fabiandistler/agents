@@ -202,7 +202,9 @@ def test_write_protocol_and_render_both_comment_formats(tmp_path):
         "closed": True,
     }
     text = path.read_text()
-    assert "Files:\n- docs.md\n- src.py" in text
+    assert "<!-- files\n- docs.md\n- src.py\n-->" in text
+    assert "<!-- anchor: " in text
+    assert "- Anchor:" not in text
     assert "- Question: Why cache?\n- Reply: Read cost." in text
     assert text.count("- Draft comment: Keep the key.") == 1
     assert text.splitlines()[-1] == "Review decisions settled, no defect review."
@@ -279,12 +281,98 @@ def test_add_card_updates_files_and_is_safe_to_retry(tmp_path):
     )
     assert run(*args).returncode == 0
     saved = path.read_text()
-    assert "## Card 1 of 2" in saved
-    assert "## Card 2 of 2" in saved
+    assert "<!-- card 1 of 2 -->" in saved
+    assert "<!-- card 2 of 2 -->" in saved
     assert "- docs.md: queued: requested" in saved
     assert "- docs.md\n" not in saved
     assert run(*args).returncode == 0
     assert path.read_text() == saved
+
+
+def test_init_shows_the_overview_and_hides_machine_data(tmp_path):
+    path = initialize(tmp_path, [{"location": "src.py:4", "criterion": "Retry --> default"}])
+    text = path.read_text()
+    assert "<!-- inputs\n- inputs: inputs.json\n-->" in text
+    assert (
+        "<!-- classifier notes\n- Location: src.py:4\n- Criterion: Retry -- > default\n-->" in text
+    )
+    assert "- Input:" not in text
+
+
+def test_init_writes_the_overview_as_shown(tmp_path):
+    repo = git_repo(tmp_path / "demo")
+    queue = tmp_path / "queue.json"
+    queue.write_text(json.dumps({"cards": [{"location": "-"}]}))
+    proc = run(
+        "init",
+        "--repo",
+        str(repo),
+        "--base",
+        "main",
+        "--cards",
+        str(queue),
+        "--overview",
+        "### Überblick · 1 Karte\n\n- Das Issue fehlt.",
+        env=state_env(tmp_path),
+    )
+    assert proc.returncode == 0, proc.stderr
+    text = Path(proc.stdout.strip()).read_text()
+    assert "\n### Überblick · 1 Karte\n\n- Das Issue fehlt.\n\n<!-- card 1 of 1 -->" in text
+
+
+SHOWN = "### Karte 1 von 2 · Verhalten\n**Neue Option startet bei null**\n\n- Antwort: offen"
+
+
+def test_show_puts_the_card_text_above_the_hidden_notes_and_replaces_it(tmp_path):
+    path = initialize(
+        tmp_path,
+        [
+            {
+                "location": "src.py:4",
+                "location_path": "src.py",
+                "location_line": 4,
+                "location_verified": True,
+                "location_changed": True,
+            },
+            {"location": "src.py:9"},
+        ],
+    )
+    for text in ("first draft of the card", SHOWN, SHOWN):
+        proc = run("show", str(path), "--card", "1", "--text", text)
+        assert proc.returncode == 0, proc.stderr
+    assert run("answer", str(path), "--card", "1", "change", "--draft", "Use 3.").returncode == 0
+    saved = path.read_text()
+    assert "first draft" not in saved
+    assert saved.count(SHOWN) == 1
+    assert f"<!-- card 1 of 2 -->\n\n{SHOWN}\n\n<!-- anchor: " in saved
+    assert "-->\n- Answer: change\n- Draft comment: Use 3." in saved
+    assert json.loads(run("comment", str(path), "--json").stdout)["comments"] == [
+        {"path": "src.py", "line": 4, "body": "Use 3."}
+    ]
+    assert json.loads(run("resume", str(path)).stdout)["next"] == 2
+
+
+def test_add_card_stays_safe_to_retry_after_the_card_was_shown(tmp_path):
+    path = initialize(tmp_path, [{"location": "src.py"}])
+    added = tmp_path / "card.json"
+    added.write_text(json.dumps({"location": "docs.md", "location_path": "docs.md"}))
+    args = ("add-card", str(path), "--card-json", str(added), "--file-line", "docs.md: queued: x")
+    assert run(*args).returncode == 0
+    assert run("show", str(path), "--card", "2", "--text", SHOWN).returncode == 0
+    saved = path.read_text()
+    assert run(*args).returncode == 0
+    assert path.read_text() == saved
+
+
+def test_show_rejects_a_comment_an_unknown_card_and_a_legacy_protocol(tmp_path, assert_exit_cause):
+    path = initialize(tmp_path, [{"location": "-"}])
+    _, stderr = assert_exit_cause(run("show", str(path), "--card", "1", "--text", "<!-- x -->"), 3)
+    assert "must not contain an HTML comment" in stderr
+    _, stderr = assert_exit_cause(run("show", str(path), "--card", "2", "--text", SHOWN), 3)
+    assert "card 2: no open card" in stderr
+    legacy = protocol(tmp_path, ["- Answer:", "- Answer:", "- Answer:"])
+    _, stderr = assert_exit_cause(run("show", str(legacy), "--card", "1", "--text", SHOWN), 3)
+    assert "predates shown card text" in stderr
 
 
 def test_post_record_preserves_closing_line_and_is_safe_to_retry(tmp_path):
