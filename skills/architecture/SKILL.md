@@ -4,7 +4,7 @@ category: architecture
 activation: router
 environments: coding
 description: "Routes software-architecture work to the right sub-skill: choosing topology or code organization (monolith vs microservices, layered/hexagonal/clean), service boundaries and inter-service communication, DDD modeling, component decomposition, C4 diagrams, coupling/cohesion analysis, and CI architecture rules."
-when_to_use: "Use even when the word architecture is absent: how should I structure or organize this project, how should this repo be split into modules, two services share a database, draw an overview of how the system fits together, make CI enforce layering rules, model this domain. Not for single-file placement or routine refactors."
+when_to_use: "Use even when the word architecture is absent: how should I structure or organize this project, how should this repo be split into modules, two services share a database, draw an overview of how the system fits together, make CI enforce layering rules, model this domain, is this class or file doing too much, did we split this into too many modules, which modules are too tangled or brittle, is it OK that this module imports that one. Not for single-file placement or routine refactors."
 ---
 
 # Architecture & design
@@ -44,7 +44,8 @@ When more than one row matches, route to exactly one default member:
 - Where domain boundaries lie → `ddd`
 - Components of a new system or feature → `logical-component-design`
 - How services talk to each other → `microservices-design`
-- Measure existing code for coupling or cohesion → `coupling-cohesion`
+- Measure existing code for coupling or cohesion, or judge one dependency
+  between modules of one codebase → `coupling-cohesion`
 - Enforce a rule in CI so the design cannot erode → `fitness-functions`
-- Two services share a database → `microservices-design`
+- Two deployed services share a database → `microservices-design`
 - Where to start refactoring an unfamiliar codebase → the top-level `refactoring` skill, outside this router
