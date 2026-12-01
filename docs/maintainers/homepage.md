@@ -18,6 +18,11 @@ sources and regenerate the manifest rather than editing the generated HTML.
 Search and agent selection enhance the page; all skills and install commands
 remain readable without JavaScript. Assets use relative paths for project Pages.
 
+On the served homepage, editing a search or choosing a category updates the
+address bar. For example, `?q=module&category=architecture#catalogue` opens
+that search directly. The Guides section links to the repository copies of
+the usage guides, shared coding instructions, and contributor documentation.
+
 Once, an owner or maintainer selects **Settings → Pages → Build and deployment
 → Source → GitHub Actions**. After merge, `.github/workflows/pages.yml` builds
 and publishes on every push to `main`. PRs build and test without deploying.
