@@ -66,6 +66,8 @@ nothing here describes the present. See [conventions](conventions.md).
 
 ## Snapshots
 
+- [2026-12-01 maintenance summary](snapshots/2026-12-01-maintenance.md) — homepage changes, maintenance catalog review, and report reference checks.
+
 - [2026-10-19 backlog](snapshots/2026-10-19-backlog.md) — open issues, audit state, leverage ranking at session start.
 - [2026-10-19 CI health](snapshots/2026-10-19-ci-health.md) — all runnable checks green; warn-only gaps and unverifiable steps.
 - [2026-10-19 env gaps](snapshots/2026-10-19-env-gaps.md) — missing guardrails for agents, ranked.
