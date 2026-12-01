@@ -107,11 +107,68 @@ class TestGroupsFirstText(unittest.TestCase):
         self.assertIn("-> 2 disjoint groups --", proc.stdout)
 
 
+class TestGroupMembers(unittest.TestCase):
+    def test_text_names_members_of_each_group(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp, "mod.py")
+            target.write_text(
+                "A = 1\n"
+                "B = 2\n"
+                "def read_a():\n    return A\n"
+                "def write_a():\n    return A\n"
+                "def read_b():\n    return B\n"
+            )
+            proc = run(str(target))
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn("group 1: read_a, write_a", proc.stdout)
+        self.assertIn("group 2: read_b", proc.stdout)
+
+    def test_cohesive_module_lists_no_members(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp, "mod.py")
+            target.write_text("S = 1\ndef a():\n    return S\ndef b():\n    return S\n")
+            proc = run(str(target))
+        self.assertNotIn("group 1:", proc.stdout)
+
+    def test_json_carries_group_members(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = write_mod(tmp, "mod.py", ["alpha", "beta"])
+            proc = run(str(target), "--json")
+        entry = json.loads(proc.stdout)[0]
+        self.assertEqual(entry["groups"], [["alpha"], ["beta"]])
+
+
+class TestModuleClassLinks(unittest.TestCase):
+    def test_functions_sharing_a_module_class_form_one_group(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp, "mod.py")
+            target.write_text(
+                "class Entry:\n"
+                "    name: str\n"
+                "def load():\n    return Entry()\n"
+                "def select(entries: list[Entry]):\n    return entries\n"
+            )
+            proc = run(str(target), "--json")
+        entry = next(r for r in json.loads(proc.stdout) if r["kind"] == "file")
+        self.assertEqual(entry["clusters"], 1)
+
+
 class TestLcomFloorQuirk(unittest.TestCase):
     def test_zero_lcom_still_hints_split_on_clusters(self):
-        proc = run(str(LCOM), "--json")
+        # Three methods share x and one stands alone: P = 3 disjoint pairs,
+        # Q = 3 sharing pairs, so the score floors at 0 despite two groups.
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp, "mod.py")
+            target.write_text(
+                "class Report:\n"
+                "    def a(self):\n        return self.x\n"
+                "    def b(self):\n        return self.x\n"
+                "    def c(self):\n        return self.x\n"
+                "    def d(self):\n        return self.y\n"
+            )
+            proc = run(str(target), "--json")
         self.assertEqual(proc.returncode, 0)
-        entry = next(r for r in json.loads(proc.stdout) if r["module"] == "ModuleReport")
+        entry = next(r for r in json.loads(proc.stdout) if r["module"] == "Report")
         self.assertEqual(entry["lcom"], 0)
         self.assertEqual(entry["clusters"], 2)
         self.assertIn("could split", entry["interpretation"])

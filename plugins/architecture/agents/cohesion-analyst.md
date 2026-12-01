@@ -20,8 +20,9 @@ as <skill>/ below.
 
 First read <skill>/SKILL.md, then follow its Mode A (cohesion) workflow in
 <skill>/references/mode-a-cohesion.md exactly:
-scope the unit, inventory the parts and what binds them, classify the dominant
-cohesion type on the skill's scale, then get the structural signal with:
+scope the unit, inventory the parts and what binds them, map where each piece
+of knowledge lives (step 2b: grep for it outside the unit), classify the
+dominant cohesion type on the skill's scale, then get the structural signal with:
 
    python3 <skill>/scripts/lcom.py <paths...> [--lang auto|python|r|bash]
 

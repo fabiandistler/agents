@@ -5,12 +5,14 @@
     "make CI fail on import cycles",
     "draw how our system fits together",
     "How should I map bounded contexts between billing and fulfillment?",
-    "What components should a new appointment booking system have?"
+    "What components should a new appointment booking system have?",
+    "is our helpers.py doing too much? it's 800 lines and everyone imports it",
+    "we split pr_review into ten small modules last month, did we overdo it?"
   ],
   "should_not_trigger": [
     "which folder for this test fixture?",
     "add an index to speed up this query",
     "where should I start refactoring this legacy repo nobody knows?"
   ],
-  "expected_behavior": "Routes two services writing one table to microservices-design. Routes a monolith split to architecture-pattern-advisor. Routes CI enforcement of import cycles to fitness-functions. Routes a system overview drawing to c4-modeling. Routes bounded-context mapping to ddd. Routes components of a new system to logical-component-design. Stays silent on single-file placement and routine query tuning. Leaves where to start refactoring to the refactoring skill."
+  "expected_behavior": "Routes two services writing one table to microservices-design. Routes a monolith split to architecture-pattern-advisor. Routes CI enforcement of import cycles to fitness-functions. Routes a system overview drawing to c4-modeling. Routes bounded-context mapping to ddd. Routes components of a new system to logical-component-design. Routes a too-big shared helper file and an over-split question to coupling-cohesion. Stays silent on single-file placement and routine query tuning. Leaves where to start refactoring to the refactoring skill."
 }

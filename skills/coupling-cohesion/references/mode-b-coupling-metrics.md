@@ -38,12 +38,21 @@ State the level you chose in the report; it frames everything else.
 
 ### 2. Build the dependency graph
 
-Extract directed edges where `A → B` means "A depends on B". Use the ecosystem's
-own tool rather than hand-tracing:
+Extract directed edges where `A → B` means "A depends on B". For Python,
+run the bundled extractor; it writes the script's input with abstractness
+counts included (steps 2 and 3 in one), leaves tests out, and needs nothing
+installed:
+
+```bash
+python3 scripts/python_import_graph.py <src-dir> --output graph.json
+```
+
+Its unit is one module per file. For a package-level analysis, or another
+ecosystem, use that ecosystem's own tool rather than hand-tracing:
 
 | Ecosystem | Tools for the dependency graph | Native metrics? |
 |---|---|---|
-| Python | `grimp`, `import-linter`, `tach`, `pydeps` | — |
+| Python | bundled `python_import_graph.py`; `grimp`, `import-linter`, `tach`, `pydeps` | — |
 | JS / TS | `dependency-cruiser --metrics`, `madge` | dependency-cruiser: Ca, Ce, I |
 | Java / JVM | ArchUnit `ComponentDependencyMetrics`, `jdeps` | ArchUnit: Ca, Ce, I, A, D |
 | .NET | NDepend | Ca, Ce, I, A, D |
@@ -91,7 +100,16 @@ a change.
   numbers never stand as verdicts on their own.
 - Separate real pain from earned stability: a finished, stable, concrete
   utility everyone imports can sit in the Zone of Pain corner and be perfectly
-  fine — leaving it is then the right call, with the reason stated.
+  fine — leaving it is then the right call, with the reason stated. The
+  corner only hurts when the module also changes, so check its volatility
+  from history before calling it pain:
+  `git log --since=6.months --format= --name-only -- <dir> | sort | uniq -c | sort -rn`.
+  A hub that is both heavily depended on and frequently changed is the
+  finding; a hub that rarely changes is earned stability. In code without
+  abstract classes (scripts, duck typing) A is near 0 everywhere, so D only
+  mirrors I and this volatility check carries the verdict.
+- Skip `isolated (no edges)` components: standalone entry points, not
+  findings.
 - Check the extractor produced the expected graph before relying on the
   metrics. When a result surprises you, look for missing and spurious edges.
 
