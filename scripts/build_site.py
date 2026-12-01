@@ -38,7 +38,11 @@ def build_site(output: Path, *, dry_run: bool = False) -> None:
         if counts[category]
     )
     source = REPO_ROOT / "site"
-    page = Template((source / "index.html").read_text(encoding="utf-8")).substitute(
+    template = source / "index.html"
+    output_page = output / "index.html"
+    if output_page.exists() and output_page.samefile(template):
+        raise ValueError("Choose an output directory that does not overwrite the source template.")
+    page = Template(template.read_text(encoding="utf-8")).substitute(
         skill_count=len(skills),
         category_count=sum(count > 0 for count in counts.values()),
         filters="\n".join(filters),
@@ -47,7 +51,7 @@ def build_site(output: Path, *, dry_run: bool = False) -> None:
     if dry_run:
         return
     output.mkdir(parents=True, exist_ok=True)
-    (output / "index.html").write_text(page, encoding="utf-8")
+    output_page.write_text(page, encoding="utf-8")
     for asset in ("style.css", "app.js", "favicon.svg"):
         shutil.copyfile(source / asset, output / asset)
 

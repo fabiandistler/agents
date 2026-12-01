@@ -4,10 +4,11 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from shutil import copytree
 from unittest.mock import patch
 
 from build_site import build_site
-from catalogue import load_catalogue
+from catalogue import REPO_ROOT, load_catalogue
 
 
 class SiteBuildTests(unittest.TestCase):
@@ -43,3 +44,16 @@ class SiteBuildTests(unittest.TestCase):
     def test_dry_run_creates_no_output(self):
         build_site(self.output, dry_run=True)
         self.assertFalse(self.output.exists())
+
+    def test_build_rejects_output_pointing_to_source_template(self):
+        source = copytree(REPO_ROOT / "site", self.output.parent / "site")
+        template = source / "index.html"
+        original = template.read_bytes()
+        self.output.symlink_to(source, target_is_directory=True)
+        with patch("build_site.REPO_ROOT", self.output.parent):
+            for output in (source, self.output):
+                for dry_run in (True, False):
+                    with self.subTest(output=output, dry_run=dry_run):
+                        with self.assertRaisesRegex(ValueError, "source template"):
+                            build_site(output, dry_run=dry_run)
+                        self.assertEqual(template.read_bytes(), original)

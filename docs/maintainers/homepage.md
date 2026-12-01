@@ -12,6 +12,7 @@ python3 -m http.server 8000 --directory _site
 ```
 
 Open `http://localhost:8000`. Edit `site/` for layout, styles, and interactions.
+Build into a separate directory such as `_site/` so the source template stays intact.
 Skill cards and category counts come from `skills.json`; update the skill
 sources and regenerate the manifest rather than editing the generated HTML.
 Search and agent selection enhance the page; all skills and install commands
