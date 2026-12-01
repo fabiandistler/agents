@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Shareable catalogue filters</title>
+<link rel="icon" href="data:,">
+<output>pending</output>
+<script>
+  function verify(frame) {
+    const page = frame.contentDocument;
+    const search = page.querySelector("#skill-search");
+    const visible = () => [...page.querySelectorAll(".skill-card:not([hidden])")];
+    const url = () => new URL(frame.contentWindow.location.href);
+    const check = (condition, message) => { if (!condition) throw new Error(message); };
+    try {
+      check(search.value === "architecture", "Restore the search");
+      check(visible().length > 0 && visible().every(card => card.dataset.category === "architecture"), "Restore the category");
+      check(parseInt(page.querySelector("#skill-count").textContent, 10) === visible().length, "Restore the count");
+      search.value = "no match & no + match";
+      search.dispatchEvent(new Event("input"));
+      check(url().searchParams.get("q") === search.value, "Encode the edited search");
+      page.querySelector("#reset-filters").click();
+      check(!url().searchParams.has("q") && !url().searchParams.has("category"), "Remove cleared filters");
+      check(url().hash === "#catalogue" && url().searchParams.get("lang") === "en", "Keep unrelated URL state");
+      check(visible().length === page.querySelectorAll(".skill-card").length, "Restore all cards");
+      page.querySelector('[data-category-filter="architecture"]').click();
+      check(url().searchParams.get("category") === "architecture", "Share category changes");
+      frame.contentWindow.history.replaceState(null, "", "?category=unknown");
+      frame.contentWindow.dispatchEvent(new PopStateEvent("popstate"));
+      check(visible().length === page.querySelectorAll(".skill-card").length, "Unknown categories show all cards");
+      document.querySelector("output").textContent = "passed";
+    } catch (error) {
+      document.querySelector("output").textContent = error.message;
+    }
+  }
+</script>
+<iframe title="Catalogue" src="index.html?lang=en&amp;q=architecture&amp;category=architecture#catalogue" onload="verify(this)"></iframe>
