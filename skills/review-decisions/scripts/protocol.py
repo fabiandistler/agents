@@ -32,7 +32,6 @@ import json
 import os
 import re
 import sys
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -41,16 +40,20 @@ from urllib.parse import urlsplit
 import cli
 import comments
 from cli import ScriptError, git
-
-ANSWERS = {"ok", "change", "later"}
-CLOSING = "Review decisions settled, no defect review."
-CARD = re.compile(r"^## Card (\d+)\b")
-ANSWER = re.compile(r"^- Answer:[ \t]*(\S*)[ \t]*$")
-DRAFT = re.compile(r"^- Draft comment:[ \t]*(.*)$")
-MOOT = re.compile(r"^- Not reviewed:[ \t]*moot\b")
-CONTINUATION = re.compile(r"^[ \t]+(\S.*?)[ \t]*$")
-ANCHOR = "- Anchor: "
-POSTED = "- Posted: "
+from protocol_text import (
+    ANSWERS,
+    CARD,
+    CLOSING,
+    POSTED,
+    Card,
+    append_to_cards,
+    finish,
+    is_closed,
+    read_cards,
+    read_json,
+    render_card,
+    render_field,
+)
 
 
 def state_home() -> Path:
@@ -77,62 +80,6 @@ def new_protocol_path(repo: Path) -> Path:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     slug = re.sub(r"[^A-Za-z0-9._-]+", "-", ref).strip("-")
     return directory / f"{slug}-{stamp}.md"
-
-
-@dataclass
-class Card:
-    answer: str | None = None
-    draft: list[str] = field(default_factory=list)
-    moot: bool = False
-    anchor: tuple[str, int] | None = None
-
-
-def read_cards(text: str) -> dict[int, Card]:
-    """Map each card number to what the protocol records for it."""
-    cards: dict[int, Card] = {}
-    number = 0
-    in_draft = False
-    for line in text.splitlines():
-        if in_draft:
-            if line.startswith("  "):
-                cards[number].draft.append(line[2:])
-                continue
-            if continuation := CONTINUATION.match(line):
-                cards[number].draft.append(continuation[1])
-                continue
-        in_draft = False
-        heading = CARD.match(line)
-        if heading:
-            number = int(heading.group(1))
-            cards[number] = Card()
-            continue
-        if number not in cards:
-            continue
-        answer = ANSWER.match(line)
-        if answer:
-            value = answer.group(1)
-            if value and value not in ANSWERS:
-                raise ScriptError(3, f"card {number}: answer must be one of ok, change, later")
-            cards[number].answer = value or None
-            continue
-        if line.startswith(ANCHOR):
-            anchor = read_json(line.removeprefix(ANCHOR), "anchor")
-            if not isinstance(anchor, dict) or not valid_anchor(
-                anchor.get("path"), anchor.get("line")
-            ):
-                raise ScriptError(3, f"card {number}: invalid anchor")
-            cards[number].anchor = anchor["path"], anchor["line"]
-            continue
-        if MOOT.match(line):
-            cards[number].moot = True
-            continue
-        draft = DRAFT.match(line)
-        if draft:
-            cards[number].draft = [draft.group(1)] if draft.group(1) else []
-            in_draft = True
-    if not cards:
-        raise ScriptError(3, "no `## Card <n>` headings found")
-    return cards
 
 
 def resume_state(text: str) -> dict:
@@ -280,10 +227,6 @@ def close_protocol(text: str, moot_remaining: bool) -> str:
     return finish(text)
 
 
-def finish(text: str) -> str:
-    return text.rstrip("\n") + "\n\n" + CLOSING + "\n"
-
-
 def record_post(text: str, target: str) -> str:
     if not is_closed(text):
         raise ScriptError(3, "close the protocol before recording a post")
@@ -306,83 +249,15 @@ def record_post(text: str, target: str) -> str:
     return finish(f"{before_close}\n\n{POSTED}{timestamp} {target}")
 
 
-def valid_anchor(path, line) -> bool:
-    return isinstance(path, str) and bool(path) and type(line) is int and line > 0
-
-
-def is_closed(text: str) -> bool:
-    lines = text.rstrip("\n").splitlines()
-    return bool(lines) and lines[-1] == CLOSING
-
-
 def ensure_open(text: str) -> None:
     if is_closed(text):
         raise ScriptError(3, "protocol is already closed")
-
-
-def read_json(text: str, label: str):
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        raise ScriptError(3, f"{label} must contain valid JSON") from None
 
 
 def load_json(path: Path):
     if not path.is_file():
         raise ScriptError(2, "card JSON file not found")
     return read_json(path.read_text(encoding="utf-8"), "card file")
-
-
-def render_field(label: str, text: str) -> str:
-    if not isinstance(text, str):
-        raise ScriptError(3, "protocol field values must be text")
-    lines = text.splitlines() or [""]
-    marker = f"- {label}: " if label else "- "
-    return "\n".join([marker + lines[0], *("  " + line for line in lines[1:])])
-
-
-def render_card(card: dict, number: int, total: int) -> str:
-    if not isinstance(card, dict) or not isinstance(card.get("location"), str):
-        raise ScriptError(3, f"card {number}: missing location text")
-    fields = [f"## Card {number} of {total}", "", render_field("Location", card["location"])]
-    path, line = card.get("location_path"), card.get("location_line")
-    if card.get("location_verified") is True and card.get("location_changed") is True:
-        if not valid_anchor(path, line):
-            raise ScriptError(3, f"card {number}: invalid anchor")
-        fields.append(ANCHOR + json.dumps({"path": path, "line": line}))
-    for key, label in (
-        ("category", "Category"),
-        ("criterion", "Criterion"),
-        ("chosen", "Chosen"),
-        ("cost_to_undo", "Cost to undo after merge"),
-        ("lean", "Lean"),
-        ("depends_on", "Depends on"),
-        ("location_reason", "Location unverified"),
-    ):
-        if card.get(key):
-            fields.append(render_field(label, card[key]))
-    if card.get("nearest_line") is not None:
-        fields.append(render_field("Nearest changed line", str(card["nearest_line"])))
-    if card.get("unchecked_across_batches"):
-        fields.append("- Unchecked across batches")
-    return "\n".join(fields)
-
-
-def append_to_cards(text: str, entries: dict[int, list[str]]) -> str:
-    lines = text.rstrip("\n").splitlines()
-    sections = [
-        (index, int(match[1])) for index, line in enumerate(lines) if (match := CARD.match(line))
-    ]
-    end = len(lines)
-    for start, number in reversed(sections):
-        if entries.get(number):
-            while end > start + 1 and not lines[end - 1]:
-                end -= 1
-            entry_lines = "\n".join(entries[number]).splitlines()
-            if lines[end - len(entry_lines) : end] != entry_lines:
-                lines[end:end] = entry_lines
-        end = start
-    return "\n".join(lines) + "\n"
 
 
 def change_cards(text: str) -> list[Card]:
@@ -430,19 +305,43 @@ def command(args) -> None:
             end="\n" if args.json else "",
         )
         return
-    if args.command == "add-card":
-        updated = add_card(text, load_json(args.card_json), args.file_line)
-    elif args.command == "answer":
-        updated = answer_card(text, args.card, args.answer, args.draft, args.question, args.reply)
-    elif args.command == "close":
-        updated = close_protocol(text, args.moot_remaining)
-    else:  # record-post, the one subcommand argparse leaves
-        updated = record_post(text, args.target)
+    updated = EDITS[args.command](text, args)
     if updated != text:
         update_protocol(args.file, updated)
 
 
+# The subcommands that rewrite the protocol file.
+EDITS = {
+    "add-card": lambda text, args: add_card(text, load_json(args.card_json), args.file_line),
+    "answer": lambda text, args: answer_card(
+        text, args.card, args.answer, args.draft, args.question, args.reply
+    ),
+    "close": lambda text, args: close_protocol(text, args.moot_remaining),
+    "record-post": lambda text, args: record_post(text, args.target),
+}
+
+
 def main(argv: list[str]) -> int:
+    args = parse_args(argv)
+    return cli.run("protocol.py", lambda: command(args))
+
+
+def parse_args(argv: list[str]):
+    parser, answer = build_parser()
+    # Older argparse (3.9 included) fills the optional ANSWER together with FILE,
+    # so `answer FILE --card N ok` leaves `ok` unrecognized; take it from there.
+    args, unrecognized = parser.parse_known_args(argv)
+    if args.command == "answer" and args.answer is None and len(unrecognized) == 1:
+        args.answer = unrecognized.pop()
+        if args.answer not in ANSWERS:
+            answer.error(f"argument answer: invalid choice: {args.answer!r}")
+    if unrecognized:
+        parser.error(f"unrecognized arguments: {' '.join(unrecognized)}")
+    return args
+
+
+def build_parser():
+    """The parser, and its `answer` subparser for the Python 3.9 workaround."""
     parser = cli.parser(__doc__, "protocol.py")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("path").add_argument("--repo", required=True, type=Path)
@@ -471,16 +370,7 @@ def main(argv: list[str]) -> int:
     commands.add_parser("resume").add_argument("file", type=Path)
     for verb in (add, close, comment, post):
         verb.add_argument("file", type=Path)
-    # Older argparse (3.9 included) fills the optional ANSWER together with FILE,
-    # so `answer FILE --card N ok` leaves `ok` unrecognized; take it from there.
-    args, unrecognized = parser.parse_known_args(argv)
-    if args.command == "answer" and args.answer is None and len(unrecognized) == 1:
-        args.answer = unrecognized.pop()
-        if args.answer not in ANSWERS:
-            answer.error(f"argument answer: invalid choice: {args.answer!r}")
-    if unrecognized:
-        parser.error(f"unrecognized arguments: {' '.join(unrecognized)}")
-    return cli.run("protocol.py", lambda: command(args))
+    return parser, answer
 
 
 if __name__ == "__main__":
