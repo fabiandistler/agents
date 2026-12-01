@@ -1,5 +1,6 @@
 """Homepage build contracts: complete catalogue, safe rendering, portable assets."""
 
+import re
 import tempfile
 import unittest
 from dataclasses import replace
@@ -31,6 +32,20 @@ class SiteBuildTests(unittest.TestCase):
         )
         build_site(self.output)
         self.assertEqual(page, (self.output / "index.html").read_text(encoding="utf-8"))
+
+    def test_homepage_links_to_existing_instructions_and_guides(self):
+        build_site(self.output)
+        page = (self.output / "index.html").read_text(encoding="utf-8")
+        repository_links = re.findall(
+            r'href="https://github\.com/fabiandistler/agents/(blob|tree)/main/([^"#]+)(?:#[^"]*)?"',
+            page,
+        )
+        self.assertIn(("blob", "docs/usage.md"), repository_links)
+        self.assertIn(("tree", "instructions"), repository_links)
+        for kind, path in repository_links:
+            with self.subTest(path=path):
+                target = REPO_ROOT / path
+                self.assertTrue(target.is_file() if kind == "blob" else target.is_dir())
 
     def test_manifest_text_cannot_become_markup_or_template_source(self):
         skill = replace(load_catalogue()[0], summary='<script>alert("x")</script> $skill_count')
