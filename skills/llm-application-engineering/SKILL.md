@@ -4,7 +4,7 @@ category: ai-ml
 environments: coding
 description: "Engineers LLM applications: fixing bad output (prompting, RAG, finetuning), evals and LLM judges, agents and tools, guardrails, and production monitoring. Use when building or debugging an app on top of an LLM."
 metadata:
-  version: "2.0"
+  version: "2.1"
 ---
 
 # LLM Application Engineering
@@ -21,7 +21,7 @@ metadata:
 Open the file for the topic you are implementing:
 
 - [`references/evaluation.md`](references/evaluation.md): eval harness, LLM judges, agent evaluation, rollout experiments, production metrics and implicit feedback.
-- [`references/agents-and-tools.md`](references/agents-and-tools.md): tool design, orchestration, context and retrieval, autonomy and escalation. When designing SQL access, also read [Access and authorization](references/security.md#access-and-authorization) for database grants.
+- [`references/agents-and-tools.md`](references/agents-and-tools.md): tool design, orchestration, context and retrieval, autonomy and escalation. When designing RAG over internal documents or SQL access, also read [Access and authorization](references/security.md#access-and-authorization): retrieval filters by the user's permissions, databases use grants.
 - [`references/security.md`](references/security.md): guardrails, access and authorization, sandboxing, log redaction, red-teaming.
 - [`references/adaptation-and-serving.md`](references/adaptation-and-serving.md): prompting, finetuning, training data, serving, cost caps.
 - [`references/result-surface.md`](references/result-surface.md): any UI that shows model output (confidence, attribution, corrections, AI labelling, blocked output). For irreversible actions, apply the approval gate in [Access and authorization](references/security.md#access-and-authorization).
@@ -113,6 +113,10 @@ The following dependencies apply only when both steps are present.
 
 - Output checks for hallucination compare the answer against the retrieved
   context, so they need the context layer of step 1.
+- Do not defer authorization to the guardrails of step 2: retrieval in step 1
+  filters documents by the end user's permissions before they enter the
+  context, because no prompt instruction or output filter keeps a retrieved
+  document from the user who asked.
 - When a router or gateway is added, enforce guardrails in front of it or in
   the gateway, so every model it can route to is covered, including the
   cheaper ones.
