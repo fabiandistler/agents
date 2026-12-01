@@ -18,14 +18,34 @@ function filterSkills() {
   }
 }
 
-search.addEventListener("input", filterSkills);
+function restoreFilters() {
+  const params = new URLSearchParams(location.search);
+  search.value = params.get("q") || "";
+  const requested = params.get("category");
+  activeCategory = categories.some(button => button.dataset.categoryFilter === requested) ? requested : "all";
+  filterSkills();
+}
+
+function updateFilters() {
+  filterSkills();
+  if (location.protocol === "file:") return;
+  const url = new URL(location.href);
+  if (search.value) url.searchParams.set("q", search.value);
+  else url.searchParams.delete("q");
+  if (activeCategory !== "all") url.searchParams.set("category", activeCategory);
+  else url.searchParams.delete("category");
+  history.replaceState(history.state, "", url);
+}
+
+window.addEventListener("popstate", restoreFilters);
+search.addEventListener("input", updateFilters);
 for (const button of categories) {
-  button.addEventListener("click", () => { activeCategory = button.dataset.categoryFilter; filterSkills(); });
+  button.addEventListener("click", () => { activeCategory = button.dataset.categoryFilter; updateFilters(); });
 }
 document.querySelector("#reset-filters").addEventListener("click", () => {
   search.value = "";
   activeCategory = "all";
-  filterSkills();
+  updateFilters();
   search.focus();
 });
 document.addEventListener("keydown", (event) => {
@@ -63,4 +83,4 @@ for (const button of document.querySelectorAll("[data-copy]")) {
 }
 for (const id of ["category-filters", "search-controls", "agent-picker"]) document.getElementById(id).hidden = false;
 selectAgent("claude");
-filterSkills();
+restoreFilters();
