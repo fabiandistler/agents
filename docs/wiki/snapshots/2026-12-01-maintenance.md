@@ -16,6 +16,8 @@ This page records the work in the public repositories.
   and category from the URL. A Chrome test verified sharing, editing, and
   resetting filters. Five build tests passed on 2026-12-01.
 
+[agents PR #1076](https://github.com/fabiandistler/agents/pull/1076)
+
 ## repo-maintenance
 
 - At `fabiandistler/repo-maintenance@5488e48`, the December catalog
@@ -26,4 +28,4 @@ This page records the work in the public repositories.
   report references. On 2026-12-01, all twelve explicit references passed.
   The Python suite passed 276 tests with one skip.
 
-[repo-maintenance PR #226](https://github.com/fabiandistler/repo-maintenance/pull/226)
+[repo-maintenance PR #227](https://github.com/fabiandistler/repo-maintenance/pull/227)
