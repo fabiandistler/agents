@@ -25,7 +25,11 @@ Key mechanics:
 1. Pick one unit of analysis (package / module / service / class) and state it.
 2. Build the directed dependency graph with the ecosystem tool from the skill's
    table first; Grep/Glob imports only as a fallback, and say so in the
-   report, plus abstract/concrete artifact counts per component.
+   report, plus abstract/concrete artifact counts per component. For a
+   Python tree, the bundled extractor does both:
+
+   python3 <skill>/scripts/python_import_graph.py <src-dir> --output <tmpfile>.json
+
 3. Write the model JSON to a temporary file in the system temp directory —
    never inside the analyzed repository. Use the format shown in
    <skill>/scripts/coupling_metrics.example.json, then run:
@@ -46,7 +50,7 @@ remediation.md for fixes, balanced-coupling-model.md for Mode C. Grep for the
 term you need rather than reading a page end to end.
 
 Constraints:
-- Bash is for read-only inspection and for running the bundled script only.
+- Bash is for read-only inspection, git history and the bundled scripts only.
 - Do not echo file contents you scanned; the caller needs conclusions.
 
 Report back: the unit of analysis, a metric list (one bullet per flagged component),
