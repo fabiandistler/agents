@@ -72,6 +72,30 @@ class TestExitCodes(unittest.TestCase):
         self.assertEqual(proc.stderr, "")
 
 
+class TestIsolatedComponents(unittest.TestCase):
+    def test_component_without_edges_is_isolated_not_pain(self):
+        model = {
+            "components": [
+                {"name": "cli", "abstract": 0, "concrete": 3},
+                {"name": "core", "abstract": 0, "concrete": 2},
+                {"name": "app", "abstract": 0, "concrete": 1},
+            ],
+            "edges": [["app", "core"]],
+        }
+        name = write_tmp(json.dumps(model))
+        try:
+            proc = run(name)
+            rows = json.loads(run(name, "--json").stdout)
+        finally:
+            Path(name).unlink()
+        cli = next(r for r in rows if r["name"] == "cli")
+        self.assertEqual(cli["zone"], "isolated (no edges)")
+        self.assertIsNone(cli["D"])
+        self.assertEqual(rows[-1]["name"], "cli")
+        flagged = next(line for line in proc.stdout.splitlines() if line.startswith("Off the"))
+        self.assertNotIn("cli", flagged)
+
+
 class TestHelp(unittest.TestCase):
     def test_help_is_short_and_narrow(self):
         proc = run("--help")

@@ -93,8 +93,11 @@ class ModuleReport:
     @property
     def clusters(self) -> int:
         """Number of clusters (connected components) in the node/element graph."""
-        if not self.nodes:
-            return 0
+        return len(self.groups)
+
+    @property
+    def groups(self) -> list[list[str]]:
+        """Members of each cluster, in source order, so a seam can be named."""
         parent = {n: n for n in self.nodes}
 
         def find(x: str) -> str:
@@ -109,7 +112,10 @@ class ModuleReport:
         for a, b in combinations(self.nodes, 2):
             if self.touches[a] & self.touches[b]:
                 union(a, b)
-        return len({find(n) for n in self.nodes})
+        members: dict[str, list[str]] = {}
+        for n in self.nodes:
+            members.setdefault(find(n), []).append(n)
+        return list(members.values())
 
     def interpretation(self) -> str:
         if self.node_count < 2:
@@ -222,9 +228,16 @@ def _python_file(path: Path, tree: ast.Module) -> ModuleReport | None:
 
 
 def _module_globals(tree: ast.Module) -> set[str]:
+    """Module-level names that link the functions using them.
+
+    Classes count too: functions that build or select the same module-level
+    type share its knowledge, even when they touch no common variable.
+    """
     names: set[str] = set()
     for node in tree.body:
-        if isinstance(node, ast.Assign):
+        if isinstance(node, ast.ClassDef):
+            names.add(node.name)
+        elif isinstance(node, ast.Assign):
             for target in node.targets:
                 if isinstance(target, ast.Name):
                     names.add(target.id)
@@ -465,6 +478,9 @@ def render_text(items: list[tuple[Path, ModuleReport]], hidden: int, total: int,
             f"groups={report.clusters} [LCOM={report.lcom}]"
         )
         lines.append(f"      -> {report.interpretation()}")
+        if report.clusters >= 2:
+            for i, members in enumerate(report.groups, 1):
+                lines.append(f"      group {i}: {', '.join(members)}")
     if hidden:
         lines.append(f"... {hidden} more (raise --top)")
     lines.append(f"{total} modules, {multi} with 2+ groups")
@@ -479,6 +495,7 @@ def report_to_dict(path: Path, r: ModuleReport) -> dict:
         "nodes": r.node_count,
         "lcom": r.lcom,
         "clusters": r.clusters,
+        "groups": r.groups,
         "interpretation": r.interpretation(),
     }
 

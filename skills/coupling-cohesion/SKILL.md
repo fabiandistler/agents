@@ -42,7 +42,7 @@ classic failure shapes live in
 
 - "Is this `utils.py` a grab-bag — split it or leave it?"
 - "Which of our packages sit in the Zone of Pain?"
-- "Is it OK that the billing service reads the shared customer entity?"
+- "Is it OK that the billing module reads the shared customer entity?"
 
 **Not for:** a single function's cyclomatic complexity, first-time topology
 choices (route to `members/architecture-pattern-advisor/SKILL.md`), or
