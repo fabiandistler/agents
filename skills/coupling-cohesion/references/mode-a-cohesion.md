@@ -32,8 +32,9 @@ coincidental); definitions and health judgments live in
 ### 1. Scope the unit
 
 Decide what the "module" is for this analysis: a class, a single file, a
-package directory. Cohesion is scale-agnostic — the same questions apply at each
-level, so be explicit about which one you are judging.
+package directory, or a set of sibling modules ("did we over-split?").
+Cohesion is scale-agnostic — the same questions apply at each level, so be
+explicit about which one you are judging.
 
 ### 2. Inventory the parts and what binds them
 
@@ -41,6 +42,24 @@ List the parts (methods, or top-level functions) and, for each, the data it
 touches — fields for a class; shared module-level symbols or called siblings for
 a file of functions. You are building a mental graph: which parts are connected,
 and through what.
+
+### 2b. Map where each piece of knowledge lives
+
+Name the pieces of knowledge the unit holds — a schema or record shape, a
+business rule, a vocabulary of allowed values, an external format — and
+grep for each one outside the unit. LCOM cannot see this, and it is often
+the real finding:
+
+- **One piece of knowledge in several modules** (the same field checks, a
+  copied constant, a restated enum): the cut is wrong even if every module
+  looks cohesive on its own. Name the one owner it should move to.
+- **Several pieces of knowledge in one module** (a "response" module that
+  also holds the input-context checks): split by knowledge, not by size.
+
+For a set of sibling modules, this map is the main evidence: a split is
+sensible when each module owns its knowledge end to end, and too fine when
+the modules have to change together for one rule. Also check who else
+imports each module: one reused by other callers has earned its seam.
 
 ### 3. Classify the dominant cohesion type
 
@@ -61,12 +80,16 @@ It reports, per class and per file, worst first (capped at `--top`, default
 20, with a summary line): **groups** (independent clusters over shared fields
 or calls — 1 group hangs together regardless of score, 2+ groups is a split
 candidate with a named seam; the raw lack-of-cohesion score appears only
-bracketed as `[LCOM=<n>]`).
+bracketed as `[LCOM=<n>]`). For a split candidate it lists each group's
+members (`--json` carries them as `groups`), so the seam has names.
 
 Use LCOM groups as structural evidence. A constructor or cache can mask a
-seam, and a high score can point to pieces that would recouple. Apply steps
-5–6 and the reference's "What LCOM cannot tell you." For tiny units or where
-the script does not fit, rely on steps 2–3.
+seam, and a high score can point to pieces that would recouple. A
+single-function group linked to the rest only by the data it is handed
+(not by a shared module symbol) is usually not a seam. Apply steps 5–6 and
+the reference's "What LCOM cannot tell you." For tiny units or where the
+script does not fit, rely on steps 2–3. For a set of sibling modules, the
+step-2b map outranks per-file LCOM.
 
 ### 5. Apply the trade-off questions before recommending a split
 
