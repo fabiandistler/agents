@@ -219,8 +219,18 @@ run `python3 scripts/protocol.py init --repo <repo-root> --base <base-ref>
 --cards <cards.json>`. Repeat `--file-line` for the file labels and
 `--header-line` for the input files (including `inputs.json`), unchecked
 inputs and reasons, a `conflicts` or `unknown` merge status, deviation
-status, and batch notes. Print the path it
-returns. On exit 4 set `XDG_STATE_HOME` outside the repository and retry.
+status, and batch notes, and pass the overview as you will show it (see
+Cards) as one `--overview` argument. Print the path it returns. On exit 4 set
+`XDG_STATE_HOME` outside the repository and retry.
+
+The protocol is for the reviewer to read later: it holds the overview and
+each card exactly as shown, followed by the answers. The script keeps the
+classifier notes, anchors, file labels and input lines in HTML comments, which
+a Markdown viewer hides. Each time you show a card, run `python3
+scripts/protocol.py show FILE --card N --text <card>` with the card's Markdown
+as one argument; showing it again after a question replaces the text. A
+protocol written before this command existed rejects it with exit 3; go on
+without it.
 
 Record each answer as it is given with `python3 scripts/protocol.py answer
 FILE --card N ok|change|later`. Supply the draft as one `--draft` argument

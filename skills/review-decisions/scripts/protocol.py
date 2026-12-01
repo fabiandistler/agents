@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Manage the review-decisions Markdown protocol outside the repository.
 
-usage: protocol.py {path,init,add-card,answer,resume,close,comment,record-post} ...
+usage: protocol.py {path,init,add-card,show,answer,resume,close,comment,record-post} ...
 
   path --repo DIR  Print a new path under XDG_STATE_HOME (default ~/.local/state).
-  init --repo DIR --base REF --cards FILE [--header-line TEXT] [--file-line TEXT]
-                   Write the merged queue in input order. Both line flags repeat.
+  init --repo DIR --base REF --cards FILE [--overview MD] [--header-line T] [--file-line T]
+                   Write the overview and the merged queue. Both line flags repeat.
   add-card FILE --card-json CARD --file-line TEXT
                    Add a card from a single JSON object and update its file entry.
+  show FILE --card N --text MD  Record the card as shown; replaces an earlier text.
   answer FILE --card N [ok|change|later] [--draft TEXT] [--question TEXT --reply TEXT]
                    Record a decision or a question and reply. Pass multiline text as one argument.
   resume FILE      Print JSON with card count, next unanswered, later and closed.
-  close FILE [--moot-remaining]
-                   Mark the review settled. Use the flag after confirmed early stop.
+  close FILE [--moot-remaining]  Mark settled; the flag only after a confirmed early stop.
   comment FILE [--json]
                    Print combined text, or JSON with line comments, summary and footer.
   record-post FILE --target URL
@@ -44,15 +44,24 @@ from protocol_text import (
     ANSWERS,
     CARD,
     CLOSING,
+    COMMENT_END,
+    FILES,
+    HIDDEN_ANCHOR,
+    NOTES,
     POSTED,
     Card,
+    Overview,
     append_to_cards,
+    card_number,
     finish,
+    hidden_line,
     is_closed,
     read_cards,
     read_json,
     render_card,
     render_field,
+    renumber,
+    shown_text,
 )
 
 
@@ -96,9 +105,7 @@ def resume_state(text: str) -> dict:
     }
 
 
-def init_protocol(
-    repo: Path, base: str, queue_file: Path, headers: list[str], files: list[str]
-) -> Path:
+def init_protocol(repo: Path, base: str, queue_file: Path, overview: Overview) -> Path:
     queue = load_json(queue_file)
     if (
         not isinstance(queue, dict)
@@ -116,16 +123,11 @@ def init_protocol(
         render_field("Repository", str(repo.resolve())),
         render_field("Base", base),
         render_field("Head", head.strip()) if head else "",
-        *(render_field("Input", line) for line in headers),
         "",
         "A defect review was not run.",
         "The code-review skill was not run; this review does not depend on it.",
     ]
-    file_lines = files or queue.get("files", [])
-    if not isinstance(file_lines, list):
-        raise ScriptError(3, "files must be a list")
-    if file_lines:
-        header.extend(["", "Files:", *(render_field("", line) for line in file_lines)])
+    header.extend(overview.render(queue.get("files", [])))
     text = "\n".join(header) + "\n\n" + "\n\n".join(sections) + "\n"
     try:
         with path.open("x", encoding="utf-8") as protocol:
@@ -147,13 +149,20 @@ def add_card(text: str, card: dict, file_line: str) -> str:
     lines = text.rstrip("\n").splitlines()
     first_card = next(index for index, line in enumerate(lines) if CARD.match(line))
     header, cards = lines[:first_card], lines[first_card:]
-    if "Files:" not in header:
-        header.extend(["Files:", ""])
-    start = header.index("Files:") + 1
-    end = next((index for index in range(start, len(header)) if not header[index]), len(header))
-    entry = render_field("", file_line)
-    current_card = render_card(card, total - 1, total - 1)
-    if entry in header[start:end] and f"\n{current_card}\n" in text:
+    # `Files:` up to a blank line is the file list of older protocols.
+    marker = next((line for line in (FILES, "Files:") if line in header), None)
+    if marker is None:
+        marker = FILES
+        header.extend([FILES, COMMENT_END, ""])
+    start = header.index(marker) + 1
+    block_end = COMMENT_END if marker == FILES else ""
+    end = next(
+        (index for index in range(start, len(header)) if header[index] == block_end), len(header)
+    )
+    entry = hidden_line(render_field("", file_line))
+    # A shown text may sit between the marker and the notes, so match them apart.
+    marker_line, _, notes = render_card(card, total - 1, total - 1).partition("\n")
+    if entry in header[start:end] and marker_line in text and f"\n{notes}\n" in text:
         return text
     files = [
         line
@@ -161,10 +170,31 @@ def add_card(text: str, card: dict, file_line: str) -> str:
         if line != f"- {path}" and not line.startswith(f"- {path}: ")
     ]
     header[start:end] = [*files, entry]
-    cards = [
-        f"## Card {match[1]} of {total}" if (match := CARD.match(line)) else line for line in cards
-    ]
+    cards = [renumber(line, total) for line in cards]
     return "\n".join([*header, *cards, "", section, ""])
+
+
+def show_card(text: str, number: int, shown: str) -> str:
+    """Put the card text as shown right under the card's marker, replacing an earlier one."""
+    ensure_open(text)
+    card = read_cards(text).get(number)
+    if card is None or card.moot:
+        raise ScriptError(3, f"card {number}: no open card at this number")
+    lines = text.rstrip("\n").splitlines()
+    start = next(
+        index
+        for index, line in enumerate(lines)
+        if (match := CARD.match(line)) and card_number(match) == number
+    )
+    if not lines[start].startswith("<!-- "):
+        raise ScriptError(3, f"card {number}: protocol predates shown card text")
+    end = next(
+        index
+        for index in range(start + 1, len(lines))
+        if lines[index] == NOTES or HIDDEN_ANCHOR.match(lines[index])
+    )
+    lines[start + 1 : end] = ["", *shown_text(shown).splitlines(), ""]
+    return "\n".join(lines) + "\n"
 
 
 def answer_card(
@@ -289,7 +319,8 @@ def command(args) -> None:
         print(new_protocol_path(args.repo))
         return
     if args.command == "init":
-        print(init_protocol(args.repo, args.base, args.cards, args.header_line, args.file_line))
+        overview = Overview(args.overview, args.header_line, args.file_line)
+        print(init_protocol(args.repo, args.base, args.cards, overview))
         return
     if not args.file.is_file():
         raise ScriptError(2, "protocol file not found")
@@ -313,6 +344,7 @@ def command(args) -> None:
 # The subcommands that rewrite the protocol file.
 EDITS = {
     "add-card": lambda text, args: add_card(text, load_json(args.card_json), args.file_line),
+    "show": lambda text, args: show_card(text, args.card, args.text),
     "answer": lambda text, args: answer_card(
         text, args.card, args.answer, args.draft, args.question, args.reply
     ),
@@ -349,11 +381,15 @@ def build_parser():
     init.add_argument("--repo", required=True, type=Path)
     init.add_argument("--base", required=True)
     init.add_argument("--cards", required=True, type=Path)
+    init.add_argument("--overview")
     init.add_argument("--header-line", action="append", default=[])
     init.add_argument("--file-line", action="append", default=[])
     add = commands.add_parser("add-card")
     add.add_argument("--card-json", required=True, type=Path)
     add.add_argument("--file-line", required=True)
+    show = commands.add_parser("show")
+    show.add_argument("--card", required=True, type=int)
+    show.add_argument("--text", required=True)
     answer = commands.add_parser("answer")
     answer.add_argument("file", type=Path)
     answer.add_argument("--card", required=True, type=int)
@@ -368,7 +404,7 @@ def build_parser():
     post = commands.add_parser("record-post")
     post.add_argument("--target", required=True)
     commands.add_parser("resume").add_argument("file", type=Path)
-    for verb in (add, close, comment, post):
+    for verb in (add, show, close, comment, post):
         verb.add_argument("file", type=Path)
     return parser, answer
 
