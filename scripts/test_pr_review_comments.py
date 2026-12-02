@@ -8,7 +8,8 @@ import pr_review_claude
 import pr_review_comments as comments
 import pytest
 from factory_handoff import WORKFLOW_BOT_LOGIN
-from pr_review_testkit import base_context, overfull_context, run_cli, user_payload, write_context
+from pr_context_testkit import make_context
+from pr_review_testkit import overfull_context, pinned_context, run_cli, user_payload, write_context
 
 # The base content follows the diff; the base context has one base file.
 END_OF_BASE = "=== end docs/review.md ==="
@@ -19,7 +20,7 @@ def comment(body: str, association: str = "MEMBER", author: str = "maintainer") 
 
 
 def build(*entries: dict, **overrides: object) -> tuple[dict, pr_review.InputCoverage]:
-    return pr_review.build_request(base_context(comments=list(entries), **overrides))
+    return pr_review.build_request(pinned_context(comments=list(entries), **overrides))
 
 
 @pytest.mark.parametrize("association", ["OWNER", "MEMBER", "COLLABORATOR"])
@@ -142,9 +143,9 @@ def test_comment_text_reaches_the_user_message_only():
 )
 def test_a_malformed_comments_field_is_rejected_with_exit_three(tmp_path, field):
     with pytest.raises(pr_review.ContextError):
-        pr_review.build_request(base_context(comments=field))
+        pr_review.build_request(make_context(comments=field))
     run = run_cli(
-        "--context", str(write_context(tmp_path, base_context(comments=field))), "--dry-run"
+        "--context", str(write_context(tmp_path, make_context(comments=field))), "--dry-run"
     )
     assert run.returncode == 3
     assert "comments" in run.stderr
