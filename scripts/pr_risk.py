@@ -12,11 +12,12 @@ from __future__ import annotations
 import os
 import re
 import sys
+from typing import TypeGuard
 
 import pr_cli
 import pr_github
 import pr_github_client
-from pr_context import FILE_STATUSES, is_line_count
+from pr_context import Finding, check_context, is_line_count
 
 SCHEMA_VERSION = 1
 
@@ -145,19 +146,27 @@ def _classify_path(path: str) -> tuple[str, str]:
     return best_risk, best_label
 
 
-def _malformed_fields(entry: dict) -> list[str]:
-    """Name the fields of one file entry the policy cannot rely on."""
-    malformed = [
-        field for field in ("additions", "deletions") if not is_line_count(entry.get(field))
-    ]
-    if entry.get("status") not in FILE_STATUSES:
-        malformed.append("status")
-    if not isinstance(entry.get("binary"), bool):
-        malformed.append("binary")
-    renamed_from = entry.get("renamed_from")
-    if renamed_from is not None and not (isinstance(renamed_from, str) and renamed_from):
-        malformed.append("renamed_from")
-    return malformed
+def _finding_reason(finding: Finding, context: dict) -> str:
+    """The high-risk reason for one finding of the shared context check."""
+    path = finding.path
+    if path == ("files",):
+        if context.get("files") is None:
+            return "unreadable-file-list: files is missing or null"
+        return "unreadable-file-list: files is not a list"
+    if path[0] == "files":
+        index = path[1]
+        if len(path) == 2 or path[2] == "path":
+            return f"unreadable-file-list: entry at index {index} has no path"
+        return f"unreadable-file-list: entry at index {index} has a malformed {path[2]}"
+    if path == ("diff_status",):
+        return "unreadable-diff: diff_status is not recognised"
+    if path in (("fork",), ("draft",)):
+        return f"unreadable-metadata: {path[0]} is not a boolean"
+    return f"unreadable-context: {finding}"
+
+
+def _has_path(entry: object) -> TypeGuard[dict]:
+    return isinstance(entry, dict) and isinstance(entry.get("path"), str) and bool(entry["path"])
 
 
 def raise_risk(current: str, candidate: str) -> str:
@@ -189,40 +198,24 @@ def classify_pull_request(context: dict) -> dict:
     """Classify one pull request from its changed files and metadata.
 
     Returns the decision JSON documented in the feature contract. An empty or
-    unreadable file list is high risk, never an error.
+    unreadable file list, or any finding of the shared
+    ``pr_context.check_context``, is high risk, never an error.
     """
     if not isinstance(context, dict):
         raise TypeError("context must be a mapping")
 
-    entries: list[dict] = []
-    reasons: list[str] = []
-    reasons_unreadable = False
+    findings = check_context(context)
+    reasons = [_finding_reason(finding, context) for finding in findings]
     raw_files = context.get("files")
-    if not isinstance(raw_files, list):
-        reasons_unreadable = True
-        if raw_files is None:
-            reasons.append("unreadable-file-list: files is missing or null")
-        else:
-            reasons.append("unreadable-file-list: files is not a list")
-    else:
-        for index, entry in enumerate(raw_files):
-            path = entry.get("path") if isinstance(entry, dict) else None
-            if not isinstance(path, str) or not path:
-                reasons_unreadable = True
-                reasons.append(f"unreadable-file-list: entry at index {index} has no path")
-                continue
-            for field in _malformed_fields(entry):
-                reasons_unreadable = True
-                reasons.append(
-                    f"unreadable-file-list: entry at index {index} has a malformed {field}"
-                )
-            entries.append(entry)
+    entries = (
+        [entry for entry in raw_files if _has_path(entry)] if isinstance(raw_files, list) else []
+    )
 
     additions = sum(_line_count(entry, "additions") for entry in entries)
     deletions = sum(_line_count(entry, "deletions") for entry in entries)
     changed_lines = additions + deletions
 
-    risk = HIGH if reasons_unreadable else LOW
+    risk = HIGH if findings else LOW
     if not entries:
         reasons.append("empty-file-list: no changed files")
         risk = HIGH
@@ -272,16 +265,9 @@ def classify_pull_request(context: dict) -> dict:
     if diff_status == "unavailable":
         reasons.append("unreadable-diff: GitHub returned no diff")
         risk = HIGH
-    elif diff_status not in ("complete", "truncated"):
-        reasons.append("unreadable-diff: diff_status is not recognised")
-        risk = HIGH
 
     fork = context.get("fork")
     draft = context.get("draft")
-    for field, flag in (("fork", fork), ("draft", draft)):
-        if not isinstance(flag, bool):
-            reasons.append(f"unreadable-metadata: {field} is not a boolean")
-            risk = HIGH
     if fork is True:
         reasons.append("fork: head repository differs from base")
         risk = HIGH
