@@ -49,6 +49,11 @@ def is_line_count(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
+def is_nonempty_string(value: object) -> bool:
+    """Whether ``value`` is a string with at least one character."""
+    return isinstance(value, str) and bool(value)
+
+
 def wants_base_content(entry: dict) -> bool:
     """Whether a changed-file entry is one whose base content the review is sent."""
     return entry.get("status") in {"modified", "renamed"} and not entry.get("binary")
@@ -144,10 +149,6 @@ def _is_positive_integer(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
-def _is_nonempty_string(value: object) -> bool:
-    return isinstance(value, str) and bool(value)
-
-
 def _is_repo(value: object) -> bool:
     return isinstance(value, str) and REPO_PATTERN.fullmatch(value) is not None
 
@@ -169,7 +170,7 @@ def _one_of(values: tuple[str, ...] | frozenset[str]) -> _Scalar:
 
 
 STRING = _Scalar("a string", _is_string)
-NONEMPTY_STRING = _Scalar("a non-empty string", _is_nonempty_string)
+NONEMPTY_STRING = _Scalar("a non-empty string", is_nonempty_string)
 BOOLEAN = _Scalar("a boolean", _is_boolean)
 
 _FILE_ENTRY = _Object(
@@ -180,7 +181,7 @@ _FILE_ENTRY = _Object(
         "deletions": _Scalar("a non-negative integer", is_line_count),
         "binary": BOOLEAN,
         "renamed_from": _Scalar(
-            "a non-empty string or null", lambda value: value is None or _is_nonempty_string(value)
+            "a non-empty string or null", lambda value: value is None or is_nonempty_string(value)
         ),
     }
 )
