@@ -180,8 +180,8 @@ and the secret scanner builds with the Go on `PATH` (prek downloads a
 toolchain only when none is found). Run `prek install` once and they fire on
 every commit; `check_all.sh` runs them too, so a skipped hook fails the build
 rather than landing on `main`. The same install adds a commit-msg hook that
-rejects subjects outside Conventional Commits and two pre-push hooks: one runs
-`check_all.sh` without its prek, mermaid and bats checks, the other runs just
+rejects subjects outside Conventional Commits, a `new-smells` commit hook,
+and two pre-push hooks: one runs `check_all.sh` without its prek, mermaid and bats checks, the other runs just
 the bats check (export `PYTHON=` as above, or the push stops with exit 4).
 A pre-push hook that passes `--skip-passed` skips its checks when
 `check_all.sh` just passed them on the tree being pushed. A run that exits 0
@@ -192,6 +192,13 @@ tree is `HEAD`'s and the pushed commit's (prek exports it as
 `PRE_COMMIT_TO_REF`), the work tree is still clean, and the stamp lists every
 check the hook selects; otherwise the checks run. A clean work tree ignores
 gitignored files, so the skip holds only for checks that read tracked content. CI never passes the flag.
+The `new-smells` hook runs `scripts/check_all.sh --only new-smells` when a commit
+stages a Python file, `.habit-hooks/accepted-findings.json` or `ruff.toml`, so a
+new design smell fails at the commit that adds it, with the same message as the
+check runner. In a checkout without the default branch the runner prints its
+`SKIP new-smells` line and the hook passes. It needs `PYTHON=` as the push gates
+do. Like every `check_all.sh` run on a dirty tree it removes the pass stamp; the
+commit changes `HEAD`'s tree, so that stamp could not cover the push anyway.
 The `check-file-tokens` hook blocks a commit that stages a text file over 5000
 tokens (bytes / 4, so over 20000 bytes) and prints how to split it along its
 seams; mark a generated file `linguist-generated` in `.gitattributes` instead.
