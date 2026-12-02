@@ -161,7 +161,11 @@ def _is_string_map(value: object) -> bool:
 def _one_of(values: tuple[str, ...] | frozenset[str]) -> _Scalar:
     # Sorted for a frozenset so the finding text is stable.
     listed = values if isinstance(values, tuple) else tuple(sorted(values))
-    return _Scalar(f"one of {', '.join(listed)}", lambda value: value in values)
+    # The str check comes first: ``in`` on a frozenset hashes the value, and a
+    # list or dict read from a file would raise instead of becoming a finding.
+    return _Scalar(
+        f"one of {', '.join(listed)}", lambda value: isinstance(value, str) and value in values
+    )
 
 
 STRING = _Scalar("a string", _is_string)

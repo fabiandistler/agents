@@ -246,6 +246,28 @@ def test_each_mistyped_field_is_one_finding_naming_it(field):
     assert [finding.path for finding in findings] == [(field,)]
 
 
+@pytest.mark.parametrize("value", [["open"], {"open": 1}], ids=["list", "dict"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        ("state",),
+        ("diff_status",),
+        ("files", 0, "status"),
+        ("linked_issues", 0, "status"),
+    ],
+)
+def test_unhashable_value_in_a_vocabulary_field_is_a_finding_not_an_error(path, value):
+    context = _valid()
+    target = context
+    for step in path[:-1]:
+        target = target[step]
+    target[path[-1]] = value
+
+    findings = pr_context.check_context(context)
+
+    assert [finding.path for finding in findings] == [path]
+
+
 def test_mergeable_accepts_a_boolean_or_null():
     for value in (True, False, None):
         assert pr_context.check_context(_valid(mergeable=value)) == []
