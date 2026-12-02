@@ -9,7 +9,13 @@ import pr_review_comments as comments
 import pytest
 from factory_handoff import WORKFLOW_BOT_LOGIN
 from pr_context_testkit import make_context
-from pr_review_testkit import overfull_context, pinned_context, run_cli, user_payload, write_context
+from pr_review_testkit import (
+    OVERFULL_CONTEXT_FIELDS,
+    REVIEW_SNAPSHOT_FIELDS,
+    run_cli,
+    user_payload,
+    write_context,
+)
 
 # The base content follows the diff; the base context has one base file.
 END_OF_BASE = "=== end docs/review.md ==="
@@ -20,7 +26,9 @@ def comment(body: str, association: str = "MEMBER", author: str = "maintainer") 
 
 
 def build(*entries: dict, **overrides: object) -> tuple[dict, pr_review.InputCoverage]:
-    return pr_review.build_request(pinned_context(comments=list(entries), **overrides))
+    return pr_review.build_request(
+        make_context(**(REVIEW_SNAPSHOT_FIELDS | {"comments": list(entries), **overrides}))
+    )
 
 
 @pytest.mark.parametrize("association", ["OWNER", "MEMBER", "COLLABORATOR"])
@@ -112,7 +120,7 @@ def test_newer_comments_win_the_room_and_the_dropped_ones_are_counted():
 
 
 def test_a_full_payload_leaves_no_room_for_comments_and_stays_in_budget():
-    context = overfull_context(comments=[comment("LATE-COMMENT")])
+    context = make_context(**(OVERFULL_CONTEXT_FIELDS | {"comments": [comment("LATE-COMMENT")]}))
     request, coverage = pr_review.build_request(context)
 
     assert coverage.partial is True

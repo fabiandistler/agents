@@ -8,9 +8,9 @@ from pathlib import Path
 from pr_context_testkit import make_context
 from pr_review_testkit import (
     FAKE_TOKEN,
+    REVIEW_SNAPSHOT_FIELDS,
     VALID_RESPONSE,
     dry_run_request,
-    pinned_context,
     run_cli,
     user_payload,
     write_context,
@@ -20,7 +20,7 @@ from pr_review_testkit import (
 
 
 def test_dry_run_assembles_the_request(tmp_path: Path) -> None:
-    context = pinned_context()
+    context = make_context(**REVIEW_SNAPSHOT_FIELDS)
     request = dry_run_request(tmp_path, context)
     assert set(request) == {"model", "messages"}
     assert request["model"] == "sonnet"

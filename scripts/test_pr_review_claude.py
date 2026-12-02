@@ -12,7 +12,13 @@ import pr_review
 import pr_review_claude
 import pytest
 from pr_context_testkit import make_context
-from pr_review_testkit import FAKE_TOKEN, VALID_RESPONSE, pinned_context, run_cli, write_context
+from pr_review_testkit import (
+    FAKE_TOKEN,
+    REVIEW_SNAPSHOT_FIELDS,
+    VALID_RESPONSE,
+    run_cli,
+    write_context,
+)
 
 FAKE_CLAUDE = """\
 #!{python}
@@ -77,7 +83,7 @@ def test_the_review_runs_claude_without_tools_and_parses_the_result(fake_claude)
 
 
 def test_the_payload_goes_to_stdin_and_the_cwd_is_empty(fake_claude) -> None:
-    context = pinned_context()
+    context = make_context(**REVIEW_SNAPSHOT_FIELDS)
     pr_review.review(context, token=FAKE_TOKEN)
     call = fake_claude()
     assert context["diff"].strip() in call["stdin"]
@@ -197,7 +203,9 @@ def test_a_review_with_a_workspace_reads_the_base_checkout_with_the_read_tools_o
     base_checkout = tmp_path / "base"
     base_checkout.mkdir()
     (base_checkout / "AGENTS.md").write_text("The bot sets only needs-info.\n", encoding="utf-8")
-    artifact = pr_review.review(pinned_context(), token=FAKE_TOKEN, workspace=base_checkout)
+    artifact = pr_review.review(
+        make_context(**REVIEW_SNAPSHOT_FIELDS), token=FAKE_TOKEN, workspace=base_checkout
+    )
     call = fake_claude()
     argv = call["argv"]
     assert artifact["status"] == "ok"
@@ -206,7 +214,7 @@ def test_a_review_with_a_workspace_reads_the_base_checkout_with_the_read_tools_o
     assert "--add-dir" not in argv
     assert Path(call["cwd"]).resolve() == base_checkout.resolve()
     assert call["cwd_entries"] == ["AGENTS.md"]
-    assert pinned_context()["diff"].strip() in call["stdin"]
+    assert make_context(**REVIEW_SNAPSHOT_FIELDS)["diff"].strip() in call["stdin"]
 
 
 def test_a_review_with_a_workspace_refuses_an_answer_that_echoes_the_token(

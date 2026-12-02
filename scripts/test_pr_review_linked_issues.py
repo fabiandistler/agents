@@ -11,7 +11,13 @@ import pr_review_linked_issues as linked
 import pr_risk
 import pytest
 from pr_context_testkit import make_context
-from pr_review_testkit import overfull_context, pinned_context, run_cli, user_payload, write_context
+from pr_review_testkit import (
+    OVERFULL_CONTEXT_FIELDS,
+    REVIEW_SNAPSHOT_FIELDS,
+    run_cli,
+    user_payload,
+    write_context,
+)
 
 END_OF_DIFF = "=== END OF DIFF ==="
 # The base content follows the diff; the base context has one base file.
@@ -32,7 +38,7 @@ def issue(
 
 
 def build(**overrides: object) -> tuple[dict, pr_review.InputCoverage]:
-    return pr_review.build_request(pinned_context(**overrides))
+    return pr_review.build_request(make_context(**(REVIEW_SNAPSHOT_FIELDS | overrides)))
 
 
 def test_a_linked_issue_appears_after_the_diff_between_its_markers():
@@ -174,7 +180,9 @@ def test_issues_beyond_the_room_left_never_displace_the_diff_or_set_partial():
 
 
 def test_a_payload_cut_by_the_total_limit_leaves_no_room_for_issues():
-    context = overfull_context(linked_issues=[issue(7, body="ISSUE-BODY")])
+    context = make_context(
+        **(OVERFULL_CONTEXT_FIELDS | {"linked_issues": [issue(7, body="ISSUE-BODY")]})
+    )
     request, coverage = pr_review.build_request(context)
 
     assert coverage.partial is True
