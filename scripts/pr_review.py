@@ -36,9 +36,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pr_cli
-from pr_context import DIFF_STATUSES, is_line_count
 from pr_review_claude import TOKEN_ENV, ProviderError, run_claude
-from pr_review_comments import render_comments, validate_comments
+from pr_review_comments import render_comments
 from pr_review_coverage import (
     TEXT_CUT_NOTE,
     cap_base_files,
@@ -46,13 +45,13 @@ from pr_review_coverage import (
     diff_coverage,
     missing_base_content,
 )
-from pr_review_linked_issues import render_linked_issues, validate_linked_issues
+from pr_review_linked_issues import render_linked_issues
 from pr_review_response import (
     ContextError,
     InputCoverage,
     build_artifact,
     parse_response,
-    validate_identity,
+    validate_context,
 )
 from pr_review_sanitize import (
     sanitize_diff,
@@ -216,7 +215,7 @@ def build_request(context: dict, standards: str | None = None) -> tuple[dict, In
     ``standards`` is operator text from ``read_standards``; it goes into the
     system prompt only, and its bytes come out of the payload budget.
     """
-    _validate_context(context)
+    validate_context(context)
     system_prompt = system_prompt_with(standards)
     budget = MAX_TOTAL_BYTES - len(system_prompt.encode("utf-8"))
     title, title_cut = truncate_text(
@@ -291,36 +290,6 @@ def build_request(context: dict, standards: str | None = None) -> tuple[dict, In
 # --- Review entry points -----------------------------------------------------
 
 
-def _validate_context(context: dict) -> None:
-    """Reject a context that does not match what ``pr_github.py`` emits."""
-    validate_identity(context)
-    if not isinstance(context.get("diff"), str):
-        raise ContextError("context field 'diff' is not a string")
-    if context.get("diff_status") not in DIFF_STATUSES:
-        raise ContextError(f"context field 'diff_status' is not one of {DIFF_STATUSES}")
-    files = context.get("files")
-    if not isinstance(files, list):
-        raise ContextError("context field 'files' is not a list")
-    for item in files:
-        if not (
-            isinstance(item, dict)
-            and isinstance(item.get("path"), str)
-            and isinstance(item.get("status"), str)
-            and is_line_count(item.get("additions"))
-            and is_line_count(item.get("deletions"))
-        ):
-            raise ContextError("context field 'files' has an entry without path, status or counts")
-    if not isinstance(context.get("base_files"), dict):
-        raise ContextError("context field 'base_files' is not an object")
-    paths = context.get("base_paths")
-    if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
-        raise ContextError("context field 'base_paths' is not a list of strings")
-    if not isinstance(context.get("base_paths_truncated"), bool):
-        raise ContextError("context field 'base_paths_truncated' is not a boolean")
-    validate_linked_issues(context.get("linked_issues", []))
-    validate_comments(context.get("comments"))
-
-
 def _skipped_reason(context: dict) -> str | None:
     if context.get("draft") is True:
         return "draft"
@@ -346,7 +315,7 @@ def _review_with(
     context: dict, respond: Callable[[dict, InputCoverage], dict], standards: str | None
 ) -> dict:
     """Skip a draft or fork; otherwise build the request and let ``respond`` answer it."""
-    _validate_context(context)
+    validate_context(context)
     reason = _skipped_reason(context)
     if reason is not None:
         return _skipped_artifact(context, reason)

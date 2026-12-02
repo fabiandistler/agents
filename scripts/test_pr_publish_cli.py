@@ -141,6 +141,21 @@ def test_cli_malformed_artifact_exits_three(tmp_path):
     assert "--assessment" in run.stderr or "assessment" in run.stderr
 
 
+def test_cli_malformed_context_exits_three_and_names_the_field(tmp_path):
+    run = run_cli(
+        "--context",
+        str(write_json(tmp_path, "context.json", make_context(state="merged"))),
+        "--assessment",
+        str(write_json(tmp_path, "assessment.json", make_assessment())),
+        "--review",
+        str(write_json(tmp_path, "review.json", make_review())),
+    )
+
+    assert run.returncode == 3
+    assert "state" in run.stderr
+    assert "merged" not in run.stderr
+
+
 def test_cli_live_fetch_failure_exits_four(monkeypatch, tmp_path):
     def fail(repo, number, token=None, client=None):
         raise pr_github_client.FetchError("boom")
