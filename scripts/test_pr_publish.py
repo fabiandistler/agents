@@ -8,6 +8,7 @@ from __future__ import annotations
 import pr_plan
 import pr_publish
 import pytest
+from pr_context_testkit import make_context
 from pr_publish_testkit import (
     ACTIVE_AUTO_MERGE,
     BOT_AUTHOR,
@@ -25,7 +26,6 @@ from pr_publish_testkit import (
     json_response,
     label_action,
     make_assessment,
-    make_context,
     make_review,
     write_calls,
 )
