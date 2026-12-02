@@ -382,7 +382,7 @@ def test_describe_findings_joins_every_finding_after_one_prefix():
 
     assert pr_context.describe_findings(findings) == (
         "context does not match the PR context shape: "
-        "title: expected a string; state: expected 'open' or 'closed'"
+        "title: expected a string; state: expected one of open, closed"
     )
 
 
@@ -406,7 +406,7 @@ def test_findings_name_the_expected_type_and_never_a_value():
         assert record_value not in str(finding)
         assert record_value not in repr(finding)
     texts = {str(finding) for finding in findings}
-    assert "state: expected 'open' or 'closed'" in texts
+    assert "state: expected one of open, closed" in texts
     assert "title: expected a string" in texts
     assert "labels[0]: expected a string" in texts
     assert (
