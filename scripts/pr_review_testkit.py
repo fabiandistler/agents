@@ -51,25 +51,14 @@ def pinned_context(**overrides: object) -> dict:
     return make_context(**{**fields, **overrides})
 
 
-def changed_file(path: str) -> dict:
-    return {
-        "path": path,
-        "status": "modified",
-        "additions": 1,
-        "deletions": 0,
-        "binary": False,
-        "renamed_from": None,
-    }
-
-
 def overfull_context(**overrides: object) -> dict:
     """A context whose diff, within its own caps, does not fit the total budget.
 
     The capped body, the full tree list and 300 long file paths leave the diff
     less room than its 200,000 bytes, after all base content is dropped.
     """
-    files = [changed_file(f"src/{'p' * 90}-{number:03d}.py") for number in range(300)]
-    context = make_context(
+    files = [file_entry(f"src/{'p' * 90}-{number:03d}.py") for number in range(300)]
+    context = pinned_context(
         files=files,
         diff="\n".join("~" * 99 for _ in range(2000)) + "\n",
         base_files={item["path"]: "y " * 2500 for item in files[:20]},

@@ -7,9 +7,6 @@ pass ``MISSING`` to leave one out and build a malformed context::
 
     make_context(labels=["risk:low"])
     make_context(head_sha=MISSING)
-
-The older ``pr_risk_testkit``, ``pr_publish_testkit`` and ``pr_review_testkit``
-builders stay beside this one until their tests move over.
 """
 
 from __future__ import annotations
