@@ -38,6 +38,8 @@ extend-select = ["S", "E501"]
 "conftest.py" = ["S101"]
 # Fixtures and fakes shared by the test_pr_*.py modules.
 "scripts/pr_*_testkit.py" = ["S101"]
+# Throwaway git projects shared by the new_smells.py and habit_on_stop.py tests.
+"scripts/new_smells_testkit.py" = ["S101"]
 # Loaders shared by the agent-run workflow tests.
 "scripts/agent_run_workflow_testkit.py" = ["S101"]
 # Fake forge CLIs shared by the review-decisions gather_inputs.py test modules.

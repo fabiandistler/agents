@@ -18,49 +18,23 @@ from pathlib import Path
 import habit_on_stop
 import pytest
 import yaml
+from new_smells import Finding
+from new_smells_testkit import (
+    MANY_PARAMETERS,
+    commit_all,
+    complex_function,
+    git,
+    init_project,
+    run,
+)
 
 SCRIPT = Path(__file__).resolve().parent / "habit_on_stop.py"
 REPO_ROOT = SCRIPT.parent.parent
 
-MANY_PARAMETERS = "def bill(a, b, c, d, e, f):\n    return a + b + c + d + e + f\n"
-
-
-def complex_function(branches: int) -> str:
-    """A function whose McCabe complexity is branches + 1."""
-    body = "".join(f"    if x == {n}:\n        return {n}\n" for n in range(branches))
-    return f"def pick(x):\n{body}    return -1\n"
-
-
-def run(argv: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(  # noqa: S603 -- test runs fixed argv, no shell
-        argv, capture_output=True, text=True, check=False, **kwargs
-    )
-
-
-def git(repo: Path, *args: str) -> str:
-    completed = run(["git", "-C", str(repo), *args])
-    assert completed.returncode == 0, completed.stderr
-    return completed.stdout
-
-
-def commit_all(repo: Path, message: str) -> None:
-    git(repo, "add", "-A")
-    git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", message)
-
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """A repo whose main holds legacy.py with a complexity-12 function; HEAD is a branch off it."""
-    root = tmp_path / "project"
-    root.mkdir()
-    git(root, "init", "-q", "-b", "main")
-    # An empty project config stops ruff from falling back to a user-level
-    # ruff.toml, so the fixtures meet ruff's default thresholds.
-    (root / "ruff.toml").write_text("", encoding="utf-8")
-    (root / "legacy.py").write_text(complex_function(11) + "\n\nVALUE = 1\n", encoding="utf-8")
-    commit_all(root, "base")
-    git(root, "switch", "-qc", "work")
-    return root
+    return init_project(tmp_path / "project")
 
 
 @pytest.fixture
@@ -386,24 +360,20 @@ def test_the_real_mapper_reads_our_findings_and_blocks_with_a_guide(tmp_path):
     project = tmp_path / "project"
     (project / ".habit-hooks").mkdir(parents=True)
     shutil.copy(REPO_ROOT / ".habit-hooks" / "config.toml", project / ".habit-hooks")
-    finding = {
-        "filename": str(project / "billing.py"),
-        "code": "PLR0913",
-        "message": "Too many arguments in function definition (6 > 5)",
-        "location": {"row": 7, "column": 5},
-    }
+    finding = Finding(
+        rule="PLR0913",
+        file="billing.py",
+        function="bill",
+        line=7,
+        column=5,
+        message="Too many arguments in function definition (6 > 5)",
+    )
 
     guides = habit_on_stop.coaching(project, [finding])
 
     assert guides is not None
     assert "too-many-parameters (1 issue)" in guides
     assert "billing.py:7" in guides
-
-
-def test_identical_findings_are_matched_one_for_one():
-    finding = {"code": "PLR0913", "message": "Too many arguments in function definition (6 > 5)"}
-
-    assert habit_on_stop.introduced([finding, finding], [finding]) == [finding]
 
 
 def test_the_committed_settings_run_the_hook_once_on_stop():

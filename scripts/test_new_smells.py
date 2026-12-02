@@ -1,0 +1,164 @@
+"""Tests for scripts/new_smells.py, which finds the design smells a branch added.
+
+They run the real ruff from PATH against throwaway git repos and call the
+detector through its interface, without the Stop hook around it.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import new_smells
+import pytest
+from new_smells import Finding, NoForkPoint
+from new_smells_testkit import (
+    MANY_PARAMETERS,
+    commit_all,
+    complex_function,
+    git,
+    init_project,
+)
+
+BROAD_EXCEPT = (
+    "def load():\n    try:\n        return 1\n    except Exception:\n        return None\n"
+)
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    return init_project(tmp_path / "project")
+
+
+def new_findings_of(repo: Path) -> list[Finding]:
+    return new_smells.new_findings(repo, new_smells.python_changes(repo))
+
+
+def append_to_legacy(repo: Path, code: str) -> None:
+    legacy = repo / "legacy.py"
+    legacy.write_text(legacy.read_text(encoding="utf-8") + "\n\n" + code, encoding="utf-8")
+
+
+def test_a_smell_the_fork_point_had_is_dropped(repo):
+    legacy = repo / "legacy.py"
+    legacy.write_text(legacy.read_text(encoding="utf-8").replace("VALUE = 1", "VALUE = 2"))
+    commit_all(repo, "touch legacy")
+
+    assert new_findings_of(repo) == []
+
+
+def test_a_message_that_changed_counts_as_new(repo):
+    (repo / "legacy.py").write_text(complex_function(13) + "\n\nVALUE = 1\n", encoding="utf-8")
+
+    (finding,) = new_findings_of(repo)
+
+    assert (finding.rule, finding.file, finding.function) == ("C901", "legacy.py", "pick")
+    assert "`pick` is too complex (14 > 10)" in finding.message
+
+
+def test_a_finding_names_rule_file_function_and_location(repo):
+    append_to_legacy(repo, MANY_PARAMETERS)
+    commit_all(repo, "add bill")
+
+    (finding,) = new_findings_of(repo)
+
+    source_lines = (repo / "legacy.py").read_text(encoding="utf-8").splitlines()
+    bill_line = source_lines.index("def bill(a, b, c, d, e, f):") + 1
+    assert (finding.rule, finding.file, finding.function, finding.line) == (
+        "PLR0913",
+        "legacy.py",
+        "bill",
+        bill_line,
+    )
+
+
+def test_a_smell_in_a_method_is_named_by_class_and_method(repo):
+    (repo / "loader.py").write_text(
+        "class Loader:\n" + "".join(f"    {line}\n" for line in BROAD_EXCEPT.splitlines()),
+        encoding="utf-8",
+    )
+
+    (finding,) = new_findings_of(repo)
+
+    assert (finding.rule, finding.function) == ("BLE001", "Loader.load")
+
+
+def test_a_smell_in_a_nested_function_is_named_by_the_innermost_one(repo):
+    nested = "def outer():\n" + "".join(f"    {line}\n" for line in BROAD_EXCEPT.splitlines())
+    (repo / "outer.py").write_text(nested, encoding="utf-8")
+
+    (finding,) = new_findings_of(repo)
+
+    assert finding.function == "outer.load"
+
+
+def test_a_smell_outside_any_function_has_the_module_as_its_function(repo):
+    (repo / "script.py").write_text(
+        "try:\n    VALUE = 1\nexcept Exception:\n    VALUE = 0\n", encoding="utf-8"
+    )
+
+    (finding,) = new_findings_of(repo)
+
+    assert finding.function == new_smells.OUTSIDE_FUNCTION
+
+
+def test_the_function_name_does_not_move_with_the_line(repo):
+    append_to_legacy(repo, MANY_PARAMETERS)
+    (before,) = new_findings_of(repo)
+    legacy = repo / "legacy.py"
+    legacy.write_text("import os\n\n\n" + legacy.read_text(encoding="utf-8"), encoding="utf-8")
+
+    (after,) = new_findings_of(repo)
+
+    assert after.line == before.line + 3
+    assert after.function == before.function
+
+
+def test_a_renamed_file_keeps_its_old_smells_quiet(repo):
+    git(repo, "mv", "legacy.py", "renamed.py")
+    commit_all(repo, "rename")
+
+    assert new_findings_of(repo) == []
+
+
+def test_an_untracked_file_is_checked(repo):
+    (repo / "fresh.py").write_text(BROAD_EXCEPT, encoding="utf-8")
+
+    (finding,) = new_findings_of(repo)
+
+    assert finding.file == "fresh.py"
+
+
+def test_identical_ruff_findings_are_matched_one_for_one():
+    ruff_finding = {
+        "code": "PLR0913",
+        "message": "Too many arguments in function definition (6 > 5)",
+    }
+
+    assert new_smells._introduced([ruff_finding, ruff_finding], [ruff_finding]) == [ruff_finding]
+
+
+def test_a_checkout_without_a_default_branch_has_no_fork_point(tmp_path):
+    lonely = tmp_path / "lonely"
+    lonely.mkdir()
+    git(lonely, "init", "-q", "-b", "agent/issue-1")
+    (lonely / "a.py").write_text(MANY_PARAMETERS, encoding="utf-8")
+    commit_all(lonely, "base")
+
+    with pytest.raises(NoForkPoint, match="no default branch to compare against"):
+        new_smells.python_changes(lonely)
+
+
+def test_a_branch_without_history_in_common_has_no_fork_point(repo):
+    git(repo, "switch", "-q", "--orphan", "unrelated")
+    (repo / "new.py").write_text(MANY_PARAMETERS, encoding="utf-8")
+    commit_all(repo, "unrelated root")
+
+    with pytest.raises(NoForkPoint, match="HEAD and main share no history"):
+        new_smells.python_changes(repo)
+
+
+def test_a_file_that_is_not_utf8_is_reported(repo):
+    (repo / "latin1.py").write_bytes("NAME = 'Grüße'\n".encode("latin-1"))
+
+    with pytest.raises(new_smells.DetectionError, match="latin1.py is not UTF-8"):
+        new_findings_of(repo)
