@@ -15,7 +15,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from pr_context import check_context
+from pr_context import check_context, describe_findings
 from pr_risk import RISK_ORDER
 
 SCHEMA_VERSION = 1
@@ -97,10 +97,7 @@ def validate_context(context: object) -> None:
     """Raise ``ContextError`` naming every field the shared context check rejects."""
     findings = check_context(context)
     if findings:
-        raise ContextError(
-            "context does not match the PR context shape: "
-            + "; ".join(str(finding) for finding in findings)
-        )
+        raise ContextError(describe_findings(findings))
 
 
 def _header_value(pattern: re.Pattern[str], text: str) -> str | None:

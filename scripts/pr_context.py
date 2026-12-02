@@ -319,3 +319,10 @@ def check_context(context: object) -> list[Finding]:
     still passes an older consumer.
     """
     return _CONTEXT.findings(context, ())
+
+
+def describe_findings(findings: list[Finding]) -> str:
+    """One message naming every finding, for a caller that rejects the context."""
+    return "context does not match the PR context shape: " + "; ".join(
+        str(finding) for finding in findings
+    )

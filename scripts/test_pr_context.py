@@ -377,6 +377,15 @@ def test_all_problems_are_reported_in_one_call():
     }
 
 
+def test_describe_findings_joins_every_finding_after_one_prefix():
+    findings = pr_context.check_context(_valid(title=1, state="merged"))
+
+    assert pr_context.describe_findings(findings) == (
+        "context does not match the PR context shape: "
+        "title: expected a string; state: expected 'open' or 'closed'"
+    )
+
+
 def test_findings_name_the_expected_type_and_never_a_value():
     record_value = "salary-4711-Jane-Doe"
     context = _valid(
