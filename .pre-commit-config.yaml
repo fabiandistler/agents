@@ -156,7 +156,9 @@ repos:
   # are the runner's. `files:` lists what the check reads: the Python files,
   # the accepted-findings file and the ruff config that sets the smell rules.
   # Like the push gates, it needs PYTHON set to a 3.11+ interpreter when
-  # python3 on PATH is older (exit 4).
+  # python3 on PATH is older (exit 4). The run removes the pass stamp of an
+  # earlier clean run; the commit changes HEAD's tree, so that stamp could not
+  # cover the push anyway (--skip-passed compares it with HEAD's tree).
   - repo: local
     hooks:
       - id: new-smells
