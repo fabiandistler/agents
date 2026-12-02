@@ -179,6 +179,29 @@ decoy_config() {
   assert_line 'summary: 0 failed, 0 missing'
 }
 
+# A bare checkout whose new-smells check is a stub that exits $STUB_EXIT after
+# printing a cause on stderr, and a stub ruff first on PATH so the tool
+# check passes without the real one.
+make_checkout_with_stub_new_smells() {
+  bare_checkout="$(make_bare_checkout)"
+  printf 'import sys\nsys.stderr.write("new-smells: skipped: no default branch\\n")\nsys.exit(3)\n' \
+    >"$bare_checkout/scripts/check_new_smells.py"
+  local stub_bin="$BATS_TEST_TMPDIR/stub-ruff-bin"
+  mkdir -p "$stub_bin"
+  printf '#!/usr/bin/env bash\n' >"$stub_bin/ruff"
+  chmod +x "$stub_bin/ruff"
+  stub_path="$stub_bin:$PATH"
+}
+
+@test "new-smells exiting 3 prints SKIP, is not a failure, and the summary counts it" {
+  make_checkout_with_stub_new_smells
+  run env PATH="$stub_path" "$bare_checkout/scripts/check_all.sh" --only new-smells
+  assert_success
+  assert_line 'SKIP new-smells (new-smells: skipped: no default branch)'
+  refute_output --partial 'FAIL'
+  assert_line 'summary: 0 failed, 0 missing, 1 skipped (new-smells)'
+}
+
 @test "a failing check prints FAIL with its output, writes --output, and exits 1" {
   bare_checkout="$(make_bare_checkout)"
   run "$bare_checkout/scripts/check_all.sh" --only instructions --output "$bare_checkout/full.log"
