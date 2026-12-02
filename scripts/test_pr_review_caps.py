@@ -5,10 +5,9 @@ from __future__ import annotations
 import pr_context
 import pr_review
 import pr_review_coverage
-from pr_context_testkit import make_context
+from pr_context_testkit import file_entry, make_context
 from pr_review_testkit import (
     FAKE_TOKEN,
-    changed_file,
     overfull_context,
     pinned_context,
     recording_transport,
@@ -40,7 +39,7 @@ def test_diff_byte_cap_truncates_and_marks_partial() -> None:
 
 
 def files_with_base(paths: list[str]) -> list[dict]:
-    return [changed_file(path) for path in paths]
+    return [file_entry(path) for path in paths]
 
 
 def test_base_content_caps_the_file_count_without_marking_the_review_partial() -> None:
@@ -199,7 +198,7 @@ def test_total_payload_is_capped() -> None:
 
 
 def test_diff_coverage_counts_the_last_section_as_not_shown_even_at_a_file_header() -> None:
-    files = [changed_file("a.py"), changed_file("b.py")]
+    files = [file_entry("a.py"), file_entry("b.py")]
     shown = "diff --git a/a.py b/a.py\n+x\ndiff --git a/b.py b/b.py\n"
 
     last_full, not_in_full = pr_review_coverage.diff_coverage(files, shown)
@@ -209,7 +208,7 @@ def test_diff_coverage_counts_the_last_section_as_not_shown_even_at_a_file_heade
 
 
 def test_diff_coverage_counts_a_file_with_a_quoted_header_as_not_shown() -> None:
-    files = [changed_file("a.py"), changed_file("ü b.py"), changed_file("c.py")]
+    files = [file_entry("a.py"), file_entry("ü b.py"), file_entry("c.py")]
     shown = (
         "diff --git a/a.py b/a.py\n+x\n"
         'diff --git "a/\\303\\274 b.py" "b/\\303\\274 b.py"\n+y\n'
@@ -223,7 +222,7 @@ def test_diff_coverage_counts_a_file_with_a_quoted_header_as_not_shown() -> None
 
 
 def test_diff_coverage_counts_a_file_whose_header_is_cut_in_half_as_not_shown() -> None:
-    files = [changed_file("a.py"), changed_file("b.py")]
+    files = [file_entry("a.py"), file_entry("b.py")]
     shown = "diff --git a/a.py b/a.py\n+x\ndiff --git a/b.py b/"
 
     last_full, not_in_full = pr_review_coverage.diff_coverage(files, shown)
@@ -235,7 +234,7 @@ def test_diff_coverage_counts_a_file_whose_header_is_cut_in_half_as_not_shown() 
 def test_a_renamed_file_counts_its_base_content_under_its_new_path() -> None:
     # The fetcher keys a renamed file's base content by its new path
     # (test_renamed_files_read_the_previous_path_at_the_base_commit).
-    renamed = changed_file("scripts/new.py") | {
+    renamed = file_entry("scripts/new.py") | {
         "status": "renamed",
         "renamed_from": "scripts/old.py",
     }
