@@ -18,7 +18,7 @@ import pr_actions
 import pr_comment
 import pr_github_client
 from factory_handoff import WORKFLOW_BOT_LOGIN
-from pr_risk_testkit import file_entry
+from pr_context_testkit import file_entry
 
 SCRIPT = Path(__file__).resolve().parent / "pr_publish.py"
 MARKER = pr_comment.COMMENT_MARKER

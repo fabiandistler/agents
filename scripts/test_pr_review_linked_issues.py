@@ -10,8 +10,8 @@ import pr_review_coverage
 import pr_review_linked_issues as linked
 import pr_risk
 import pytest
+from pr_context_testkit import make_context
 from pr_review_testkit import base_context, overfull_context, run_cli, user_payload, write_context
-from pr_risk_testkit import make_context
 
 END_OF_DIFF = "=== END OF DIFF ==="
 # The base content follows the diff; the base context has one base file.
