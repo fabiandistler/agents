@@ -15,6 +15,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from pr_context import check_context
 from pr_risk import RISK_ORDER
 
 SCHEMA_VERSION = 1
@@ -92,14 +93,14 @@ class ContextError(ValueError):
     """The context JSON is missing required fields or has the wrong shape."""
 
 
-def validate_identity(context: object) -> None:
-    if not isinstance(context, dict):
-        raise ContextError("context is not a JSON object")
-    if context.get("schema_version", SCHEMA_VERSION) != SCHEMA_VERSION:
-        raise ContextError("unsupported context schema_version")
-    for field in ("number", "head_sha"):
-        if field not in context:
-            raise ContextError(f"context is missing the field {field!r}")
+def validate_context(context: object) -> None:
+    """Raise ``ContextError`` naming every field the shared context check rejects."""
+    findings = check_context(context)
+    if findings:
+        raise ContextError(
+            "context does not match the PR context shape: "
+            + "; ".join(str(finding) for finding in findings)
+        )
 
 
 def _header_value(pattern: re.Pattern[str], text: str) -> str | None:
@@ -172,7 +173,7 @@ def build_artifact(
 
 def parse_response(text: str, context: dict, coverage: InputCoverage = COMPLETE_INPUT) -> dict:
     """Turn a model response into the review artifact, failing safe."""
-    validate_identity(context)
+    validate_context(context)
     if not isinstance(text, str):
         raise TypeError("response text is not a string")
     # Parse normalized line endings; the raw artifact keeps what the provider sent.

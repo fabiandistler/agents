@@ -47,11 +47,11 @@ def test_a_comment_by_an_untrusted_author_is_left_out(association):
     assert "OUTSIDE-COMMENT" not in user_payload(request)
 
 
-def test_a_comment_without_an_association_is_left_out():
+def test_a_comment_without_an_association_is_a_malformed_context():
     entry = {"id": 1, "body": "NO-ASSOCIATION", "author": "someone"}
-    request, _ = build(entry)
 
-    assert "NO-ASSOCIATION" not in user_payload(request)
+    with pytest.raises(pr_review.ContextError, match=r"comments\[0\]\.author_association"):
+        build(entry)
 
 
 def test_the_review_bots_sticky_comment_is_left_out_even_if_trusted():

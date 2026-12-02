@@ -9,7 +9,7 @@ import pr_review_claude
 import pr_review_comments
 import pr_review_linked_issues
 import pytest
-from pr_context_testkit import make_context
+from pr_context_testkit import MISSING, make_context
 from pr_review_testkit import (
     FAKE_TOKEN,
     PROMPT,
@@ -224,6 +224,18 @@ def test_markup_removed_from_the_body_alone_keeps_the_review_complete() -> None:
 def test_a_malformed_context_is_rejected(overrides: dict) -> None:
     with pytest.raises(pr_review.ContextError):
         pr_review.build_request(make_context(**overrides))
+
+
+def test_a_context_finding_becomes_a_context_error_naming_every_field_and_no_value() -> None:
+    # Fields the review itself never read: only the shared check covers them.
+    context = make_context(head_sha=MISSING, node_id="", repo="SECRET-VALUE", number=0)
+    with pytest.raises(pr_review.ContextError) as caught:
+        pr_review.build_request(context)
+
+    message = str(caught.value)
+    for field in ("head_sha", "node_id", "repo", "number"):
+        assert f"{field}: expected" in message
+    assert "SECRET-VALUE" not in message
 
 
 # --- Parser ------------------------------------------------------------------
