@@ -18,6 +18,7 @@ import pr_summary
 import pr_verdict_status
 import pytest
 from pr_apply_testkit import FakeClient, make_plan, only_result
+from pr_context_testkit import make_context
 from pr_publish_testkit import (
     NUMBER,
     REPO,
@@ -25,7 +26,6 @@ from pr_publish_testkit import (
     actions_of,
     live_args,
     make_assessment,
-    make_context,
     make_review,
     write_calls,
 )

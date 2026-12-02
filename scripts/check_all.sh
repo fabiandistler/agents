@@ -24,7 +24,7 @@ MMDLINT="npx -y -p @sysid/mmdlint@0.1.1 -p mermaid@11.17.0 mmdlint"
 # manifest check runs first.
 CHECKS=(manifest routers descriptions docs plugins instructions python-baseline project-claude
   vendor-lock instruction-unicode frontmatter evals vocab gh-graphql skill-refs reference-tocs
-  dated-claims table-width skill-paths line-cites secret-argv zizmor pytest prek compileall bats mermaid)
+  dated-claims table-width skill-paths line-cites secret-argv pr-context-seam zizmor pytest prek compileall bats mermaid)
 
 usage() {
   cat <<'EOF'
@@ -159,6 +159,9 @@ run_check() {
     # No file:line citations in docs/factory/ and docs/agents/; cite symbols.
     line-cites) "$PY" scripts/check_line_cites.py ;;
     secret-argv) "$PY" scripts/check_secret_argv.py ;;
+    # Consumers take the PR context's shape from pr_context, never from the
+    # fetcher pr_github, and pr_context imports none of the pipeline steps.
+    pr-context-seam) "$PY" scripts/check_pr_context_seam.py ;;
     # Workflow security audit, offline (no GitHub API). Deliberate findings are
     # suppressed inline, each with its reason.
     zizmor) zizmor --offline --persona=regular --min-severity=medium .github/workflows/ ;;

@@ -8,6 +8,7 @@ import pr_cli
 import pr_github_client
 import pr_publish
 import pytest
+from pr_context_testkit import make_context
 from pr_publish_testkit import (
     COMMENTS_PATH,
     NUMBER,
@@ -16,7 +17,6 @@ from pr_publish_testkit import (
     bot_armed_pull_request,
     live_args,
     make_assessment,
-    make_context,
     make_review,
     offline_args,
     run_cli,

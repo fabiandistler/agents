@@ -11,7 +11,8 @@ from pathlib import Path
 import pr_review
 import pr_review_claude
 import pytest
-from pr_review_testkit import FAKE_TOKEN, VALID_RESPONSE, base_context, run_cli, write_context
+from pr_context_testkit import make_context
+from pr_review_testkit import FAKE_TOKEN, VALID_RESPONSE, pinned_context, run_cli, write_context
 
 FAKE_CLAUDE = """\
 #!{python}
@@ -59,7 +60,7 @@ def option_value(argv: list[str], flag: str) -> str:
 
 
 def test_the_review_runs_claude_without_tools_and_parses_the_result(fake_claude) -> None:
-    artifact = pr_review.review(base_context(), token=FAKE_TOKEN)
+    artifact = pr_review.review(make_context(), token=FAKE_TOKEN)
     call = fake_claude()
     assert artifact["status"] == "ok"
     assert artifact["verdict"] == "concerns"
@@ -76,7 +77,7 @@ def test_the_review_runs_claude_without_tools_and_parses_the_result(fake_claude)
 
 
 def test_the_payload_goes_to_stdin_and_the_cwd_is_empty(fake_claude) -> None:
-    context = base_context()
+    context = pinned_context()
     pr_review.review(context, token=FAKE_TOKEN)
     call = fake_claude()
     assert context["diff"].strip() in call["stdin"]
@@ -87,9 +88,9 @@ def test_the_payload_goes_to_stdin_and_the_cwd_is_empty(fake_claude) -> None:
 
 def test_standards_change_only_the_system_prompt_of_the_call(fake_claude) -> None:
     standards = "- Every function has a docstring.\n"
-    pr_review.review(base_context(), token=FAKE_TOKEN)
+    pr_review.review(make_context(), token=FAKE_TOKEN)
     plain = fake_claude()
-    pr_review.review(base_context(), token=FAKE_TOKEN, standards=standards)
+    pr_review.review(make_context(), token=FAKE_TOKEN, standards=standards)
     with_standards = fake_claude()
 
     def without_system_prompt(argv: list[str]) -> list[str]:
@@ -107,7 +108,7 @@ def test_standards_change_only_the_system_prompt_of_the_call(fake_claude) -> Non
 
 def test_the_model_env_selects_the_model(fake_claude, monkeypatch) -> None:
     monkeypatch.setenv("PR_REVIEW_MODEL", "opus")
-    pr_review.review(base_context(), token=FAKE_TOKEN)
+    pr_review.review(make_context(), token=FAKE_TOKEN)
     assert option_value(fake_claude()["argv"], "--model") == "opus"
 
 
@@ -127,7 +128,7 @@ def test_a_failed_claude_call_is_unavailable(
 ) -> None:
     monkeypatch.setenv("FAKE_CLAUDE_STDOUT", stdout)
     monkeypatch.setenv("FAKE_CLAUDE_EXIT", exit_code)
-    artifact = pr_review.review(base_context(), token=FAKE_TOKEN)
+    artifact = pr_review.review(make_context(), token=FAKE_TOKEN)
     assert (artifact["status"], artifact["risk"], artifact["verdict"]) == (
         "unavailable",
         "high",
@@ -146,7 +147,7 @@ def test_a_failed_call_logs_the_cli_reason_to_stderr(fake_claude, monkeypatch, c
         ),
     )
     monkeypatch.setenv("FAKE_CLAUDE_EXIT", "1")
-    artifact = pr_review.review(base_context(), token=FAKE_TOKEN)
+    artifact = pr_review.review(make_context(), token=FAKE_TOKEN)
     logged = capsys.readouterr().err
     assert artifact["status"] == "unavailable"
     assert "exited with status 1" in logged
@@ -163,13 +164,13 @@ def test_without_json_the_last_stderr_line_is_the_reason() -> None:
 
 
 def test_a_success_never_logs_the_review(fake_claude, capsys) -> None:
-    pr_review.review(base_context(), token=FAKE_TOKEN)
+    pr_review.review(make_context(), token=FAKE_TOKEN)
     assert capsys.readouterr().err == ""
 
 
 def test_a_missing_cli_is_unavailable(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("PATH", str(tmp_path))
-    artifact = pr_review.review(base_context(), token=FAKE_TOKEN)
+    artifact = pr_review.review(make_context(), token=FAKE_TOKEN)
     assert artifact["status"] == "unavailable"
 
 
@@ -178,13 +179,13 @@ def test_a_cli_timeout_is_unavailable(monkeypatch) -> None:
         raise subprocess.TimeoutExpired(cmd="claude", timeout=pr_review_claude.TIMEOUT_SECONDS)
 
     monkeypatch.setattr(pr_review_claude.subprocess, "run", timing_out)
-    artifact = pr_review.review(base_context(), token=FAKE_TOKEN)
+    artifact = pr_review.review(make_context(), token=FAKE_TOKEN)
     assert artifact["status"] == "unavailable"
 
 
 def test_without_a_token_the_cli_is_never_started(fake_claude, monkeypatch) -> None:
     monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
-    artifact = pr_review.review(base_context())
+    artifact = pr_review.review(make_context())
     assert artifact["status"] == "unavailable"
     with pytest.raises(FileNotFoundError):
         fake_claude()
@@ -196,7 +197,7 @@ def test_a_review_with_a_workspace_reads_the_base_checkout_with_the_read_tools_o
     base_checkout = tmp_path / "base"
     base_checkout.mkdir()
     (base_checkout / "AGENTS.md").write_text("The bot sets only needs-info.\n", encoding="utf-8")
-    artifact = pr_review.review(base_context(), token=FAKE_TOKEN, workspace=base_checkout)
+    artifact = pr_review.review(pinned_context(), token=FAKE_TOKEN, workspace=base_checkout)
     call = fake_claude()
     argv = call["argv"]
     assert artifact["status"] == "ok"
@@ -205,14 +206,14 @@ def test_a_review_with_a_workspace_reads_the_base_checkout_with_the_read_tools_o
     assert "--add-dir" not in argv
     assert Path(call["cwd"]).resolve() == base_checkout.resolve()
     assert call["cwd_entries"] == ["AGENTS.md"]
-    assert base_context()["diff"].strip() in call["stdin"]
+    assert pinned_context()["diff"].strip() in call["stdin"]
 
 
 def test_a_review_with_a_workspace_refuses_an_answer_that_echoes_the_token(
     fake_claude, monkeypatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("FAKE_CLAUDE_STDOUT", result_json(text=f"{VALID_RESPONSE}\n{FAKE_TOKEN}"))
-    artifact = pr_review.review(base_context(), token=FAKE_TOKEN, workspace=tmp_path)
+    artifact = pr_review.review(make_context(), token=FAKE_TOKEN, workspace=tmp_path)
     assert artifact["status"] == "unavailable"
     assert FAKE_TOKEN not in json.dumps(artifact)
 
@@ -220,7 +221,7 @@ def test_a_review_with_a_workspace_refuses_an_answer_that_echoes_the_token(
 def test_the_cli_hands_the_workspace_to_the_call(fake_claude, tmp_path: Path) -> None:
     base_checkout = tmp_path / "base"
     base_checkout.mkdir()
-    context_path = write_context(tmp_path, base_context())
+    context_path = write_context(tmp_path, make_context())
     run = run_cli(
         "--context",
         str(context_path),
