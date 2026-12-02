@@ -51,44 +51,6 @@ def pinned_context(**overrides: object) -> dict:
     return make_context(**{**fields, **overrides})
 
 
-def base_context(**overrides: object) -> dict:
-    context = {
-        "schema_version": 1,
-        "repo": "fabiandistler/agents",
-        "number": 42,
-        "title": "Document the review bot",
-        "body": "A short body.",
-        "author": "fabiandistler",
-        "head_sha": "abc123",
-        "head_ref": "feat/x",
-        "base_ref": "main",
-        "default_branch": "main",
-        "draft": False,
-        "fork": False,
-        "mergeable": True,
-        "labels": [],
-        "files": [
-            {
-                "path": "docs/review.md",
-                "status": "modified",
-                "additions": 3,
-                "deletions": 1,
-                "binary": False,
-                "renamed_from": None,
-            }
-        ],
-        "diff": "diff --git a/docs/review.md b/docs/review.md\n+New line\n",
-        "diff_status": "complete",
-        "base_files": {"docs/review.md": "Old line\n"},
-        "base_paths": ["README.md", "docs/review.md", "scripts/tool.py"],
-        "base_paths_truncated": False,
-        "comments": [],
-        "reviews": {"changes_requested": False},
-    }
-    context.update(overrides)
-    return context
-
-
 def changed_file(path: str) -> dict:
     return {
         "path": path,
@@ -107,7 +69,7 @@ def overfull_context(**overrides: object) -> dict:
     less room than its 200,000 bytes, after all base content is dropped.
     """
     files = [changed_file(f"src/{'p' * 90}-{number:03d}.py") for number in range(300)]
-    context = base_context(
+    context = make_context(
         files=files,
         diff="\n".join("~" * 99 for _ in range(2000)) + "\n",
         base_files={item["path"]: "y " * 2500 for item in files[:20]},
