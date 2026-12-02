@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Fetch one pull request through the GitHub REST API as context JSON.
 
-This module knows the context shape: which REST endpoints feed it and how
-their payloads map onto it; ``pr_github_client.py`` carries the transport. The
-context it emits is the fixed shape documented in the feature contract and
-consumed by ``pr_risk.py``, ``pr_review.py`` and ``pr_publish.py``.
+This module knows which REST endpoints feed the PR context and how their
+payloads map onto it; ``pr_context.py`` owns the shape and builds the record,
+and ``pr_github_client.py`` carries the transport. The context is consumed by
+``pr_risk.py``, ``pr_review.py`` and ``pr_publish.py``.
 
 Live use reads ``GITHUB_TOKEN``; with an injected ``client`` no token is
 needed, which is how the tests run without a network.
@@ -17,9 +17,18 @@ import binascii
 import os
 import sys
 import urllib.parse
-from typing import TypeGuard
 
 import pr_cli
+from pr_context import (
+    BASE_BYTES_LIMIT,
+    BASE_FILE_LIMIT,
+    BASE_PATH_LIMIT,
+    DIFF_LIMIT,
+    STATUS_ALIASES,
+    build_context,
+    is_line_count,
+    wants_base_content,
+)
 from pr_github_client import (
     REPO_PATTERN,
     FetchError,
@@ -31,16 +40,7 @@ from pr_github_client import (
 )
 from pr_github_linked_issues import fetch_linked_issues
 
-SCHEMA_VERSION = 1
 DIFF_ACCEPT = "application/vnd.github.v3.diff"
-DIFF_LIMIT = 400 * 1024
-# The one cap on base contents: this fetcher stops at it and the review
-# request (`pr_review.py`) keeps at most this much, so nothing is fetched only
-# to be dropped.
-BASE_FILE_LIMIT = 20
-BASE_BYTES_LIMIT = 100_000
-BASE_PATH_LIMIT = 5000
-STATUS_ALIASES = {"copied": "added", "changed": "modified", "unchanged": "modified"}
 
 USAGE = f"""usage: pr_github.py --pr N --repo OWNER/REPO [--output FILE] [--linked-issues]
 
@@ -66,11 +66,6 @@ examples:
 
 {pr_cli.exit_help(0, 2, 4, 5, 6)}
 """
-
-
-def is_line_count(value: object) -> TypeGuard[int]:
-    """Whether ``value`` is a usable additions or deletions count of a changed file."""
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
 def _line_count(entry: dict, field: str) -> int:
@@ -154,11 +149,6 @@ def _labels(pull: dict, pr_path: str) -> list[str]:
             raise FetchError(f"GitHub API returned a malformed entry in 'labels' for {pr_path}")
         names.append(name)
     return names
-
-
-def wants_base_content(entry: dict) -> bool:
-    """Whether a changed-file entry is one whose base content the review is sent."""
-    return entry.get("status") in {"modified", "renamed"} and not entry.get("binary")
 
 
 def _base_files(
@@ -312,43 +302,39 @@ def fetch_context(
     if not isinstance(node_id, str) or not node_id:
         raise FetchError(f"GitHub API returned no 'node_id' for {pr_path}")
 
-    user_value = pull.get("user")
-    user = user_value if isinstance(user_value, dict) else {}
-
     default_branch = base_repo.get("default_branch")
+    head_ref = head.get("ref")
+    base_ref = base.get("ref")
     body = pull.get("body") if isinstance(pull.get("body"), str) else ""
 
-    context = {
-        "schema_version": SCHEMA_VERSION,
-        "repo": repo,
-        "number": number,
-        "title": pull.get("title") if isinstance(pull.get("title"), str) else "",
-        "body": body,
-        "author": user.get("login") if isinstance(user.get("login"), str) else "",
-        "state": pull.get("state"),
-        "head_sha": head_sha,
-        "head_ref": head.get("ref") if isinstance(head.get("ref"), str) else "",
-        "base_ref": base.get("ref") if isinstance(base.get("ref"), str) else "",
-        "default_branch": default_branch if isinstance(default_branch, str) else "",
-        "draft": bool(pull.get("draft")),
-        "fork": fork,
-        "node_id": node_id,
+    return build_context(
+        repo=repo,
+        number=number,
+        title=pull.get("title") if isinstance(pull.get("title"), str) else "",
+        body=body,
+        author=author_login(pull),
+        state=pull.get("state"),
+        head_sha=head_sha,
+        head_ref=head_ref if isinstance(head_ref, str) else "",
+        base_ref=base_ref if isinstance(base_ref, str) else "",
+        default_branch=default_branch if isinstance(default_branch, str) else "",
+        draft=bool(pull.get("draft")),
+        fork=fork,
+        node_id=node_id,
         # null while GitHub is still computing it; the planner treats that as unknown.
-        "mergeable": pull.get("mergeable") if isinstance(pull.get("mergeable"), bool) else None,
-        "auto_merge_active": pull.get("auto_merge") is not None,
-        "labels": labels,
-        "files": files,
-        "diff": diff,
-        "diff_status": diff_status,
-        "base_files": base_files,
-        "base_paths": base_paths,
-        "base_paths_truncated": base_paths_truncated,
-        "comments": comments,
-        "reviews": reviews,
-    }
-    if linked_issues:
-        context["linked_issues"] = fetch_linked_issues(client, repo, body)
-    return context
+        mergeable=pull.get("mergeable") if isinstance(pull.get("mergeable"), bool) else None,
+        auto_merge_active=pull.get("auto_merge") is not None,
+        labels=labels,
+        files=files,
+        diff=diff,
+        diff_status=diff_status,
+        base_files=base_files,
+        base_paths=base_paths,
+        base_paths_truncated=base_paths_truncated,
+        comments=comments,
+        reviews=reviews,
+        linked_issues=fetch_linked_issues(client, repo, body) if linked_issues else None,
+    )
 
 
 def _summary(context: dict, output: str | None) -> dict:

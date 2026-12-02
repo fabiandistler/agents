@@ -213,6 +213,7 @@ def pull_request(**overrides: object) -> dict:
             "repo": {"full_name": REPO, "default_branch": "main"},
         },
         "node_id": "PR_kwDOtest42",
+        "state": "open",
         "draft": False,
         "mergeable": True,
         "labels": [{"name": "do-not-merge"}],
