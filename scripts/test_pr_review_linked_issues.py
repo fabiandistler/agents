@@ -10,8 +10,8 @@ import pr_review_coverage
 import pr_review_linked_issues as linked
 import pr_risk
 import pytest
-from pr_review_testkit import base_context, overfull_context, run_cli, user_payload, write_context
-from pr_risk_testkit import make_context
+from pr_context_testkit import make_context
+from pr_review_testkit import overfull_context, pinned_context, run_cli, user_payload, write_context
 
 END_OF_DIFF = "=== END OF DIFF ==="
 # The base content follows the diff; the base context has one base file.
@@ -32,7 +32,7 @@ def issue(
 
 
 def build(**overrides: object) -> tuple[dict, pr_review.InputCoverage]:
-    return pr_review.build_request(base_context(**overrides))
+    return pr_review.build_request(pinned_context(**overrides))
 
 
 def test_a_linked_issue_appears_after_the_diff_between_its_markers():
@@ -156,8 +156,8 @@ def test_issues_beyond_the_room_left_never_displace_the_diff_or_set_partial():
     diff = "\n".join(f"+line {n:04d} " + "~" * 90 for n in range(1900)) + "\n"
     base_files = {f"docs/file-{n:02d}.md": "y " * 2_450 for n in range(20)}
     issues = [issue(n, body="\n".join("b" * 99 for _ in range(200))) for n in (1, 2, 3)]
-    context = base_context(diff=diff, base_files=base_files, linked_issues=issues)
-    plain, plain_coverage = pr_review.build_request(base_context(diff=diff, base_files=base_files))
+    context = make_context(diff=diff, base_files=base_files, linked_issues=issues)
+    plain, plain_coverage = pr_review.build_request(make_context(diff=diff, base_files=base_files))
     request, coverage = pr_review.build_request(context)
 
     assert plain_coverage.partial is False
@@ -208,10 +208,10 @@ def test_issue_text_reaches_the_user_message_only():
 )
 def test_a_malformed_linked_issues_field_is_rejected_with_exit_three(tmp_path, linked_issues):
     with pytest.raises(pr_review.ContextError):
-        pr_review.build_request(base_context(linked_issues=linked_issues))
+        pr_review.build_request(make_context(linked_issues=linked_issues))
     run = run_cli(
         "--context",
-        str(write_context(tmp_path, base_context(linked_issues=linked_issues))),
+        str(write_context(tmp_path, make_context(linked_issues=linked_issues))),
         "--dry-run",
     )
     assert run.returncode == 3

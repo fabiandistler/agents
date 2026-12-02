@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from pr_context_testkit import file_entry, make_context
+
 SCRIPT = Path(__file__).resolve().parent / "pr_review.py"
 PROMPT = Path(__file__).resolve().parent / "pr_review_prompt.md"
 
@@ -27,6 +29,26 @@ FINDINGS:
 - docs/review.md:20 [blocker] The link target is missing
 END
 """
+
+
+def pinned_context(**overrides: object) -> dict:
+    """The context behind the pinned request snapshot (fixtures/pr_review_request).
+
+    ``make_context`` plus the fields the snapshot and the base-content tests read:
+    one changed ``docs/review.md`` with a diff and fetched base content.
+    """
+    fields: dict = {
+        "title": "Document the review bot",
+        "body": "A short body.",
+        "author": "fabiandistler",
+        "head_sha": "abc123",
+        "head_ref": "feat/x",
+        "files": [file_entry("docs/review.md", additions=3, deletions=1)],
+        "diff": "diff --git a/docs/review.md b/docs/review.md\n+New line\n",
+        "base_files": {"docs/review.md": "Old line\n"},
+        "base_paths": ["README.md", "docs/review.md", "scripts/tool.py"],
+    }
+    return make_context(**{**fields, **overrides})
 
 
 def base_context(**overrides: object) -> dict:
