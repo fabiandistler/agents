@@ -246,3 +246,13 @@ caused it.
 
 Not a synonym for a rule inventory: the behavior diff spends model runs and
 catches shifted emphasis the inventory misses.
+
+## PR context
+
+The JSON record one fetch of a pull request produces: its identity, files,
+diff, base-commit contents, comments and review state. The risk policy, the
+review and the publish plan all read it, and it travels between workflow steps
+as `context.json`.
+
+Not a synonym for the issue-triage context: `issue_triage.py` writes its own
+`context.json` with a separate `schema_version`.
