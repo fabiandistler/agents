@@ -36,7 +36,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pr_cli
-from pr_github import is_line_count
+from pr_context import DIFF_STATUSES, is_line_count
 from pr_review_claude import TOKEN_ENV, ProviderError, run_claude
 from pr_review_comments import render_comments, validate_comments
 from pr_review_coverage import (
@@ -72,7 +72,6 @@ MAX_TOTAL_BYTES = 300_000
 MAX_TITLE_BYTES = 500
 MAX_BODY_BYTES = 50_000
 MAX_TREE_BYTES = 20_000
-DIFF_STATUSES = ("complete", "truncated", "unavailable")
 
 TOTAL_CUT_NOTE = "\n\n[Input truncated to the total review limit.]\n"
 
