@@ -102,6 +102,7 @@ def pull_request(head_sha: str, labels: list[str]) -> dict:
     return {
         "title": "A change",
         "body": "",
+        "state": "open",
         "user": {"login": "someone-else"},
         "head": {"sha": head_sha, "ref": "fix/x", "repo": {"full_name": REPO}},
         "base": {
