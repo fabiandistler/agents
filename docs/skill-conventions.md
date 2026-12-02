@@ -109,7 +109,10 @@ dropping them from the model's skill list. `--uninstall` removes the block.
   `python3 scripts/build_project_claude.py`. CI's `--check` gates catch
   whatever slips through.
 - `prek install` also installs a commit-msg hook (`scripts/check_commit_msg.py`,
-  Conventional Commits subjects) and two pre-push hooks that run
+  Conventional Commits subjects), a `new-smells` commit hook (runs
+  `scripts/check_all.sh --only new-smells` when a commit stages a Python file;
+  `test/precommit_new_smells_hook.bats` pins its entry and `files:` filter) and
+  two pre-push hooks that run
   `scripts/check_all.sh --skip prek,mermaid,bats` and
   `scripts/check_all.sh --only bats`; set `PYTHON=` to a 3.11+ interpreter, or
   the push stops with exit 4. `PYTHON` alone is enough, with no `PATH`
