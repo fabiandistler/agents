@@ -13,9 +13,9 @@ from pr_context_testkit import make_context
 from pr_review_testkit import (
     FAKE_TOKEN,
     PROMPT,
+    REVIEW_SNAPSHOT_FIELDS,
     VALID_RESPONSE,
     dry_run_request,
-    pinned_context,
     recording_transport,
     run_cli,
     user_payload,
@@ -62,14 +62,14 @@ def write_standards(tmp_path: Path, content: bytes | str) -> Path:
 
 
 def test_without_standards_the_system_prompt_is_the_bundled_prompt() -> None:
-    request, coverage = pr_review.build_request(pinned_context())
+    request, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS))
     assert system_prompt(request) == bundled_prompt()
     assert user_payload(request) == pinned_payload()
     assert coverage.partial is False
 
 
 def test_standards_follow_the_bundled_prompt_under_a_fixed_heading() -> None:
-    request, coverage = pr_review.build_request(pinned_context(), STANDARDS)
+    request, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS), STANDARDS)
     assert system_prompt(request) == bundled_prompt() + SECTION + STANDARDS
     assert user_payload(request) == pinned_payload()
     assert coverage.partial is False
@@ -90,17 +90,17 @@ def test_the_payload_budget_shrinks_by_exactly_the_standards_bytes(monkeypatch) 
     exact_fit = size(bundled_prompt()) + size(pinned_payload())
 
     monkeypatch.setattr(pr_review, "MAX_TOTAL_BYTES", exact_fit)
-    request, coverage = pr_review.build_request(pinned_context())
+    request, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS))
     assert (user_payload(request), coverage.partial) == (pinned_payload(), False)
-    _, coverage = pr_review.build_request(pinned_context(), STANDARDS)
+    _, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS), STANDARDS)
     assert coverage.partial is True
 
     monkeypatch.setattr(pr_review, "MAX_TOTAL_BYTES", exact_fit + extra)
-    request, coverage = pr_review.build_request(pinned_context(), STANDARDS)
+    request, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS), STANDARDS)
     assert (user_payload(request), coverage.partial) == (pinned_payload(), False)
 
     monkeypatch.setattr(pr_review, "MAX_TOTAL_BYTES", exact_fit + extra - 1)
-    _, coverage = pr_review.build_request(pinned_context(), STANDARDS)
+    _, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS), STANDARDS)
     assert coverage.partial is True
 
 
@@ -194,7 +194,7 @@ def test_a_bad_standards_file_exits_3_before_any_model_call(
     mode = tuple(str(tmp_path / part) if part == "reply.txt" else part for part in mode)
     run = run_cli(
         "--context",
-        str(write_context(tmp_path, pinned_context())),
+        str(write_context(tmp_path, make_context(**REVIEW_SNAPSHOT_FIELDS))),
         "--standards",
         str(bad_standards(tmp_path, case)),
         *mode,
@@ -211,7 +211,7 @@ def test_a_bad_standards_file_exits_3_before_any_model_call(
 
 
 def test_dry_run_counts_the_standards_in_system_bytes(tmp_path: Path) -> None:
-    context_path = str(write_context(tmp_path, pinned_context()))
+    context_path = str(write_context(tmp_path, make_context(**REVIEW_SNAPSHOT_FIELDS)))
     standards_path = str(write_standards(tmp_path, STANDARDS))
     plain = json.loads(run_cli("--context", context_path, "--dry-run").stdout)
     run = run_cli("--context", context_path, "--standards", standards_path, "--dry-run")
@@ -226,7 +226,7 @@ def test_dry_run_output_carries_the_standards_in_the_system_prompt(tmp_path: Pat
     output = tmp_path / "request.json"
     run = run_cli(
         "--context",
-        str(write_context(tmp_path, pinned_context())),
+        str(write_context(tmp_path, make_context(**REVIEW_SNAPSHOT_FIELDS))),
         "--standards",
         standards_path,
         "--dry-run",
@@ -237,7 +237,7 @@ def test_dry_run_output_carries_the_standards_in_the_system_prompt(tmp_path: Pat
     request = json.loads(output.read_text(encoding="utf-8"))
     assert system_prompt(request) == bundled_prompt() + SECTION + STANDARDS
     assert request == {
-        **dry_run_request(tmp_path, pinned_context()),
+        **dry_run_request(tmp_path, make_context(**REVIEW_SNAPSHOT_FIELDS)),
         "messages": request["messages"],
     }
     assert user_payload(request) == pinned_payload()
@@ -248,7 +248,7 @@ def test_a_canned_response_with_standards_still_parses(tmp_path: Path) -> None:
     response.write_text(VALID_RESPONSE, encoding="utf-8")
     run = run_cli(
         "--context",
-        str(write_context(tmp_path, pinned_context())),
+        str(write_context(tmp_path, make_context(**REVIEW_SNAPSHOT_FIELDS))),
         "--standards",
         str(write_standards(tmp_path, STANDARDS)),
         "--response",

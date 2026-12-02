@@ -246,6 +246,28 @@ def test_each_mistyped_field_is_one_finding_naming_it(field):
     assert [finding.path for finding in findings] == [(field,)]
 
 
+@pytest.mark.parametrize("value", [["open"], {"open": 1}], ids=["list", "dict"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        ("state",),
+        ("diff_status",),
+        ("files", 0, "status"),
+        ("linked_issues", 0, "status"),
+    ],
+)
+def test_unhashable_value_in_a_vocabulary_field_is_a_finding_not_an_error(path, value):
+    context = _valid()
+    target = context
+    for step in path[:-1]:
+        target = target[step]
+    target[path[-1]] = value
+
+    findings = pr_context.check_context(context)
+
+    assert [finding.path for finding in findings] == [path]
+
+
 def test_mergeable_accepts_a_boolean_or_null():
     for value in (True, False, None):
         assert pr_context.check_context(_valid(mergeable=value)) == []
@@ -355,6 +377,15 @@ def test_all_problems_are_reported_in_one_call():
     }
 
 
+def test_describe_findings_joins_every_finding_after_one_prefix():
+    findings = pr_context.check_context(_valid(title=1, state="merged"))
+
+    assert pr_context.describe_findings(findings) == (
+        "context does not match the PR context shape: "
+        "title: expected a string; state: expected one of open, closed"
+    )
+
+
 def test_findings_name_the_expected_type_and_never_a_value():
     record_value = "salary-4711-Jane-Doe"
     context = _valid(
@@ -375,7 +406,7 @@ def test_findings_name_the_expected_type_and_never_a_value():
         assert record_value not in str(finding)
         assert record_value not in repr(finding)
     texts = {str(finding) for finding in findings}
-    assert "state: expected 'open' or 'closed'" in texts
+    assert "state: expected one of open, closed" in texts
     assert "title: expected a string" in texts
     assert "labels[0]: expected a string" in texts
     assert (

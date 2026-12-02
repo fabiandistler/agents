@@ -8,8 +8,8 @@ import pr_review_coverage
 from pr_context_testkit import file_entry, make_context
 from pr_review_testkit import (
     FAKE_TOKEN,
-    overfull_context,
-    pinned_context,
+    OVERFULL_CONTEXT_FIELDS,
+    REVIEW_SNAPSHOT_FIELDS,
     recording_transport,
     user_payload,
 )
@@ -159,7 +159,9 @@ def test_a_diff_cut_names_the_last_file_shown_in_full_and_the_files_not_shown() 
 
 
 def test_an_unavailable_diff_names_every_file_as_not_shown() -> None:
-    request, coverage = pr_review.build_request(pinned_context(diff="", diff_status="unavailable"))
+    request, coverage = pr_review.build_request(
+        make_context(**(REVIEW_SNAPSHOT_FIELDS | {"diff": "", "diff_status": "unavailable"}))
+    )
     assert coverage.partial is True
     assert coverage.diff_last_full_file is None
     assert coverage.diff_files_not_in_full == ("docs/review.md",)
@@ -167,7 +169,7 @@ def test_an_unavailable_diff_names_every_file_as_not_shown() -> None:
 
 
 def test_a_payload_whose_diff_overflows_the_total_cap_drops_all_base_content_first() -> None:
-    context = overfull_context()
+    context = make_context(**OVERFULL_CONTEXT_FIELDS)
     request, coverage = pr_review.build_request(context)
 
     payload = user_payload(request)
@@ -249,14 +251,16 @@ def test_a_renamed_file_counts_its_base_content_under_its_new_path() -> None:
 def test_a_multibyte_diff_cut_by_the_total_cap_fits_and_names_what_it_shows() -> None:
     # The diff fits its own caps; dropping all base content and cutting the
     # diff, whose notes then grow, must still end within the budget.
-    files = overfull_context()["files"]
+    files = OVERFULL_CONTEXT_FIELDS["files"]
     diff = "".join(
         f"diff --git a/{item['path']} b/{item['path']}\n" + ("+" + "ü" * 50 + "\n") * 4
         for item in files
     )
     assert pr_review._cap_diff(diff) == (diff, False)
 
-    request, coverage = pr_review.build_request(overfull_context(diff=diff))
+    request, coverage = pr_review.build_request(
+        make_context(**(OVERFULL_CONTEXT_FIELDS | {"diff": diff}))
+    )
 
     payload = user_payload(request)
     budget = pr_review.MAX_TOTAL_BYTES - len(request["messages"][0]["content"].encode("utf-8"))

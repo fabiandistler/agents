@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from pr_context_testkit import file_entry, make_context
+from pr_context_testkit import file_entry
 
 SCRIPT = Path(__file__).resolve().parent / "pr_review.py"
 PROMPT = Path(__file__).resolve().parent / "pr_review_prompt.md"
@@ -31,42 +31,35 @@ END
 """
 
 
-def pinned_context(**overrides: object) -> dict:
-    """The context behind the pinned request snapshot (fixtures/pr_review_request).
-
-    ``make_context`` plus the fields the snapshot and the base-content tests read:
-    one changed ``docs/review.md`` with a diff and fetched base content.
-    """
-    fields: dict = {
-        "title": "Document the review bot",
-        "body": "A short body.",
-        "author": "fabiandistler",
-        "head_sha": "abc123",
-        "head_ref": "feat/x",
-        "files": [file_entry("docs/review.md", additions=3, deletions=1)],
-        "diff": "diff --git a/docs/review.md b/docs/review.md\n+New line\n",
-        "base_files": {"docs/review.md": "Old line\n"},
-        "base_paths": ["README.md", "docs/review.md", "scripts/tool.py"],
-    }
-    return make_context(**{**fields, **overrides})
+# The context fields behind the pinned request snapshot (fixtures/pr_review_request)
+# and the base-content tests: one changed ``docs/review.md`` with a diff and
+# fetched base content. Pass them to ``make_context``; the values are shared, so a
+# test that edits one builds its own copy first.
+REVIEW_SNAPSHOT_FIELDS: dict = {
+    "title": "Document the review bot",
+    "body": "A short body.",
+    "author": "fabiandistler",
+    "head_sha": "abc123",
+    "head_ref": "feat/x",
+    "files": [file_entry("docs/review.md", additions=3, deletions=1)],
+    "diff": "diff --git a/docs/review.md b/docs/review.md\n+New line\n",
+    "base_files": {"docs/review.md": "Old line\n"},
+    "base_paths": ["README.md", "docs/review.md", "scripts/tool.py"],
+}
 
 
-def overfull_context(**overrides: object) -> dict:
-    """A context whose diff, within its own caps, does not fit the total budget.
-
-    The capped body, the full tree list and 300 long file paths leave the diff
-    less room than its 200,000 bytes, after all base content is dropped.
-    """
-    files = [file_entry(f"src/{'p' * 90}-{number:03d}.py") for number in range(300)]
-    context = pinned_context(
-        files=files,
-        diff="\n".join("~" * 99 for _ in range(2000)) + "\n",
-        base_files={item["path"]: "y " * 2500 for item in files[:20]},
-        base_paths=[f"lib/{'q' * 60}-{number:04d}.py" for number in range(5000)],
-        body="B " * 25_000,
-    )
-    context.update(overrides)
-    return context
+# Fields of a context whose diff, within its own caps, does not fit the total
+# budget: the capped body, the full tree list and 300 long file paths leave the
+# diff less room than its 200,000 bytes, after all base content is dropped.
+_OVERFULL_FILES = [file_entry(f"src/{'p' * 90}-{number:03d}.py") for number in range(300)]
+OVERFULL_CONTEXT_FIELDS: dict = {
+    **REVIEW_SNAPSHOT_FIELDS,
+    "files": _OVERFULL_FILES,
+    "diff": "\n".join("~" * 99 for _ in range(2000)) + "\n",
+    "base_files": {item["path"]: "y " * 2500 for item in _OVERFULL_FILES[:20]},
+    "base_paths": [f"lib/{'q' * 60}-{number:04d}.py" for number in range(5000)],
+    "body": "B " * 25_000,
+}
 
 
 # A stand-in for the subscription token; tests check that it is never echoed.

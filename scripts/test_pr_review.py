@@ -13,7 +13,7 @@ from pr_context_testkit import MISSING, make_context
 from pr_review_testkit import (
     FAKE_TOKEN,
     PROMPT,
-    pinned_context,
+    REVIEW_SNAPSHOT_FIELDS,
     recording_transport,
     user_payload,
 )
@@ -79,7 +79,7 @@ SNAPSHOT = Path(__file__).resolve().parent / "fixtures" / "pr_review_request"
 
 def test_the_base_request_matches_the_pinned_snapshot(monkeypatch) -> None:
     monkeypatch.delenv(pr_review.MODEL_ENV, raising=False)
-    request, coverage = pr_review.build_request(pinned_context())
+    request, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS))
     assert request == {
         "model": "sonnet",
         "messages": [
@@ -244,7 +244,9 @@ def test_a_context_finding_becomes_a_context_error_naming_every_field_and_no_val
 def test_valid_response_parses_into_the_artifact() -> None:
     calls: list[dict] = []
     artifact = pr_review.review(
-        pinned_context(), transport=recording_transport(calls), token=FAKE_TOKEN
+        make_context(**REVIEW_SNAPSHOT_FIELDS),
+        transport=recording_transport(calls),
+        token=FAKE_TOKEN,
     )
     assert artifact == {
         "schema_version": 1,

@@ -49,10 +49,7 @@ _PLAN_IDENTITY_FIELDS = ("repo", "number", "head_sha")
 
 
 def _context_error(findings: list[pr_context.Finding]) -> ArtifactError:
-    return ArtifactError(
-        "context does not match the PR context shape: "
-        + "; ".join(str(finding) for finding in findings)
-    )
+    return ArtifactError(pr_context.describe_findings(findings))
 
 
 def _validate_context_identity(context: object) -> dict:

@@ -86,6 +86,8 @@ exit: 0 seam intact | 1 seam crossed or stale allowlist entry | 2 usage error
 def imported_from_fetcher(tree: ast.AST) -> Iterator[str]:
     """The names a module takes from the fetcher; ``MODULE_OBJECT`` for the module itself."""
     aliases: set[str] = set()
+    attributes: list[ast.Attribute] = []
+    names: list[ast.Name] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module == FETCHER and node.level == 0:
             yield from (alias.name for alias in node.names)
@@ -93,17 +95,19 @@ def imported_from_fetcher(tree: ast.AST) -> Iterator[str]:
             aliases.update(
                 alias.asname or alias.name for alias in node.names if alias.name == FETCHER
             )
-    attribute_bases: set[int] = set()
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Attribute)
-            and isinstance(node.value, ast.Name)
-            and node.value.id in aliases
-        ):
-            attribute_bases.add(id(node.value))
-            yield node.attr
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Name) and node.id in aliases and id(node) not in attribute_bases:
+        elif isinstance(node, ast.Attribute):
+            attributes.append(node)
+        elif isinstance(node, ast.Name):
+            names.append(node)
+    # An alias can be bound after a use that the walk meets first, so the uses
+    # are resolved once the walk is done.
+    attribute_bases = set()
+    for attribute in attributes:
+        if isinstance(attribute.value, ast.Name) and attribute.value.id in aliases:
+            attribute_bases.add(id(attribute.value))
+            yield attribute.attr
+    for name in names:
+        if name.id in aliases and id(name) not in attribute_bases:
             yield MODULE_OBJECT
 
 
@@ -127,62 +131,87 @@ def scanned_modules(scripts: Path) -> list[Path]:
     )
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    if "--help" in args or "-h" in args:
-        sys.stdout.write(USAGE)
-        return 0
-    root = REPO_ROOT
-    if args[:1] == ["--root"] and len(args) == 2:
-        root = Path(args[1]).resolve()
-    elif args:
-        sys.stderr.write(f"unknown argument: {' '.join(args)}\n{USAGE}")
-        return 2
+class UnreadableSource(Exception):
+    """The scripts/ directory or one of its modules cannot be read or parsed."""
 
-    scripts = root / "scripts"
+
+def scan_module(module: str, tree: ast.AST) -> tuple[list[str], set[str]]:
+    """The seam violations of one module, and the allowlist entries it uses."""
+    violations: list[str] = []
+    used_allowlist: set[str] = set()
+    if module != FETCHER:
+        for name in sorted(set(imported_from_fetcher(tree))):
+            if name in FETCHER_ALLOWLIST:
+                used_allowlist.add(name)
+            else:
+                violations.append(f"{module} imports {name} from {FETCHER}")
+    if module == CONTEXT:
+        violations.extend(
+            f"{CONTEXT} imports {imported}"
+            for imported in sorted(set(imported_modules(tree)))
+            if is_forbidden_for_context(imported)
+        )
+    return violations, used_allowlist
+
+
+def scan_scripts(scripts: Path) -> tuple[list[str], int]:
+    """Every violation under ``scripts`` (stale allowlist entries included) and the module count."""
     if not scripts.is_dir():
-        sys.stderr.write("cannot read scripts/ under the scanned root\n")
-        return 3
+        raise UnreadableSource("cannot read scripts/ under the scanned root")
     violations: list[str] = []
     used_allowlist: set[str] = set()
     modules = scanned_modules(scripts)
     for path in modules:
-        module = path.stem
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except (OSError, SyntaxError, UnicodeDecodeError) as exc:
-            sys.stderr.write(f"cannot parse module {module}: {type(exc).__name__}\n")
-            return 3
-        if module != FETCHER:
-            for name in sorted(set(imported_from_fetcher(tree))):
-                if name in FETCHER_ALLOWLIST:
-                    used_allowlist.add(name)
-                else:
-                    violations.append(f"{module} imports {name} from {FETCHER}")
-        if module == CONTEXT:
-            violations.extend(
-                f"{CONTEXT} imports {imported}"
-                for imported in sorted(set(imported_modules(tree)))
-                if is_forbidden_for_context(imported)
-            )
+            raise UnreadableSource(
+                f"cannot parse module {path.stem}: {type(exc).__name__}"
+            ) from exc
+        module_violations, module_allowlist = scan_module(path.stem, tree)
+        violations.extend(module_violations)
+        used_allowlist |= module_allowlist
     violations.extend(
         f"{name}: stale allowlist entry (no module imports it from {FETCHER}); "
         "delete it from FETCHER_ALLOWLIST"
         for name in sorted(set(FETCHER_ALLOWLIST) - used_allowlist)
     )
-    if violations:
-        sys.stderr.write(
-            f"pr_context seam: {len(violations)} violations in {len(modules)} modules\n"
-        )
-        for violation in violations:
-            sys.stderr.write(f"  - {violation}\n")
-        sys.stderr.write(
-            "\nFix: import the shape, vocabularies, caps and predicates from pr_context, "
-            "and keep pr_context free of the pipeline steps.\n"
-        )
-        return 1
-    print(f"pr_context seam ok ({len(modules)} modules)")
-    return 0
+    return violations, len(modules)
+
+
+def report(violations: list[str], module_count: int) -> int:
+    """Write the outcome and return the exit code."""
+    if not violations:
+        sys.stdout.write(f"pr_context seam ok ({module_count} modules)\n")
+        return 0
+    sys.stderr.write(f"pr_context seam: {len(violations)} violations in {module_count} modules\n")
+    for violation in violations:
+        sys.stderr.write(f"  - {violation}\n")
+    sys.stderr.write(
+        "\nFix: import the shape, vocabularies, caps and predicates from pr_context, "
+        "and keep pr_context free of the pipeline steps.\n"
+    )
+    return 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if "--help" in args or "-h" in args:
+        sys.stdout.write(USAGE)
+        return 0
+    if not args:
+        root = REPO_ROOT
+    elif args[0] == "--root" and len(args) == 2:
+        root = Path(args[1]).resolve()
+    else:
+        sys.stderr.write(f"unknown argument: {' '.join(args)}\n{USAGE}")
+        return 2
+    try:
+        violations, module_count = scan_scripts(root / "scripts")
+    except UnreadableSource as exc:
+        sys.stderr.write(f"{exc}\n")
+        return 3
+    return report(violations, module_count)
 
 
 if __name__ == "__main__":
