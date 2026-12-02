@@ -28,6 +28,18 @@ dotted name `new_smells.Finding` carries (`<module>` outside functions). Every
 entry needs all four fields as non-empty strings and a rule from
 `new_smells.SMELL_RULES`; otherwise the hook exits 2 naming the entry.
 
+A guide is about 600 tokens, and an unfixed finding comes back at every later
+stop (stop_hook_active is only set on the stop right after a block, so the
+next turn's stop runs the hook again). So each session sees a finding's guide
+once: the hook keeps the findings it has shown in
+`$XDG_STATE_HOME/habit-on-stop/<session_id>.json` (default
+`~/.local/state`), outside the repository, keyed by rule, file and function.
+Later stops list only smell and location of each finding that is still open
+and still exit 2. A finding that first appears later gets its guide then; a
+new session starts empty. A state location that cannot be created, read or
+written, or a hook input without session_id, is a hook error (exit 2, cause on
+stderr), never a silent fallback to printing every guide.
+
 Source: forge pass 17.11.2026 on Thoughtworks Tech Radar Vol. 35, blip
 "Habit Hooks" (Tools, Assess). Review: Todoist "Abbau-Review habit-on-stop",
 28.12.2026.
@@ -37,6 +49,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import sys
@@ -58,6 +71,7 @@ SMELL_OF_CODE = {
 }
 ACCEPTED_FINDINGS = Path(".habit-hooks") / "accepted-findings.json"
 ACCEPTED_FIELDS = ("rule", "file", "function", "reason")
+SESSION_ID_PATTERN = re.compile(r"[A-Za-z0-9_-]+")  # becomes a file name
 REQUIREMENTS = Path(__file__).resolve().parent / "check_all.requirements.txt"
 PIP_INSTALL_HINT = "python3 -m pip install -r scripts/check_all.requirements.txt"
 # Tool -> the requirement whose `uv tool install` puts that tool on PATH.
@@ -132,6 +146,84 @@ def without_accepted(repo: Path, findings: list[Finding]) -> list[Finding]:
     return [f for f in findings if (f.rule, f.file, f.function) not in accepted]
 
 
+def session_guidance(repo: Path, event: dict, findings: list[Finding]) -> str | None:
+    """Guides for the findings this session has not seen, then a short list of the rest.
+
+    A finding is the same finding at a later stop when rule, file and function
+    match, so editing lines above it does not bring its guide back. A second
+    finding of the same rule in the same function counts as the one already
+    shown, so it gets no guide of its own. Findings are remembered once
+    habit-mapper blocked on them; None means nothing blocks.
+    """
+    state_file = _session_state_file(event)
+    shown = _shown_in_session(state_file)
+    unseen = [finding for finding in findings if _identity(finding) not in shown]
+    guides = coaching(repo, unseen) if unseen else None
+    if guides is not None:
+        _remember_shown(state_file, shown | {_identity(finding) for finding in unseen})
+    still_open = [finding for finding in findings if _identity(finding) in shown]
+    if guides is None and not still_open:
+        return None
+    sections = [guides] if guides is not None else []
+    if still_open:
+        sections.append(
+            "Still open (guide shown earlier in this session):\n"
+            + "\n".join(_smell_and_location(finding) for finding in still_open)
+        )
+    return "\n\n".join(sections)
+
+
+def _smell_and_location(finding: Finding) -> str:
+    smell = SMELL_OF_CODE[finding.rule]
+    return f"- {smell}: {finding.file}:{finding.line} ({finding.function})"
+
+
+def _identity(finding: Finding) -> tuple[str, str, str]:
+    return (finding.rule, finding.file, finding.function)
+
+
+def _session_state_file(event: dict) -> Path:
+    """The file that remembers the findings shown in this session, outside the repository."""
+    session_id = event.get("session_id")
+    if not isinstance(session_id, str) or not SESSION_ID_PATTERN.fullmatch(session_id):
+        raise HookError("the hook input has no usable session_id to keep state under")
+    try:
+        state_home = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+    except RuntimeError as error:
+        raise HookError(f"no state directory: {error}") from error
+    return state_home / "habit-on-stop" / f"{session_id}.json"
+
+
+def _shown_in_session(state_file: Path) -> set[tuple[str, str, str]]:
+    try:
+        state_file.parent.mkdir(parents=True, exist_ok=True)
+        if not os.access(state_file.parent, os.W_OK):
+            raise HookError("the session state directory is not writable")
+        if not state_file.exists():
+            return set()
+        stored = json.loads(state_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise HookError(f"cannot read the session state: {type(error).__name__}") from error
+    # Valid JSON of another shape (`5`, `{}`, `[1]`) is as corrupt as invalid JSON.
+    if not isinstance(stored, list) or not all(
+        isinstance(item, list) and len(item) == 3 and all(isinstance(part, str) for part in item)
+        for item in stored
+    ):
+        raise HookError("cannot read the session state: not a list of [rule, file, function]")
+    return {(rule, file, function) for rule, file, function in stored}
+
+
+def _remember_shown(state_file: Path, shown: set[tuple[str, str, str]]) -> None:
+    # Replace the file in one step: a stop killed mid-write must not leave a
+    # truncated state file that fails every later stop of the session.
+    partial = state_file.with_name(f"{state_file.name}.partial")
+    try:
+        partial.write_text(json.dumps(sorted(shown)), encoding="utf-8")
+        os.replace(partial, state_file)
+    except OSError as error:
+        raise HookError(f"cannot write the session state: {type(error).__name__}") from error
+
+
 def install_hint(missing: list[str]) -> str:
     """A command that puts the missing tools on the PATH this hook searches.
 
@@ -167,7 +259,7 @@ def run(event: dict, repo: Path) -> tuple[int, str]:
                 f"habit-on-stop: MISSING {', '.join(missing)}: {install_hint(missing)}",
             )
         findings = without_accepted(repo, new_smells.new_findings(repo, changes))
-        guides = coaching(repo, findings) if findings else None
+        guides = session_guidance(repo, event, findings) if findings else None
     except NoForkPoint as error:
         return EXIT_SKIP, f"habit-on-stop: skipped: {error}"
     except (DetectionError, HookError) as error:

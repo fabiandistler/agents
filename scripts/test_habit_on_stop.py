@@ -11,75 +11,29 @@ import json
 import os
 import re
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 
 import habit_on_stop
 import pytest
 import yaml
+from habit_on_stop_testkit import SCRIPT, mapper_smells, run_hook, stop_event
 from new_smells import Finding
 from new_smells_testkit import (
     MANY_PARAMETERS,
     commit_all,
     complex_function,
     git,
-    init_project,
-    run,
 )
 
-SCRIPT = Path(__file__).resolve().parent / "habit_on_stop.py"
 REPO_ROOT = SCRIPT.parent.parent
 
-
-@pytest.fixture
-def repo(tmp_path: Path) -> Path:
-    return init_project(tmp_path / "project")
-
-
-@pytest.fixture
-def mapper(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A stub habit-mapper first on PATH; returns the file its stdin lands in."""
-    stub_bin = tmp_path / "stub-bin"
-    stub_bin.mkdir()
-    received = tmp_path / "mapper-stdin.json"
-    stub = stub_bin / "habit-mapper"
-    stub.write_text(
-        "#!/usr/bin/env bash\n"
-        f"cat > '{received}'\n"
-        'echo "GUIDE for $(pwd)"\n'
-        'echo "mapper broke" >&2\n'
-        'exit "${STUB_MAPPER_EXIT:-1}"\n',
-        encoding="utf-8",
-    )
-    stub.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{stub_bin}{os.pathsep}{os.environ['PATH']}")
-    return received
-
-
-def run_hook(
-    repo: Path, event: dict | None = None, path: str | None = None
-) -> subprocess.CompletedProcess[str]:
-    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(repo)}
-    if path is not None:
-        env["PATH"] = path
-    return run(
-        [sys.executable, str(SCRIPT)],
-        input=json.dumps(event or {"hook_event_name": "Stop", "stop_hook_active": False}),
-        env=env,
-    )
-
-
-def mapper_smells(received: Path) -> dict[str, list[dict]]:
-    findings = json.loads(received.read_text(encoding="utf-8"))
-    assert {finding["language"] for finding in findings} == {"python"}
-    return {finding["smell"]: finding["issues"] for finding in findings}
+pytestmark = pytest.mark.usefixtures("state_home")
 
 
 def test_a_second_stop_passes_without_running_anything(repo, mapper):
     (repo / "new.py").write_text(MANY_PARAMETERS, encoding="utf-8")
 
-    completed = run_hook(repo, {"hook_event_name": "Stop", "stop_hook_active": True})
+    completed = run_hook(repo, stop_event(stop_hook_active=True))
 
     assert (completed.returncode, completed.stderr) == (0, "")
     assert not mapper.exists()
