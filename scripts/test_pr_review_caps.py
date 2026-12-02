@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import pr_github
+import pr_context
 import pr_review
 import pr_review_coverage
 from pr_review_testkit import (
@@ -77,12 +77,6 @@ def test_base_content_caps_the_total_bytes_without_marking_the_review_partial() 
     assert "SMALL-CONTENT" in payload
 
 
-def test_the_request_shares_the_fetchers_cap_on_base_contents() -> None:
-    assert pr_review_coverage.BASE_BYTES_LIMIT is pr_github.BASE_BYTES_LIMIT
-    assert pr_review_coverage.BASE_FILE_LIMIT is pr_github.BASE_FILE_LIMIT
-    assert not hasattr(pr_review, "MAX_BASE_BYTES")
-
-
 def pr_953_context() -> dict:
     """Shaped like PR #953: a complete diff under the diff caps, base contents over theirs.
 
@@ -105,10 +99,7 @@ def test_a_pr_953_shaped_context_is_complete_and_names_the_files_without_base_co
     context = pr_953_context()
     paths = [item["path"] for item in context["files"]]
     assert len(context["diff"].splitlines()) < pr_review.MAX_DIFF_LINES
-    assert (
-        sum(len(text) for text in context["base_files"].values())
-        > pr_review_coverage.BASE_BYTES_LIMIT
-    )
+    assert sum(len(text) for text in context["base_files"].values()) > pr_context.BASE_BYTES_LIMIT
 
     request, coverage = pr_review.build_request(context)
 

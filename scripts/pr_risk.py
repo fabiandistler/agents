@@ -16,6 +16,7 @@ import sys
 import pr_cli
 import pr_github
 import pr_github_client
+from pr_context import FILE_STATUSES, is_line_count
 
 SCHEMA_VERSION = 1
 
@@ -144,19 +145,10 @@ def _classify_path(path: str) -> tuple[str, str]:
     return best_risk, best_label
 
 
-# The statuses GitHub reports for a changed file; pr_github.py folds the last
-# three into "added" and "modified".
-FILE_STATUSES = frozenset(
-    {"added", "removed", "modified", "renamed", "copied", "changed", "unchanged"}
-)
-
-
 def _malformed_fields(entry: dict) -> list[str]:
     """Name the fields of one file entry the policy cannot rely on."""
     malformed = [
-        field
-        for field in ("additions", "deletions")
-        if not pr_github.is_line_count(entry.get(field))
+        field for field in ("additions", "deletions") if not is_line_count(entry.get(field))
     ]
     if entry.get("status") not in FILE_STATUSES:
         malformed.append("status")
@@ -176,7 +168,7 @@ def raise_risk(current: str, candidate: str) -> str:
 def _line_count(entry: dict, field: str) -> int:
     """The count, or 0 for a malformed one, which already made the result high."""
     value = entry.get(field)
-    return value if pr_github.is_line_count(value) else 0
+    return value if is_line_count(value) else 0
 
 
 def _is_critical_deletion(path: str) -> bool:

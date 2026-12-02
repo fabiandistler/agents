@@ -18,7 +18,6 @@ from implementer_contract import body_is_trusted
 from pr_github_client import FetchError, ReadClient, get_json, paginate
 
 LINKED_ISSUE_LIMIT = 3
-LINKED_ISSUE_STATUSES = ("ok", "unavailable", "outside_author")
 
 
 def _linked_issue_numbers(body: str, repo: str) -> list[int]:
