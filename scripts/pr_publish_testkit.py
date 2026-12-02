@@ -18,7 +18,7 @@ import pr_actions
 import pr_comment
 import pr_github_client
 from factory_handoff import WORKFLOW_BOT_LOGIN
-from pr_context_testkit import file_entry
+from pr_context_testkit import make_context
 
 SCRIPT = Path(__file__).resolve().parent / "pr_publish.py"
 MARKER = pr_comment.COMMENT_MARKER
@@ -28,35 +28,6 @@ MAINTAINER = pr_actions.MAINTAINER_LOGIN
 
 # The kinds the writer resolves; a plan must name no other.
 ACTION_KINDS = set(pr_actions.RESOLVERS)
-
-
-def make_context(files: list[dict] | None = None, **overrides: object) -> dict:
-    context = {
-        "schema_version": 1,
-        "repo": "fabiandistler/agents",
-        "number": 42,
-        "node_id": "PR_kwDOtest42",
-        "title": "A change",
-        "body": "",
-        "author": "someone-else",
-        "head_sha": "abc1234",
-        "head_ref": "fix/x",
-        "base_ref": "main",
-        "default_branch": "main",
-        "draft": False,
-        "fork": False,
-        "mergeable": True,
-        "auto_merge_active": False,
-        "labels": [],
-        "files": [file_entry("docs/guide.md")] if files is None else files,
-        "diff": "",
-        "diff_status": "complete",
-        "base_files": {},
-        "comments": [],
-        "reviews": {"changes_requested": False},
-    }
-    context.update(overrides)
-    return context
 
 
 def make_assessment(**overrides: object) -> dict:
