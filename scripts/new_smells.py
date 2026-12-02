@@ -19,7 +19,7 @@ import ast
 import json
 import subprocess
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -99,6 +99,23 @@ def new_findings(repo: Path, changes: PythonChanges) -> list[Finding]:
         added = _introduced(head, before)
         if added:
             found += _as_findings(path, source, added)
+    return found
+
+
+def current_findings(repo: Path, paths: Iterable[str]) -> list[Finding]:
+    """Every design smell in the working-tree version of the paths that exist.
+
+    Old or new, unlike new_findings: a caller that asks whether a smell is still
+    there must not have the fork point filter it out.
+    """
+    found = []
+    for path in paths:
+        if not (repo / path).is_file():
+            continue
+        source = _head_source(repo, path)
+        head = _ruff_findings(repo, path, source)
+        if head:
+            found += _as_findings(path, source, head)
     return found
 
 
