@@ -10,13 +10,12 @@ from typing import Any
 
 import pr_plan
 import pytest
+from pr_context_testkit import file_entry, make_context
 from pr_publish_testkit import (
     REMOVE_BOT_LABEL,
     actions_of,
-    file_entry,
     label_action,
     make_assessment,
-    make_context,
     make_review,
 )
 

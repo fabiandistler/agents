@@ -9,16 +9,15 @@ from __future__ import annotations
 
 import pr_plan
 import pytest
+from pr_context_testkit import file_entry, make_context
 from pr_publish_testkit import (
     ACTION_KINDS,
     MAINTAINER,
     MARKER,
     actions_of,
     comment_action,
-    file_entry,
     label_action,
     make_assessment,
-    make_context,
     make_review,
 )
 

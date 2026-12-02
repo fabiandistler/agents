@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import pr_plan
 import pytest
-from pr_publish_testkit import REMOVE_BOT_LABEL, actions_of, make_context
+from pr_context_testkit import make_context
+from pr_publish_testkit import REMOVE_BOT_LABEL, actions_of
 
 NODE_ID = "PR_kwDOtest42"
 DISABLE = {"kind": "disable_auto_merge", "pull_request_id": NODE_ID}

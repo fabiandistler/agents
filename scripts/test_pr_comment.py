@@ -7,13 +7,13 @@ from __future__ import annotations
 
 import pr_plan
 import pytest
+from pr_context_testkit import make_context
 from pr_publish_testkit import (
     BOT_AUTHOR,
     MARKER,
     actions_of,
     comment_action,
     make_assessment,
-    make_context,
     make_review,
 )
 
