@@ -12,6 +12,7 @@ from __future__ import annotations
 import os
 import re
 import sys
+from typing import TypeGuard
 
 import pr_cli
 import pr_github
@@ -160,6 +161,10 @@ def _malformed_fields(entry: dict) -> list[str]:
     return malformed
 
 
+def _has_path(entry: object) -> TypeGuard[dict]:
+    return isinstance(entry, dict) and isinstance(entry.get("path"), str) and bool(entry["path"])
+
+
 def raise_risk(current: str, candidate: str) -> str:
     """The higher of two risks; a risk is only ever raised, never lowered."""
     return candidate if RISK_ORDER[candidate] > RISK_ORDER[current] else current
@@ -206,8 +211,7 @@ def classify_pull_request(context: dict) -> dict:
             reasons.append("unreadable-file-list: files is not a list")
     else:
         for index, entry in enumerate(raw_files):
-            path = entry.get("path") if isinstance(entry, dict) else None
-            if not isinstance(path, str) or not path:
+            if not _has_path(entry):
                 reasons_unreadable = True
                 reasons.append(f"unreadable-file-list: entry at index {index} has no path")
                 continue
