@@ -13,6 +13,7 @@ import re
 import shutil
 from pathlib import Path
 
+import accepted_findings
 import habit_on_stop
 import pytest
 import yaml
@@ -440,7 +441,8 @@ def test_the_pr_context_builders_are_accepted_in_the_committed_file():
         ("PLR0913", "build_context"),
         ("PLR0913", "file_entry"),
     }
-    assert habit_on_stop.without_accepted(REPO_ROOT, builder_findings) == []
+    accepted = accepted_findings.load(REPO_ROOT)
+    assert accepted_findings.drop_covered(accepted, builder_findings) == []
 
 
 def test_the_committed_settings_run_the_hook_once_on_stop():

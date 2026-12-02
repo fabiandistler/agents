@@ -162,3 +162,14 @@ def test_a_file_that_is_not_utf8_is_reported(repo):
 
     with pytest.raises(new_smells.DetectionError, match="latin1.py is not UTF-8"):
         new_findings_of(repo)
+
+
+def test_current_findings_include_a_smell_the_fork_point_had(repo):
+    (finding,) = new_smells.current_findings(repo, ["legacy.py"])
+
+    assert (finding.rule, finding.file, finding.function) == ("C901", "legacy.py", "pick")
+    assert new_findings_of(repo) == []
+
+
+def test_current_findings_skip_a_path_that_is_not_a_file(repo):
+    assert new_smells.current_findings(repo, ["gone.py"]) == []

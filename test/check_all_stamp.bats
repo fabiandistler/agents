@@ -77,6 +77,21 @@ assert_checks_ran() {
   assert_equal "$(git -C "$bare_checkout" status --porcelain)" ""
 }
 
+@test "a skipped check is left out of the stamp" {
+  make_stamp_checkout
+  printf 'import sys\nsys.stderr.write("new-smells: skipped\\n")\nsys.exit(3)\n' \
+    >"$bare_checkout/scripts/check_new_smells.py"
+  commit_all "add the new-smells stub"
+  local stub_bin="$BATS_TEST_TMPDIR/stub-ruff-bin"
+  mkdir -p "$stub_bin"
+  printf '#!/usr/bin/env bash\n' >"$stub_bin/ruff"
+  chmod +x "$stub_bin/ruff"
+  run env PATH="$stub_bin:$PATH" "$stamp_check_all" --only docs,new-smells
+  assert_success
+  assert_line --regexp '^SKIP new-smells '
+  assert_equal "$(cat "$stamp")" "$(head_tree) docs"
+}
+
 @test "a failing run removes the stamp" {
   make_stamp_checkout
   stamp_both_checks

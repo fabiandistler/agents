@@ -24,7 +24,7 @@ MMDLINT="npx -y -p @sysid/mmdlint@0.1.1 -p mermaid@11.17.0 mmdlint"
 # manifest check runs first.
 CHECKS=(manifest routers descriptions docs plugins instructions python-baseline project-claude
   vendor-lock instruction-unicode frontmatter evals vocab gh-graphql skill-refs reference-tocs
-  dated-claims table-width skill-paths line-cites secret-argv pr-context-seam zizmor pytest prek compileall bats mermaid)
+  dated-claims table-width skill-paths line-cites secret-argv pr-context-seam new-smells zizmor pytest prek compileall bats mermaid)
 
 usage() {
   cat <<'EOF'
@@ -54,6 +54,9 @@ set by prek's pre-push hook), the work tree is clean, and the stamp lists every
 selected check. In any other case it runs the checks as usual. A clean work
 tree ignores gitignored files, so the skip assumes the checks read only
 tracked content.
+A check that cannot compare (new-smells in a checkout without the default
+branch) prints a SKIP line, counts neither as failed nor as passed, and is left
+out of the pass stamp.
 Exit: 0 all passed, 1 a check failed, 2 usage error,
       3 nothing failed but a check could not run (tool missing),
       4 PYTHON is missing or older than 3.11.
@@ -75,6 +78,7 @@ needs() {
     # The install.sh suites run quick_validate.py, which imports yaml.
     bats) echo "bash $PY pyyaml bats-submodules" ;;
     mermaid) echo "npx" ;;
+    new-smells) echo "$PY ruff git" ;;
     *) echo "$PY" ;;
   esac
 }
@@ -106,6 +110,11 @@ fix_for() {
 # Online cores: nproc on Linux, getconf where coreutils' nproc is missing.
 cpu_count() {
   nproc 2>/dev/null || getconf _NPROCESSORS_ONLN
+}
+
+# Succeeds when a check's exit status means "could not compare", not "failed".
+skips_on_status() {
+  [ "$1" = new-smells ] && [ "$2" -eq 3 ]
 }
 
 run_check() {
@@ -162,6 +171,11 @@ run_check() {
     # Consumers take the PR context's shape from pr_context, never from the
     # fetcher pr_github, and pr_context imports none of the pipeline steps.
     pr-context-seam) "$PY" scripts/check_pr_context_seam.py ;;
+    # Design smells (complexity, function size, parameter count, broad except)
+    # this branch added beyond .habit-hooks/accepted-findings.json, and accepted
+    # entries that match nothing. Exit 3 means no default branch to compare
+    # with; the loop below reports it as SKIP (skips_on_status).
+    new-smells) "$PY" scripts/check_new_smells.py ;;
     # Workflow security audit, offline (no GitHub API). Deliberate findings are
     # suppressed inline, each with its reason.
     zizmor) zizmor --offline --persona=regular --min-severity=medium .github/workflows/ ;;
@@ -363,7 +377,7 @@ if [ -n "${PYTHON:-}" ]; then
   PATH="$run_dir/bin:$PATH:$py_scripts"
 fi
 
-failed=() missing=() missing_tools=""
+failed=() missing=() skipped=() missing_tools=""
 for name in "${wanted[@]}"; do
   absent="" fixes=""
   for tool in $(needs "$name"); do
@@ -390,6 +404,9 @@ for name in "${wanted[@]}"; do
   fi
   if [ $status -eq 0 ]; then
     echo "PASS $name ($((SECONDS - start))s)"
+  elif skips_on_status "$name" "$status"; then
+    echo "SKIP $name ($(head -n 1 "$log"))"
+    skipped+=("$name")
   else
     echo "FAIL $name (exit $status)"
     if [ "$tail_n" -eq 0 ]; then sed 's/^/  | /' "$log"; else tail -n "$tail_n" "$log" | sed 's/^/  | /'; fi
@@ -397,7 +414,7 @@ for name in "${wanted[@]}"; do
   fi
 done
 
-echo "summary: ${#failed[@]} failed${failed[*]:+ (${failed[*]})}, ${#missing[@]} missing${missing[*]:+ (${missing[*]})}"
+echo "summary: ${#failed[@]} failed${failed[*]:+ (${failed[*]})}, ${#missing[@]} missing${missing[*]:+ (${missing[*]})}${skipped[*]:+, ${#skipped[@]} skipped (${skipped[*]})}"
 [ ${#failed[@]} -gt 0 ] && exit 1
 if [ ${#missing[@]} -gt 0 ]; then
   # Last lines on purpose: git push prints only "failed to push some refs"
@@ -413,14 +430,19 @@ if [ ${#missing[@]} -gt 0 ]; then
   done
   exit 3
 fi
-# Every selected check passed. A check that rewrote a file or moved HEAD
-# leaves no stamp: the tree that passed is then not the one in HEAD.
-if [ -n "$start_clean" ] && [ -n "$start_head" ] && [ ${#wanted[@]} -gt 0 ] &&
+# Every selected check passed or skipped. A check that rewrote a file or moved
+# HEAD leaves no stamp: the tree that passed is then not the one in HEAD. A
+# skipped check is not listed, so --skip-passed runs it again.
+stamped=()
+for name in "${wanted[@]}"; do
+  case " ${skipped[*]} " in *" $name "*) ;; *) stamped+=("$name") ;; esac
+done
+if [ -n "$start_clean" ] && [ -n "$start_head" ] && [ ${#stamped[@]} -gt 0 ] &&
   [ "$(git rev-parse -q --verify HEAD)" = "$start_head" ] && work_tree_clean; then
   stamp_tmp="$stamp_path.$$"
   printf '%s %s\n' "$(git rev-parse 'HEAD^{tree}')" "$(
     IFS=,
-    echo "${wanted[*]}"
+    echo "${stamped[*]}"
   )" >"$stamp_tmp" && mv -f "$stamp_tmp" "$stamp_path"
 fi
 exit 0
