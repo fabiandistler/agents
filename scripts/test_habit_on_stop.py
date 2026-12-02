@@ -133,6 +133,104 @@ def test_a_new_function_with_too_many_parameters_is_coached(repo, mapper, assert
     )
 
 
+def write_accepted(repo: Path, entries: object) -> None:
+    (repo / ".habit-hooks").mkdir(exist_ok=True)
+    (repo / ".habit-hooks" / "accepted-findings.json").write_text(
+        json.dumps({"accepted": entries}), encoding="utf-8"
+    )
+
+
+BILL_ENTRY = {
+    "rule": "PLR0913",
+    "file": "new.py",
+    "function": "bill",
+    "reason": "the spec mandates this signature",
+}
+
+
+def test_an_accepted_finding_is_not_coached(repo, mapper):
+    (repo / "new.py").write_text(MANY_PARAMETERS, encoding="utf-8")
+    write_accepted(repo, [BILL_ENTRY])
+
+    completed = run_hook(repo)
+
+    assert (completed.returncode, completed.stderr) == (0, "")
+    assert not mapper.exists()
+
+
+def test_a_finding_no_entry_covers_is_still_coached(repo, mapper, assert_exit_cause):
+    (repo / "new.py").write_text(MANY_PARAMETERS, encoding="utf-8")
+    write_accepted(
+        repo,
+        [
+            {**BILL_ENTRY, "function": "other"},
+            {**BILL_ENTRY, "file": "elsewhere.py"},
+            {**BILL_ENTRY, "rule": "C901"},
+        ],
+    )
+
+    assert_exit_cause(run_hook(repo), habit_on_stop.EXIT_COACH)
+
+    assert "too-many-parameters" in mapper_smells(mapper)
+
+
+def test_an_accepted_finding_stays_accepted_when_its_function_moves(repo, mapper):
+    write_accepted(repo, [BILL_ENTRY])
+    (repo / "new.py").write_text("import os\n\n\n" + MANY_PARAMETERS, encoding="utf-8")
+
+    completed = run_hook(repo)
+
+    assert (completed.returncode, completed.stderr) == (0, "")
+    assert not mapper.exists()
+
+
+@pytest.mark.parametrize(
+    ("entry", "cause"),
+    [
+        (
+            {k: v for k, v in BILL_ENTRY.items() if k != "reason"},
+            "entry 1: reason is missing or not a non-empty string",
+        ),
+        (
+            {**BILL_ENTRY, "reason": "  "},
+            "entry 1: reason is missing or not a non-empty string",
+        ),
+        ({**BILL_ENTRY, "rule": "E501"}, "entry 1: rule is not one of C901, PLR0913"),
+        ({**BILL_ENTRY, "reasn": "typo"}, "entry 1: unknown field reasn"),
+        ("bill", "entry 1: must be an object"),
+    ],
+)
+def test_an_invalid_accepted_entry_is_reported(repo, mapper, assert_exit_cause, entry, cause):
+    (repo / "new.py").write_text(MANY_PARAMETERS, encoding="utf-8")
+    write_accepted(repo, [entry])
+
+    _, stderr = assert_exit_cause(run_hook(repo), habit_on_stop.EXIT_COACH)
+
+    assert f"habit-on-stop: .habit-hooks/accepted-findings.json {cause}" in stderr
+    assert not mapper.exists()
+
+
+def test_the_entry_number_names_the_invalid_entry(repo, mapper, assert_exit_cause):
+    (repo / "new.py").write_text(MANY_PARAMETERS, encoding="utf-8")
+    write_accepted(repo, [BILL_ENTRY, {**BILL_ENTRY, "reason": ""}])
+
+    _, stderr = assert_exit_cause(run_hook(repo), habit_on_stop.EXIT_COACH)
+
+    assert "entry 2: reason is missing" in stderr
+
+
+@pytest.mark.parametrize("content", ["{not json", '["accepted"]', '{"accepted": {}}'])
+def test_a_malformed_accepted_findings_file_is_reported(repo, mapper, assert_exit_cause, content):
+    (repo / "new.py").write_text(MANY_PARAMETERS, encoding="utf-8")
+    (repo / ".habit-hooks").mkdir()
+    (repo / ".habit-hooks" / "accepted-findings.json").write_text(content, encoding="utf-8")
+
+    _, stderr = assert_exit_cause(run_hook(repo), habit_on_stop.EXIT_COACH)
+
+    assert "habit-on-stop: .habit-hooks/accepted-findings.json" in stderr
+    assert not mapper.exists()
+
+
 def test_a_user_level_ruff_config_does_not_change_the_thresholds(
     repo, mapper, tmp_path, monkeypatch
 ):
