@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pr_risk
 import pytest
-from pr_risk_testkit import file_entry, make_context
+from pr_context_testkit import file_entry, make_context
 
 PATH_CASES = [
     # low
@@ -153,7 +153,7 @@ PATH_CASES = [
 
 @pytest.mark.parametrize(("path", "risk", "rule"), PATH_CASES)
 def test_every_path_class_maps_to_its_documented_risk(path, risk, rule):
-    decision = pr_risk.classify_pull_request(make_context([file_entry(path)]))
+    decision = pr_risk.classify_pull_request(make_context(files=[file_entry(path)]))
 
     assert decision["risk"] == risk
     assert decision["reasons"] == [f"{rule}: {path}"]
@@ -162,10 +162,10 @@ def test_every_path_class_maps_to_its_documented_risk(path, risk, rule):
 
 def test_path_classes_do_not_depend_on_file_order():
     forward = pr_risk.classify_pull_request(
-        make_context([file_entry("README.md"), file_entry("scripts/pr_risk.py")])
+        make_context(files=[file_entry("README.md"), file_entry("scripts/pr_risk.py")])
     )
     backward = pr_risk.classify_pull_request(
-        make_context([file_entry("scripts/pr_risk.py"), file_entry("README.md")])
+        make_context(files=[file_entry("scripts/pr_risk.py"), file_entry("README.md")])
     )
 
     assert forward["risk"] == "high"
