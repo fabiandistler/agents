@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from agent_brief import is_trusted
 from pr_comment import is_sticky_comment
-from pr_review_response import ContextError
 from pr_review_sanitize import sanitize_text, single_line, truncate_text
 
 MAX_COMMENT_BYTES = 10_000
@@ -28,21 +27,6 @@ COMMENTS_HEADER = (
 )
 COMMENT_TRUNCATED = "(comment truncated)"
 EMPTY = "(empty)"
-
-
-def validate_comments(comments: object) -> None:
-    """Reject a ``comments`` field that ``pr_github.py`` would not emit."""
-    if not isinstance(comments, list):
-        raise ContextError("context field 'comments' is not a list")
-    for comment in comments:
-        if not (
-            isinstance(comment, dict)
-            and isinstance(comment.get("body"), str)
-            and isinstance(comment.get("author"), str)
-        ):
-            raise ContextError(
-                "context field 'comments' has an entry without a string body and author"
-            )
 
 
 def _comment_block(comment: dict, text_room: int | None) -> str:
