@@ -10,7 +10,7 @@ files the fetcher (``pr_github.py``) skipped.
 
 from __future__ import annotations
 
-from pr_github import BASE_BYTES_LIMIT, BASE_FILE_LIMIT, wants_base_content
+from pr_context import BASE_BYTES_LIMIT, BASE_FILE_LIMIT, wants_base_content
 from pr_review_response import InputCoverage, name_paths
 from pr_review_sanitize import sanitize_text, single_line
 

@@ -12,10 +12,12 @@ from __future__ import annotations
 import os
 import re
 import sys
+from typing import TypeGuard
 
 import pr_cli
 import pr_github
 import pr_github_client
+from pr_context import Finding, check_context, is_line_count, is_nonempty_string
 
 SCHEMA_VERSION = 1
 
@@ -144,28 +146,40 @@ def _classify_path(path: str) -> tuple[str, str]:
     return best_risk, best_label
 
 
-# The statuses GitHub reports for a changed file; pr_github.py folds the last
-# three into "added" and "modified".
-FILE_STATUSES = frozenset(
-    {"added", "removed", "modified", "renamed", "copied", "changed", "unchanged"}
-)
+# Findings of the shared check whose whole path fixes the reason.
+_FIXED_FINDING_REASONS: dict[tuple[str | int, ...], str] = {
+    ("diff_status",): "unreadable-diff: diff_status is not recognised",
+    ("fork",): "unreadable-metadata: fork is not a boolean",
+    ("draft",): "unreadable-metadata: draft is not a boolean",
+}
 
 
-def _malformed_fields(entry: dict) -> list[str]:
-    """Name the fields of one file entry the policy cannot rely on."""
-    malformed = [
-        field
-        for field in ("additions", "deletions")
-        if not pr_github.is_line_count(entry.get(field))
-    ]
-    if entry.get("status") not in FILE_STATUSES:
-        malformed.append("status")
-    if not isinstance(entry.get("binary"), bool):
-        malformed.append("binary")
-    renamed_from = entry.get("renamed_from")
-    if renamed_from is not None and not (isinstance(renamed_from, str) and renamed_from):
-        malformed.append("renamed_from")
-    return malformed
+def _finding_reason(finding: Finding, files: object) -> str:
+    """The high-risk reason for one finding of the shared context check.
+
+    ``files`` is the context's file list as read, to tell a missing list from
+    one of the wrong type.
+    """
+    if finding.path in _FIXED_FINDING_REASONS:
+        return _FIXED_FINDING_REASONS[finding.path]
+    if finding.path[0] == "files":
+        return _file_finding_reason(finding.path[1:], files)
+    return f"unreadable-context: {finding}"
+
+
+def _file_finding_reason(path_in_files: tuple[str | int, ...], files: object) -> str:
+    """The reason for a finding inside ``files``: the list itself or one entry."""
+    if not path_in_files:
+        problem = "is missing or null" if files is None else "is not a list"
+        return f"unreadable-file-list: files {problem}"
+    index, *field = path_in_files
+    if not field or field[0] == "path":
+        return f"unreadable-file-list: entry at index {index} has no path"
+    return f"unreadable-file-list: entry at index {index} has a malformed {field[0]}"
+
+
+def _has_path(entry: object) -> TypeGuard[dict]:
+    return isinstance(entry, dict) and is_nonempty_string(entry.get("path"))
 
 
 def raise_risk(current: str, candidate: str) -> str:
@@ -176,7 +190,7 @@ def raise_risk(current: str, candidate: str) -> str:
 def _line_count(entry: dict, field: str) -> int:
     """The count, or 0 for a malformed one, which already made the result high."""
     value = entry.get(field)
-    return value if pr_github.is_line_count(value) else 0
+    return value if is_line_count(value) else 0
 
 
 def _is_critical_deletion(path: str) -> bool:
@@ -193,108 +207,92 @@ def _is_critical_deletion(path: str) -> bool:
     )
 
 
+# Each escalation is a reason and the lowest risk it forces; LOW only notes.
+Escalation = tuple[str, str]
+
+
+def _path_escalations(entries: list[dict]) -> list[Escalation]:
+    escalations = []
+    for entry in entries:
+        path_risk, label = _classify_path(entry["path"])
+        escalations.append((f"{label}: {entry['path']}", path_risk))
+    return escalations
+
+
+def _size_escalations(entries: list[dict], changed_lines: int) -> list[Escalation]:
+    escalations = []
+    if changed_lines > 1000:
+        escalations.append((f"size: {changed_lines} changed lines > 1000", HIGH))
+    elif changed_lines > 300:
+        escalations.append((f"size: {changed_lines} changed lines > 300", MEDIUM))
+    if len(entries) > 50:
+        escalations.append((f"count: {len(entries)} files > 50", HIGH))
+    elif len(entries) > 20:
+        escalations.append((f"count: {len(entries)} files > 20", MEDIUM))
+    return escalations
+
+
+def _entry_escalations(entry: dict) -> list[Escalation]:
+    """Deletion, rename and binary escalations of one changed file."""
+    path = entry["path"]
+    status = entry.get("status")
+    escalations = []
+    if status == "removed":
+        if _is_critical_deletion(path):
+            escalations.append((f"critical-deletion: {path}", HIGH))
+        else:
+            escalations.append((f"deletion: {path}", MEDIUM))
+    if status == "renamed" or entry.get("renamed_from"):
+        renamed_from = entry.get("renamed_from")
+        label = f"rename: {renamed_from} -> {path}" if renamed_from else f"rename: {path}"
+        escalations.append((label, MEDIUM))
+    if entry.get("binary") is True:
+        escalations.append((f"binary: {path}", HIGH))
+    return escalations
+
+
+def _metadata_escalations(context: dict) -> list[Escalation]:
+    escalations = []
+    # The diff is what the review reads; without it the change is unreviewable.
+    if context.get("diff_status") == "unavailable":
+        escalations.append(("unreadable-diff: GitHub returned no diff", HIGH))
+    if context.get("fork") is True:
+        escalations.append(("fork: head repository differs from base", HIGH))
+    if context.get("draft") is True:
+        escalations.append(("draft: auto-merge disabled", LOW))
+    return escalations
+
+
 def classify_pull_request(context: dict) -> dict:
     """Classify one pull request from its changed files and metadata.
 
     Returns the decision JSON documented in the feature contract. An empty or
-    unreadable file list is high risk, never an error.
+    unreadable file list, or any finding of the shared
+    ``pr_context.check_context``, is high risk, never an error.
     """
     if not isinstance(context, dict):
         raise TypeError("context must be a mapping")
 
-    entries: list[dict] = []
-    reasons: list[str] = []
-    reasons_unreadable = False
+    findings = check_context(context)
     raw_files = context.get("files")
-    if not isinstance(raw_files, list):
-        reasons_unreadable = True
-        if raw_files is None:
-            reasons.append("unreadable-file-list: files is missing or null")
-        else:
-            reasons.append("unreadable-file-list: files is not a list")
-    else:
-        for index, entry in enumerate(raw_files):
-            path = entry.get("path") if isinstance(entry, dict) else None
-            if not isinstance(path, str) or not path:
-                reasons_unreadable = True
-                reasons.append(f"unreadable-file-list: entry at index {index} has no path")
-                continue
-            for field in _malformed_fields(entry):
-                reasons_unreadable = True
-                reasons.append(
-                    f"unreadable-file-list: entry at index {index} has a malformed {field}"
-                )
-            entries.append(entry)
-
+    entries = (
+        [entry for entry in raw_files if _has_path(entry)] if isinstance(raw_files, list) else []
+    )
     additions = sum(_line_count(entry, "additions") for entry in entries)
     deletions = sum(_line_count(entry, "deletions") for entry in entries)
     changed_lines = additions + deletions
 
-    risk = HIGH if reasons_unreadable else LOW
-    if not entries:
-        reasons.append("empty-file-list: no changed files")
-        risk = HIGH
-
+    reasons = [_finding_reason(finding, raw_files) for finding in findings]
+    risk = HIGH if findings else LOW
+    escalations = [] if entries else [("empty-file-list: no changed files", HIGH)]
+    escalations += _path_escalations(entries)
+    escalations += _size_escalations(entries, changed_lines)
     for entry in entries:
-        path_risk, label = _classify_path(entry["path"])
-        reasons.append(f"{label}: {entry['path']}")
-        risk = raise_risk(risk, path_risk)
-
-    if changed_lines > 1000:
-        reasons.append(f"size: {changed_lines} changed lines > 1000")
-        risk = HIGH
-    elif changed_lines > 300:
-        reasons.append(f"size: {changed_lines} changed lines > 300")
-        risk = raise_risk(risk, MEDIUM)
-
-    if len(entries) > 50:
-        reasons.append(f"count: {len(entries)} files > 50")
-        risk = HIGH
-    elif len(entries) > 20:
-        reasons.append(f"count: {len(entries)} files > 20")
-        risk = raise_risk(risk, MEDIUM)
-
-    for entry in entries:
-        path = entry["path"]
-        status = entry.get("status")
-        if status == "removed":
-            if _is_critical_deletion(path):
-                reasons.append(f"critical-deletion: {path}")
-                risk = HIGH
-            else:
-                reasons.append(f"deletion: {path}")
-                risk = raise_risk(risk, MEDIUM)
-        if status == "renamed" or entry.get("renamed_from"):
-            renamed_from = entry.get("renamed_from")
-            if renamed_from:
-                reasons.append(f"rename: {renamed_from} -> {path}")
-            else:
-                reasons.append(f"rename: {path}")
-            risk = raise_risk(risk, MEDIUM)
-        if entry.get("binary") is True:
-            reasons.append(f"binary: {path}")
-            risk = HIGH
-
-    # The diff is what the review reads; without it the change is unreviewable.
-    diff_status = context.get("diff_status")
-    if diff_status == "unavailable":
-        reasons.append("unreadable-diff: GitHub returned no diff")
-        risk = HIGH
-    elif diff_status not in ("complete", "truncated"):
-        reasons.append("unreadable-diff: diff_status is not recognised")
-        risk = HIGH
-
-    fork = context.get("fork")
-    draft = context.get("draft")
-    for field, flag in (("fork", fork), ("draft", draft)):
-        if not isinstance(flag, bool):
-            reasons.append(f"unreadable-metadata: {field} is not a boolean")
-            risk = HIGH
-    if fork is True:
-        reasons.append("fork: head repository differs from base")
-        risk = HIGH
-    if draft is True:
-        reasons.append("draft: auto-merge disabled")
+        escalations += _entry_escalations(entry)
+    escalations += _metadata_escalations(context)
+    for reason, floor in escalations:
+        reasons.append(reason)
+        risk = raise_risk(risk, floor)
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -302,7 +300,9 @@ def classify_pull_request(context: dict) -> dict:
         "head_sha": context.get("head_sha"),
         "risk": risk,
         "reasons": reasons,
-        "auto_merge_eligible": risk == LOW and fork is False and draft is False,
+        "auto_merge_eligible": (
+            risk == LOW and context.get("fork") is False and context.get("draft") is False
+        ),
         "counts": {
             "files": len(entries),
             "additions": additions,

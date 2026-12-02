@@ -9,16 +9,15 @@ from __future__ import annotations
 
 import pr_plan
 import pytest
+from pr_context_testkit import MISSING, file_entry, make_context
 from pr_publish_testkit import (
     ACTION_KINDS,
     MAINTAINER,
     MARKER,
     actions_of,
     comment_action,
-    file_entry,
     label_action,
     make_assessment,
-    make_context,
     make_review,
 )
 
@@ -331,3 +330,57 @@ def test_a_draft_is_labeled_but_neither_requests_nor_assigns(author):
 
     ready = pr_plan.plan_publish(make_context(author=author), make_assessment(), make_review())
     assert actions_of(ready, "request_reviewer") + actions_of(ready, "assign") != []
+
+
+# --- Context shape -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("state", [MISSING, "merged", None])
+def test_a_context_without_a_valid_state_is_rejected(state):
+    context = make_context(state=state)
+
+    with pytest.raises(pr_plan.ArtifactError, match="state"):
+        pr_plan.plan_publish(context, make_assessment(), make_review())
+
+
+def test_a_context_without_auto_merge_active_is_rejected():
+    context = make_context(auto_merge_active=MISSING)
+
+    with pytest.raises(pr_plan.ArtifactError, match="auto_merge_active"):
+        pr_plan.plan_publish(context, make_assessment(), make_review())
+
+
+def test_a_comment_without_an_integer_id_is_rejected():
+    comment = {"body": "x", "author": "someone", "author_association": "NONE"}
+    context = make_context(comments=[comment])
+
+    with pytest.raises(pr_plan.ArtifactError, match=r"comments\[0\]\.id"):
+        pr_plan.plan_publish(context, make_assessment(), make_review())
+
+
+def test_the_rejection_reports_every_finding_and_no_value():
+    context = make_context(state="secret-state", auto_merge_active="secret-flag", title=MISSING)
+
+    with pytest.raises(pr_plan.ArtifactError) as raised:
+        pr_plan.plan_publish(context, make_assessment(), make_review())
+
+    message = str(raised.value)
+    assert "state" in message
+    assert "auto_merge_active" in message
+    assert "title" in message
+    assert "secret" not in message
+
+
+def test_a_closed_pull_request_aborts_before_the_rest_is_validated():
+    context = make_context(state="closed", labels=MISSING, comments="not a list")
+
+    plan = pr_plan.plan_publish(context, make_assessment(), make_review())
+
+    assert plan["abort_reason"] == "pull_request_closed"
+
+
+def test_a_closed_pull_request_without_its_identity_is_rejected():
+    context = make_context(state="closed", head_sha=MISSING)
+
+    with pytest.raises(pr_plan.ArtifactError, match="head_sha"):
+        pr_plan.plan_publish(context, make_assessment(), make_review())

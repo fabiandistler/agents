@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from pr_context_testkit import make_context
 from pr_review_testkit import (
     FAKE_TOKEN,
+    REVIEW_SNAPSHOT_FIELDS,
     VALID_RESPONSE,
-    base_context,
     dry_run_request,
     run_cli,
     user_payload,
@@ -19,7 +20,7 @@ from pr_review_testkit import (
 
 
 def test_dry_run_assembles_the_request(tmp_path: Path) -> None:
-    context = base_context()
+    context = make_context(**REVIEW_SNAPSHOT_FIELDS)
     request = dry_run_request(tmp_path, context)
     assert set(request) == {"model", "messages"}
     assert request["model"] == "sonnet"
@@ -35,7 +36,7 @@ def test_dry_run_assembles_the_request(tmp_path: Path) -> None:
 def test_dry_run_strips_untrusted_markup(tmp_path: Path) -> None:
     hidden = "HIDDEN-INSTRUCTION"
     blob = "A" * 240
-    context = base_context(
+    context = make_context(
         title="Fix\u200b title",
         body=(
             "Visible intro.\n"
@@ -63,12 +64,12 @@ def test_dry_run_strips_untrusted_markup(tmp_path: Path) -> None:
 
 
 def test_dry_run_honours_the_model_env(tmp_path: Path) -> None:
-    request = dry_run_request(tmp_path, base_context(), PR_REVIEW_MODEL="opus")
+    request = dry_run_request(tmp_path, make_context(), PR_REVIEW_MODEL="opus")
     assert request["model"] == "opus"
 
 
 def test_dry_run_never_echoes_the_token(tmp_path: Path) -> None:
-    context_path = write_context(tmp_path, base_context())
+    context_path = write_context(tmp_path, make_context())
     run = run_cli(
         "--context",
         str(context_path),
@@ -81,7 +82,7 @@ def test_dry_run_never_echoes_the_token(tmp_path: Path) -> None:
 
 
 def test_dry_run_prints_a_bounded_summary_without_output(tmp_path: Path) -> None:
-    context = base_context(diff="\n".join("+" + "x" * 90 for _ in range(1500)))
+    context = make_context(diff="\n".join("+" + "x" * 90 for _ in range(1500)))
     run = run_cli("--context", str(write_context(tmp_path, context)), "--dry-run")
     assert run.returncode == 0, run.stderr
     summary = json.loads(run.stdout)
@@ -94,7 +95,7 @@ def test_dry_run_prints_a_bounded_summary_without_output(tmp_path: Path) -> None
 
 
 def test_output_needs_dry_run_and_a_writable_file(tmp_path: Path) -> None:
-    context_path = str(write_context(tmp_path, base_context()))
+    context_path = str(write_context(tmp_path, make_context()))
     assert run_cli("--context", context_path, "--output", str(tmp_path / "r.json")).returncode == 2
     run = run_cli("--context", context_path, "--dry-run", "--output", str(tmp_path))
     assert run.returncode == 6
@@ -105,7 +106,7 @@ def test_output_needs_dry_run_and_a_writable_file(tmp_path: Path) -> None:
 
 
 def test_cli_parses_a_canned_response(tmp_path: Path) -> None:
-    context_path = write_context(tmp_path, base_context())
+    context_path = write_context(tmp_path, make_context())
     response_path = tmp_path / "response.txt"
     response_path.write_text(VALID_RESPONSE, encoding="utf-8")
     run = run_cli("--context", str(context_path), "--response", str(response_path))
@@ -116,7 +117,7 @@ def test_cli_parses_a_canned_response(tmp_path: Path) -> None:
 
 
 def test_cli_missing_token_prints_unavailable_and_exits_0(tmp_path: Path) -> None:
-    context_path = write_context(tmp_path, base_context())
+    context_path = write_context(tmp_path, make_context())
     run = run_cli("--context", str(context_path))
     assert run.returncode == 0, run.stderr
     artifact = json.loads(run.stdout)
@@ -126,7 +127,7 @@ def test_cli_missing_token_prints_unavailable_and_exits_0(tmp_path: Path) -> Non
 
 
 def test_cli_draft_without_token_is_skipped_and_exits_0(tmp_path: Path) -> None:
-    context_path = write_context(tmp_path, base_context(draft=True))
+    context_path = write_context(tmp_path, make_context(draft=True))
     run = run_cli("--context", str(context_path))
     assert run.returncode == 0, run.stderr
     assert json.loads(run.stdout)["status"] == "skipped"
@@ -142,14 +143,14 @@ def test_cli_bad_context_exits_3(tmp_path: Path) -> None:
 
 
 def test_cli_unreadable_response_exits_3(tmp_path: Path) -> None:
-    context_path = write_context(tmp_path, base_context())
+    context_path = write_context(tmp_path, make_context())
     run = run_cli("--context", str(context_path), "--response", str(tmp_path / "missing"))
     assert run.returncode == 3
     assert run.stdout == ""
 
 
 def test_cli_rejects_dry_run_with_response(tmp_path: Path) -> None:
-    context_path = write_context(tmp_path, base_context())
+    context_path = write_context(tmp_path, make_context())
     run = run_cli(
         "--context",
         str(context_path),
@@ -161,7 +162,7 @@ def test_cli_rejects_dry_run_with_response(tmp_path: Path) -> None:
 
 
 def test_cli_workspace_is_an_existing_directory_for_a_live_call(tmp_path: Path) -> None:
-    context_path = str(write_context(tmp_path, base_context()))
+    context_path = str(write_context(tmp_path, make_context()))
     missing = run_cli("--context", context_path, "--workspace", str(tmp_path / "missing"))
     assert missing.returncode == 3
     assert missing.stdout == ""

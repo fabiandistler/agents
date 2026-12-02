@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import pr_review_response
 import pytest
+from pr_context_testkit import make_context
 
-CONTEXT = {"schema_version": 1, "number": 42, "head_sha": "abc123"}
+CONTEXT = make_context()
 
 
 def test_response_tolerates_missing_end_and_star_bullets() -> None:

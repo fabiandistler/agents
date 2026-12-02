@@ -7,13 +7,13 @@ from __future__ import annotations
 
 import pr_plan
 import pytest
+from pr_context_testkit import make_context
 from pr_publish_testkit import (
     BOT_AUTHOR,
     MARKER,
     actions_of,
     comment_action,
     make_assessment,
-    make_context,
     make_review,
 )
 
@@ -22,6 +22,11 @@ from pr_publish_testkit import (
 
 def comment_body(plan: dict) -> str:
     return comment_action(plan)["body"]
+
+
+def comment_entry(comment_id: int, body: str, author: str) -> dict:
+    """A comment of a context with every field the shape requires."""
+    return {"id": comment_id, "body": body, "author": author, "author_association": "NONE"}
 
 
 def test_comment_starts_with_the_marker_and_states_risk_and_verdict():
@@ -228,7 +233,7 @@ def test_comment_shows_an_unparseable_response_verbatim():
 def test_unchanged_sticky_comment_plans_no_comment_action():
     first = pr_plan.plan_publish(make_context(), make_assessment(), make_review())
     body = comment_body(first)
-    context = make_context(comments=[{"id": 7, "body": body, "author": BOT_AUTHOR}])
+    context = make_context(comments=[comment_entry(7, body, BOT_AUTHOR)])
 
     second = pr_plan.plan_publish(context, make_assessment(), make_review())
 
@@ -236,9 +241,7 @@ def test_unchanged_sticky_comment_plans_no_comment_action():
 
 
 def test_existing_sticky_comment_is_updated_in_place():
-    context = make_context(
-        comments=[{"id": 7, "body": f"{MARKER}\nold assessment", "author": BOT_AUTHOR}]
-    )
+    context = make_context(comments=[comment_entry(7, f"{MARKER}\nold assessment", BOT_AUTHOR)])
 
     plan = pr_plan.plan_publish(context, make_assessment(), make_review())
 
@@ -250,8 +253,8 @@ def test_existing_sticky_comment_is_updated_in_place():
 def test_comment_ignores_comments_without_the_marker():
     context = make_context(
         comments=[
-            {"id": 1, "body": "Looks good to me.", "author": BOT_AUTHOR},
-            {"id": 7, "body": f"{MARKER}\nold assessment", "author": BOT_AUTHOR},
+            comment_entry(1, "Looks good to me.", BOT_AUTHOR),
+            comment_entry(7, f"{MARKER}\nold assessment", BOT_AUTHOR),
         ]
     )
 
@@ -262,7 +265,7 @@ def test_comment_ignores_comments_without_the_marker():
 
 def test_a_human_comment_quoting_the_marker_is_never_overwritten():
     context = make_context(
-        comments=[{"id": 3, "body": f"Why does it say {MARKER}?", "author": "someone-else"}]
+        comments=[comment_entry(3, f"Why does it say {MARKER}?", "someone-else")]
     )
 
     plan = pr_plan.plan_publish(context, make_assessment(), make_review())
@@ -273,8 +276,8 @@ def test_a_human_comment_quoting_the_marker_is_never_overwritten():
 def test_the_bot_comment_is_found_after_a_human_comment_quoting_the_marker():
     context = make_context(
         comments=[
-            {"id": 3, "body": f"{MARKER} copied here", "author": "someone-else"},
-            {"id": 7, "body": f"{MARKER}\nold assessment", "author": BOT_AUTHOR},
+            comment_entry(3, f"{MARKER} copied here", "someone-else"),
+            comment_entry(7, f"{MARKER}\nold assessment", BOT_AUTHOR),
         ]
     )
 

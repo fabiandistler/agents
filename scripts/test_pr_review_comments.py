@@ -8,7 +8,14 @@ import pr_review_claude
 import pr_review_comments as comments
 import pytest
 from factory_handoff import WORKFLOW_BOT_LOGIN
-from pr_review_testkit import base_context, overfull_context, run_cli, user_payload, write_context
+from pr_context_testkit import make_context
+from pr_review_testkit import (
+    OVERFULL_CONTEXT_FIELDS,
+    REVIEW_SNAPSHOT_FIELDS,
+    run_cli,
+    user_payload,
+    write_context,
+)
 
 # The base content follows the diff; the base context has one base file.
 END_OF_BASE = "=== end docs/review.md ==="
@@ -19,7 +26,9 @@ def comment(body: str, association: str = "MEMBER", author: str = "maintainer") 
 
 
 def build(*entries: dict, **overrides: object) -> tuple[dict, pr_review.InputCoverage]:
-    return pr_review.build_request(base_context(comments=list(entries), **overrides))
+    return pr_review.build_request(
+        make_context(**(REVIEW_SNAPSHOT_FIELDS | {"comments": list(entries), **overrides}))
+    )
 
 
 @pytest.mark.parametrize("association", ["OWNER", "MEMBER", "COLLABORATOR"])
@@ -46,11 +55,11 @@ def test_a_comment_by_an_untrusted_author_is_left_out(association):
     assert "OUTSIDE-COMMENT" not in user_payload(request)
 
 
-def test_a_comment_without_an_association_is_left_out():
+def test_a_comment_without_an_association_is_a_malformed_context():
     entry = {"id": 1, "body": "NO-ASSOCIATION", "author": "someone"}
-    request, _ = build(entry)
 
-    assert "NO-ASSOCIATION" not in user_payload(request)
+    with pytest.raises(pr_review.ContextError, match=r"comments\[0\]\.author_association"):
+        build(entry)
 
 
 def test_the_review_bots_sticky_comment_is_left_out_even_if_trusted():
@@ -111,7 +120,7 @@ def test_newer_comments_win_the_room_and_the_dropped_ones_are_counted():
 
 
 def test_a_full_payload_leaves_no_room_for_comments_and_stays_in_budget():
-    context = overfull_context(comments=[comment("LATE-COMMENT")])
+    context = make_context(**(OVERFULL_CONTEXT_FIELDS | {"comments": [comment("LATE-COMMENT")]}))
     request, coverage = pr_review.build_request(context)
 
     assert coverage.partial is True
@@ -142,9 +151,9 @@ def test_comment_text_reaches_the_user_message_only():
 )
 def test_a_malformed_comments_field_is_rejected_with_exit_three(tmp_path, field):
     with pytest.raises(pr_review.ContextError):
-        pr_review.build_request(base_context(comments=field))
+        pr_review.build_request(make_context(comments=field))
     run = run_cli(
-        "--context", str(write_context(tmp_path, base_context(comments=field))), "--dry-run"
+        "--context", str(write_context(tmp_path, make_context(comments=field))), "--dry-run"
     )
     assert run.returncode == 3
     assert "comments" in run.stderr

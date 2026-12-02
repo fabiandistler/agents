@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-import pr_github
+import pr_context
 import pr_review
 import pr_review_coverage
+from pr_context_testkit import file_entry, make_context
 from pr_review_testkit import (
     FAKE_TOKEN,
-    base_context,
-    changed_file,
-    overfull_context,
+    OVERFULL_CONTEXT_FIELDS,
+    REVIEW_SNAPSHOT_FIELDS,
     recording_transport,
     user_payload,
 )
@@ -19,7 +19,7 @@ from pr_review_testkit import (
 
 def test_diff_line_cap_truncates_and_marks_partial() -> None:
     calls: list[dict] = []
-    context = base_context(diff="\n".join(f"+line {number}" for number in range(2500)))
+    context = make_context(diff="\n".join(f"+line {number}" for number in range(2500)))
     artifact = pr_review.review(context, transport=recording_transport(calls), token=FAKE_TOKEN)
     assert artifact["status"] == "ok"
     assert artifact["partial"] is True
@@ -32,21 +32,21 @@ def test_diff_line_cap_truncates_and_marks_partial() -> None:
 
 def test_diff_byte_cap_truncates_and_marks_partial() -> None:
     calls: list[dict] = []
-    context = base_context(diff="\n".join("~" * 400 for _ in range(600)))
+    context = make_context(diff="\n".join("~" * 400 for _ in range(600)))
     artifact = pr_review.review(context, transport=recording_transport(calls), token=FAKE_TOKEN)
     assert artifact["partial"] is True
     assert len(user_payload(calls[0]).encode("utf-8")) <= pr_review.MAX_TOTAL_BYTES
 
 
 def files_with_base(paths: list[str]) -> list[dict]:
-    return [changed_file(path) for path in paths]
+    return [file_entry(path) for path in paths]
 
 
 def test_base_content_caps_the_file_count_without_marking_the_review_partial() -> None:
     calls: list[dict] = []
     paths = [f"docs/file-{number:02d}.md" for number in range(25)]
     artifact = pr_review.review(
-        base_context(
+        make_context(
             files=files_with_base(paths),
             base_files={path: f"CONTENT-{path[-5:-3]}" for path in paths},
         ),
@@ -63,7 +63,7 @@ def test_base_content_caps_the_file_count_without_marking_the_review_partial() -
 def test_base_content_caps_the_total_bytes_without_marking_the_review_partial() -> None:
     calls: list[dict] = []
     artifact = pr_review.review(
-        base_context(
+        make_context(
             files=files_with_base(["docs/huge.md", "docs/small.md"]),
             base_files={"docs/huge.md": "~" * 120_000, "docs/small.md": "SMALL-CONTENT"},
         ),
@@ -75,12 +75,6 @@ def test_base_content_caps_the_total_bytes_without_marking_the_review_partial() 
     payload = user_payload(calls[0])
     assert "~" * 120_000 not in payload
     assert "SMALL-CONTENT" in payload
-
-
-def test_the_request_shares_the_fetchers_cap_on_base_contents() -> None:
-    assert pr_review_coverage.BASE_BYTES_LIMIT is pr_github.BASE_BYTES_LIMIT
-    assert pr_review_coverage.BASE_FILE_LIMIT is pr_github.BASE_FILE_LIMIT
-    assert not hasattr(pr_review, "MAX_BASE_BYTES")
 
 
 def pr_953_context() -> dict:
@@ -98,17 +92,14 @@ def pr_953_context() -> dict:
         for path in paths
     )
     fetched = {path: f"BASE-{path}\n" + "x " * 6_625 + "\n" for path in paths[:15]}
-    return base_context(files=files_with_base(paths), diff=diff, base_files=fetched)
+    return make_context(files=files_with_base(paths), diff=diff, base_files=fetched)
 
 
 def test_a_pr_953_shaped_context_is_complete_and_names_the_files_without_base_content() -> None:
     context = pr_953_context()
     paths = [item["path"] for item in context["files"]]
     assert len(context["diff"].splitlines()) < pr_review.MAX_DIFF_LINES
-    assert (
-        sum(len(text) for text in context["base_files"].values())
-        > pr_review_coverage.BASE_BYTES_LIMIT
-    )
+    assert sum(len(text) for text in context["base_files"].values()) > pr_context.BASE_BYTES_LIMIT
 
     request, coverage = pr_review.build_request(context)
 
@@ -130,7 +121,7 @@ def test_a_pr_953_shaped_context_is_complete_and_names_the_files_without_base_co
 def test_the_total_cap_drops_base_content_before_the_diff() -> None:
     paths = [f"docs/file-{number:02d}.md" for number in range(20)]
     diff = "".join(f"diff --git a/{p} b/{p}\n" + ("+" + "~ " * 50 + "\n") * 90 for p in paths)
-    context = base_context(
+    context = make_context(
         files=files_with_base(paths),
         diff=diff,
         base_files={path: "y " * 2_450 for path in paths},
@@ -153,7 +144,7 @@ def test_a_diff_cut_names_the_last_file_shown_in_full_and_the_files_not_shown() 
         f"diff --git a/{path} b/{path}\n" + "".join(f"+{n}\n" for n in range(lines))
         for path, lines in zip(paths, (900, 900, 900, 900), strict=True)
     ]
-    context = base_context(files=files_with_base(paths), diff="".join(sections))
+    context = make_context(files=files_with_base(paths), diff="".join(sections))
     artifact = pr_review.review(context, transport=recording_transport([]), token=FAKE_TOKEN)
 
     assert artifact["partial"] is True
@@ -168,7 +159,9 @@ def test_a_diff_cut_names_the_last_file_shown_in_full_and_the_files_not_shown() 
 
 
 def test_an_unavailable_diff_names_every_file_as_not_shown() -> None:
-    request, coverage = pr_review.build_request(base_context(diff="", diff_status="unavailable"))
+    request, coverage = pr_review.build_request(
+        make_context(**(REVIEW_SNAPSHOT_FIELDS | {"diff": "", "diff_status": "unavailable"}))
+    )
     assert coverage.partial is True
     assert coverage.diff_last_full_file is None
     assert coverage.diff_files_not_in_full == ("docs/review.md",)
@@ -176,7 +169,7 @@ def test_an_unavailable_diff_names_every_file_as_not_shown() -> None:
 
 
 def test_a_payload_whose_diff_overflows_the_total_cap_drops_all_base_content_first() -> None:
-    context = overfull_context()
+    context = make_context(**OVERFULL_CONTEXT_FIELDS)
     request, coverage = pr_review.build_request(context)
 
     payload = user_payload(request)
@@ -189,14 +182,14 @@ def test_a_payload_whose_diff_overflows_the_total_cap_drops_all_base_content_fir
 
 
 def test_a_cut_title_or_body_is_noted_without_marking_the_review_partial() -> None:
-    request, coverage = pr_review.build_request(base_context(body="B " * 30_000))
+    request, coverage = pr_review.build_request(make_context(body="B " * 30_000))
     assert coverage.partial is False
     assert pr_review_coverage.TEXT_CUT_NOTE in user_payload(request)
 
 
 def test_total_payload_is_capped() -> None:
     calls: list[dict] = []
-    context = base_context(
+    context = make_context(
         diff="\n".join("~" * 100 for _ in range(2000)),
         base_files={f"docs/file-{number}.md": "y " * 2500 for number in range(20)},
         body="B " * 1000,
@@ -207,7 +200,7 @@ def test_total_payload_is_capped() -> None:
 
 
 def test_diff_coverage_counts_the_last_section_as_not_shown_even_at_a_file_header() -> None:
-    files = [changed_file("a.py"), changed_file("b.py")]
+    files = [file_entry("a.py"), file_entry("b.py")]
     shown = "diff --git a/a.py b/a.py\n+x\ndiff --git a/b.py b/b.py\n"
 
     last_full, not_in_full = pr_review_coverage.diff_coverage(files, shown)
@@ -217,7 +210,7 @@ def test_diff_coverage_counts_the_last_section_as_not_shown_even_at_a_file_heade
 
 
 def test_diff_coverage_counts_a_file_with_a_quoted_header_as_not_shown() -> None:
-    files = [changed_file("a.py"), changed_file("ü b.py"), changed_file("c.py")]
+    files = [file_entry("a.py"), file_entry("ü b.py"), file_entry("c.py")]
     shown = (
         "diff --git a/a.py b/a.py\n+x\n"
         'diff --git "a/\\303\\274 b.py" "b/\\303\\274 b.py"\n+y\n'
@@ -231,7 +224,7 @@ def test_diff_coverage_counts_a_file_with_a_quoted_header_as_not_shown() -> None
 
 
 def test_diff_coverage_counts_a_file_whose_header_is_cut_in_half_as_not_shown() -> None:
-    files = [changed_file("a.py"), changed_file("b.py")]
+    files = [file_entry("a.py"), file_entry("b.py")]
     shown = "diff --git a/a.py b/a.py\n+x\ndiff --git a/b.py b/"
 
     last_full, not_in_full = pr_review_coverage.diff_coverage(files, shown)
@@ -243,11 +236,11 @@ def test_diff_coverage_counts_a_file_whose_header_is_cut_in_half_as_not_shown() 
 def test_a_renamed_file_counts_its_base_content_under_its_new_path() -> None:
     # The fetcher keys a renamed file's base content by its new path
     # (test_renamed_files_read_the_previous_path_at_the_base_commit).
-    renamed = changed_file("scripts/new.py") | {
+    renamed = file_entry("scripts/new.py") | {
         "status": "renamed",
         "renamed_from": "scripts/old.py",
     }
-    context = base_context(files=[renamed], base_files={"scripts/new.py": "old\n"})
+    context = make_context(files=[renamed], base_files={"scripts/new.py": "old\n"})
 
     sent = pr_review_coverage.cap_base_files(context["base_files"])
 
@@ -258,14 +251,16 @@ def test_a_renamed_file_counts_its_base_content_under_its_new_path() -> None:
 def test_a_multibyte_diff_cut_by_the_total_cap_fits_and_names_what_it_shows() -> None:
     # The diff fits its own caps; dropping all base content and cutting the
     # diff, whose notes then grow, must still end within the budget.
-    files = overfull_context()["files"]
+    files = OVERFULL_CONTEXT_FIELDS["files"]
     diff = "".join(
         f"diff --git a/{item['path']} b/{item['path']}\n" + ("+" + "ü" * 50 + "\n") * 4
         for item in files
     )
     assert pr_review._cap_diff(diff) == (diff, False)
 
-    request, coverage = pr_review.build_request(overfull_context(diff=diff))
+    request, coverage = pr_review.build_request(
+        make_context(**(OVERFULL_CONTEXT_FIELDS | {"diff": diff}))
+    )
 
     payload = user_payload(request)
     budget = pr_review.MAX_TOTAL_BYTES - len(request["messages"][0]["content"].encode("utf-8"))

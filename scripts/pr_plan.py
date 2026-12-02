@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pr_auto_merge
 import pr_comment
-import pr_github_client
+import pr_context
 import pr_risk
 import pr_skip
 import pr_verdict_status
@@ -44,28 +44,41 @@ def _require_mapping(value: object, name: str) -> dict:
     return value
 
 
-def _validate_context(context: object) -> dict:
-    context = _require_mapping(context, "context")
-    repo = context.get("repo")
-    if not isinstance(repo, str) or not pr_github_client.REPO_PATTERN.fullmatch(repo):
-        raise ArtifactError("context is missing repo as OWNER/REPO")
-    number = context.get("number")
-    if isinstance(number, bool) or not isinstance(number, int):
-        raise ArtifactError("context is missing an integer number")
-    head_sha = context.get("head_sha")
-    if not isinstance(head_sha, str) or not head_sha:
-        raise ArtifactError("context is missing head_sha")
-    node_id = context.get("node_id")
-    if not isinstance(node_id, str) or not node_id:
-        raise ArtifactError("context is missing the pull request node_id")
-    reviews = context.get("reviews")
-    if not isinstance(reviews, dict) or not isinstance(reviews.get("changes_requested"), bool):
-        raise ArtifactError("context field 'reviews' must carry a boolean changes_requested")
-    # An unreadable label list could hide do-not-merge, so it is never skipped.
-    labels = context.get("labels")
-    if not isinstance(labels, list) or not all(isinstance(label, str) for label in labels):
-        raise ArtifactError("context field 'labels' must be a list of strings")
+# What even an aborted plan carries: the plan names the pull request it is for.
+_PLAN_IDENTITY_FIELDS = ("repo", "number", "head_sha")
+
+
+def _context_error(findings: list[pr_context.Finding]) -> ArtifactError:
+    return ArtifactError(pr_context.describe_findings(findings))
+
+
+def _validate_context_identity(context: object) -> dict:
+    """The first check: a context object that identifies its pull request.
+
+    Run before the closed-pull-request abort, which must not depend on the
+    rest of the record being well-formed.
+    """
+    if not isinstance(context, dict):
+        raise ArtifactError("context is not a JSON object")
+    identity = [
+        finding
+        for finding in pr_context.check_context(context)
+        if finding.path and finding.path[0] in _PLAN_IDENTITY_FIELDS
+    ]
+    if identity:
+        raise _context_error(identity)
     return context
+
+
+def _validate_context_shape(context: dict) -> None:
+    """The full check, for a pull request the plan acts on.
+
+    An unreadable label list could hide do-not-merge, so nothing in the shape
+    is skipped.
+    """
+    findings = pr_context.check_context(context)
+    if findings:
+        raise _context_error(findings)
 
 
 def validate_assessment(assessment: object) -> dict:
@@ -285,12 +298,13 @@ def plan_publish(
     branch that starts with one of ``skip_prefixes`` aborts with
     ``head_skipped``: another process reviews it (``pr_skip.py``).
     """
-    context = _validate_context(context)
+    context = _validate_context_identity(context)
     assessment = validate_assessment(assessment)
     review = validate_review(review)
 
     if context.get("state") == "closed":
         return _plan(context, "aborted", "pull_request_closed", [], _aborted_decision(review))
+    _validate_context_shape(context)
 
     if pr_skip.head_skipped(context, skip_prefixes):
         return _plan(context, "aborted", pr_skip.ABORT_REASON, [], _aborted_decision(review))
@@ -345,10 +359,11 @@ def plan_hold(context: dict, event: str, skip_prefixes: tuple[str, ...] = ()) ->
     """
     if event not in HOLD_EVENTS:
         raise ValueError(f"event must be one of {', '.join(HOLD_EVENTS)}")
-    context = _validate_context(context)
+    context = _validate_context_identity(context)
     decision = {"risk": None, "review_status": None, "verdict": None, "auto_merge": "off"}
     if context.get("state") == "closed":
         return _plan(context, "aborted", "pull_request_closed", [], decision)
+    _validate_context_shape(context)
     if pr_skip.head_skipped(context, skip_prefixes):
         return _plan(context, "aborted", pr_skip.ABORT_REASON, [], decision)
 

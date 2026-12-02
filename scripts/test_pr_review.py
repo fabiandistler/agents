@@ -9,10 +9,11 @@ import pr_review_claude
 import pr_review_comments
 import pr_review_linked_issues
 import pytest
+from pr_context_testkit import MISSING, make_context
 from pr_review_testkit import (
     FAKE_TOKEN,
     PROMPT,
-    base_context,
+    REVIEW_SNAPSHOT_FIELDS,
     recording_transport,
     user_payload,
 )
@@ -78,7 +79,7 @@ SNAPSHOT = Path(__file__).resolve().parent / "fixtures" / "pr_review_request"
 
 def test_the_base_request_matches_the_pinned_snapshot(monkeypatch) -> None:
     monkeypatch.delenv(pr_review.MODEL_ENV, raising=False)
-    request, coverage = pr_review.build_request(base_context())
+    request, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS))
     assert request == {
         "model": "sonnet",
         "messages": [
@@ -94,7 +95,7 @@ def test_the_base_request_matches_the_pinned_snapshot(monkeypatch) -> None:
 
 def test_base_tree_paths_list_changed_directories_first() -> None:
     request, coverage = pr_review.build_request(
-        base_context(base_paths=["README.md", "a/x.md", "docs/other.md", "docs/review.md"])
+        make_context(base_paths=["README.md", "a/x.md", "docs/other.md", "docs/review.md"])
     )
     payload = user_payload(request)
     section = payload.split("BASE TREE PATHS", 1)[1].split("BASE FILE CONTENTS", 1)[0]
@@ -106,7 +107,7 @@ def test_base_tree_paths_list_changed_directories_first() -> None:
 def test_base_tree_paths_are_bounded_and_say_what_is_missing() -> None:
     paths = [f"lib/module-{number:05d}.py" for number in range(5000)]
     request, coverage = pr_review.build_request(
-        base_context(base_paths=paths, base_paths_truncated=True)
+        make_context(base_paths=paths, base_paths_truncated=True)
     )
     payload = user_payload(request)
     assert "lib/module-00000.py" in payload
@@ -119,7 +120,7 @@ def test_base_tree_paths_are_bounded_and_say_what_is_missing() -> None:
 
 def test_base_tree_paths_are_sanitized() -> None:
     request, _ = pr_review.build_request(
-        base_context(base_paths=["docs/a\u200bb.md", "docs/<!-- HIDDEN -->c.md"])
+        make_context(base_paths=["docs/a\u200bb.md", "docs/<!-- HIDDEN -->c.md"])
     )
     payload = user_payload(request)
     assert "docs/ab.md" in payload
@@ -127,13 +128,13 @@ def test_base_tree_paths_are_sanitized() -> None:
 
 
 def test_an_unavailable_diff_marks_the_review_partial() -> None:
-    request, coverage = pr_review.build_request(base_context(diff="", diff_status="unavailable"))
+    request, coverage = pr_review.build_request(make_context(diff="", diff_status="unavailable"))
     assert coverage.partial is True
     assert "diff is unavailable" in user_payload(request).lower()
 
 
 def test_a_diff_truncated_upstream_marks_the_review_partial() -> None:
-    _, coverage = pr_review.build_request(base_context(diff_status="truncated"))
+    _, coverage = pr_review.build_request(make_context(diff_status="truncated"))
     assert coverage.partial is True
 
 
@@ -144,7 +145,7 @@ def test_a_diff_truncated_upstream_marks_the_review_partial() -> None:
 def test_markup_removed_from_the_diff_marks_the_review_partial(hidden: str) -> None:
     # The removed part was never reviewed, so auto-merge must stay off.
     diff = f"diff --git a/docs/review.md b/docs/review.md\n+Visible {hidden}\n"
-    request, coverage = pr_review.build_request(base_context(diff=diff))
+    request, coverage = pr_review.build_request(make_context(diff=diff))
     assert coverage.partial is True
     assert "hidden markup was removed from the diff" in user_payload(request).lower()
 
@@ -155,7 +156,7 @@ def test_an_html_comment_in_a_code_file_reaches_the_model_visible_and_inert() ->
         "diff --git a/scripts/rework.py b/scripts/rework.py\n"
         '+MARKER = "<!-- rework-round:{n} -->"\n'
     )
-    request, coverage = pr_review.build_request(base_context(diff=diff))
+    request, coverage = pr_review.build_request(make_context(diff=diff))
     payload = user_payload(request)
     assert coverage.partial is False
     assert '+MARKER = "<!\u2212\u2212 rework-round:{n} \u2212\u2212>"' in payload
@@ -165,7 +166,7 @@ def test_an_html_comment_in_a_code_file_reaches_the_model_visible_and_inert() ->
 
 def test_an_unclosed_comment_in_a_code_file_does_not_hide_the_next_file() -> None:
     diff = 'diff --git a/a.py b/a.py\n+OPEN = "<!--"\ndiff --git a/b.py b/b.py\n+NEXT = 1\n'
-    request, coverage = pr_review.build_request(base_context(diff=diff))
+    request, coverage = pr_review.build_request(make_context(diff=diff))
     assert coverage.partial is False
     assert "+NEXT = 1" in user_payload(request)
 
@@ -174,7 +175,7 @@ def test_an_unclosed_comment_in_a_code_file_does_not_hide_the_next_file() -> Non
 def test_an_html_comment_in_a_markdown_file_is_still_removed(header: str) -> None:
     # Markdown renders the comment invisible, so the text stays out of review.
     diff = f"diff --git {header}\n+Visible <!-- SECRET -->\n"
-    request, coverage = pr_review.build_request(base_context(diff=diff))
+    request, coverage = pr_review.build_request(make_context(diff=diff))
     payload = user_payload(request)
     assert coverage.partial is True
     assert "SECRET" not in payload
@@ -183,7 +184,7 @@ def test_an_html_comment_in_a_markdown_file_is_still_removed(header: str) -> Non
 
 def test_other_hidden_markup_in_a_code_file_is_still_removed() -> None:
     diff = "diff --git a/page.html b/page.html\n+<div hidden>SECRET</div>\n"
-    request, coverage = pr_review.build_request(base_context(diff=diff))
+    request, coverage = pr_review.build_request(make_context(diff=diff))
     assert coverage.partial is True
     assert "SECRET" not in user_payload(request)
 
@@ -195,7 +196,7 @@ def test_an_html_comment_in_a_code_file_neither_hides_a_markdown_file() -> None:
         "diff --git a/doc.md b/doc.md\n"
         "+Shown --> Hidden <!-- SECRET -->\n"
     )
-    request, coverage = pr_review.build_request(base_context(diff=diff))
+    request, coverage = pr_review.build_request(make_context(diff=diff))
     payload = user_payload(request)
     assert coverage.partial is True
     assert "+Shown --> Hidden" in payload
@@ -204,7 +205,7 @@ def test_an_html_comment_in_a_code_file_neither_hides_a_markdown_file() -> None:
 
 def test_markup_removed_from_the_body_alone_keeps_the_review_complete() -> None:
     # Pull request templates carry HTML comments; the body is not reviewed code.
-    request, coverage = pr_review.build_request(base_context(body="Intro <!-- template -->"))
+    request, coverage = pr_review.build_request(make_context(body="Intro <!-- template -->"))
     assert coverage.partial is False
     assert "hidden markup was removed" not in user_payload(request).lower()
 
@@ -222,7 +223,19 @@ def test_markup_removed_from_the_body_alone_keeps_the_review_complete() -> None:
 )
 def test_a_malformed_context_is_rejected(overrides: dict) -> None:
     with pytest.raises(pr_review.ContextError):
-        pr_review.build_request(base_context(**overrides))
+        pr_review.build_request(make_context(**overrides))
+
+
+def test_a_context_finding_becomes_a_context_error_naming_every_field_and_no_value() -> None:
+    # Fields the review itself never read: only the shared check covers them.
+    context = make_context(head_sha=MISSING, node_id="", repo="SECRET-VALUE", number=0)
+    with pytest.raises(pr_review.ContextError) as caught:
+        pr_review.build_request(context)
+
+    message = str(caught.value)
+    for field in ("head_sha", "node_id", "repo", "number"):
+        assert f"{field}: expected" in message
+    assert "SECRET-VALUE" not in message
 
 
 # --- Parser ------------------------------------------------------------------
@@ -231,7 +244,9 @@ def test_a_malformed_context_is_rejected(overrides: dict) -> None:
 def test_valid_response_parses_into_the_artifact() -> None:
     calls: list[dict] = []
     artifact = pr_review.review(
-        base_context(), transport=recording_transport(calls), token=FAKE_TOKEN
+        make_context(**REVIEW_SNAPSHOT_FIELDS),
+        transport=recording_transport(calls),
+        token=FAKE_TOKEN,
     )
     assert artifact == {
         "schema_version": 1,
@@ -280,7 +295,7 @@ def test_valid_response_parses_into_the_artifact() -> None:
 
 
 def test_unavailable_status_has_no_verdict() -> None:
-    artifact = pr_review.review(base_context(), transport=lambda request: "", token=FAKE_TOKEN)
+    artifact = pr_review.review(make_context(), transport=lambda request: "", token=FAKE_TOKEN)
     assert (artifact["status"], artifact["risk"], artifact["verdict"]) == (
         "unavailable",
         "high",
@@ -295,7 +310,7 @@ def test_draft_and_fork_skip_without_calling_transport() -> None:
     for flag in ("draft", "fork"):
         calls: list[dict] = []
         artifact = pr_review.review(
-            base_context(**{flag: True}), transport=recording_transport(calls), token=FAKE_TOKEN
+            make_context(**{flag: True}), transport=recording_transport(calls), token=FAKE_TOKEN
         )
         assert artifact["status"] == "skipped", flag
         assert artifact["risk"] is None, flag
@@ -306,7 +321,7 @@ def test_draft_and_fork_skip_without_calling_transport() -> None:
 def test_missing_token_is_unavailable_without_calling_transport(monkeypatch) -> None:
     monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
     calls: list[dict] = []
-    artifact = pr_review.review(base_context(), transport=recording_transport(calls))
+    artifact = pr_review.review(make_context(), transport=recording_transport(calls))
     assert (artifact["status"], artifact["risk"], artifact["verdict"]) == (
         "unavailable",
         "high",
@@ -319,7 +334,7 @@ def test_provider_error_is_unavailable() -> None:
     def failing(request: dict) -> str:
         raise pr_review_claude.ProviderError("HTTP 500")
 
-    artifact = pr_review.review(base_context(), transport=failing, token=FAKE_TOKEN)
+    artifact = pr_review.review(make_context(), transport=failing, token=FAKE_TOKEN)
     assert (artifact["status"], artifact["risk"], artifact["verdict"]) == (
         "unavailable",
         "high",
@@ -332,7 +347,7 @@ def test_timeout_is_unavailable() -> None:
     def timing_out(request: dict) -> str:
         raise TimeoutError("slow provider")
 
-    artifact = pr_review.review(base_context(), transport=timing_out, token=FAKE_TOKEN)
+    artifact = pr_review.review(make_context(), transport=timing_out, token=FAKE_TOKEN)
     assert (artifact["status"], artifact["risk"], artifact["verdict"]) == (
         "unavailable",
         "high",

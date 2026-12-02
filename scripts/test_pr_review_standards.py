@@ -9,11 +9,12 @@ from pathlib import Path
 import pr_review
 import pr_review_standards
 import pytest
+from pr_context_testkit import make_context
 from pr_review_testkit import (
     FAKE_TOKEN,
     PROMPT,
+    REVIEW_SNAPSHOT_FIELDS,
     VALID_RESPONSE,
-    base_context,
     dry_run_request,
     recording_transport,
     run_cli,
@@ -61,21 +62,21 @@ def write_standards(tmp_path: Path, content: bytes | str) -> Path:
 
 
 def test_without_standards_the_system_prompt_is_the_bundled_prompt() -> None:
-    request, coverage = pr_review.build_request(base_context())
+    request, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS))
     assert system_prompt(request) == bundled_prompt()
     assert user_payload(request) == pinned_payload()
     assert coverage.partial is False
 
 
 def test_standards_follow_the_bundled_prompt_under_a_fixed_heading() -> None:
-    request, coverage = pr_review.build_request(base_context(), STANDARDS)
+    request, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS), STANDARDS)
     assert system_prompt(request) == bundled_prompt() + SECTION + STANDARDS
     assert user_payload(request) == pinned_payload()
     assert coverage.partial is False
 
 
 def test_the_standards_text_never_reaches_the_payload() -> None:
-    context = base_context(
+    context = make_context(
         diff="\n".join("+" + "x" * 90 for _ in range(3000)),
         base_files={f"docs/file-{number}.md": "y " * 2500 for number in range(20)},
     )
@@ -89,23 +90,23 @@ def test_the_payload_budget_shrinks_by_exactly_the_standards_bytes(monkeypatch) 
     exact_fit = size(bundled_prompt()) + size(pinned_payload())
 
     monkeypatch.setattr(pr_review, "MAX_TOTAL_BYTES", exact_fit)
-    request, coverage = pr_review.build_request(base_context())
+    request, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS))
     assert (user_payload(request), coverage.partial) == (pinned_payload(), False)
-    _, coverage = pr_review.build_request(base_context(), STANDARDS)
+    _, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS), STANDARDS)
     assert coverage.partial is True
 
     monkeypatch.setattr(pr_review, "MAX_TOTAL_BYTES", exact_fit + extra)
-    request, coverage = pr_review.build_request(base_context(), STANDARDS)
+    request, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS), STANDARDS)
     assert (user_payload(request), coverage.partial) == (pinned_payload(), False)
 
     monkeypatch.setattr(pr_review, "MAX_TOTAL_BYTES", exact_fit + extra - 1)
-    _, coverage = pr_review.build_request(base_context(), STANDARDS)
+    _, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS), STANDARDS)
     assert coverage.partial is True
 
 
 def test_the_total_cap_holds_with_a_maximal_standards_file() -> None:
     standards = "s" * pr_review_standards.MAX_STANDARDS_BYTES
-    context = base_context(
+    context = make_context(
         diff="\n".join("~" * 100 for _ in range(2000)),
         base_files={f"docs/file-{number}.md": "y " * 2500 for number in range(20)},
         body="B " * 1000,
@@ -117,11 +118,11 @@ def test_the_total_cap_holds_with_a_maximal_standards_file() -> None:
 
 
 def test_the_context_cannot_supply_standards() -> None:
-    context = base_context(
-        standards=STANDARDS,
-        standards_file="standards.md",
-        base_files={"docs/review.md": "Old line\n", "standards.md": STANDARDS},
-    )
+    context = {
+        **make_context(base_files={"docs/review.md": "Old line\n", "standards.md": STANDARDS}),
+        "standards": STANDARDS,
+        "standards_file": "standards.md",
+    }
     request, _ = pr_review.build_request(context)
     assert system_prompt(request) == bundled_prompt()
 
@@ -129,7 +130,7 @@ def test_the_context_cannot_supply_standards() -> None:
 def test_review_hands_the_standards_to_the_transport() -> None:
     calls: list[dict] = []
     artifact = pr_review.review(
-        base_context(), transport=recording_transport(calls), token=FAKE_TOKEN, standards=STANDARDS
+        make_context(), transport=recording_transport(calls), token=FAKE_TOKEN, standards=STANDARDS
     )
     assert artifact["status"] == "ok"
     assert system_prompt(calls[0]).endswith(SECTION + STANDARDS)
@@ -193,7 +194,7 @@ def test_a_bad_standards_file_exits_3_before_any_model_call(
     mode = tuple(str(tmp_path / part) if part == "reply.txt" else part for part in mode)
     run = run_cli(
         "--context",
-        str(write_context(tmp_path, base_context())),
+        str(write_context(tmp_path, make_context(**REVIEW_SNAPSHOT_FIELDS))),
         "--standards",
         str(bad_standards(tmp_path, case)),
         *mode,
@@ -210,7 +211,7 @@ def test_a_bad_standards_file_exits_3_before_any_model_call(
 
 
 def test_dry_run_counts_the_standards_in_system_bytes(tmp_path: Path) -> None:
-    context_path = str(write_context(tmp_path, base_context()))
+    context_path = str(write_context(tmp_path, make_context(**REVIEW_SNAPSHOT_FIELDS)))
     standards_path = str(write_standards(tmp_path, STANDARDS))
     plain = json.loads(run_cli("--context", context_path, "--dry-run").stdout)
     run = run_cli("--context", context_path, "--standards", standards_path, "--dry-run")
@@ -225,7 +226,7 @@ def test_dry_run_output_carries_the_standards_in_the_system_prompt(tmp_path: Pat
     output = tmp_path / "request.json"
     run = run_cli(
         "--context",
-        str(write_context(tmp_path, base_context())),
+        str(write_context(tmp_path, make_context(**REVIEW_SNAPSHOT_FIELDS))),
         "--standards",
         standards_path,
         "--dry-run",
@@ -235,7 +236,10 @@ def test_dry_run_output_carries_the_standards_in_the_system_prompt(tmp_path: Pat
     assert run.returncode == 0, run.stderr
     request = json.loads(output.read_text(encoding="utf-8"))
     assert system_prompt(request) == bundled_prompt() + SECTION + STANDARDS
-    assert request == {**dry_run_request(tmp_path, base_context()), "messages": request["messages"]}
+    assert request == {
+        **dry_run_request(tmp_path, make_context(**REVIEW_SNAPSHOT_FIELDS)),
+        "messages": request["messages"],
+    }
     assert user_payload(request) == pinned_payload()
 
 
@@ -244,7 +248,7 @@ def test_a_canned_response_with_standards_still_parses(tmp_path: Path) -> None:
     response.write_text(VALID_RESPONSE, encoding="utf-8")
     run = run_cli(
         "--context",
-        str(write_context(tmp_path, base_context())),
+        str(write_context(tmp_path, make_context(**REVIEW_SNAPSHOT_FIELDS))),
         "--standards",
         str(write_standards(tmp_path, STANDARDS)),
         "--response",

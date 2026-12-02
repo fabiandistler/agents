@@ -5,7 +5,7 @@ Every test injects ``pr_github_fake.FakeClient``; none performs a network call.
 
 from __future__ import annotations
 
-import pr_github
+import pr_context
 import pr_github_client
 import pytest
 from pr_github_fake import (
@@ -39,7 +39,7 @@ def test_base_files_are_capped_at_twenty_files():
 
 
 def test_base_files_stop_at_the_byte_budget():
-    limit = pr_github.BASE_BYTES_LIMIT
+    limit = pr_context.BASE_BYTES_LIMIT
     client = FakeClient(
         FakePullRequest(
             file_pages=(
@@ -67,7 +67,7 @@ def test_a_single_file_over_the_byte_budget_is_skipped():
     client = FakeClient(
         FakePullRequest(file_pages=([api_file("scripts/huge.py")],)),
         base=FakeBaseCommit(
-            contents={"scripts/huge.py": contents_response("a" * (pr_github.BASE_BYTES_LIMIT + 1))}
+            contents={"scripts/huge.py": contents_response("a" * (pr_context.BASE_BYTES_LIMIT + 1))}
         ),
     )
 
@@ -196,7 +196,7 @@ def test_base_tree_paths_keep_the_truncated_flag_github_reports():
 
 
 def test_base_tree_paths_are_capped_and_marked_truncated():
-    limit = pr_github.BASE_PATH_LIMIT
+    limit = pr_context.BASE_PATH_LIMIT
     entries = [tree_entry(f"docs/page-{index:05d}.md") for index in range(limit + 5)]
 
     context = fetch(

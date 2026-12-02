@@ -12,8 +12,6 @@ the review partial, and it never reaches the system prompt.
 
 from __future__ import annotations
 
-from pr_github_linked_issues import LINKED_ISSUE_STATUSES
-from pr_review_response import ContextError
 from pr_review_sanitize import sanitize_text, single_line, truncate_text
 
 MAX_ISSUE_TITLE_BYTES = 500
@@ -29,26 +27,6 @@ CONTRACT_LABEL = (
     "CONTRACT (the latest Agent Brief comment by a person with write access; "
     "it replaces the issue body):"
 )
-
-
-def validate_linked_issues(issues: object) -> None:
-    """Reject a ``linked_issues`` field that ``pr_github.py`` would not emit."""
-    if not isinstance(issues, list):
-        raise ContextError("context field 'linked_issues' is not a list")
-    for issue in issues:
-        if not (
-            isinstance(issue, dict)
-            and type(issue.get("number")) is int
-            and issue["number"] > 0
-            and issue.get("status") in LINKED_ISSUE_STATUSES
-            and isinstance(issue.get("title"), str)
-            and isinstance(issue.get("body"), str)
-            and isinstance(issue.get("brief"), str)
-        ):
-            raise ContextError(
-                "context field 'linked_issues' has an entry without a positive number, "
-                f"a status in {LINKED_ISSUE_STATUSES}, or a string title, body and brief"
-            )
 
 
 def _issue_block(issue: dict, text_room: int | None) -> str:

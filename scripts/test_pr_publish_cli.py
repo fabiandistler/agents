@@ -8,6 +8,7 @@ import pr_cli
 import pr_github_client
 import pr_publish
 import pytest
+from pr_context_testkit import make_context
 from pr_publish_testkit import (
     COMMENTS_PATH,
     NUMBER,
@@ -16,7 +17,6 @@ from pr_publish_testkit import (
     bot_armed_pull_request,
     live_args,
     make_assessment,
-    make_context,
     make_review,
     offline_args,
     run_cli,
@@ -139,6 +139,21 @@ def test_cli_malformed_artifact_exits_three(tmp_path):
 
     assert run.returncode == 3
     assert "--assessment" in run.stderr or "assessment" in run.stderr
+
+
+def test_cli_malformed_context_exits_three_and_names_the_field(tmp_path):
+    run = run_cli(
+        "--context",
+        str(write_json(tmp_path, "context.json", make_context(state="merged"))),
+        "--assessment",
+        str(write_json(tmp_path, "assessment.json", make_assessment())),
+        "--review",
+        str(write_json(tmp_path, "review.json", make_review())),
+    )
+
+    assert run.returncode == 3
+    assert "state" in run.stderr
+    assert "merged" not in run.stderr
 
 
 def test_cli_live_fetch_failure_exits_four(monkeypatch, tmp_path):
