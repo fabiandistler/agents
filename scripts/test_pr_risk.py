@@ -97,6 +97,18 @@ def test_missing_fork_flag_is_high():
     assert "unreadable-metadata: fork is not a boolean" in decision["reasons"]
 
 
+@pytest.mark.parametrize("field", ["state", "head_sha", "labels"])
+def test_a_context_field_the_policy_does_not_read_is_checked_too(field):
+    context = make_context()
+    del context[field]
+
+    decision = pr_risk.classify_pull_request(context)
+
+    assert decision["risk"] == "high"
+    assert decision["auto_merge_eligible"] is False
+    assert any(reason.startswith(f"unreadable-context: {field}:") for reason in decision["reasons"])
+
+
 def test_decision_echoes_identity_and_counts():
     decision = pr_risk.classify_pull_request(
         make_context(
