@@ -17,7 +17,7 @@ import habit_on_stop
 import pytest
 import yaml
 from habit_on_stop_testkit import SCRIPT, mapper_smells, run_hook, stop_event
-from new_smells import Finding
+from new_smells import Finding, PythonChanges, new_findings
 from new_smells_testkit import (
     MANY_PARAMETERS,
     commit_all,
@@ -426,6 +426,21 @@ def test_the_real_mapper_reads_our_findings_and_blocks_with_a_guide(tmp_path):
     assert guides is not None
     assert "too-many-parameters (1 issue)" in guides
     assert "billing.py:7" in guides
+
+
+def test_the_pr_context_builders_are_accepted_in_the_committed_file():
+    """Each committed entry covers a finding the detector still reports."""
+    changes = PythonChanges(
+        base="HEAD",
+        path_at_base={"scripts/pr_context.py": None, "scripts/pr_context_testkit.py": None},
+    )
+    builder_findings = new_findings(REPO_ROOT, changes)
+
+    assert {(f.rule, f.function) for f in builder_findings} == {
+        ("PLR0913", "build_context"),
+        ("PLR0913", "file_entry"),
+    }
+    assert habit_on_stop.without_accepted(REPO_ROOT, builder_findings) == []
 
 
 def test_the_committed_settings_run_the_hook_once_on_stop():

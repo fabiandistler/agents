@@ -1,0 +1,16 @@
+{
+  "accepted": [
+    {
+      "rule": "PLR0913",
+      "file": "scripts/pr_context.py",
+      "function": "build_context",
+      "reason": "#1079 decides on a strict keyword-only builder with one parameter per context field and no defaults, so a new required field makes every producer fail to build; a dict or a parameter object would hide that."
+    },
+    {
+      "rule": "PLR0913",
+      "file": "scripts/pr_context_testkit.py",
+      "function": "file_entry",
+      "reason": "#1079 gives the tests one file_entry helper beside make_context, with one keyword parameter per field of a changed-file entry; a parameter object would only restate the entry's shape."
+    }
+  ]
+}
