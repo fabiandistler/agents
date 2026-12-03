@@ -98,6 +98,121 @@ def test_nondefault_base_skips_native_comparison_but_keeps_syntax_check():
     assert links.issue_link_errors("Closes #1, #2", REPO, set(), default_base=False)
 
 
+def test_part_of_a_resolved_issue_counts_as_a_link_without_closing_it():
+    assert (
+        links.issue_link_errors(
+            "Part of #236.\n\nFirst slice.",
+            REPO,
+            set(),
+            default_base=True,
+            resolved={"owner/repo#236"},
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ("PART OF: #5", "owner/repo#5"),
+        ("part of https://github.com/Other/Repo/issues/5", "other/repo#5"),
+        ("Part of Other/Repo#5", "other/repo#5"),
+    ],
+)
+def test_part_of_accepts_the_reference_forms_of_closing_keywords(body, expected):
+    references = links.part_of_references(body, REPO)
+    assert references == {expected}
+    assert links.issue_link_errors(body, REPO, set(), default_base=True, resolved=references) == []
+
+
+def test_part_of_an_unresolved_reference_fails_and_names_it():
+    errors = links.issue_link_errors("Part of #404", REPO, set(), default_base=True, resolved=set())
+    assert errors == ["Part of #404 does not resolve to an issue"]
+
+
+def test_part_of_does_not_make_a_native_closing_link_acceptable():
+    errors = links.issue_link_errors(
+        "Part of #1", REPO, {"owner/repo#1"}, default_base=True, resolved={"owner/repo#1"}
+    )
+    assert errors == ["Closing links absent from the body: #1"]
+
+
+def test_part_of_comes_from_prose_only():
+    body = "<!-- Part of #1 -->\n```md\nPart of #2\n```\n`part of #3`\n    part of #4\nNo issue."
+    assert links.part_of_references(body, REPO) == set()
+
+
+def test_part_of_text_without_a_reference_is_not_a_link():
+    assert links.part_of_references("This is part of the build.", REPO) == set()
+    assert links.issue_link_errors("This is part of the build.", REPO, set(), default_base=True)
+
+
+def test_the_missing_link_message_names_part_of():
+    (error,) = links.issue_link_errors("Some changes.", REPO, set(), default_base=True)
+    assert "Part of #n" in error
+
+
+def issue_page(number=None, *, repository=True):
+    issue = None if number is None else {"number": number}
+    return {"data": {"repository": {"issue": issue} if repository else None}}
+
+
+def test_resolve_issues_keeps_only_references_that_are_issues(monkeypatch):
+    queries = []
+    answers = {1: issue_page(1), 2: issue_page(None)}
+    monkeypatch.setattr(
+        links,
+        "_issue_query",
+        lambda variables: (queries.append(variables), answers[variables["number"]])[1],
+    )
+    assert links.resolve_issues({"owner/repo#1", "owner/repo#2"}) == {"owner/repo#1"}
+    assert {(q["owner"], q["name"], q["number"]) for q in queries} == {
+        ("owner", "repo", 1),
+        ("owner", "repo", 2),
+    }
+
+
+def test_resolve_issues_treats_a_missing_repository_as_unresolved(monkeypatch):
+    monkeypatch.setattr(links, "_issue_query", lambda _: issue_page(repository=False))
+    assert links.resolve_issues({"gone/repo#1"}) == set()
+
+
+@pytest.mark.parametrize(
+    "payload", [{"data": None}, {"data": {"repository": {}}}, issue_page(True)]
+)
+def test_resolve_issues_fails_closed_on_an_invalid_shape(monkeypatch, payload):
+    monkeypatch.setattr(links, "_issue_query", lambda _: payload)
+    with pytest.raises(links.GitHubError):
+        links.resolve_issues({"owner/repo#1"})
+
+
+def test_not_found_is_the_only_api_error_that_means_unresolved(monkeypatch):
+    monkeypatch.setattr(links.shutil, "which", lambda _: "/usr/bin/gh")
+    not_found = '{"data":{"repository":{"issue":null}},"errors":[{"type":"NOT_FOUND"}]}'
+    denied = '{"data":null,"errors":[{"type":"FORBIDDEN"}]}'
+    run = lambda stdout: lambda *args, **kwargs: SimpleNamespace(returncode=1, stdout=stdout)
+    monkeypatch.setattr(links.subprocess, "run", run(not_found))
+    assert links._issue_query({})["data"]["repository"]["issue"] is None
+    monkeypatch.setattr(links.subprocess, "run", run(denied))
+    with pytest.raises(links.GitHubError):
+        links._issue_query({})
+
+
+def test_cli_resolves_part_of_references_and_passes(monkeypatch, capsys):
+    snapshot = {
+        "body": "Part of #7. First slice.",
+        "baseRefName": "main",
+        "defaultBranch": "main",
+        "headRefOid": "abc",
+    }
+    monkeypatch.setattr(links, "read_pull_request", lambda *args: (snapshot, set()))
+    monkeypatch.setattr(links, "resolve_issues", lambda references: set(references))
+    assert links.main(["--repo", REPO, "--pr", "1"]) == 0
+    monkeypatch.setattr(links, "resolve_issues", lambda references: set())
+    assert links.main(["--repo", REPO, "--pr", "1"]) == 1
+    assert "Part of #7 does not resolve to an issue" in capsys.readouterr().err
+
+
 def page(numbers=(), *, more=False, cursor=None, body="Closes #1", head="abc"):
     return {
         "data": {

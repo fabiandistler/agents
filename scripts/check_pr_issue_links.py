@@ -9,12 +9,14 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
+from collections.abc import Set as AbstractSet
 from pathlib import Path
 
 REFERENCE = r"(?:https://github\.com/[\w.-]+/[\w.-]+/issues/|[\w.-]+/[\w.-]+#|#)[1-9]\d*"
 CLOSING = re.compile(
     rf"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s*:?\s+({REFERENCE})", re.IGNORECASE
 )
+PART_OF = re.compile(rf"\bpart\s+of\s*:?\s+({REFERENCE})", re.IGNORECASE)
 CONTINUATION = re.compile(rf"\s*(?:,\s*(?:and\s+)?|and\s+)({REFERENCE})", re.IGNORECASE)
 QUERY = """query($owner:String!,$name:String!,$number:Int!,$cursor:String) {
   repository(owner:$owner,name:$name) {
@@ -27,6 +29,9 @@ QUERY = """query($owner:String!,$name:String!,$number:Int!,$cursor:String) {
       }
     }
   }
+}"""
+ISSUE_QUERY = """query($owner:String!,$name:String!,$number:Int!) {
+  repository(owner:$owner,name:$name) { issue(number:$number) { number } }
 }"""
 
 
@@ -43,8 +48,26 @@ def closing_references(body: str, repo: str) -> set[str]:
     }
 
 
-def issue_link_errors(body: str, repo: str, linked: set[str], *, default_base: bool) -> list[str]:
-    """Compare closing intent, including accidentally comma-joined issues."""
+def part_of_references(body: str, repo: str) -> set[str]:
+    """Every issue a PR body says it is part of, as lower-case ``owner/repo#n``."""
+    return {
+        normalized_reference(match[1], repo) for match in PART_OF.finditer(markdown_prose(body))
+    }
+
+
+def issue_link_errors(
+    body: str,
+    repo: str,
+    linked: set[str],
+    *,
+    default_base: bool,
+    resolved: AbstractSet[str] = frozenset(),
+) -> list[str]:
+    """Compare closing intent, including accidentally comma-joined issues.
+
+    ``resolved`` holds the "Part of" references that are issues. Such a link
+    never closes its issue, so it is not compared with GitHub's closing links.
+    """
     prose = markdown_prose(body)
     declared: set[str] = set()
     malformed: list[str] = []
@@ -57,9 +80,16 @@ def issue_link_errors(body: str, repo: str, linked: set[str], *, default_base: b
                 f"use 'Closes {_display(first, repo)}, closes {_display(reference, repo)}'"
             )
     errors = list(dict.fromkeys(malformed))
+    part_of = part_of_references(body, repo)
+    errors.extend(
+        f"Part of {_display(x, repo)} does not resolve to an issue"
+        for x in sorted(part_of - resolved)
+    )
     states_no_issue = bool(re.search(r"\bno[ -]issue\b", prose, re.IGNORECASE))
-    if not declared and not states_no_issue:
-        errors.append("Add a closing issue declaration or an explicit 'no issue' statement")
+    if not declared and not part_of and not states_no_issue:
+        errors.append(
+            "Add a closing issue declaration, 'Part of #n' or an explicit 'no issue' statement"
+        )
     if declared and states_no_issue:
         errors.append(
             "A 'no issue' body must not declare a closing; GitHub would close "
@@ -129,6 +159,25 @@ def read_pull_request(repo: str, number: int) -> tuple[dict[str, str], set[str]]
         cursor = next_cursor
 
 
+def resolve_issues(references: set[str]) -> set[str]:
+    """The ``owner/repo#n`` references that name an existing issue, not a pull request."""
+    resolved = set()
+    for reference in sorted(references):
+        repository, number = reference.rsplit("#", 1)
+        owner, name = repository.split("/")
+        payload = _issue_query({"owner": owner, "name": name, "number": int(number)})
+        try:
+            repository_data = payload["data"]["repository"]
+            issue = None if repository_data is None else repository_data["issue"]
+            if issue is not None and type(issue["number"]) is not int:
+                raise TypeError
+        except (KeyError, TypeError) as error:
+            raise GitHubError("GitHub response has an invalid issue shape") from error
+        if issue is not None:
+            resolved.add(reference)
+    return resolved
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__,
@@ -148,7 +197,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.expected_head and snapshot["headRefOid"] != args.expected_head:
             raise GitHubError("Pull request head changed; rerun the check on the current head")
         default_base = snapshot["baseRefName"] == snapshot["defaultBranch"]
-        errors = issue_link_errors(snapshot["body"], args.repo, linked, default_base=default_base)
+        resolved = resolve_issues(part_of_references(snapshot["body"], args.repo))
+        errors = issue_link_errors(
+            snapshot["body"], args.repo, linked, default_base=default_base, resolved=resolved
+        )
     except GitHubError as error:
         sys.stderr.write(str(error) + "\n")
         return 3
@@ -227,6 +279,15 @@ def _positive(value: str) -> int:
 
 
 def _query(variables: dict[str, object]) -> dict:
+    return _graphql(QUERY, variables, not_found_ok=False)
+
+
+def _issue_query(variables: dict[str, object]) -> dict:
+    """One issue lookup; GitHub's NOT_FOUND answers mean the reference does not resolve."""
+    return _graphql(ISSUE_QUERY, variables, not_found_ok=True)
+
+
+def _graphql(query: str, variables: dict[str, object], *, not_found_ok: bool) -> dict:
     executable = shutil.which("gh")
     if executable is None:
         raise GitHubError("GitHub CLI is required for a live check")
@@ -234,7 +295,7 @@ def _query(variables: dict[str, object]) -> dict:
         # External input stays in JSON stdin; the executable and arguments are fixed.
         response = subprocess.run(  # noqa: S603
             [executable, "api", "graphql", "--input", "-"],
-            input=json.dumps({"query": QUERY, "variables": variables}),
+            input=json.dumps({"query": query, "variables": variables}),
             text=True,
             capture_output=True,
             timeout=45,
@@ -242,15 +303,30 @@ def _query(variables: dict[str, object]) -> dict:
         )
     except subprocess.TimeoutExpired as error:
         raise GitHubError("GitHub closing-link request timed out") from error
-    if response.returncode:
+    # gh exits non-zero when the answer carries errors, so a NOT_FOUND answer
+    # is read from stdout before the exit status decides.
+    if response.returncode and not not_found_ok:
         raise GitHubError("GitHub closing-link request failed; verify read access and retry")
     try:
         payload = json.loads(response.stdout)
     except json.JSONDecodeError as error:
         raise GitHubError("GitHub response must be JSON") from error
-    if not isinstance(payload, dict) or payload.get("errors"):
+    if not isinstance(payload, dict):
         raise GitHubError("GitHub closing-link query failed")
+    errors = payload.get("errors")
+    if errors and not (not_found_ok and _all_not_found(errors)):
+        raise GitHubError("GitHub closing-link query failed")
+    if response.returncode and not errors:
+        raise GitHubError("GitHub closing-link request failed; verify read access and retry")
     return payload
+
+
+def _all_not_found(errors: object) -> bool:
+    return (
+        isinstance(errors, list)
+        and bool(errors)
+        and all(isinstance(error, dict) and error.get("type") == "NOT_FOUND" for error in errors)
+    )
 
 
 if __name__ == "__main__":

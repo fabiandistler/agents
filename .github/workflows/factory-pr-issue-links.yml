@@ -1,6 +1,7 @@
 # factory-pr-issue-links - the PR issue-link check as a reusable workflow
 # (ADR-0018): a pull request body must name its issue with a closing keyword
-# that GitHub resolves, or say `No issue: <reason>`. Model-free, read-only.
+# that GitHub resolves, say `Part of #n` for an issue it leaves open, or say
+# `No issue: <reason>`. Model-free, read-only.
 # This repository's pr-issue-links.yml calls it with `./`; another repository
 # calls it pinned to a full commit SHA and needs no secret.
 #
