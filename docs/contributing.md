@@ -224,6 +224,10 @@ The PR body names its issue with `Closes #n`. When there is no issue, write
 code spans. A "no issue" body must not contain a closing keyword
 (close, fix, resolve and their inflected forms) before an issue reference
 anywhere in its prose, quoted lines included: GitHub would close that issue on
-merge, so the check fails. Mention a related issue as `Refs #n` or `(#n)`. Open the PR ready for review: only the human merges. The one exception is the
+merge, so the check fails. Mention a related issue as `Refs #n` or `(#n)`. A slice that leaves its issue
+open writes `Part of #n` (or `Part of owner/repo#n`) instead of `No issue:`: the
+check accepts it when the reference resolves to an issue, and GitHub does not
+close that issue on merge. A cross-repository issue must be readable with the
+check's token. Open the PR ready for review: only the human merges. The one exception is the
 CI bot's auto-merge of gated docs-only PRs
 ([ADR-0011](adr/0011-pr-review-merge-exception.md)); an agent never merges.
