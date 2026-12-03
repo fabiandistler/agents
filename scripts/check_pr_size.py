@@ -1,7 +1,9 @@
 """Fail a pull request over 500 changed lines unless its body has a `Size:` line.
 
 Changed lines are additions plus deletions from the pull request's files, minus
-generated files: lock files.
+generated files: lock files, and the paths the base commit's root .gitattributes
+marks linguist-generated or linguist-vendored. The base commit is read through
+the API, so the pull request cannot change its own exclusions.
 """
 
 from __future__ import annotations
@@ -27,6 +29,8 @@ from pr_github_client import (
 LIMIT = 500
 # GitHub lists at most 3000 files of a pull request.
 FILE_LIST_LIMIT = 3000
+GENERATED_ATTRIBUTES = ("linguist-generated", "linguist-vendored")
+RAW_ACCEPT = "application/vnd.github.raw+json"
 LOCK_FILE_NAMES = frozenset(
     {"package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "go.sum"}
 )
@@ -49,12 +53,13 @@ class PullRequestSize:
     size: Size
 
 
-def count_changed_lines(files: Sequence[dict], total_files: int) -> Size:
+def count_changed_lines(files: Sequence[dict], gitattributes: str, total_files: int) -> Size:
     """Sum additions and deletions of ``files``; ``total_files`` is the PR's file count."""
+    generated = _generated_matcher(gitattributes)
     lines = generated_lines = 0
     for entry in files:
         changed = entry["additions"] + entry["deletions"]
-        if _is_lock_file(entry["filename"]):
+        if _is_lock_file(entry["filename"]) or generated(entry["filename"]):
             generated_lines += changed
         else:
             lines += changed
@@ -88,8 +93,9 @@ def read_pull_request(client, repo: str, number: int) -> PullRequestSize:
     try:
         body = pull["body"] or ""
         head_sha = pull["head"]["sha"]
+        base_sha = pull["base"]["sha"]
         total_files = pull["changed_files"]
-        if not (isinstance(body, str) and isinstance(head_sha, str)):
+        if not (isinstance(body, str) and isinstance(head_sha, str) and isinstance(base_sha, str)):
             raise TypeError
         if type(total_files) is not int:
             raise TypeError
@@ -97,7 +103,7 @@ def read_pull_request(client, repo: str, number: int) -> PullRequestSize:
         raise FetchError(f"GitHub API returned an unexpected payload for {path}") from error
     files = paginate(client, f"{path}/files")
     try:
-        size = count_changed_lines(files, total_files)
+        size = count_changed_lines(files, _read_gitattributes(client, repo, base_sha), total_files)
     except (KeyError, TypeError) as error:
         raise FetchError(f"GitHub API returned an unexpected file list for {path}") from error
     return PullRequestSize(body, head_sha, size)
@@ -146,6 +152,79 @@ def main(argv: list[str] | None = None) -> int:
 def _is_lock_file(path: str) -> bool:
     name = path.rsplit("/", 1)[-1]
     return name.endswith(".lock") or name in LOCK_FILE_NAMES
+
+
+def _read_gitattributes(client, repo: str, base_sha: str) -> str:
+    try:
+        response = client.get(
+            f"/repos/{repo}/contents/.gitattributes", params={"ref": base_sha}, accept=RAW_ACCEPT
+        )
+    except FetchError as error:
+        if error.status == 404:
+            return ""
+        raise
+    return response.text
+
+
+def _generated_matcher(gitattributes: str):
+    """A predicate for the paths the attributes mark generated or vendored."""
+    rules = []
+    for line in gitattributes.splitlines():
+        fields = line.split()
+        if not fields or fields[0].startswith(("#", '"', "[attr]")):
+            continue
+        pattern = _glob_regex(fields[0])
+        for attribute in fields[1:]:
+            name, _, value = attribute.lstrip("-!").partition("=")
+            if name in GENERATED_ATTRIBUTES:
+                is_set = not attribute.startswith(("-", "!")) and value in ("", "true")
+                rules.append((pattern, name, is_set))
+
+    def is_generated(path: str) -> bool:
+        # The last matching line decides each attribute.
+        state: dict[str, bool] = {}
+        for pattern, name, is_set in rules:
+            if pattern.fullmatch(path):
+                state[name] = is_set
+        return any(state.values())
+
+    return is_generated
+
+
+def _glob_regex(pattern: str) -> re.Pattern[str]:
+    """A .gitattributes pattern as a regex over a repository-relative path."""
+    anchored = pattern.startswith("/") or "/" in pattern
+    pattern = pattern.lstrip("/")
+    out = []
+    i = 0
+    while i < len(pattern):
+        char = pattern[i]
+        at_segment_start = i == 0 or pattern[i - 1] == "/"
+        if pattern.startswith("**/", i) and at_segment_start:
+            out.append("(?:.*/)?")
+            i += 3
+        elif pattern.startswith("/**", i) and i + 3 == len(pattern):
+            out.append("/.*")
+            i += 3
+        elif char == "*":
+            out.append("[^/]*")
+            i += 1
+            while i < len(pattern) and pattern[i] == "*":
+                i += 1
+        elif char == "?":
+            out.append("[^/]")
+            i += 1
+        elif char == "[" and (end := pattern.find("]", i + 2)) != -1:
+            body = pattern[i + 1 : end]
+            out.append("[" + ("^" + body[1:] if body.startswith("!") else body) + "]")
+            i = end + 1
+        elif char == "\\" and i + 1 < len(pattern):
+            out.append(re.escape(pattern[i + 1]))
+            i += 2
+        else:
+            out.append(re.escape(char))
+            i += 1
+    return re.compile(("" if anchored else "(?:.*/)?") + "".join(out))
 
 
 if __name__ == "__main__":
