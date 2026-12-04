@@ -42,8 +42,9 @@ before looking:
 
 - If the user named a direction (a module, a subsystem, a pain point), take it
   and skip the ranking below.
-- Otherwise, follow the `refactoring` skill's workflow: rank files by git
-  churn with its bundled script, restricted to the source directories (one
+- Otherwise, follow the `refactoring` skill's workflow. Run
+  `python3 scripts/churn.py <repo-path> --since '<window>'` from the
+  `refactoring` skill directory. Restrict the ranking to source directories (one
   `--include` per directory, for example `--include 'src/**'`), then list the
   co-changers of each top hit in the same window. Drop non-code paths from the
   co-change lists: changelogs (`NEWS.md`, `CHANGELOG*`), generated docs
@@ -97,8 +98,8 @@ and the scoped Mode C check to `coupling-analyst`. Each returns its verdict
 and evidence lines without file bodies. Without those subagents,
 follow the member file's Mode A or C workflow directly and run its bundled
 scripts (`scripts/lcom.py`, `scripts/balance_check.py`, relative to the
-`coupling-cohesion` skill directory) inline, writing any input JSON to the OS
-temp directory.
+`coupling-cohesion` skill directory) inline. Run each script with `--help`
+first and write any input JSON to the OS temp directory.
 
 Mode A's LCOM for R is a heuristic: one-line functions, long signatures,
 handler closures and package-global state defined in another file skew it.
