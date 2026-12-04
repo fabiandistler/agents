@@ -35,7 +35,6 @@ writers. See [the evidence in the marker catalogue](references/marker-katalog.md
 - Figures such as triads and parallelism are fine; their unmotivated pile-up is
   the signal. Ask whether a figure sounds intended.
 - Own substance is the only durable signal: content only the author can have.
-  Surface markers change with every model generation.
 - Plain language and non-native writing stay protected: short sentences,
   simple words, few connectors and a small vocabulary never raise the signal.
 - Strong input may be called strong. A clean text gets 🟢 and no invented
@@ -45,11 +44,6 @@ writers. See [the evidence in the marker catalogue](references/marker-katalog.md
   `[deine Zahl]`.
 - Write the output in German, using Du-Form even when the request is in English.
   Keep it plain: at most one rhetorical figure per paragraph and no floskeln.
-
-## Fan-out
-
-None: the work is counting plus one judgement pass, and the counting goes to a
-script that also handles long texts. Run the whole check in one context.
 
 ## Procedure
 
@@ -109,11 +103,11 @@ script that also handles long texts. Run the whole check in one context.
   dashes at all says nothing.
 
 A weak signal never moves the Ampel on its own. The German phrase lists in
-`assets/marker_lists.json` are „eigene Beobachtung, keine Studie“ and age
-within months; say so when a user leans on a single listed word. Read
-`references/marker-katalog.md` when you interpret the script's numbers
-(orientation values for CV and densities, what each JSON field means), when
-the user asks why a marker counts, or when the phrase list needs re-curating.
+`assets/marker_lists.json` are „eigene Beobachtung, keine Studie“. Say so when
+a user leans on a single listed word. Read `references/marker-katalog.md` for
+interpreting the script's numbers or explaining why a marker counts. For
+updating the phrase lists and their review dates, follow
+[Re-curating the list](references/marker-katalog.md#re-curating-the-list).
 
 ## Genre logic
 
