@@ -19,9 +19,9 @@ Default to a one-line offer and stay in markdown unless the user asked for HTML 
 - **One-off editor.** The reader needs to manipulate a thing (drag tickets, toggle flags, tune a prompt) and round-trip the result back into a prompt or a commit.
 - **The reader will share it.** A spec going to leadership, a PR writeup going to reviewers, a status report going to a team. Readers often engage more with an HTML page than a markdown file.
 
-The request rarely says "HTML" or "artifact." It says: doc, writeup, plan, spec, report, explainer, comparison, review, PR description, mockup, diagram, flowchart, deck, slides, status update, post-mortem, incident report, playground — or a one-off editor for triaging, reordering, or tuning something. A bare verb alone (explain, summarize, compare, explore options, brainstorm) without a keep/share/manipulate deliverable stays in markdown.
+Deliverable cues include a doc, writeup, spec, report, explainer, review, comparison, mockup, diagram, flowchart, deck, slides, status update, post-mortem, playground, or editor. Keep bare requests to explain, summarize, compare, explore, or brainstorm in Markdown unless the user wants a deliverable to keep, share, or manipulate.
 
-Trigger examples — HTML: "compare these three options side by side for the leadership review"; "turn this incident timeline into a shareable post-mortem"; "build a board to triage these tickets and copy the result back". Markdown: "summarize what's in this file"; "explain this error in three bullets".
+Examples include "compare these three options side by side for the leadership review", "turn this incident timeline into a shareable post-mortem", and "build a board to triage these tickets and copy the result back".
 
 ## This skill picks the format, not the content
 
@@ -109,11 +109,3 @@ The learning gallery is the user's public repository `fabiandistler/tools`, serv
 ## A note on token cost and time
 
 HTML artifacts cost roughly 2–4× the tokens of a markdown equivalent and take longer to generate. Account for that cost when deciding whether a deliverable warrants HTML; a disposable iteration such as "summarize this file" usually does not.
-
-## Credits
-
-Adapted from [dogum/html-artifacts](https://github.com/dogum/html-artifacts)
-(Apache-2.0), which in turn builds on Thariq Shihipar's essay *The
-Unreasonable Effectiveness of HTML*. Edited here for the conventions of this
-repo: a shorter frontmatter description, agent-neutral prose, and hand-offs to
-the neighbouring skills.

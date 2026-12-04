@@ -55,10 +55,9 @@ dropping them from the model's skill list. `--uninstall` removes the block.
     sidecar (`policy.allow_implicit_invocation: false`) that keeps Codex from
     auto-triggering them. That sidecar is committed per skill, at
     `skills/<name>/agents/openai.yaml` — `install.sh` links it, it does not
-    generate it. For Claude, pair `command` with
-    `disable-model-invocation: true` in the same frontmatter (the runtime
-    realization Claude honors; ignored elsewhere). CI enforces both with
-    `scripts/quick_validate.py`.
+    generate it. CI checks the runtime settings with `scripts/quick_validate.py`.
+  - `disable-model-invocation` — set to `true` for a `command` skill so Claude
+    loads it only when invoked. Codex and OpenCode use the command settings above.
   - `when_to_use` — trigger phrases for a **router**, as a single paragraph.
     Claude Code appends it to the description in its skill listing (joined
     with `" - "`, the two capped at 1,536 chars together), so it holds the
@@ -182,3 +181,5 @@ dropping them from the model's skill list. `--uninstall` removes the block.
   Claude Code cloud sessions; REST (`gh api`, `gh run`) works. A script that
   runs headlessly cannot call MCP tools, so it uses `gh api` against the REST
   endpoint. CI enforces this with `python3 scripts/check_gh_graphql.py`.
+  For operations that also support other forges, name the forge API tool as
+  the first route and keep `gh api` as the GitHub fallback.

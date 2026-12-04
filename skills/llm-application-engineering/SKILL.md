@@ -41,7 +41,7 @@ risk, and ongoing cost.
 | 2 | **Structured outputs** | Schema-constrained outputs or tool schemas for format failures — fix format without training. |
 | 3 | **Few-shot prompting** | A few diverse canonical examples; skip step-by-step scaffolds on reasoning models. |
 | 4 | **Stronger model** | A stronger model or enabled reasoning when the failure is capability, not knowledge. |
-| 5 | **Cached long context** | Whole knowledge base in a cached prompt that fits the model's context window (check the provider's current limits); still prefer retrieval for fact-seeking or freshness-critical data. |
+| 5 | **Cached long context** | Whole knowledge base in a cached prompt that fits the provider's documented context limit. Prefer retrieval for fact-seeking or freshness-critical data. |
 | 6 | **Retrieval** | Hybrid plus contextual chunks plus rerank as the default, or agentic search, when the failure is missing information. |
 | 7 | **Finetuning** | Used when the problem is *behavior* (irrelevant, unsafe responses), not missing knowledge or format. Largest boost combined with retrieval, at the highest complexity. |
 
