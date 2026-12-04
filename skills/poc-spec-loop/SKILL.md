@@ -64,8 +64,13 @@ The human releases the loop by editing the flag and committing — the marker li
    - Data sources, secrets, external access
    - What "done" means beyond the deployment target's smoke command
 4. **Write `plans/SPEC.md`**: frontmatter (`language`, `target`, `created`), `## Goal`, `## Users`, `## Non-goals`, `## Assumptions` (answers quoted verbatim), `## Definition of Done` (the target's three lines from [references/deploy-targets.md](references/deploy-targets.md), the user's "done" answer, and on Azure DevOps the two human CI steps from toolchains.md `## CI`).
-5. **Write `plans/prd.json`** against [assets/prd.schema.json](assets/prd.schema.json): 15–30 items with `origin: spec`, dependency-ordered. Item 1 is always toolchain scaffold (minimal layout from toolchains.md `## Scaffold`), item 2 is always CI: `ci.sh` plus the forge's CI file, per toolchains.md `## CI`, with `check: bash ci.sh`. A Dockerfile item exists only when the target's DoD requires it. Every item carries `check` as a literal shell command whose exit code is the verdict, or `check: null` with `manual_reason` set. No item may list a `check: null` item in `deps` — the loop never passes manual items, so such a dependent could never run. `approved: false`. An item whose code other items call ends its `detail` with `Produces: <exact name(params) -> type>`. Its dependents end theirs with `Consumes: <same signature>`. Before committing, check that every Consumes matches a Produces in its `deps` verbatim.
-6. Commit both files on `main` as `chore(plans): spec and prd for <project>`. Stop. Completion criterion: both files committed, every prd item has a non-empty `check` or a `manual_reason`, no `deps` on manual items.
+5. **Write `plans/prd.json`** against [assets/prd.schema.json](assets/prd.schema.json).
+   - Set `approved: false` and write 15–30 items in dependency order, each with `origin: spec`.
+   - Item 1 (`prd-01`) is always the toolchain scaffold (toolchains.md `## Scaffold`). Item 2 (`prd-02`) is always CI (`ci.sh` plus the forge's CI file per toolchains.md `## CI`, with `check: bash ci.sh`). Add a Dockerfile item only when the target's definition of done requires one.
+6. **Check item contracts.** Every automated item needs a non-empty literal shell command in `check` whose exit code is its verdict. For a manual item, set `check: null` and supply `manual_reason`. Exclude manual items from `deps` so the loop can reach every automated item.
+   - End the `detail` of each item whose code has callers with `Produces: <exact name(params) -> type>`. End each caller's `detail` with `Consumes: <same signature>`.
+   - Verify each Consumes matches a Produces in its `deps` verbatim.
+7. Once step 6 passes, commit both files on `main` as `chore(plans): spec and prd for <project>`. Stop.
 
 ## Phase 2 — Loop (autonomous)
 
@@ -90,7 +95,7 @@ POC_AGENT=<runner> bash <skill-dir>/assets/loop.sh
 - **Checkpoint** every 5 passed items: a separate runner context runs the `code-review` skill since the branch start. Spec findings become new prd items (`origin: checkpoint`, `deps` on the causing item); standards findings go to `plans/REVIEW.md` and from there into the PR body. Checkpoint items may push the list past the Phase 1 range, up to the schema cap of 40; findings beyond the cap go to `REVIEW.md` instead of `prd.json`.
 - **Stop the whole run** when 3 consecutive items land in BLOCKED, or when item 1 or 2 (toolchain, CI) blocks → **draft** PR immediately, listing the open items under `## Not reached (run stopped early)`.
 - **Unreachable items**: when no item is selectable but some with a `check` are still open (their `deps` include a blocked item), the run ends with a **draft** PR that lists them under `## Unreachable`.
-- **End of run**: PR `poc/<date>` → `main` with item checklist, open `manual_reason` items, BLOCKED.md contents, standards findings and the `## Definition of Done` section of `SPEC.md` as deployment instructions. Ready PR only if nothing is blocked or unreachable. `loop.sh` opens it itself; when you have to open or update that PR by hand (say, after a failed push), use the GitHub MCP tools if the session has them; otherwise `gh api repos/{owner}/{repo}/pulls` (REST), with `plans/PR.md` as the body.
+- **End of run**: `loop.sh` opens a PR from `poc/<date>` to `main` with the item checklist, open `manual_reason` items, BLOCKED.md contents, standards findings and the `## Definition of Done` section of `SPEC.md` as deployment instructions. It opens a ready PR only if nothing is blocked or unreachable.
 
 **Requested in the task prompt** (model discipline, not checked by the script):
 
@@ -98,6 +103,19 @@ POC_AGENT=<runner> bash <skill-dir>/assets/loop.sh
 - No placeholders, no mocks in production code; no edits to `plans/`.
 
 Completion criterion for the skill: PR URL printed, and every item in `prd.json` is `passes: true`, listed in BLOCKED.md, carries a `manual_reason`, or is listed as unreachable in the PR body.
+
+### Manual PR recovery
+
+If publishing fails, push the `poc/<date>` branch to `origin` if needed and
+create or update its PR against `main` with the body from `plans/PR.md`.
+When creating the PR, keep it in draft if any item is blocked or unreachable.
+
+- **GitHub.** Use the GitHub MCP tools if the session has them. Otherwise, use
+  `gh api repos/{owner}/{repo}/pulls` with `--method POST` to create the PR or
+  append `/<number>` and use `--method PATCH` to update it. Pass the body with
+  `-F body=@plans/PR.md`.
+- **Azure DevOps Services.** Use `az repos pr create` or `az repos pr update`.
+  Follow the description limit in the Forge row under [Conventions](#conventions).
 
 ## Conventions
 
@@ -107,7 +125,7 @@ Completion criterion for the skill: PR URL printed, and every item in `prd.json`
 | State | `plans/SPEC.md`, `plans/prd.json`, `plans/BLOCKED.md`, `plans/REVIEW.md`, `plans/PR.md` (full PR body) — committed, CI ignores `plans/**` | this file |
 | Toolchain per language | detect / scaffold / test / lint / typecheck commands | `references/toolchains.md` |
 | Definition of Done per target | smoke command, required artefact, non-goal | `references/deploy-targets.md` |
-| Forge | detected from `origin`: GitHub → REST pulls endpoint via `gh api` (a headless script cannot call MCP tools, and GraphQL-backed `gh pr create` fails in sessions where GitHub's GraphQL endpoint is blocked); Azure DevOps Services → `az repos pr create`, description cut to the checklist plus a pointer to `plans/PR.md` (4,000-character cap) | `loop.sh` |
+| Forge | detected from `origin`. GitHub uses `gh api repos/{owner}/{repo}/pulls` (REST) because headless Bash cannot call MCP tools and GraphQL-backed `gh pr create` fails where GraphQL is blocked. Azure DevOps Services uses `az repos pr create` with the checklist and a pointer to `plans/PR.md` (4,000-character description cap). | `loop.sh` |
 
 ## Provenance
 
