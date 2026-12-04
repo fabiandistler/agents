@@ -213,7 +213,8 @@ def mask_single_quoted(text: str) -> str:
     Tracks double quotes and backslash escapes as the shell does, so a `'`
     inside double quotes or after a backslash opens no quote. `$'…'` counts as
     single-quoted too: it expands escapes, never commands, and a backslash
-    there escapes the next character, so `\\'` does not close it.
+    there escapes the next character, so `\\'` does not close it. A comment
+    runs to the end of the line and opens no quote.
     """
     masked: list[str] = []
     quote = ""
@@ -234,6 +235,12 @@ def mask_single_quoted(text: str) -> str:
             i += 1
         elif char == '"':
             quote = "" if quote else '"'
+        elif char == "#" and not quote and (i == 0 or text[i - 1] in " \t\n;&|("):
+            end = text.find("\n", i)
+            end = len(text) if end < 0 else end
+            masked.append(text[i:end])  # a comment opens no quote
+            i = end
+            continue
         elif char == "'" and not quote:
             quote = "'"
             ansi_c = text[i - 1 : i] == "$"
