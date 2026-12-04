@@ -50,6 +50,9 @@ Brakes:
 
 - Only issues by `OWNER`, `MEMBER` or `COLLABORATOR` reach the model. The
   repository is public; an outsider spends neither the quota nor the prompt.
+  A bot's issue (the skill audit's `audit-finding` issues) is the one exception,
+  and only on a manual run: a person chose it, and a bot has no association to
+  test. The automatic triggers and a person adding `needs-triage` still skip it.
 - The automatic triggers (a new issue, the reporter answering `needs-info`)
   stop after two bot triages per issue. The maintainer adding `needs-triage`
   or starting a manual run is not capped.

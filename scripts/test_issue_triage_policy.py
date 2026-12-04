@@ -94,6 +94,37 @@ def test_an_issue_outside_the_triage_queue_is_skipped(overrides: dict, reason: s
     assert reason in decision["skip_reason"]
 
 
+def test_a_manual_run_triages_a_bot_issue_and_no_other_trigger_does():
+    bot_issue = issue(author_type="Bot", author_association="CONTRIBUTOR")
+    assert assess(bot_issue, [], "dispatch")["eligible"] is True
+    for trigger in ("opened", "relabel"):
+        decision = assess(bot_issue, [], trigger)
+        assert decision["eligible"] is False
+        assert "bot" in decision["skip_reason"]
+    reply = assess(
+        issue(author_type="Bot", author_association="CONTRIBUTOR", labels=[NEEDS_INFO]), [], "reply"
+    )
+    assert reply["eligible"] is False
+    assert "bot" in reply["skip_reason"]
+
+
+def test_a_manual_run_still_skips_a_person_without_write_access():
+    for association in ("NONE", "CONTRIBUTOR"):
+        decision = assess(issue(author_association=association), [], "dispatch")
+        assert decision["eligible"] is False
+        assert "write access" in decision["skip_reason"]
+
+
+def test_a_manual_run_on_a_bot_issue_keeps_the_other_rules():
+    for overrides, reason in (
+        ({"state": "closed"}, "closed"),
+        ({"labels": [READY_FOR_AGENT]}, "not waiting"),
+    ):
+        decision = assess(issue(author_type="Bot", **overrides), [], "dispatch")
+        assert decision["eligible"] is False
+        assert reason in decision["skip_reason"]
+
+
 def test_a_reply_re_triages_only_a_needs_info_issue():
     assert assess(issue(labels=[NEEDS_INFO]), [bot_triage()], "reply")["eligible"] is True
     assert assess(issue(labels=[NEEDS_TRIAGE]), [], "reply")["eligible"] is False

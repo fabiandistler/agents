@@ -107,6 +107,10 @@ def assess(issue: dict, comments: list[dict], trigger: str) -> dict:
     ``author_association``, ``labels`` and ``label_events``: the issue's
     ``labeled`` events, each with ``label``, ``actor_type`` and ``created_at``
     (ISO 8601). Each comment carries ``author``, ``body`` and ``created_at``.
+    A bot's issue (the skill audit's ``audit-finding`` issues, a workflow's
+    failure issue) is triaged on a ``dispatch`` run only: a person chose it, and
+    a bot has no write-access association to test. Every other trigger skips
+    it, and a person without write access stays skipped on all of them.
     An ``opened`` run is only ever the first triage; a ``relabel`` run after a
     bot triage needs a person's newer needs-triage label event. Both rules see
     only the comments fetched before the call, so they stop a second run only
@@ -137,9 +141,9 @@ def assess(issue: dict, comments: list[dict], trigger: str) -> dict:
         decision["skip_reason"] = "pull requests are not triaged"
     elif issue["state"] != "open":
         decision["skip_reason"] = "the issue is closed"
-    elif issue["author_type"] == "Bot":
+    elif issue["author_type"] == "Bot" and trigger != "dispatch":
         decision["skip_reason"] = "the issue was opened by a bot"
-    elif issue["author_association"] not in TRUSTED_ASSOCIATIONS:
+    elif issue["author_type"] != "Bot" and issue["author_association"] not in TRUSTED_ASSOCIATIONS:
         decision["skip_reason"] = "the author has no write access to the repository"
     elif len(states) > 1:
         decision["skip_reason"] = "the issue carries conflicting state labels"

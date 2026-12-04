@@ -59,7 +59,10 @@ state label are not sent to the model. The workflow filter already drops a
 bot's issue, an issue filed with a state label other than `needs-triage` and
 an issue filed with a `wayfinder:` label, so none of them starts a runner. A
 wayfinder issue is still triaged when a person adds `needs-triage` to it or
-starts a manual run.
+starts a manual run. A bot's issue, such as the skill audit's `audit-finding`
+issues, is triaged on a manual run only (ADR-0013): a person chooses it, and
+adding `needs-triage` to it still starts nothing. A manual run does not lift
+the write-access rule for a person.
 The state labels live in the handoff protocol module
 (`scripts/factory_handoff.py`); `scripts/test_issue_triage_policy.py` keeps
 them in sync with this table.
