@@ -13,7 +13,7 @@ metadata:
 
 # Repo Status
 
-Turn recent activity into a short async standup update for a team channel.
+Turn recent activity into a short async status update for a team channel.
 
 ## When to use
 
@@ -46,8 +46,7 @@ there.
 ### Reporting window
 
 Default to the last working day's start → now (on Monday, start Friday 00:00).
-The user can override the window — name the actual window under the header so
-the reader knows what "Yesterday" covers.
+The user can override the window. Give its start and end under the header.
 
 ### In a repository
 
@@ -83,12 +82,18 @@ Then:
   page=1
   while :; do
     prs=$(gh api "repos/<owner>/<repo>/pulls?state=all&sort=updated&direction=desc&per_page=100&page=$page" \
-      --jq '.[] | select(.updated_at >= "<date>") | [.number, .user.login, .state, .title] | @tsv') || break
+      --jq '.[] | select(.updated_at >= "<date>") | [.number, .user.login, .state, .title] | @tsv') || {
+      printf 'gh api failed on PR page %s\n' "$page" >&2
+      break
+    }
     [ -n "$prs" ] && printf '%s\n' "$prs"
     [ "$(printf '%s' "$prs" | grep -c .)" -eq 100 ] || break
     page=$((page + 1))
   done
   ```
+
+  If a page fails, report that PR coverage is incomplete for that repository.
+  Keep the rows from pages fetched successfully.
 
   For reviewed PRs, check each remaining one with
   `gh api "repos/<owner>/<repo>/pulls/<n>/reviews?per_page=100" --jq '.[] | select(.user.login == "<login>" and .submitted_at >= "<date>") | .state'`.
@@ -103,12 +108,12 @@ when no tools are connected or the user just narrates.
 Produce this structure:
 
 ```markdown
-## Standup — [<date>]
+## Status update — [<date>]
 
 **Focus:** [one-line goal this update serves — omit when there is none]
 **Window:** [<start date> → <end date>]
 
-### Yesterday
+### Recent outcomes
 - [Outcome reached, with a ticket/PR reference where there is one]
 
 ### Today
@@ -123,7 +128,8 @@ rather than the motion ("worked on auth"). With no blockers, write "None".
 
 ### Scoping with the argument
 
-With `yesterday`, `today`, or `blockers`, produce only that section. With
+With `yesterday`, produce only Recent outcomes for the requested window.
+With `today` or `blockers`, produce only the matching section. With
 free-text scope, filter all three sections to that topic. With no argument,
 produce all three.
 
