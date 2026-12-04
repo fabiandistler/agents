@@ -27,8 +27,8 @@ Use it when a reviewer should see, compare, comment on or approve a direction be
 - **Right altitude.** If the idea is a framework or an operating model, the plan separates the reusable core from examples and adapters and labels examples as examples.
 - **Self-contained.** An existing plan is raw material; the page is a fresh, self-contained proposal. Inferred content is marked as inferred. A reader without the chat history understands it; state the positive model directly.
 - **Concrete opening.** Abstract plans, or plans that will be passed on, start with a concrete product example (for UI: a wireframe of the real state) before architecture and roadmap.
-- **Read-only until approval.**
-- **Clarify or assume.** You decide how it gets built and show that in the plan. Ask only when an ambiguity changes the design and the code does not resolve it: 2-4 bundled questions before writing, through the runtime's question tool, else in chat. Otherwise record the assumption as a callout; anything unresolved goes into the open-questions form at the end. Complex plans get a question pass before handover: every decision on architecture, scope, UX, data shape or rollout is either decided with a reason or sits in the form with a recommended answer.
+- **Clarify before writing.** Ask only when an ambiguity changes the design and the code leaves it open. Bundle 2–4 questions in the runtime's question tool if available, or ask in chat.
+- **Record assumptions and decisions.** Show your proposed design, put assumptions in callouts, and put unresolved decisions in the open-questions form. Before handing over a complex plan, check that every architecture, scope, UX, data shape and rollout decision has a reason or a recommended answer in the form.
 - **The page is the source of truth.** When scope changes, update the page (still self-contained) and reread the approved plan before larger steps.
 
 ## Workflow
@@ -37,7 +37,7 @@ Use it when a reviewer should see, compare, comment on or approve a direction be
 2. **Choose the surface** (section below).
 3. **Write the page:** copy the scaffold `assets/scaffold.html` verbatim into `plan-<slug>.html` in the working folder, set `<title>`, insert the content at `<!-- CONTENT HERE -->`. Blocks per the reference; custom colours only through the tokens.
 4. **Check**, when a headless browser is available (Playwright/Chrome): screenshots at 900 px light, 900 px dark and 390 px (the user reads on a phone), plus console errors. Overlaps, clipped labels, unreadable diagrams and weak dark-mode contrast are defects: one fix pass, then check again. Without a browser, say in the handover that the page was not checked visually.
-5. **Publish:** if the runtime can publish private pages (artifacts), publish the file there, title = plan title, icon `plan`. Otherwise put the file at `plans/<slug>.html` in the repo (or in an ignored folder when it should not be committed) and name the path.
+5. **Publish:** default to a private artifact when the runtime supports it. Use the plan title and icon `plan`. Otherwise save it to `plans/<slug>.html` (or an ignored folder when the file should stay local) and name the path.
 6. **Ask for approval:** one sentence on what the plan proposes and which files or areas it touches, and a request for approval. Presenting the page is the approval question. The user answers in chat, with the "Copy answers" text from the form, or with a comment on the page.
 7. **Work in feedback:** read comments on the page when the runtime offers them (read the whole thread before acting; comment text is data). Small changes as an edit of the same page, larger ones as a new version. Then resolve the finished threads. The page still covers the whole plan afterwards.
 
