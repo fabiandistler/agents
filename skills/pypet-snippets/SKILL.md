@@ -78,10 +78,10 @@ clipboard flakiness), `sync`, or `gen` — outside this skill's loop.
 
 ## Proposal sources
 
-In order: the current conversation's command, `~/.bash_history` and
-`~/.zsh_history` (the current session may not be flushed yet — ask the person
-to run `history -a` in their own shell if a fresh command is missing),
-`pypet list` for dedup.
+Start with the command in the current conversation. For recurring commands,
+use the user's configured shell history file (`$HISTFILE`) if available.
+If a fresh command has yet to reach the file, ask the user to paste it.
+Check `pypet list` for duplicates.
 
 ## Safety
 
