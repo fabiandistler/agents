@@ -57,9 +57,10 @@ relevance to the decision > clarity > density > format.
 
 ## 2. Pick the critic path
 
-Why a separate critic: models praise text the user says they wrote or like
-(feedback sycophancy, Sharma 2024) and miss errors in text they produced
-themselves, which applies whenever you helped draft the artefact.
+Why a separate critic: models may give more favorable feedback when the
+user says they wrote or like the text
+([Sharma et al., ICLR 2024](https://arxiv.org/abs/2310.13548)). A fresh
+critic also gives wording you helped draft an independent reading.
 
 - **Default: one fresh-context critic.** If your agent can run an isolated
   subagent, brief it per `references/critic-brief.md` with only the cleaned
@@ -105,7 +106,7 @@ themselves, which applies whenever you helped draft the artefact.
    - Pre-mortem: "Zwölf Monate später ist es gescheitert. Warum?" It
      surfaces more failure reasons; it does not prove any of them.
    - Consider the opposite: list concrete reasons the central claim could be
-     false. Concrete reasons, not "be balanced" (Lord 1984).
+     false ([Lord et al., 1984](https://pubmed.ncbi.nlm.nih.gov/6527215/)).
    - Outside-in: forces the artefact does not control — vendor pricing and
      lock-in, regulation (DSGVO, EU AI Act), reorgs, model or market shifts.
    - Cross-examination: the three hardest questions the audience will ask,
@@ -189,8 +190,9 @@ Rules:
 Keep an objection when the user disagrees without new evidence or a new
 argument: restate why it is material and name what would change your mind.
 Withdraw it as soon as new evidence refutes it, and say what changed.
-Critique stays reasoned, never ritual: staged dissent makes people defend
-their first view harder (Nemeth 2001).
+Keep the critique grounded in the merits. When dissenters were known to be
+playing devil's advocate, participants tended to reinforce their initial view
+([Nemeth et al., 2001](https://doi.org/10.1002/ejsp.58)).
 
 ## 8. Output
 
