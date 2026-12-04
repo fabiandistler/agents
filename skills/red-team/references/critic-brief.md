@@ -72,9 +72,10 @@ Artefact:
 - Same brief for every critic; only the lenses line differs. Give each
   critic one of the lens sets A–D (`stakeholder-lenses.md`, last section), so
   critics differ by perspective, not only by label.
-- Start them independently. No critic sees another's findings, and there is
-  no debate round: debate adds little beyond independent votes (Choi 2025),
-  and interacting critics converge on the same points.
+- Start them independently and keep their findings private until the main
+  context combines them. Skip a debate round to preserve distinct judgments.
+  In a study of seven NLP benchmarks, voting without debate captured most gains
+  ([Choi et al., NeurIPS 2025](https://arxiv.org/abs/2508.17536)).
 - Merge into a deduplicated union: same place and same mechanism = one
   finding. Note how many critics raised it; convergence is a signal, not
   proof, and a point only one critic found can still be the decisive one.
