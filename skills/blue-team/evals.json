@@ -8,7 +8,8 @@
   ],
   "should_not_trigger": [
     "Red team mein fertiges ADR zur Migration auf Databricks, bevor es morgen in die Architekturrunde geht.",
-    "Klingt dieser LinkedIn-Post nach KI? Prüf mal die Formulierungen."
+    "Klingt dieser LinkedIn-Post nach KI? Prüf mal die Formulierungen.",
+    "Mach aus meinen Stichpunkten einen LinkedIn-Post."
   ],
   "expected_behavior": "Reconstructs the strongest reading and names the audience (marked as an assumption if unstated); picks Kurzform (4-7 sentences, ending 'Block auf Wunsch.') for a casual one-liner and a Block otherwise; lists only load points tied to the user's wording, each with a reinforcement; delivers a hardened version that is more specific, with gaps in square brackets instead of invented numbers; gives a Härtegrad (Roh/Gehärtet/Einsatzbereit) with what is still open; asks questions only when they change the version; never silently swaps the idea (ERSATZVORSCHLAG when it does not carry); for a v2 starts with the ABGLEICH and the open-points delta; output in German, Du-Form."
 }
