@@ -14,7 +14,7 @@ Use this skill as a gate to pass through, not a menu to skim: framing the proble
 ## When to use
 
 - Training a model on your own tabular, image, text, or time-series data: scoping the project, picking a model family, handling missing values, or deciding whether it is good enough to ship and when to retrain.
-- Scope: training and deploying a model.
+- Classical ML only.
 
 ## Part A — Framing: get the problem right before touching a model
 
@@ -74,7 +74,7 @@ Treat specific library and model names as examples of their categories, not perm
 
 ### AutoML notes
 
-AutoML (AutoGluon, H2O AutoML, FLAML; workflowsets in R) is a legitimate way to get a fast baseline and a proof-of-concept, and it bundles hyperparameter tuning. It is not a substitute for a considered model.
+AutoML (AutoGluon, H2O AutoML, FLAML, or workflowsets in R) gives you an optional comparator for the table's default model family and bundles hyperparameter tuning.
 
 - **Use it for:** a quick baseline, proof-of-concept work, standard well-trodden problems where time matters more than a marginal accuracy gain.
 - **Its costs:** it is a black box that is hard to debug, it can overfit to the validation data, it gets expensive on large datasets, and it cannot encode domain-specific structure a practitioner knows about.
@@ -163,7 +163,9 @@ group_vfold_cv(train, group = entity_id, v = 5)
 sliding_period(train, index = timestamp, period = "month", lookback = 12, assess_stop = 1)
 ```
 
-**Handling categories that appear only in production:** default to unknown-safe one-hot encoding: sklearn `OneHotEncoder(handle_unknown="ignore")`, or recipes `step_novel()` plus `step_other()`. For high-cardinality categories, default to CatBoost's native categorical handling. If you need to keep a different estimator, use a TargetEncoder fitted inside each training fold with leakage-safe cross-fitting, or use hashing when target-based encoding is unsuitable.
+**Categorical features:** for high-cardinality categories, default to CatBoost's native categorical handling. For another estimator, fit a target encoder within each training fold. Cross-fit training rows by learning their encodings from other rows in that fold, respecting group and time boundaries. Use hashing when the category vocabulary is too large to keep in memory or when you cannot cross-fit without leakage.
+
+For lower cardinality with estimators that need encoded inputs, use unknown-safe one-hot encoding: sklearn `OneHotEncoder(handle_unknown="ignore")`, or recipes `step_novel()` plus `step_other()`.
 
 ### Staged deployment
 
