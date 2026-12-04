@@ -97,7 +97,7 @@ as the code is cleaned up.
 
 ## .NET
 
-Recommended default: **ArchUnitNET** — a .NET port of ArchUnit with the same
+Recommended default: [**ArchUnitNET**](https://archunitnet.readthedocs.io/en/latest/guide/) — a .NET port of ArchUnit with the same
 rule vocabulary, including layered-architecture and cycle rules. With xUnit,
 install `TngTech.ArchUnitNET.xUnit` (NUnit and MSTest have their own
 extension packages):
@@ -106,6 +106,7 @@ extension packages):
 using ArchUnitNET.Domain;
 using ArchUnitNET.Loader;
 using ArchUnitNET.Fluent;
+using ArchUnitNET.xUnit;
 using Xunit;
 using static ArchUnitNET.Fluent.ArchRuleDefinition;
 
@@ -170,11 +171,11 @@ module.exports = {
 
 **eslint-plugin-boundaries** / **import/no-cycle** — same governance expressed
 inside an existing ESLint setup; good when the team already treats lint
-failures as build failures. **ArchUnitTS** (npm `archunit`) offers
+failures as build failures. **ArchUnitTS** ([npm `archunit`](https://www.npmjs.com/package/archunit)) offers
 ArchUnit-style assertions inside Jest or Vitest:
 `await expect(projectFiles().inFolder("src/ui/**").shouldNot().dependOnFiles().inFolder("src/db/**")).toPassAsync()`.
-Two limits: it loads only with `test.globals: true` in the Vitest config, and
-its dependency rules see `import` statements but not re-exports
+Vitest requires `test.globals: true`. In the version checked above,
+the dependency rules see `import` statements but miss re-exports
 (`export * from`, `export { x } from`) or dynamic `import()`, which pass
 unchecked. Prefer dependency-cruiser when those forms occur; otherwise plant
 one violation of each form the codebase uses before trusting the rule. **ts-arch** covers the same ground; compare it with the
@@ -221,7 +222,8 @@ ancestors = ["myapp"]
 The same contracts in `.importlinter` or `setup.cfg` use `[importlinter]`
 and `[importlinter:contract:...]` INI sections.
 
-The `layers` contract enforces top-may-use-lower-only; `independence` forbids
+The [import-linter contracts](https://import-linter.readthedocs.io/en/stable/contract_types.html)
+cover several boundaries. `layers` enforces top-may-use-lower-only; `independence` forbids
 imports in any direction between the listed modules; `acyclic_siblings`
 forbids dependency cycles between siblings; `forbidden` covers banned
 dependencies. **pytest-archon**
@@ -232,7 +234,7 @@ similar layer and dependency rules as pytest tests, an alternative for the
 same preference. **pydeps --show-cycles**
 works as a quick cycle gate.
 
-**tach** — component boundaries declared in `tach.toml`, enforced by a
+[**tach**](https://docs.gauge.sh/usage/commands/) — component boundaries declared in `tach.toml`, enforced by a
 Rust-backed CLI. `tach check` fails the build on undeclared cross-module
 imports, `tach check-external` fails on third-party imports that `pyproject.toml` or
 `requirements.txt` does not declare, and
@@ -242,9 +244,10 @@ closer to modular-monolith governance than to a pure import contract; choose it
 when explicit component boundaries and sync-based bootstrapping fit the
 project.
 
-**ArchUnitPython** — ArchUnit-style fluent rules living in the test suite
-rather than in config:
-`project_files("src/").in_folder("**/api/**").should_not().depend_on_files().in_folder("**/db/**")`.
+[**ArchUnitPython**](https://github.com/LukasNiessen/ArchUnitPython#add-tests) —
+ArchUnit-style fluent rules in the test suite. For example, construct the
+rule with `project_files("src/").in_folder("**/api/**").should_not().depend_on_files().in_folder("**/db/**")`
+and evaluate it with `assert_passes(rule)`.
 Also covers named layers (`project_layers()`), external modules, naming
 conventions, LCOM and distance metrics, and PlantUML component-diagram
 adherence in one API; zero runtime dependencies, works with pytest or
@@ -355,7 +358,7 @@ exist in a running system:
   checks without errors", "every service exposes required metadata".
 - **Security scanning** (Security Monkey) — recurring checks for well-known
   defects: ports that shouldn't be open, misconfigurations, expiring
-  certificates. Modern equivalents: cloud-provider config rules
+  certificates. Current options include cloud-provider config rules
   (AWS Config, Azure Policy), Prowler, ScoutSuite.
 - **Cost / hygiene janitors** (Janitor Monkey) — find and remove orphaned
   instances no service routes to anymore; in an evolutionary architecture,
