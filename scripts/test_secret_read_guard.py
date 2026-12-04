@@ -20,6 +20,8 @@ PLUGIN = Path(__file__).resolve().parent / "opencode" / "secret-read-guard.js"
 SECRET_GUARD_PLUGIN = Path(__file__).resolve().parent.parent / "plugins" / "secret-guard"
 
 BLOCKED_COMMANDS = [
+    "echo $'\\'' $(cat .env) $'\\''",
+    "echo $'a\\'b' $(cat .env)",
     "cat .env",
     "cat ./config/.env.production",
     "less .env.local",
