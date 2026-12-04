@@ -2,6 +2,7 @@
   "expected_behavior": "Rank files by git churn with the bundled script (or pass a named file to get its co-changers), read the top hits before proposing any work, report a short ranked list that names dismissed hits, and keep restructuring separate from behavior change.",
   "should_not_trigger": [
     "How do I extract this method?",
+    "How do we stage a risky database migration?",
     "Is this dependency healthy?",
     "write characterization tests for parse_job_titles() before I change its regex",
     "this function is 400 lines long and does five things. how should I split it?"
