@@ -50,16 +50,15 @@ When nothing waits on the user, lead with **Bottom line.** instead and write
 too long; when they want detail, they read the source. The budget scales with
 the number of open decisions, not with the length of the source: a 400-line
 runbook with one next step gets zero bullets, not one bullet per section.
-Default to zero bullets. Add one only when the user would decide wrongly
+Add a bullet only when the user would decide wrongly
 without it — the options to choose between, a deadline, a cost, or two
 conflicting positions. Each bullet is one line.
 
 Source (a 40-message thread, excerpt):
 
 ```markdown
-Mara: gateway migration ships Friday, I own the rollout.
-Luis: rate limiting is untested, keep it out of this PR.
-Mara: agreed, rate limiting waits; `GATEWAY_JWT_KEY` must exist first.
+Mara: I ship the gateway migration Friday if `GATEWAY_JWT_KEY` is set in staging and prod.
+Mara: rate limiting is untested and waits for a follow-up.
 ```
 
 Summary:
@@ -67,8 +66,8 @@ Summary:
 ```markdown
 **Your move.** Create `GATEWAY_JWT_KEY` in staging and prod before Friday.
 
-**Why.** The gateway migration is mergeable once the secret exists; Mara ships
-it Friday, rate limiting follows later.
+**Why.** Mara needs the secret for Friday's gateway rollout. Rate limiting
+waits for a follow-up (no date given).
 ```
 
 ## Load-bearing
@@ -116,8 +115,9 @@ Run two passes over the draft:
    setup steps the source spells out, background the user already
    knows from the session, and "also mentioned" items. Shorten what is left
    to one line.
-2. **Source.** Point each remaining bullet at its source line or passage. A
-   bullet with no source goes out or goes marked "(inferred)".
+2. **Source.** Trace every claim in the summary to its source line or passage,
+   including the first two lines. Drop unsupported claims or mark them
+   "(inferred)" when the source supports the inference.
 
 Send only the summary — no preamble ("Here is the TL;DR"), no closing offer
 to expand. The user can ask for more.
