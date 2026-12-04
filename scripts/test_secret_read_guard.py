@@ -126,6 +126,15 @@ BLOCKED_COMMANDS = [
     'echo "$GITHUB_TOKEN"',
     'printf "%s" "${API_TOKEN:-unset}"',
     "source ~/demo/app.env; printenv API_TOKEN",
+    # A single-quoted path is still read, and a single-quoted script still runs (#1151).
+    "cat '.env'",
+    "cat .*",
+    "cat '.'*",
+    "bash -c 'cat $(echo .env)'",
+    "eval 'cat `echo .env`'",
+    "export F=.env; bash -c 'cat \"$F\"'",
+    'echo "it\'s $(cat .env)"',
+    "echo \\' $(cat .env) \\'",
 ]
 
 ALLOWED_COMMANDS = [
@@ -196,6 +205,12 @@ ALLOWED_COMMANDS = [
     'F=README.md; cat "$F"',
     'cat "$(git rev-parse --show-toplevel)/README.md"',
     "git commit -m \"$(cat <<'EOF'\nfix: stop reading .env\nEOF\n)\"",
+    # Single-quoted `$(` and backticks are literal, not substitutions (#1151).
+    "sed -i 's|asof=$(python3 -I -c .*|asof=x|' /tmp/w.sh",
+    "echo '$(cat .*'",
+    "echo '$(cat .env)'",
+    "grep -n '`cat .env`' README.md",
+    "printf '%s\\n' $'$(cat .env)'",
 ]
 
 
@@ -436,7 +451,13 @@ def test_plugin_hook_command_blocks_from_the_plugin_root() -> None:
     command = hooks["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
     command = command.replace("python3", shlex.quote(sys.executable), 1)
     env = {**os.environ, "CLAUDE_PLUGIN_ROOT": str(SECRET_GUARD_PLUGIN)}
-    for shell_command, expected in [("cat .env", guard.EXIT_BLOCK), ("ls", guard.EXIT_ALLOW)]:
+    cases = [
+        ("cat .env", guard.EXIT_BLOCK),
+        ("ls", guard.EXIT_ALLOW),
+        # The plugin copy treats single-quoted text as literal too (#1151).
+        ("sed -i 's|asof=$(python3 -I -c .*|asof=x|' /tmp/w.sh", guard.EXIT_ALLOW),
+    ]
+    for shell_command, expected in cases:
         run = subprocess.run(  # noqa: S603 -- exercises the generated hook shell command.
             [  # noqa: S607 -- shell intentionally resolves from PATH.
                 "sh",

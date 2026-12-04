@@ -22,7 +22,8 @@ environment with bare `env`, `printenv`,
 `export -p`, `declare -x`/`-p`, bare `set` or `/proc/<pid>/environ`.
 Also blocked: `echo`/`printf` of a variable whose name looks secret
 (an API token variable). A path in a shell variable (`F=.env; cat "$F"`) or in a
-command substitution (`cat "$(echo .env)"`) counts as written out.
+command substitution (`cat "$(echo .env)"`) counts as written out; text in single
+quotes is literal, as in the shell (`sed 's|$(cat .*|x|'` substitutes nothing).
 Allowed: `env FOO=bar cmd` (a launcher), `printenv NAME` for a name that does
 not look secret, commands that only name a file (`ls`, `rm`, `git add`,
 `source`, `.`, `--env-file`), and writing one (`cp .env.example .env`).
@@ -97,8 +98,12 @@ PASS_LISTING = {"find", "search", "help", "version", "git", "init", "sync"}
 PASS_STORES = {"pass", "gopass"}
 SOPS_DECRYPT = {"-d", "--decrypt", "decrypt"}
 GPG_SECRET_FLAGS = {"-d", "--decrypt", "--decrypt-files"}
-# `$NAME`, `${NAME}`: a variable reference this guard can substitute.
-VARIABLE_REF = re.compile(r"\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*)(?!\w))")
+# Stand-ins for `$` and a backtick inside single quotes, where the shell takes
+# them literally: substitution_bodies() then finds no command substitution there.
+QUOTED_DOLLAR, QUOTED_BACKTICK = "\ue000", "\ue001"
+# `$NAME`, `${NAME}`: a variable reference this guard can substitute. A
+# single-quoted one counts too, for the script of a `bash -c '…'`.
+VARIABLE_REF = re.compile(rf"[${QUOTED_DOLLAR}](?:\{{([A-Za-z_]\w*)\}}|([A-Za-z_]\w*)(?!\w))")
 # An expansion that prints a variable's value: `$NAME`, `${NAME}`, `${NAME:-x}`,
 # `${NAME:0:4}`, but not its length `${#NAME}` or `${NAME:+set}`.
 VALUE_EXPANSION = re.compile(r"\$(?:\{([A-Za-z_]\w*)(?!\w|:?\+)|([A-Za-z_]\w*)(?!\w))")
@@ -202,6 +207,39 @@ def record_assignments(argv: list[str], variables: dict[str, str]) -> None:
                 variables[match.group(1)] = match.group(2)
 
 
+def mask_single_quoted(text: str) -> str:
+    """`text` with each `$` and backtick between single quotes replaced by a stand-in.
+
+    Tracks double quotes and backslash escapes as the shell does, so a `'`
+    inside double quotes or after a backslash opens no quote. `$'…'` counts as
+    single-quoted too: it expands escapes, never commands.
+    """
+    masked: list[str] = []
+    quote = ""
+    i = 0
+    while i < len(text):
+        char = text[i]
+        if quote == "'":
+            if char == "'":
+                quote = ""
+            char = {"$": QUOTED_DOLLAR, "`": QUOTED_BACKTICK}.get(char, char)
+        elif char == "\\":
+            char = text[i : i + 2]
+            i += 1
+        elif char == '"':
+            quote = "" if quote else '"'
+        elif char == "'" and not quote:
+            quote = "'"
+        masked.append(char)
+        i += 1
+    return "".join(masked)
+
+
+def unmask(word: str) -> str:
+    """Undo mask_single_quoted() on one word."""
+    return word.replace(QUOTED_DOLLAR, "$").replace(QUOTED_BACKTICK, "`")
+
+
 def substitution_bodies(word: str) -> list[str]:
     """The command text inside each `$(…)` and backtick pair of a quoted shell word."""
     bodies: list[str] = []
@@ -237,6 +275,7 @@ def check_argv(argv: list[str], cwd: Path, depth: int) -> str | None:
                 words = words + [w for cmd in split_simple_commands(body) for w in cmd]
             except ValueError:
                 continue
+    words = [unmask(word) for word in words]
     # `.` is the POSIX name of `source`; Path(".").name would be "".
     program, args = (words[0] if words[0] == "." else Path(words[0]).name), words[1:]
     if program in SHELLS and (script := shell_script(args)) is not None:
@@ -260,7 +299,7 @@ def check_shell(command: str, cwd: Path, depth: int = 0) -> str | None:
         if reason := check_shell(body, cwd, depth + 1):
             return reason
     try:
-        simple_commands = split_simple_commands(text, keep_expansions=True)
+        simple_commands = split_simple_commands(mask_single_quoted(text), keep_expansions=True)
     except ValueError:
         # Unbalanced quotes: the shell would reject the command too. Fall back
         # to a coarse scan of the words.
@@ -270,7 +309,7 @@ def check_shell(command: str, cwd: Path, depth: int = 0) -> str | None:
     variables: dict[str, str] = {}
     for index, argv in enumerate(simple_commands):
         argv = [expand_variables(word, variables) for word in argv]
-        record_assignments(argv, variables)
+        record_assignments([unmask(word) for word in argv], variables)
         if SUBSTITUTION in argv and index + 1 < len(simple_commands):
             # An unquoted `cat $(echo .env)`: the substitution's command follows.
             argv = [w for w in argv if w != SUBSTITUTION] + simple_commands[index + 1]
