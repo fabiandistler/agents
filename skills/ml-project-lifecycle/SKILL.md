@@ -14,7 +14,7 @@ Use this skill as a gate to pass through, not a menu to skim: framing the proble
 ## When to use
 
 - Training a model on your own tabular, image, text, or time-series data: scoping the project, picking a model family, handling missing values, or deciding whether it is good enough to ship and when to retrain.
-- Classical ML only — for prompting, RAG, agents, or evals over a foundation model, read `members/llm-application-engineering/SKILL.md` via the `ai-ml` router instead.
+- Scope: training and deploying a model.
 
 ## Part A — Framing: get the problem right before touching a model
 
@@ -28,7 +28,7 @@ At project framing and model selection, connect the work to an observable busine
 
 Use the agreed objective to guide feature engineering and evaluation; revisit scope if a change has no plausible path to the business metric.
 
-Ask early whether a prompted LLM or a plain rule would already meet the business bar — if so, follow `members/llm-application-engineering/SKILL.md`, read via the `ai-ml` router, instead of training a model.
+Ask early whether a plain rule or a prompted LLM could meet the business objective. If a plain rule suffices, use it as the solution. For prompting, RAG, agents, or evals over a foundation model, read `members/llm-application-engineering/SKILL.md` via the `ai-ml` router.
 
 ### The baseline gate
 
@@ -79,7 +79,7 @@ AutoML (AutoGluon, H2O AutoML, FLAML; workflowsets in R) is a legitimate way to 
 - **Use it for:** a quick baseline, proof-of-concept work, standard well-trodden problems where time matters more than a marginal accuracy gain.
 - **Its costs:** it is a black box that is hard to debug, it can overfit to the validation data, it gets expensive on large datasets, and it cannot encode domain-specific structure a practitioner knows about.
 
-Use the table's default model family as the starting point. AutoML is an optional comparator. Move to deep learning only when the baseline misses a genuine business need.
+Move to deep learning only when the baseline misses a genuine business need.
 
 ## Part C — Pipeline and deployment checklist
 
@@ -163,7 +163,7 @@ group_vfold_cv(train, group = entity_id, v = 5)
 sliding_period(train, index = timestamp, period = "month", lookback = 12, assess_stop = 1)
 ```
 
-**Handling categories that appear only in production:** default to unknown-safe one-hot encoding: sklearn `OneHotEncoder(handle_unknown="ignore")`, or recipes `step_novel()` plus `step_other()`. For high-cardinality categories, use CatBoost's native handling or a hashing trick; TargetEncoder is another option when fit inside training folds.
+**Handling categories that appear only in production:** default to unknown-safe one-hot encoding: sklearn `OneHotEncoder(handle_unknown="ignore")`, or recipes `step_novel()` plus `step_other()`. For high-cardinality categories, default to CatBoost's native categorical handling. If you need to keep a different estimator, use a TargetEncoder fitted inside each training fold with leakage-safe cross-fitting, or use hashing when target-based encoding is unsuitable.
 
 ### Staged deployment
 
