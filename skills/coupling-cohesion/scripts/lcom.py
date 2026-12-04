@@ -44,7 +44,7 @@ Usage:
     python lcom.py <path...> [--lang auto|python|r|bash] [--json]
         [--top N] [--output FILE]
 
-Stdlib only; runs on any Python 3.8+.
+Stdlib only; runs on any Python 3.9+.
 """
 
 from __future__ import annotations
