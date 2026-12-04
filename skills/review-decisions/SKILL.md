@@ -126,22 +126,22 @@ your output. Give each run two more values:
   quotes the diff, and a quoted line equal to a guessable delimiter would end
   the heredoc early and run the rest as shell.
 
-Nothing confines the classifier's shell to that file. The check below
-detects a stray write after the fact; it prevents nothing, and a write
-outside `<scratch>` and the repository stays unseen. Delete
-`batch-<k>.answer.md` before each run of batch `k`, so a rerun that writes
-nothing fails as missing instead of passing the old answer. Before the first
-run and again after the last run returns, record
-`find <scratch> -type f -exec cksum {} + | sort` and, in the repository,
-`git status --porcelain --ignored`. Save both records next to `<scratch>`,
-not inside it and not under a fixed `/tmp` name: inside, they would count as
-changes; under a shared name, a parallel review overwrites them. The only
-difference is the new answer files you passed. For a missing or empty answer file, write the failure in
-one line, without quoting the diff, to `<scratch>/batches/batch-<k>.failed`;
-the merge then ignores that answer. Any other new or changed file means a
-run was steered: write `batch-<k>.failed` for every run and name the path to
-the reviewer before the first card. Then merge the answers (see Split the
-diff).
+The classifier's shell can write outside its answer file. The checks below
+can detect changes to the scratch and repository snapshots after a run.
+
+- **Before:** Delete stale answer files for the batches to classify before
+  taking the first snapshot. Record `find <scratch> -type f -exec cksum {} + | sort` and, in
+  the repository, `git status --porcelain --ignored`. Store snapshots next to
+  `<scratch>` under names unique to the review, so they neither show up in the
+  comparison nor collide with a parallel review.
+- **After:** Take the same snapshots again after the last run. Compare them
+  and confirm the only changes are the expected new answer files.
+- **On failure:** For a missing or empty answer, write a one-line reason
+  without quoting the diff to `<scratch>/batches/batch-<k>.failed`. If any
+  other file appears or changes, write a `.failed` marker for every run and
+  name the unexpected path to the reviewer before the first card. Merge the
+  remaining answers as in [Split the diff](#split-the-diff). The merge ignores
+  batches marked `.failed`.
 
 On a runtime without that subagent, start a fresh agent with no session
 history and give it the instructions from the classifier's definition and the
@@ -220,8 +220,9 @@ run `python3 scripts/protocol.py init --repo <repo-root> --base <base-ref>
 `--header-line` for the input files (including `inputs.json`), unchecked
 inputs and reasons, a `conflicts` or `unknown` merge status, deviation
 status, and batch notes, and pass the overview as you will show it (see
-Cards) as one `--overview` argument. Print the path it returns. On exit 4 set
-`XDG_STATE_HOME` outside the repository and retry.
+Cards) as one `--overview` argument. Print the path `init` returns and keep
+using it as `FILE` below. On exit 4 set `XDG_STATE_HOME` outside the
+repository and retry.
 
 The protocol is for the reviewer to read later: it holds the overview and
 each card exactly as shown, followed by the answers. The script keeps the

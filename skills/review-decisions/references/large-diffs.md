@@ -8,9 +8,8 @@ batch. Classify each batch as its own run (see Classify in SKILL.md), with
 `batches.json` as the list of every changed file. Tell the classifier it sees
 batch `<k>` of `<n>`; it writes its answer to
 `<scratch>/batches/batch-<k>.answer.md`. A batch marked `oversize` is one file
-over the size limit: classify it anyway. When a run fails, write the failure
-in one line, without quoting the diff, to `<scratch>/batches/batch-<k>.failed`;
-the merge then ignores its answer file.
+over the size limit: classify it anyway. A failed run follows the `.failed`
+rule in [Classify](../SKILL.md#classify).
 
 After the merge (`batches.py merge`, as in SKILL.md):
 
