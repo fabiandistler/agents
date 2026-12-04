@@ -23,11 +23,9 @@ Apply when the subject exists to solve a problem.
 
 Do **not** invoke for:
 
-- Pure reference material (parameter tables, spec sheets, glossaries, API docstrings and roxygen blocks) and how-to guides whose title already names the problem.
+- Pure reference material (parameter tables, spec sheets, glossaries, API docstrings and roxygen blocks) and how-to guides whose title already names the problem. Keep API docstrings and roxygen blocks reference-first. Add at most one clause on why in `@details` or the long description when the reader cannot infer it.
 - Content that does not answer a problem — a narrative, a news summary, a description of what happened.
 - Answers where the reader is living the problem right now ("my build fails with…", "the wheel nut won't come loose"). Name the problem in one sentence and go straight to the solution; re-staging a pain the reader already feels is padding.
-
-API docstrings and roxygen blocks stay reference-first: at most a one-clause why in `@details` or the long description when the reader cannot infer it.
 
 ## The three-step structure
 
@@ -40,7 +38,8 @@ Describe the **specific situation** that creates a need. Use a scenario, a sympt
 ### 2. Solution (conceptual, named)
 Introduce the concept as a **direct response** to the pain just described. Name it. State what it does in one sentence. Do not yet show the details.
 
-- ✗ "There is a pattern called Decorator that wraps objects..." (definition before the problem). A code dump, spec table or unguided list of use cases has the same problem. Give readers the scenario and concept before the details.
+- ✗ "There is a pattern called Decorator that wraps objects..." (definition before the problem).
+- Give readers the scenario and concept before a code listing, spec table or list of use cases.
 - ✓ "The Decorator pattern solves this: instead of subclassing, you wrap the original `Order` in decorators (`GiftNoteDecorator`, `BannerDecorator`) that each add one embellishment around the original `format()`. Any combination is a stack of wrappers, not a new subclass." (links solution to pain)
 
 ### 3. Application (concrete how)
