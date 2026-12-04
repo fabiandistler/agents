@@ -428,10 +428,10 @@ def test_plugin_hooks_json_carries_the_guard_entry() -> None:
 
 def test_plugin_hook_command_blocks_from_the_plugin_root() -> None:
     # Claude copies the plugin into its cache and dereferences these symlinks,
-    # so the plugin must carry the merge guard module the script imports.
+    # so the plugin must carry every module the script imports.
     scripts = SECRET_GUARD_PLUGIN / "scripts"
-    assert (scripts / "secret_read_guard.py").resolve() == SCRIPT
-    assert (scripts / "pr_merge_guard.py").resolve() == SCRIPT.parent / "pr_merge_guard.py"
+    for name in ("secret_read_guard.py", "pr_merge_guard.py", "secret_paths.py"):
+        assert (scripts / name).resolve() == SCRIPT.parent / name
     hooks = json.loads((SECRET_GUARD_PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
     command = hooks["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
     command = command.replace("python3", shlex.quote(sys.executable), 1)

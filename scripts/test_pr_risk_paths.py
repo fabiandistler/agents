@@ -108,6 +108,7 @@ PATH_CASES = [
     ("scripts/build_manifest.py", "high", "build-script"),
     ("scripts/pr_merge_guard.py", "high", "guard-script"),
     ("scripts/secret_read_guard.py", "high", "guard-script"),
+    ("scripts/secret_paths.py", "high", "guard-script"),
     ("scripts/opencode/pr-merge-guard.js", "high", "hook-script"),
     ("scripts/hooks/check-file-tokens.sh", "high", "hook-script"),
     ("scripts/python_init_context.py", "high", "hook-script"),
