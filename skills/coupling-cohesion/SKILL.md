@@ -8,6 +8,18 @@ compatibility: The bundled scripts are stdlib-only Python 3.8+. LCOM analyzes Py
 
 # Coupling & Cohesion
 
+## When to use
+
+- "Is this `utils.py` a grab-bag — split it or leave it?"
+- "Which of our packages sit in the Zone of Pain?"
+- "Is it OK that the billing module reads the shared customer entity?"
+
+**Not for:** a single function's cyclomatic complexity, first-time topology
+choices (route to `members/architecture-pattern-advisor/SKILL.md`), or
+greenfield component decomposition (route to
+`members/logical-component-design/SKILL.md`). Read both via the `architecture` router.
+
+## Choose a mode
 
 | Mode | The question | Open |
 |---|---|---|
@@ -38,17 +50,6 @@ Mode A is the cohesion half of the same law. The per-scale expressions and the
 classic failure shapes live in
 [references/cohesion-taxonomy.md](references/cohesion-taxonomy.md#the-same-law-at-every-scale).
 
-## When to use
-
-- "Is this `utils.py` a grab-bag — split it or leave it?"
-- "Which of our packages sit in the Zone of Pain?"
-- "Is it OK that the billing module reads the shared customer entity?"
-
-**Not for:** a single function's cyclomatic complexity, first-time topology
-choices (route to `members/architecture-pattern-advisor/SKILL.md`), or
-greenfield component decomposition (route to
-`members/logical-component-design/SKILL.md`). Read both via the `architecture` router.
-
 ## Output contract (all modes)
 
 Every answer uses the same shape — verdict first, evidence second, concrete
@@ -63,9 +64,8 @@ any mode's workflow.
 ## Related skills
 
 Sibling sub-skills, each read via the `architecture` router:
-- **logical-component-design** — the generative front end: *creates* a
+- `members/logical-component-design/SKILL.md` — *creates* a
   decomposition for a new system; this skill *measures* one that already exists.
-- **architecture-pattern-advisor** — when the topology itself is wrong, not just
-  one module or dependency.
-- **ddd** (`members/ddd/SKILL.md`) — subdomain classification feeds the volatility judgment in Mode C;
+- `members/architecture-pattern-advisor/SKILL.md` — use when the concern is the system topology.
+- `members/ddd/SKILL.md` — subdomain classification feeds the volatility judgment in Mode C;
   aggregates are, among other things, a cohesion boundary.
