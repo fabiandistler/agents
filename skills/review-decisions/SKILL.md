@@ -235,8 +235,9 @@ without it.
 
 Record each answer as it is given with `python3 scripts/protocol.py answer
 FILE --card N ok|change|later`. Supply the draft as one `--draft` argument
-for a `change`, preserving newlines. Record a question with `answer FILE
---card N --question TEXT --reply TEXT`, leaving the card's answer open.
+for a `change`, preserving newlines. Record a question you answered with
+`answer FILE --card N --question TEXT --reply TEXT`, leaving the card's answer
+open. A question for the author is a `change` (see Cards).
 
 To resume, the reviewer passes a protocol file instead of a base ref. Run
 `python3 scripts/protocol.py resume <protocol-file>`: its JSON names the first
@@ -347,14 +348,25 @@ in their language (`passt`, `ändern`, `später`) counts as the same answer:
 - `change`: draft a review comment that names the location, what to change
   and why, using the reviewer's note when there is one. Show the draft, record
   it under the card, then show the next card.
-- `question`: answer the question from the diff, the issue and the
-  repository, in the same plain style, and say when the answer rests on a
-  guess. Record both. The card
-  stays open: show it again and wait for `ok`, `change` or `later`.
+- `question`: first decide who can answer it.
+  - **About the facts** of the change, such as what a line does, which commit
+    removed a rule or what another file says: answer it from the diff, the
+    issue and the repository, in the same plain style, and say when the
+    answer rests on a guess. Record both. The card stays open: show it again
+    and wait for `ok`, `change` or `later`.
+  - **About the author's intent**, such as whether a choice is deliberate
+    ("is this intended?") or why something was dropped: only the author can
+    answer it, so handle it as a `change` whose draft puts the question to
+    the author. Build the draft from what the card already holds: the
+    location, what changed and any earlier statement it contradicts, such as
+    the issue or the PR text. The queue goes on: a question to the author
+    rejects nothing, so Early stop does not apply.
+  - **Unclear which**: ask the reviewer in one line whether you should answer
+    it or ask the author, before you research anything.
 - `later`: set the card aside. After the last card, show the cards set aside
   again, once each.
 
-Any other reply is a question about the card.
+Any other reply is a `question`.
 
 ## Close
 
