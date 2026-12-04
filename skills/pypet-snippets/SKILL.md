@@ -78,10 +78,18 @@ clipboard flakiness), `sync`, or `gen` — outside this skill's loop.
 
 ## Proposal sources
 
-In order: the current conversation's command, `~/.bash_history` and
-`~/.zsh_history` (the current session may not be flushed yet — ask the person
-to run `history -a` in their own shell if a fresh command is missing),
-`pypet list` for dedup.
+Start with the command in the current conversation. For recurring commands,
+prefer the user's configured `$HISTFILE`. If it is unset or unavailable,
+check the conventional file for their shell (`~/.bash_history` for Bash,
+`~/.zsh_history` for Zsh). Use only a readable regular file. Inspect at most
+200 recent entries as text and keep raw history out of tool output. Show
+only redacted snippet candidates.
+
+If the file is unavailable or a fresh command is missing, ask the user to
+paste a redacted copy. For several unflushed commands, the user can append
+recent entries from their own interactive shell with `history -a` (Bash) or
+`fc -AI` (Zsh) if that shell writes to the selected file. Check `pypet list`
+for duplicates.
 
 ## Safety
 
