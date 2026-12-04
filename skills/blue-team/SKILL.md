@@ -154,7 +154,7 @@ If no load point separates Gehärtet from Einsatzbereit, it is Einsatzbereit. Gr
 
 ## Fan-out
 
-Default: none. The value is one coherent rewrite in dialogue with the user; splitting the hardening across agents fragments the voice, and self-refinement without an outside signal plateaus (Huang 2023).
+Default: keep the hardening in one dialogue with the user so the rewrite has a coherent voice.
 
 Exception, Vollhärtung only: run an outside check when the user asks for one. When the idea is about to go out (pitch, post, ADR submission) and the user has not asked, offer it in one closing line („Außencheck auf Wunsch: ein frischer Blick sucht den stärksten Einwand deines Adressaten.“) and start it only after the user agrees. The check:
 
