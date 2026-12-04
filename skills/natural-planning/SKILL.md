@@ -34,7 +34,7 @@ Not for:
 | 4 | **Organize** | "What structure does this need?" — sections, sequences, priorities. |
 | 5 | **Identify next actions** | "What is the very next physical thing to do?" — one per movable front. |
 
-Each phase depends on the one before it: no purpose, no aim for brainstorming; no envisioned outcome, nothing to organize toward.
+When a tier calls for brainstorming or organization, use the purpose to guide brainstorming and the envisioned outcome to guide organization.
 
 ## How much planning is actually needed
 
@@ -49,6 +49,8 @@ Use these tier proportions as a rule of thumb.
 | Full | ~5% | All five phases, deliberately and in writing. |
 
 ## Workflow: walking a project through the model
+
+Use the purpose and outcome the user supplies. Ask clarifying questions one at a time and wait for each answer.
 
 1. **Assign the tier first** — Light, Medium, or Full. Everything below follows from that choice.
 2. **Ask for the purpose** in Medium and Full. In Light, ask only if the outcome is unclear. Ask "Why are we doing this at all?" and wait for the answer.
