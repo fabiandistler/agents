@@ -18,13 +18,6 @@ metadata:
 Remove the filler from one skill: text that costs the agent tokens and
 attention without changing what it does.
 
-The frontmatter, description included, stays byte for byte as it was, because
-a changed trigger would blur whether the rest of the skill still behaves the
-same. A finding in it (SL6, any D item, a packager validation failure) is a
-**D-finding**. Use "Not rewritten here: take it to `skill-creator`" as its
-proposed action, and direct description findings to that skill's description
-optimisation. D-findings stay out of the interview and rewrite.
-
 ## When to use
 
 - One skill folder whose body reads bloated: redundant rules, excessive
@@ -37,6 +30,13 @@ optimisation. D-findings stay out of the interview and rewrite.
 
 Writing a new skill, or changing how a description triggers, is
 `skill-creator`'s job.
+
+The frontmatter, description included, stays byte for byte as it was, because
+a changed trigger would blur whether the rest of the skill still behaves the
+same. A finding in it (SL6, any D item, a packager validation failure) is a
+**D-finding**. Use "Not rewritten here: take it to `skill-creator`" as its
+proposed action, and direct description findings to that skill's description
+optimisation. D-findings stay out of the interview and rewrite.
 
 ## 1. Snapshot
 
@@ -86,8 +86,9 @@ Use this shape:
 
 ```markdown
 3. SL4/B9 SKILL.md:23
-   > IMPORTANT: You MUST NEVER include a pull request whose title starts with
-   Keep the rule, state it plainly, add the failure it prevents.
+   > IMPORTANT: You MUST NEVER include …
+
+   Action: Keep the rule, state it plainly, add the failure it prevents.
 ```
 
 For a D-finding, use the proposal defined above.
@@ -209,7 +210,7 @@ on "yes":
   branch, copy `new_skill/` over the folder, and commit in the repository's
   commit convention. Push the branch and open a pull request whose body holds
   the report.
-  Use the GitHub MCP tools if the session has them; otherwise
+  Use the forge's API tool if the session has one; otherwise, on GitHub use
   `gh api repos/<owner>/<repo>/pulls -f title=<title> -f head=improve-skill/<name> -f base=<base> -f body=<body>`.
   On another forge, use its CLI the same way.
 - **Folder outside any git work tree** (an unpacked claude.ai skill): copy
