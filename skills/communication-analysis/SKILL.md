@@ -13,8 +13,7 @@ metadata:
 
 Reviewing or rewriting feedback, diagnosing why a message landed badly,
 analyzing a conversation for unstated requests, or drafting a boundary
-statement. Covers the four sides, congruence, the relevance filter,
-disturbances, comprehensibility, hidden appeals, and the solution reflex.
+statement.
 
 ## Scope and disclaimer
 
@@ -124,23 +123,23 @@ you rework X by Friday?" The facts stay; the attack goes.
    in that weight order.
 5. **Look for a hidden appeal.** State it as a question, not an accusation.
 6. **Check the solution reflex.** Paraphrase the concern before proposing fixes.
-7. **When rewriting:** use the output template. Check congruence, relevance,
-   all four comprehensibility makers, and whether each request is explicit.
-   Use the values square for blunt or vague feedback. For upward or
-   cross-cultural feedback, offer a direct and a graded variant calibrated to
-   hierarchy and culture.
+7. **When rewriting:** use the values square for blunt or vague feedback. For
+   upward or cross-cultural feedback, offer a direct and a graded variant
+   calibrated to hierarchy and culture. Re-check each rewrite against steps
+   2–5 and revise it if it fails a check. Make each intended request explicit.
 8. **When a boundary is at stake:** draft one explicit statement naming the
    limit, the context, and the consequence, e.g. "I can't take calls after
    18:00; message me and I'll reply in the morning."
 
 ## Output
 
-Use this shape for every analysis.
+Use this shape for every analysis. Include Rewrite and What changed and why
+only when the user asks for a rewrite.
 
 ### Template
 
-| Side | Decoding A (confidence) | Decoding B (confidence) |
-|------|-------------------------|-------------------------|
+| Side | A (confidence) | B (confidence) |
+|------|----------------|----------------|
 | Factual | ... (high/med/low) | ... (high/med/low) |
 | Self-revealing | ... (high/med/low) | ... (high/med/low) |
 | Relationship | ... (high/med/low) | ... (high/med/low) |

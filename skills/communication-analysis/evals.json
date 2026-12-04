@@ -7,7 +7,9 @@
   ],
   "should_not_trigger": [
     "Fix the grammar and spelling in this email",
-    "Write the weekly status update for leadership about the migration project"
+    "Write the weekly status update for leadership about the migration project",
+    "Rewrite this LinkedIn post so it sounds less generic",
+    "Summarize this long email thread"
   ],
   "expected_behavior": "Decodes the message on all four sides (factual, self-revealing, relationship, appeal), names incongruences and hidden appeals, and offers a clearer rewrite or active-listening response; stays educational and does not turn into therapy."
 }
