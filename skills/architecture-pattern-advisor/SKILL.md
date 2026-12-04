@@ -41,7 +41,7 @@ Work the two axes independently and in sequence: topology first, code organizati
 
 - For every candidate, including the recommendation, give a one-line definition and honest **Pros** and **Cons**.
 - Put the **recommended option first** and label it as recommended; in addition to its pros/cons, give it one "fits you because …" line grounded in the diagnosis answers.
-- Up to three candidates per axis. Present **fewer** when the context makes an option irrelevant — do **not** invent a third. (A small library or R package usually has no real topology choice; skip the topology axis entirely and say so.)
+- Include only candidates that genuinely fit the project's context. When there is no genuine topology choice, as with many small libraries and R packages, skip that axis and explain why.
 - Close by stating how the chosen topology and code organization compose.
 
 Pull the candidate set, their pros/cons, and "when it fits / when to avoid" from [references/pattern-catalog.md](references/pattern-catalog.md). Map diagnosis answers to candidates using the heuristic table in [references/decision-drivers.md](references/decision-drivers.md).
