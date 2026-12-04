@@ -149,8 +149,8 @@ message; used for Python too so both languages read the same in `git log`).
 Get explicit confirmation, push the branch, and find its open PR. Prepare
 the body to update it or open a new PR titled `<package> X.Y.Z`. Get separate
 explicit confirmation before opening or editing the PR.
-For the GitHub PR, use the GitHub MCP tools if the session has them; otherwise
-`gh` (`gh pr view`, `gh pr edit`, `gh pr create`). For other forges, use
+For GitHub, use an available GitHub API tool to find, create, or update the PR.
+Otherwise use the REST pulls endpoint through `gh api`. For other forges, use
 `references/forges.md`. Write the body to `<run>/pr-body.md` first, where
 `<run>` is the directory a fresh `mktemp -d /tmp/release-pr-XXXXXX` printed,
 and pass that path to the CLI. The body, in this order:
@@ -187,8 +187,6 @@ Run on the default branch after the release PR merges. Read
 `references/r.md` for the CRAN and r-universe cases, or
 `references/python.md` for Python prereleases and PyPI. For a forge other
 than GitHub, read `references/forges.md` for CI and release commands.
-If tag steps 5–6 use a single annotated tag with notes, confirm its push
-before running the forge command.
 
 The commands use placeholders: `<default-branch>` from step 0, `<tag>` for
 `<tag_prefix>X.Y.Z`, and `<run>` for the directory a fresh
@@ -209,15 +207,16 @@ Each step may run in a new shell, so shell variables do not carry over.
 - [ ] 6 Get separate explicit confirmation before publishing the release. On GitHub,
       create it from the pushed tag with
       `gh release create <tag> --verify-tag --title "<package> X.Y.Z" --notes-file <run>/notes.md`.
-      Use `--prerelease` for a Python `a`/`b`/`rc` version. The GitHub MCP
-      tools only read releases. Use `gh` to create one. If you need REST, run
-      `gh api -X POST 'repos/{owner}/{repo}/releases' -f tag_name=<tag> -f name="<package> X.Y.Z" -F body=@<run>/notes.md`
-      with `-F prerelease=true` for those prereleases. REST creates a missing
-      tag from the default branch, so run it only after step 5 pushed the tag.
+      Use `--prerelease` for a Python `a`/`b`/`rc` version. If `gh release create`
+      is unavailable, use a GitHub API tool that can create releases or `gh api`
+      to POST `tag_name`, `name`, `body`, and `prerelease` to
+      `repos/{owner}/{repo}/releases`. First verify the tag exists on the remote,
+      as this REST endpoint creates a missing tag from the default branch.
       If the release has binary assets, create a draft first and publish
       after all assets are uploaded. For GitLab use `glab release create`.
       Azure Repos and unknown hosts use the single annotated tag with notes
-      described in `references/forges.md` in place of steps 5–6.
+      described in `references/forges.md` in place of steps 5–6. Confirm its
+      push before running a forge command.
 - [ ] 7 Report the release URL and what happens next per the language page
       (r-universe rebuild, a tag-triggered PyPI workflow, or nothing)
 
