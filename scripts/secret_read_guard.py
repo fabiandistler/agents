@@ -48,6 +48,7 @@ from pr_merge_guard import (
     HARNESSES,
     SHELLS,
     SUBSTITUTION,
+    WORD_BREAKS,
     UsageError,
     parse_event,
     positionals,
@@ -235,7 +236,7 @@ def mask_single_quoted(text: str) -> str:
             i += 1
         elif char == '"':
             quote = "" if quote else '"'
-        elif char == "#" and not quote and (i == 0 or text[i - 1] in " \t\n;&|("):
+        elif char == "#" and not quote and (not masked or masked[-1] in WORD_BREAKS):
             end = text.find("\n", i)
             end = len(text) if end < 0 else end
             masked.append(text[i:end])  # a comment opens no quote
@@ -243,7 +244,8 @@ def mask_single_quoted(text: str) -> str:
             continue
         elif char == "'" and not quote:
             quote = "'"
-            ansi_c = text[i - 1 : i] == "$"
+            # An escaped dollar is stored as part of a two-character chunk.
+            ansi_c = bool(masked) and masked[-1] == "$"
         masked.append(char)
         i += 1
     return "".join(masked)

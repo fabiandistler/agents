@@ -217,6 +217,23 @@ ALLOWED_COMMANDS = [
 ]
 
 
+def test_escaped_dollar_does_not_open_ansi_c_quote():
+    prefix = r"\$'\'"
+    masked_literal = f"'{guard.QUOTED_DOLLAR}'"
+    assert guard.mask_single_quoted(prefix + "'$'") == prefix + masked_literal
+
+
+def test_hash_within_word_does_not_start_comment():
+    masked_literal = f"'{guard.QUOTED_DOLLAR}'"
+    for prefix in ("label#", r"label\ # "):
+        assert guard.mask_single_quoted(prefix + "'$'") == prefix + masked_literal
+
+
+def test_nested_quote_preserves_substitution_body():
+    shell_text = "echo \"$(printf 'hello')\""
+    assert guard.substitution_bodies(guard.mask_single_quoted(shell_text)) == ["printf 'hello'"]
+
+
 def apply_patch_event(header: str, body: str) -> dict:
     """A Codex apply_patch call: the patch text arrives in `tool_input.command`."""
     patch = f"*** Begin Patch\n*** {header}\n@@\n{body}\n*** End Patch"
