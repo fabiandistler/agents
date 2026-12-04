@@ -19,7 +19,9 @@ Default to a one-line offer and stay in markdown unless the user asked for HTML 
 - **One-off editor.** The reader needs to manipulate a thing (drag tickets, toggle flags, tune a prompt) and round-trip the result back into a prompt or a commit.
 - **The reader will share it.** A spec going to leadership, a PR writeup going to reviewers, a status report going to a team. Readers often engage more with an HTML page than a markdown file.
 
-Users may ask for a deliverable without naming HTML. Examples include "compare these three options side by side for the leadership review", "turn this incident timeline into a shareable post-mortem", and "build a board to triage these tickets and copy the result back". Keep brief requests like "summarize what's in this file" in Markdown.
+Deliverable cues include a doc, writeup, spec, report, explainer, review, comparison, mockup, diagram, flowchart, deck, slides, status update, post-mortem, playground, or editor. Keep bare requests to explain, summarize, compare, explore, or brainstorm in Markdown unless the user wants a deliverable to keep, share, or manipulate.
+
+Examples include "compare these three options side by side for the leadership review", "turn this incident timeline into a shareable post-mortem", and "build a board to triage these tickets and copy the result back".
 
 ## This skill picks the format, not the content
 

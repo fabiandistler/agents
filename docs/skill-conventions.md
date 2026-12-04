@@ -181,3 +181,5 @@ dropping them from the model's skill list. `--uninstall` removes the block.
   Claude Code cloud sessions; REST (`gh api`, `gh run`) works. A script that
   runs headlessly cannot call MCP tools, so it uses `gh api` against the REST
   endpoint. CI enforces this with `python3 scripts/check_gh_graphql.py`.
+  For operations that also support other forges, name the forge API tool as
+  the first route and keep `gh api` as the GitHub fallback.

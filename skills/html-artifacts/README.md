@@ -38,3 +38,10 @@ The examples are written by hand and are not generated from the references or
 checked against them. When a reference changes, its example may lag behind.
 Where the two disagree, the reference wins. All names, numbers and events in
 the examples are made up.
+
+## Credits
+
+Adapted from [dogum/html-artifacts](https://github.com/dogum/html-artifacts)
+(Apache-2.0), which builds on Thariq Shihipar's essay *The Unreasonable
+Effectiveness of HTML*. This version modifies the frontmatter, uses
+agent-neutral instructions, and adds hand-offs to neighboring skills.

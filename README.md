@@ -216,9 +216,3 @@ is the fast loop for a docs or plugin change. The step-by-step checklist is
 [Run checks](docs/contributing.md#run-checks) section covers the check setup
 and the prek hooks. Skill-authoring conventions are in
 [`docs/skill-conventions.md`](docs/skill-conventions.md).
-
-## Credits
-
-`html-artifacts` is adapted from [dogum/html-artifacts](https://github.com/dogum/html-artifacts)
-(Apache-2.0), which builds on Thariq Shihipar's essay *The Unreasonable
-Effectiveness of HTML*.
