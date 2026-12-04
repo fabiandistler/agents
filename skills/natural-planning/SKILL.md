@@ -40,6 +40,8 @@ Each phase depends on the one before it: no purpose, no aim for brainstorming; n
 
 **Plan only as much as it takes to get the project off your mind.**
 
+Use these tier proportions as a rule of thumb.
+
 | Tier | Share of projects | What's actually needed |
 |------|---|---|
 | Light | ~80% | Just a clear outcome (phase 2) plus a next action (phase 5). |
@@ -49,9 +51,9 @@ Each phase depends on the one before it: no purpose, no aim for brainstorming; n
 ## Workflow: walking a project through the model
 
 1. **Assign the tier first** — Light, Medium, or Full. Everything below follows from that choice.
-2. **Ask for the purpose — don't invent it.** Ask "Why are we doing this at all?", one question at a time, and wait for the answer.
+2. **Ask for the purpose** in Medium and Full. In Light, ask only if the outcome is unclear. Ask "Why are we doing this at all?" and wait for the answer.
 3. **Ask for the outcome picture** — concrete, not aspirational — and wait for the answer.
-4. **Brainstorm without editing.** Every possible step or angle; defer judgment and structure. The only step the agent may generate on its own.
+4. **Brainstorm without editing.** Generate possible steps or angles without waiting for the user to suggest ideas. Defer judgment and structure.
 5. **Organize the ideas** — group, sequence, prioritize into an outline, flowchart, or list.
 6. **Decide the next action(s)** — one concrete physical next action per currently-movable front; fronts owned by someone else become Waiting For (who owes what). Stop when nothing is vague.
 
@@ -86,8 +88,8 @@ In: "our onboarding is bad" — vague, no owner, no definition of fixed.
 ## Output
 
 When applying this skill to a project, produce:
-1. The purpose (why) and the envisioned outcome, stated concretely.
-2. Where the project falls on the 80/15/5 tier, and therefore how much of phases 3–4 are actually warranted.
+1. The envisioned outcome and the purpose if the workflow called for it, stated concretely.
+2. The chosen tier and how much brainstorming and organization it warrants.
 3. A brainstorm list if the tier calls for one.
 4. An organized structure if the tier calls for one.
 5. A list of concrete physical next actions — checked against the physical-next-action rule above, one per currently-movable front of the project.
