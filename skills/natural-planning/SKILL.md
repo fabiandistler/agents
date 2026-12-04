@@ -34,11 +34,13 @@ Not for:
 | 4 | **Organize** | "What structure does this need?" — sections, sequences, priorities. |
 | 5 | **Identify next actions** | "What is the very next physical thing to do?" — one per movable front. |
 
-Each phase depends on the one before it: no purpose, no aim for brainstorming; no envisioned outcome, nothing to organize toward.
+When a tier calls for brainstorming or organization, use the purpose to guide brainstorming and the envisioned outcome to guide organization.
 
 ## How much planning is actually needed
 
 **Plan only as much as it takes to get the project off your mind.**
+
+Use these tier proportions as a rule of thumb.
 
 | Tier | Share of projects | What's actually needed |
 |------|---|---|
@@ -48,14 +50,14 @@ Each phase depends on the one before it: no purpose, no aim for brainstorming; n
 
 ## Workflow: walking a project through the model
 
-1. **Assign the tier first** — Light, Medium, or Full. Everything below follows from that choice.
-2. **Ask for the purpose — don't invent it.** Ask "Why are we doing this at all?", one question at a time, and wait for the answer.
-3. **Ask for the outcome picture** — concrete, not aspirational — and wait for the answer.
-4. **Brainstorm without editing.** Every possible step or angle; defer judgment and structure. The only step the agent may generate on its own.
+Use the purpose and outcome the user supplies. Ask clarifying questions one at a time and wait for each answer.
+
+1. **Assign the tier first.** For Light, go straight to step 6 if the outcome is already clear. Otherwise, follow steps 2 and 3, then go to step 6. Medium and Full continue in order.
+2. **Clarify the purpose.** Ask "Why are we doing this at all?" if the user has yet to supply it.
+3. **Clarify the outcome picture.** Ask for a concrete picture of completion if the outcome is still unclear.
+4. **Brainstorm without editing.** Generate possible steps or angles without waiting for the user to suggest ideas. Defer judgment and structure.
 5. **Organize the ideas** — group, sequence, prioritize into an outline, flowchart, or list.
 6. **Decide the next action(s)** — one concrete physical next action per currently-movable front; fronts owned by someone else become Waiting For (who owes what). Stop when nothing is vague.
-
-For Light-tier projects, steps 4–5 collapse: go straight from outcome (step 3) to next action (step 6).
 
 ## The physical-next-action rule
 
@@ -66,11 +68,11 @@ Test each candidate next action:
 
 ## Diagnosing a stuck planning session
 
-**Move up — the project needs clarity** (arguing details with no agreed outcome; every idea a variation of one thing; each solution creating new problems). Back up to phases 1–2 before organizing or picking actions.
+**Move up — the project needs clarity** (arguing details with no agreed outcome; every idea a variation of one thing; each solution creating new problems). Return to the workflow's clarification steps for the chosen tier before organizing or picking actions.
 
-**Move down — the project is clear but motionless** (clear outcome, no physical next action; planning circling purpose instead of producing something doable). Move to phases 3–5 and name the next physical action.
+**Move down — the project is clear but motionless** (clear outcome, no physical next action; planning circling purpose instead of producing something doable). Follow the remaining steps for that tier and name the next physical action.
 
-**Reactive planning is the failure pattern:** scheduling and listing actions from the bottom before purpose and outcome exist produces motion without direction; stop and move back up to phase 1.
+**Reactive planning is the failure pattern:** schedules and action lists create busywork when the project's direction is unclear. Move up to clarify it.
 
 ## Worked example
 
@@ -86,8 +88,8 @@ In: "our onboarding is bad" — vague, no owner, no definition of fixed.
 ## Output
 
 When applying this skill to a project, produce:
-1. The purpose (why) and the envisioned outcome, stated concretely.
-2. Where the project falls on the 80/15/5 tier, and therefore how much of phases 3–4 are actually warranted.
+1. The envisioned outcome and the purpose if the workflow called for it, stated concretely.
+2. The chosen tier and how much brainstorming and organization it warrants.
 3. A brainstorm list if the tier calls for one.
 4. An organized structure if the tier calls for one.
 5. A list of concrete physical next actions — checked against the physical-next-action rule above, one per currently-movable front of the project.
