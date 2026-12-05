@@ -20,6 +20,9 @@ ISSUE = 12
 HEAD = "a" * 40
 OTHER_HEAD = "b" * 40
 THIRD_HEAD = "c" * 40
+# A branch an agent outside the implementer opens a pull request from (ADR-0026).
+SLUG_BRANCH = "agent/rework-agent-branches"
+PERSON = {"login": "fabiandistler", "type": "User"}
 REVIEW_RUN = 900
 OWN_RUN = 1000
 BOT = WORKFLOW_BOT_LOGIN
@@ -83,6 +86,13 @@ def pull(**overrides: object) -> dict:
     return payload
 
 
+def slug_pull(**overrides: object) -> dict:
+    """A pull request a chat session opened as a person from ``agent/<name>``, with no issue."""
+    payload = pull(head=head(ref=SLUG_BRANCH), body="No issue: a decision in chat.\n", user=PERSON)
+    payload.update(overrides)
+    return payload
+
+
 def issue(**overrides: object) -> dict:
     payload = {"number": ISSUE, "state": "open", "labels": [{"name": "ready-for-agent"}]}
     payload.update(overrides)
@@ -136,11 +146,13 @@ class FakeGitHub:
     # When set, the total_count the Rework run and job listings report.
     listed_total: int | None = None
     writes: list[tuple[str, str, dict | None]] = field(default_factory=list)
+    reads: list[str] = field(default_factory=list)
 
     def get(
         self, path: str, params: dict | None = None, accept: str | None = None
     ) -> pr_github_client.Response:
         params = params or {}
+        self.reads.append(path)
         if path == f"/repos/{REPO}/actions/runs/{REVIEW_RUN}":
             return json_response(self.run)
         if path == f"/repos/{REPO}/pulls/{PR}":

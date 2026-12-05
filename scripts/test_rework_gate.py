@@ -20,6 +20,7 @@ from rework_testkit import (
     PR_COMMENTS,
     REPO,
     REVIEW_RUN,
+    SLUG_BRANCH,
     THIRD_HEAD,
     FakeGitHub,
     context,
@@ -27,6 +28,7 @@ from rework_testkit import (
     marker,
     rest_comment,
     review,
+    slug_pull,
 )
 from test_rework_policy import STOP_CASES
 
@@ -53,6 +55,17 @@ def test_proceed_posts_the_round_marker_and_writes_the_findings_file(tmp_path):
     assert handed["findings"] == review()["findings"]
     assert handed["head_sha"] == HEAD and handed["branch"] == f"agent/issue-{ISSUE}"
     assert (handed["pull_request"], handed["issue"], handed["round"]) == (PR, ISSUE, 1)
+
+
+def test_an_agent_branch_without_an_issue_proceeds_and_hands_off_by_comment_alone(tmp_path):
+    fake = FakeGitHub(pull=slug_pull())
+    assert gate(fake, tmp_path).action == rework_policy.PROCEED
+    handed = json.loads((tmp_path / "rework" / "findings.json").read_text(encoding="utf-8"))
+    assert (handed["issue"], handed["branch"]) == (None, SLUG_BRANCH)
+    fake = FakeGitHub(pull=slug_pull(), comments=_two_rounds())
+    assert gate(fake, tmp_path).action == rework_policy.HANDOFF
+    assert fake.writes == [("POST", PR_COMMENTS, {"body": rework_policy.handoff_comment(HEAD)})]
+    assert ISSUE_PATH not in fake.reads
 
 
 def test_a_dry_run_plans_without_writing(tmp_path):
@@ -252,6 +265,7 @@ def test_cli_decide_reports_and_writes_outputs(monkeypatch, tmp_path, capsys):
     )
     lines = outputs.read_text(encoding="utf-8").splitlines()
     assert {"action=proceed", f"pull_request={PR}", f"issue={ISSUE}", "round=1"} <= set(lines)
+    assert f"branch=agent/issue-{ISSUE}" in lines
 
 
 def test_cli_stops_when_the_review_job_did_not_run(monkeypatch, tmp_path, capsys):

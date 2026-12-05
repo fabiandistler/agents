@@ -50,7 +50,7 @@ flowchart TD
     pr --> review["pr-review: risk and review labels,<br/>sticky comment, pr-review/verdict"]
     review -->|"concerns or block"| rework["Rework round, at most 2"]
     rework -->|push| review
-    rework -->|"after round 2"| human["Issue set to ready-for-human"]
+    rework -->|"after round 2"| human["Handoff comment; issue,<br/>if any, set to ready-for-human"]
     review --> merge([You merge])
     failed["A factory run fails"] --> fix["Fix task files a factory-failure issue"]
     fix --> decide
@@ -71,9 +71,9 @@ no run works and its blockers are done (where the implementer caller passes
 no `queue_workflow`, it loses the label instead); one stopped as `no-contract` loses
 the label until you add it again. The PR review labels the risk and the verdict, keeps
 one sticky comment and sets the `pr-review/verdict` status. A `concerns` or
-`block` verdict on an `agent/issue-<n>` pull request starts up to two Rework
-rounds, each pushing a fix that is reviewed again; after the second, the issue
-goes to `ready-for-human`. You merge whatever the verdict. Two tasks run
+`block` verdict on an `agent/<name>` pull request starts up to two Rework
+rounds, each pushing a fix that is reviewed again; after the second, the issue,
+if any, goes to `ready-for-human`. You merge whatever the verdict. Two tasks run
 beside this path: the Fix task turns each failed factory run into one
 `factory-failure` issue, and the Retro task may propose changes to the
 factory's own prompts and runbooks after every ten merged agent pull requests
@@ -138,13 +138,13 @@ On the pull request:
   unavailable; `pending` means a draft.
 
 The review only advises: `concerns` or `block` never blocks your merge, only
-a missing or unavailable review does. On an
-`agent/issue-<n>` pull request with `review:concerns` or `review:block`,
+a missing or unavailable review does. On a same-repository
+`agent/<name>` pull request with `review:concerns` or `review:block`,
 Rework starts by itself. Each round posts one comment that lists every finding
 as fixed or declined, and its push is reviewed again. Rework is over at a
-`review:pass`, or when a handoff comment appears and the issue gets
-`ready-for-human`; then read the remaining findings and decide. Other pull
-requests, Retro's included, get no Rework.
+`review:pass`, or when a handoff comment appears (an issue gets
+`ready-for-human`); then read the remaining findings and decide. Other pull
+requests (`claude/`, `feat/`, `docs/`, `fix/`) get no Rework ([ADR-0026](../adr/0026-rework-serves-all-agent-branches.md)).
 
 ### Merge
 
