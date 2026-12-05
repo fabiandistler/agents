@@ -253,7 +253,7 @@
     },
     {
       "name": "red-team",
-      "summary": "Red-teams a finished artefact or decision with a materiality gate and verdict.",
+      "summary": "Red-teams a finished or near-finished artefact or decision before it goes out.",
       "category": "communication",
       "path": "skills/red-team/SKILL.md",
       "environments": [
