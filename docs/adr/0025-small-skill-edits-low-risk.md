@@ -60,11 +60,11 @@ How the scripts enforce it:
   `skills/<name>/SKILL.md`, so a typo cannot unprotect a skill.
 - **Frontmatter from the diff.** `pr_risk_skills.py` reads the diff the
   context carries and the file's base content. The frontmatter ends at the
-  first bare `---` after line 1 of the base file; every added or removed line
-  must lie after it. Every context and removed line must match the base
-  content, and the line counts the file entry's. A truncated or unavailable
-  diff, a missing base content, a new `SKILL.md` or any mismatch keeps the
-  file medium.
+  base file's first bare `---` from line 3 on, as in `skill_frontmatter.py`;
+  every added or removed line must lie after it. Every context and removed
+  line must match the base content, and the line counts the file entry's. A
+  truncated or unavailable diff, a missing base content, a new `SKILL.md` or
+  any mismatch keeps the file medium.
 - **Reasons.** A lowered file shows `small-skill-edit: <path>`; a candidate
   that stays medium adds `small-skill-edit: not applied, <why>` to the risk
   reasons in the review comment.
