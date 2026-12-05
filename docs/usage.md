@@ -20,7 +20,6 @@ plugin namespace:
 - `/refactoring:improve-skill`
 - `/workflow:oss-scouting`
 - `/workflow:poc-spec-loop`
-- `/workflow:pypet-snippets`
 - `/workflow:release-pr`
 - `/workflow:repo-status`
 - `/workflow:review-decisions`

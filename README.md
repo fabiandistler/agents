@@ -87,8 +87,9 @@ see [`docs/install.md`](docs/install.md).
 
 ## Configuration
 
-`install.sh` flags. `./install.sh --help` is the source of truth; per-agent
-behaviour is in [`docs/install.md`](docs/install.md).
+`install.sh` flags. `./install.sh --help` is the source of truth, and
+`scripts/check_docs.py` fails when this table or an `install.sh` command in the
+docs drifts from it; per-agent behaviour is in [`docs/install.md`](docs/install.md).
 
 | Flag | Default | Effect |
 |---|---|---|
@@ -167,7 +168,7 @@ still listed here.
 | `skills/natural-planning/` | When a project feels stuck, vague, or overwhelming, or a to-do isn't yet a concrete physical next action. |
 | `skills/oss-scouting/` | Scouting one third-party open-source repo for issues worth a small contribution — policy gate, repro, root-cause analysis, fix diff, and a submit checklist, written locally for the user to submit themselves. |
 | `skills/poc-spec-loop/` | Bring a greenfield R, Python, or bash PoC to production readiness in two gated phases — interactive spec (SPEC.md + prd.json), then a per-task TDD loop with fresh context up to a pull request. |
-| `skills/pypet-snippets/` | Curating pypet command snippets — creating, finding, editing, running and aliasing them on request, or proposing one for recurring terminal commands. |
+| `skills/pypet-snippets/` | Curating pypet command snippets — creating, finding, editing, running and aliasing them on request, proposing candidates from shell history when asked, and offering once to save a command that has run 3+ times in the session. |
 | `skills/release-pr/` | Turning the current branch into a release PR for an R or Python package — confirmed version bump, NEWS.md/CHANGELOG.md, checks, PR body — and, after merge, tagging and publishing the release (GitHub, Azure Repos, GitLab). |
 | `skills/repo-status/` | Generating a status update from recent activity — standup prep, yesterday/today/blockers, structuring rough notes into a shareable update. |
 | `skills/review-decisions/` | Before reading an agent-generated change in full: walking through its review decisions, the choices neither the issue nor the repo conventions settle, one card per turn, with a resumable protocol kept outside the repo; reads the PR text, linked issue and CI status on GitHub or Azure DevOps, else a local diff and supplied text (command, with comment posting on explicit request after preview). |
@@ -224,9 +225,8 @@ wants directly:
 ## Contributing
 
 Before opening a PR, run what CI runs: `scripts/check_all.sh` prints one
-PASS/FAIL/MISSING line per check, `--list` names them, and `--only docs,plugins`
-is the fast loop for a docs or plugin change. The step-by-step checklist is
+PASS/FAIL/MISSING line per check and `--list` names them. The step-by-step checklist is
 [`docs/contributing.md`](docs/contributing.md); its
-[Run checks](docs/contributing.md#run-checks) section covers the check setup
-and the prek hooks. Skill-authoring conventions are in
+[Run checks](docs/contributing.md#run-checks) section covers the check setup,
+the fast loop for a docs or plugin change and the prek hooks. Skill-authoring conventions are in
 [`docs/skill-conventions.md`](docs/skill-conventions.md).

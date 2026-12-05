@@ -75,7 +75,7 @@ def test_the_review_runs_claude_without_tools_and_parses_the_result(fake_claude)
     assert option_value(argv, "--tools") == "", "the untrusted payload must reach no tool"
     assert option_value(argv, "--output-format") == "json"
     assert option_value(argv, "--max-turns") == "1"
-    assert option_value(argv, "--model") == "sonnet"
+    assert option_value(argv, "--model") == "opus"
     assert option_value(argv, "--setting-sources") == ""
     assert "--strict-mcp-config" in argv
     assert "untrusted" in option_value(argv, "--system-prompt").lower()

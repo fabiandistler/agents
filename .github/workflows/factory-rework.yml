@@ -48,7 +48,7 @@ on:
       model:
         description: The Claude model alias or ID for the model step
         type: string
-        default: sonnet
+        default: opus
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
