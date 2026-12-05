@@ -36,7 +36,7 @@ PLAIN_MARKDOWN = r"(?:[^./][^/]*/)*[^./][^/]*\.md$"
 PATH_RULES = (
     # The triage automation is always high, whatever else matches.
     (re.compile(r"^scripts/pr_merge_guard\.py$"), HIGH, "guard-script"),
-    (re.compile(r"^scripts/secret_read_guard\.py$"), HIGH, "guard-script"),
+    (re.compile(r"^scripts/(?:secret_read_guard|secret_paths)\.py$"), HIGH, "guard-script"),
     (re.compile(r"^plugins/(?:merge-guard|secret-guard)(?:/|$)"), HIGH, "guard-script"),
     (
         re.compile(r"^scripts/(?:pr_|test_pr_|issue_triage|test_issue_triage)"),
@@ -203,7 +203,8 @@ def _is_critical_deletion(path: str) -> bool:
     return (
         path.startswith(guarded_prefixes)
         or path == "install.sh"
-        or path in {"scripts/pr_merge_guard.py", "scripts/secret_read_guard.py"}
+        or path
+        in {"scripts/pr_merge_guard.py", "scripts/secret_read_guard.py", "scripts/secret_paths.py"}
     )
 
 

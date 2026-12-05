@@ -20,6 +20,9 @@ PLUGIN = Path(__file__).resolve().parent / "opencode" / "secret-read-guard.js"
 SECRET_GUARD_PLUGIN = Path(__file__).resolve().parent.parent / "plugins" / "secret-guard"
 
 BLOCKED_COMMANDS = [
+    "ls # it's\ncat $(cat .env) #'",
+    "echo $'\\'' $(cat .env) $'\\''",
+    "echo $'a\\'b' $(cat .env)",
     "cat .env",
     "cat ./config/.env.production",
     "less .env.local",
@@ -126,6 +129,15 @@ BLOCKED_COMMANDS = [
     'echo "$GITHUB_TOKEN"',
     'printf "%s" "${API_TOKEN:-unset}"',
     "source ~/demo/app.env; printenv API_TOKEN",
+    # A single-quoted path is still read, and a single-quoted script still runs (#1151).
+    "cat '.env'",
+    "cat .*",
+    "cat '.'*",
+    "bash -c 'cat $(echo .env)'",
+    "eval 'cat `echo .env`'",
+    "export F=.env; bash -c 'cat \"$F\"'",
+    'echo "it\'s $(cat .env)"',
+    "echo \\' $(cat .env) \\'",
 ]
 
 ALLOWED_COMMANDS = [
@@ -196,7 +208,30 @@ ALLOWED_COMMANDS = [
     'F=README.md; cat "$F"',
     'cat "$(git rev-parse --show-toplevel)/README.md"',
     "git commit -m \"$(cat <<'EOF'\nfix: stop reading .env\nEOF\n)\"",
+    # Single-quoted `$(` and backticks are literal, not substitutions (#1151).
+    "sed -i 's|asof=$(python3 -I -c .*|asof=x|' /tmp/w.sh",
+    "echo '$(cat .*'",
+    "echo '$(cat .env)'",
+    "grep -n '`cat .env`' README.md",
+    "printf '%s\\n' $'$(cat .env)'",
 ]
+
+
+def test_escaped_dollar_does_not_open_ansi_c_quote():
+    prefix = r"\$'\'"
+    masked_literal = f"'{guard.QUOTED_DOLLAR}'"
+    assert guard.mask_single_quoted(prefix + "'$'") == prefix + masked_literal
+
+
+def test_hash_within_word_does_not_start_comment():
+    masked_literal = f"'{guard.QUOTED_DOLLAR}'"
+    for prefix in ("label#", r"label\ # "):
+        assert guard.mask_single_quoted(prefix + "'$'") == prefix + masked_literal
+
+
+def test_nested_quote_preserves_substitution_body():
+    shell_text = "echo \"$(printf 'hello')\""
+    assert guard.substitution_bodies(guard.mask_single_quoted(shell_text)) == ["printf 'hello'"]
 
 
 def apply_patch_event(header: str, body: str) -> dict:
@@ -428,15 +463,21 @@ def test_plugin_hooks_json_carries_the_guard_entry() -> None:
 
 def test_plugin_hook_command_blocks_from_the_plugin_root() -> None:
     # Claude copies the plugin into its cache and dereferences these symlinks,
-    # so the plugin must carry the merge guard module the script imports.
+    # so the plugin must carry every module the script imports.
     scripts = SECRET_GUARD_PLUGIN / "scripts"
-    assert (scripts / "secret_read_guard.py").resolve() == SCRIPT
-    assert (scripts / "pr_merge_guard.py").resolve() == SCRIPT.parent / "pr_merge_guard.py"
+    for name in ("secret_read_guard.py", "pr_merge_guard.py", "secret_paths.py"):
+        assert (scripts / name).resolve() == SCRIPT.parent / name
     hooks = json.loads((SECRET_GUARD_PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
     command = hooks["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
     command = command.replace("python3", shlex.quote(sys.executable), 1)
     env = {**os.environ, "CLAUDE_PLUGIN_ROOT": str(SECRET_GUARD_PLUGIN)}
-    for shell_command, expected in [("cat .env", guard.EXIT_BLOCK), ("ls", guard.EXIT_ALLOW)]:
+    cases = [
+        ("cat .env", guard.EXIT_BLOCK),
+        ("ls", guard.EXIT_ALLOW),
+        # The plugin copy treats single-quoted text as literal too (#1151).
+        ("sed -i 's|asof=$(python3 -I -c .*|asof=x|' /tmp/w.sh", guard.EXIT_ALLOW),
+    ]
+    for shell_command, expected in cases:
         run = subprocess.run(  # noqa: S603 -- exercises the generated hook shell command.
             [  # noqa: S607 -- shell intentionally resolves from PATH.
                 "sh",
