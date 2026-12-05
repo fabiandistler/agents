@@ -1,0 +1,85 @@
+# ADR-0029: An hourly sweep re-runs a review that a usage limit left unavailable
+
+## Status
+
+Accepted (2026-12-05) by the maintainer. Adds a trigger to the PR review of
+[ADR-0011](0011-pr-review-merge-exception.md) and
+[ADR-0018](0018-reusable-factory-workflows.md), beside the person's label of
+[ADR-0027](0027-review-rerun-label.md). [ADR-0015](0015-rework-task.md),
+[ADR-0026](0026-rework-serves-all-agent-branches.md) and ADR-0027 stand
+unchanged.
+
+## Context
+
+From 2026-11-21 to 2026-12-05, 53 of the factory's 522 model jobs got HTTP 429
+from the subscription's usage limit, and 45 of them were PR reviews. Each
+review came out `review:unavailable` and waited until a person added
+`review:rerun` after the reset. The CLI names the limit and its reset in its
+error, such as `You've hit your 5-hour limit · resets 2:50pm (UTC)` or
+`You've hit your weekly limit · resets Dec 5, 9pm (UTC)`; the comment only
+said that the provider was at its limit.
+
+## Decision
+
+- **The comment names the reason.** On a 429, `pr_review.py` reads the limit,
+  5-hour or weekly, and its reset from the CLI message into the artifact's
+  `provider_limit`, and the summary names both. An unread 5-hour reset counts
+  as five hours after the failure; an unread weekly reset stays unknown. A
+  reset further away than the limit's window (5 hours, 7 days) counts as
+  unread. `publish` adds `<!-- review-limit head:<sha> limit:<kind>
+  resets:<UTC minute|unknown> -->` to the sticky comment. Any other cause, such
+  as a 529, a 429 without that message, a turn limit or a missing token, gets
+  no marker.
+- **A clock re-runs the review.** A model-free reusable workflow,
+  `factory-review-retry.yml`, runs hourly at a fixed minute and on a manual
+  run, which is a dry run by default. It holds only `GITHUB_TOKEN`. It looks at
+  each open, ready, same-repository pull request labelled `review:unavailable`.
+  It re-runs the review when the sticky comment's marker names the live head
+  and a reset that has passed, and no `<!-- review-retry head:<sha> -->` names
+  that head. It posts that marker first, then dispatches `pr-review.yml` with
+  `pr=<n>` and `dry_run=false`. A label set with `GITHUB_TOKEN` starts no run,
+  but "`workflow_dispatch` and `repository_dispatch` events always create
+  workflow runs"
+  ([GITHUB_TOKEN](https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs)).
+  A dispatched review that is not a dry run publishes the verdict status, the
+  labels and the comment as a push review does: `pr_publish.py --live` reads
+  no event.
+- **One retry per head, three per sweep.** The retry marker is written before
+  the dispatch, so a failed write never doubles a run; a failed dispatch spends
+  the head's retry, and the red run says why. Each sweep re-runs at most 3 pull
+  requests, the earliest reset first. In this repository the largest backlog
+  was 12 pull requests waiting for one reset. The retries spend the window
+  that interactive sessions share, and each head gets one retry: 12 reviews at
+  the reset could hit the limit again and lose every retry. Three an hour clear
+  12 in four hours, inside the next 5-hour window.
+- **Fail closed.** No marker, two markers, a marker for another head, an
+  unknown or future reset, a retry marker for the head, a draft (a dispatch
+  skips the draft check and `hold`) or a fork: the sweep leaves the pull
+  request alone and logs why.
+
+## Considered options
+
+- **The `review:rerun` label set with `GITHUB_TOKEN`.** Rejected: it starts no
+  workflow.
+- **The label set with the Claude App token.** Rejected: ADR-0027 starts
+  nothing for a `Bot` sender, and lifting that opens the label to every agent
+  run.
+- **Rework also follows dispatched reviews.** Rejected for now: its gate, its
+  policy and `locate_run` read only `pull_request_target` runs and their head,
+  and a dry run also uploads a review artifact.
+- **Wait for the reset inside the review job.** Rejected: a weekly reset can
+  be days away, longer than a job may run.
+
+## Consequences
+
+- **Accepted gap: no Rework after a retry.** Rework reads only
+  `pull_request_target` reviews, so a retried review that ends in `concerns`
+  or `block` waits for a person, with a real verdict instead of
+  `unavailable`. Of the 45 reviews that got a 429, 2 were on `agent/` branches.
+- A retry that hits the limit again stays unavailable until a person adds
+  `review:rerun`.
+- A dispatched run shares the push's concurrency group: a push during a retry
+  cancels the retry, and a retry dispatched right after a push cancels that
+  push's review and reviews the new head itself.
+- repo-maintenance, dotfiles and home get the caller with their next pin bump.
+  Until then their comments carry the marker and nothing reads it.

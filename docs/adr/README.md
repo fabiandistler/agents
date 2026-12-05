@@ -38,6 +38,7 @@ governs; the replacement ADR or current record is named).
 | [0026](0026-rework-serves-all-agent-branches.md) | Accepted (2026-12-05) | Rework serves every same-repository `agent/<name>` pull request; only `agent/issue-<n>` reads an issue. Partly supersedes 0015. |
 | [0027](0027-review-rerun-label.md) | Accepted (2026-12-05) | A person adding `review:rerun` re-runs the PR review of the current head as a push would; `publish` takes the label off. A rerun of a reworked head starts no second Rework round. |
 | [0028](0028-triage-ready-for-human-only-when-binding.md) | Accepted (2026-12-05) | Triage recommends `ready-for-human` only for access, manual testing, another repository or a step the implementer may not take; an expensive open decision is `needs-info`, a reversible one `ready-for-agent`. Partly supersedes 0021. |
+| [0029](0029-review-retry-after-usage-limit.md) | Accepted (2026-12-05) | A review that a usage limit (HTTP 429) left unavailable names the limit and its reset; an hourly sweep re-runs it once per head after the reset by `workflow_dispatch`, at most 3 per sweep. Rework does not follow the retry. |
 
 ## Supersession
 
