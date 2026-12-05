@@ -162,6 +162,31 @@ def test_a_failed_call_logs_the_cli_reason_to_stderr(fake_claude, monkeypatch, c
     assert FAKE_TOKEN not in logged
 
 
+@pytest.mark.parametrize("exit_code", ["1", "0"], ids=["nonzero-exit", "is-error"])
+def test_a_failed_call_records_the_api_status(fake_claude, monkeypatch, exit_code: str) -> None:
+    monkeypatch.setenv(
+        "FAKE_CLAUDE_STDOUT",
+        result_json(text="You've hit your weekly limit", is_error=True, api_error_status=429),
+    )
+    monkeypatch.setenv("FAKE_CLAUDE_EXIT", exit_code)
+    artifact = pr_review.review(make_context(), token=FAKE_TOKEN)
+    assert (artifact["status"], artifact["provider_status"]) == ("unavailable", 429)
+
+
+@pytest.mark.parametrize(
+    "stdout",
+    [
+        "not json",
+        result_json(is_error=True),
+        result_json(is_error=True, api_error_status="429"),
+        result_json(is_error=False, api_error_status=429),
+    ],
+    ids=["not-json", "no-status", "string-status", "not-an-error"],
+)
+def test_the_api_status_is_read_only_from_an_error_result(stdout: str) -> None:
+    assert pr_review_claude.cli_api_status(stdout) is None
+
+
 def test_without_json_the_last_stderr_line_is_the_reason() -> None:
     reason = pr_review_claude.cli_reason("", "warning\nError: not logged in\n\n")
     assert reason == "Error: not logged in"

@@ -21,8 +21,12 @@ import pr_github_client
 import pr_plan
 import pr_skip
 import pr_summary
+from pr_review_claude import PROVIDER_LIMIT_STATUSES
 
 AUTO_MERGE_ENV = "PR_AUTO_MERGE"
+# Starts the one ::error:: line an exit 8 from a provider limit prints; the Fix
+# task reads it from the check-run annotations and files no issue (ADR-0016).
+PROVIDER_LIMIT_PREFIX = "REVIEW UNAVAILABLE: provider limit"
 
 
 def publish_live(
@@ -306,8 +310,20 @@ def main(argv: list[str] | None = None, client=None) -> int:
         and _review_unavailable(payload, review)
     ):
         print("pr_publish.py: the review is unavailable (--fail-on-unavailable)", file=sys.stderr)
+        _annotate_provider_limit(review)
         return pr_cli.EXIT_REVIEW_UNAVAILABLE
     return status
+
+
+def _annotate_provider_limit(review: dict) -> None:
+    """Print the ::error:: line the Fix task reads when a provider limit made the review fail."""
+    if review.get("provider_status") in PROVIDER_LIMIT_STATUSES:
+        # On stderr, since stdout is the plan JSON the workflow saves.
+        print(
+            f"::error::{PROVIDER_LIMIT_PREFIX} (HTTP {review['provider_status']});"
+            " re-run the review after the limit resets",
+            file=sys.stderr,
+        )
 
 
 def _review_unavailable(payload: dict, review: dict) -> bool:
