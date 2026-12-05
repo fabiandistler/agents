@@ -6,8 +6,6 @@
 load test_helper
 
 INSTALL="$REPO_ROOT/install.sh"
-# shellcheck source=scripts/require_python.sh
-. "$REPO_ROOT/scripts/require_python.sh"
 
 install_setup() {
   common_setup

@@ -15,7 +15,12 @@ unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
   GIT_ALTERNATE_OBJECT_DIRECTORIES
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-PY="${PYTHON:-python3}"
+# shellcheck source=scripts/require_python.sh
+. "$REPO_ROOT/scripts/require_python.sh"
+PY="$(resolve_python)"
+# An interpreter found under another name than python3 becomes PYTHON, so the
+# shim below makes it the python3 that checks start and the Bats suites use it.
+if [ -z "${PYTHON:-}" ] && [ "$PY" != python3 ]; then export PYTHON="$PY"; fi
 # Pinned browserless Mermaid validator; mermaid is pinned next to mmdlint
 # because mmdlint itself only asks for ^11.
 MMDLINT="npx -y -p @sysid/mmdlint@0.1.1 -p mermaid@11.17.0 mmdlint"
@@ -38,8 +43,10 @@ Runs every CI check from the repo root; one PASS/FAIL/MISSING line per check.
   --output FILE  also write every check's full output to FILE
   --list         print the check names with the tools each needs, then exit
   -h, --help     show this help
-Env: PYTHON (default python3, must be 3.11 or newer). When set, it is also the
-python3 on PATH for every check, and tools its pip installed (zizmor, prek)
+Env: PYTHON (must be 3.11 or newer). Unset, the first 3.11+ of python3,
+python3.14, python3.13, python3.12, python3.11 on PATH, then the one
+`uv python find '>=3.11'` reports. When set or found under another name than
+python3, it is also the python3 on PATH for every check, and tools its pip installed (zizmor, prek)
 are found without a PATH change. The prek check runs ruff, ty, shellcheck, shfmt
 and the secret scan at the versions pinned in .pre-commit-config.yaml; its
 hooks may rewrite files (ruff --fix, shfmt, whitespace). A failing prek check
@@ -59,7 +66,7 @@ branch) prints a SKIP line, counts neither as failed nor as passed, and is left
 out of the pass stamp.
 Exit: 0 all passed, 1 a check failed, 2 usage error,
       3 nothing failed but a check could not run (tool missing),
-      4 PYTHON is missing or older than 3.11.
+      4 PYTHON is missing or older than 3.11, or, unset, no 3.11+ was found.
 Examples:
   scripts/check_all.sh
   scripts/check_all.sh --only prek,pytest --tail 0
@@ -347,8 +354,6 @@ fi
 
 # Stop before the first check on an old interpreter; a pre-push run with the
 # system python3 would otherwise end in MISSING lines or tomllib tracebacks.
-# shellcheck source=scripts/require_python.sh
-. scripts/require_python.sh
 for name in "${CHECKS[@]}"; do
   selected "$name" || continue
   case " $(needs "$name") " in *" $PY "*)
