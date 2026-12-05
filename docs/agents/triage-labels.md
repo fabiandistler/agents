@@ -139,6 +139,7 @@ path, job, step and the normalized reason.
 | Only a closed bot issue carries the marker | A new issue that names the closed one | The maintainer triages it |
 | A failed implementer run whose `run-name` names an issue labelled `factory-failure` | One comment on that issue, nothing new | The maintainer revises the brief or takes it over |
 | The run was cancelled or succeeded, or its workflow is not watched (`ci.yml`, the Fix task itself) | Nothing | Nobody |
+| A `pr-review` run whose only failed job is `publish`, red only from its exit 8 after a provider limit (HTTP 429 or 529, `fail_on_unavailable: true`) | Nothing | The maintainer, on the pull request: it carries `review:unavailable` and `needs-review`; re-run the review after the limit resets |
 
 A fix attempt is a person posting an agent brief on the issue and adding
 `ready-for-agent`; the Fix task never sets it. A manual run (Actions →

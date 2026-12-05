@@ -36,6 +36,7 @@ from factory_failure_policy import (
     first_failure,
     fix_issue_number,
     plan,
+    review_limited,
     signature,
     skip_reason,
 )
@@ -54,9 +55,10 @@ usage: factory_failure.py --repo O/R --run-id N [--write]
 
 File a failed factory workflow run as an issue, one per failure signature; a
 recurring failure becomes a comment on its open issue. Prints the plan as JSON
-and writes only with --write. Runs that did not fail, and workflows that are
-not watched, plan nothing. A run that has not completed is waited for, up to
-{COMPLETION_WAIT_SECONDS} seconds; past that, the fetch fails.
+and writes only with --write. Runs that did not fail, workflows that are not
+watched, and a pr-review run red only from a provider limit, plan nothing. A
+run that has not completed is waited for, up to {COMPLETION_WAIT_SECONDS} seconds;
+past that, the fetch fails.
 
   --repo O/R     repository as OWNER/REPO
   --run-id N     the workflow run id
@@ -156,11 +158,17 @@ def _failure(client: ReadClient, repo: str, run: dict) -> dict:
     jobs = _object(client, path, {"per_page": PER_PAGE}).get("jobs")
     if not isinstance(jobs, list):
         raise pr_github_client.FetchError(f"GitHub API returned no job list for {path}")
-    failure = first_failure([job for job in jobs if isinstance(job, dict)])
+    jobs = [job for job in jobs if isinstance(job, dict)]
+    failure = first_failure(jobs)
     annotations: list[dict] = []
     if failure["job_id"] is not None:
         annotations = paginate(client, f"/repos/{repo}/check-runs/{failure['job_id']}/annotations")
-    return {"job": failure["job"], "step": failure["step"], "reason": failure_reason(annotations)}
+    return {
+        "job": failure["job"],
+        "step": failure["step"],
+        "reason": failure_reason(annotations),
+        "review_limited": review_limited(run["path"], jobs, annotations),
+    }
 
 
 def make_plan(
@@ -176,6 +184,8 @@ def make_plan(
         failure = {"job": UNKNOWN, "step": UNKNOWN, "reason": ""}
         return plan(run, failure, None, None, None, date)
     failure = _failure(client, repo, run)
+    if failure["review_limited"]:
+        return plan(run, failure, None, None, None, date)
     marker = signature(run["path"], failure["job"], failure["step"], failure["reason"])["marker"]
     issues = [
         _issue(entry)
