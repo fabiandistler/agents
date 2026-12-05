@@ -76,12 +76,10 @@ the marketplace is how Claude receives a subset of it.
 
 ## Manifest (`skills.json`)
 
-The generated index of every skill: `version` plus `skills[]` with `name`,
-`category`, `path`, `summary`, `activation` (`auto` is omitted, being the
-default), and optional `compatibility`, `version`, `environments` and
-`targets`. For a normal skill the summary is the first sentence; for a router
-it is the whole description with `when_to_use` appended. `scripts/build_manifest.py`
-writes it; do not edit it by hand.
+The generated index of every skill, one summary entry per `SKILL.md`.
+`scripts/build_manifest.py` writes it; do not edit it by hand. Its fields are
+listed under
+[Reading without installing](docs/usage.md#reading-without-installing).
 
 Not a synonym for the skills themselves: it is a summary index, not the
 `SKILL.md` bodies.

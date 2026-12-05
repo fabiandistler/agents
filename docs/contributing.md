@@ -53,7 +53,9 @@ way are in the [ADR index](adr/README.md).
      allow_implicit_invocation: false
    ```
 
-   Add `argument-hint` when the command takes an argument.
+   Add `argument-hint` when the command takes an argument, and add its
+   `/<category>:<name>` line to the list in
+   [`usage.md`](usage.md#command-skills); `scripts/check_docs.py` checks it.
 
 4. **Link a new top-level skill into its plugin.** For a skill that is not a
    router member, create the relative symlink:

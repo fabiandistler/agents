@@ -79,16 +79,6 @@ See the [OpenCode agent format](https://opencode.ai/docs/agents). The Codex
 TOML and the OpenCode Markdown come from the same parser in
 `scripts/plugin_agents.py`.
 
-`--uninstall` updates the same file. Removing the whole saved selection (every
-saved target and category) deletes it, so a later `--update` exits 4. Removing
-whole targets (all saved categories for them) or whole categories (for every
-saved target) rewrites it without them; component flags such as
-`--instructions` on that run also drop the component when no saved target is
-left out. `--uninstall --dry-run` prints `would delete` or `would rewrite` for
-the state file instead. One selection cannot express a category or `--env`
-removed from only some saved targets, so then the file stays unchanged, a note
-goes to stderr, and `--update` reinstalls what was removed.
-
 ## What gets linked where
 
 | Target | Skills | Command skills (`activation: command`) |
@@ -181,8 +171,8 @@ For Codex, `--target=codex` covers the full plugins, not just the skills. It
 needs `python3` (the extras are skipped with a warning otherwise); `--env`
 filters skills only, while the extras follow `--category`.
 
-**Subagents.** Each selected plugin's subagents (`coupling-analyst`,
-`cohesion-analyst`, `browser-worker`, `analyst`) are converted into
+**Subagents.** Each selected plugin's subagents (`plugins/*/agents/*.md`) are
+converted into
 [Codex custom agents](https://developers.openai.com/codex/subagents) under
 `~/.codex/agents/<name>.toml`. The generated files carry a marker comment;
 files you created yourself are never overwritten, and `--uninstall` removes
@@ -289,10 +279,21 @@ a local clone loads its plugins in place, so a `git pull` is enough there.
 `./install.sh --target=... --uninstall` removes the selected target's managed
 artifacts: skill links, generated agent files, managed config and instruction
 blocks, guard hooks, and its saved-state entry. Add `--dry-run` to preview.
-When the whole saved selection is removed, the state file is deleted, so a
-later `--update` exits 4. `--uninstall --instructions` also prunes on-demand
-payload files that no remaining managed block refers to. Files this installer
-does not own are never touched.
+`--uninstall --instructions` also prunes on-demand payload files that no
+remaining managed block refers to. Files this installer does not own are never
+touched.
+
+`--uninstall` also updates the
+[saved state file](install-operations.md#replay-the-last-install). Removing the
+whole saved selection (every saved target and category) deletes it, so a later
+`--update` exits 4. Removing
+whole targets (all saved categories for them) or whole categories (for every
+saved target) rewrites it without them; component flags such as
+`--instructions` on that run also drop the component when no saved target is
+left out. `--uninstall --dry-run` prints `would delete` or `would rewrite` for
+the state file instead. One selection cannot express a category or `--env`
+removed from only some saved targets, so then the file stays unchanged, a note
+goes to stderr, and `--update` reinstalls what was removed.
 
 Claude plugins are outside this mechanism: `--uninstall` does not remove them,
 because Claude owns the marketplace copy (a cache for a GitHub marketplace, or

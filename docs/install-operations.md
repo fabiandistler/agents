@@ -28,7 +28,7 @@ repeat the flags you installed with), then the runtime separately per target:
 | Codex skill missing | Check `~/.agents/skills/` and the legacy `~/.codex/skills/`; restart Codex; run `--update --check`. |
 | The same skill appears twice | Codex and opencode share `~/.agents/skills/`; see [What gets linked where](install.md#what-gets-linked-where). |
 | A guard hook does not fire | Codex skips an untrusted hook until you open `/hooks`; opencode does not run plugin hooks under `opencode run` or in the Desktop app. See the [guard sections](install-optional-components.md#pr-merge-guard---merge-guard). |
-| A command skill does not fire on its own | Expected: command skills run only on explicit invocation (`$name` in Codex, `/name` in opencode, `/<plugin>:<name>` in Claude Code); see [Usage](../README.md#usage). |
+| A command skill does not fire on its own | Expected: command skills run only on explicit invocation (`$name` in Codex, `/name` in opencode, `/<plugin>:<name>` in Claude Code); see [Command skills](usage.md#command-skills). |
 | The Codex skill list looks incomplete | Codex truncates the skill list past roughly 2% of its context. Remove a category with `--category`, or disable unused skills. |
 | `--update` exits 4 | No saved state. Run a successful install with `--target=...` first; see [Replay the last install](#replay-the-last-install). |
 | `--check` reports `foreign` or `unbalanced` markers | An unmanaged file or a hand-edited managed block blocks the path. See the report states under [Check the managed installation](#check-the-managed-installation). |
