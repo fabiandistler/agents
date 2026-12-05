@@ -113,7 +113,7 @@ decides from the review run's artifacts and the live pull request:
 | Two round markers and a new non-pass verdict | `handoff` | Comments once per head on the pull request, replaces `ready-for-agent` with `ready-for-human` on the issue; no model runs | A person, on the pull request |
 | The model job's checks stay red after two rounds | (model job) | Pushes nothing, comments, replaces `ready-for-agent` with `ready-for-human` | A person, on the pull request |
 | The model job declines every finding | (model job) | Pushes nothing, comments every finding as declined with its reason | A person, on the pull request |
-| Anything else: a pass or unavailable review, no findings, a draft, `do-not-merge`, a head that moved, a marker for this head, an issue with `ready-for-human`, another rework run working, a pull request not opened by `claude[bot]` from `agent/issue-<n>` | `stop` | Writes nothing | Nobody; a manual run (Actions → rework → Run workflow) retries |
+| Anything else: a pass or unavailable review, no findings, a draft, `do-not-merge`, a head that moved, a marker for this head (also on a `review:rerun` of it), an issue with `ready-for-human`, another rework run working, a pull request not opened by `claude[bot]` from `agent/issue-<n>` | `stop` | Writes nothing | Nobody; a manual run (Actions → rework → Run workflow) retries |
 
 Only markers by `github-actions[bot]` count, so a quoted marker neither spends
 nor resets a round. Setup: the secrets of the implementer; the optional
@@ -191,3 +191,4 @@ either and the old label stays; the merge signal is the head-bound
 | `needs-review` | `publish` | The maintainer should look: medium or high risk, a non-pass or unavailable verdict, a self-authored pull request, or auto-merge refused because the pull request was already mergeable |
 | `do-not-merge` | the maintainer | Hard veto: disables any auto-merge, including a human's, and blocks enabling it |
 | `auto-merge:bot` | `publish` | Marks an auto-merge the bot enabled; only that one may it disable later. Never add or remove it by hand |
+| `review:rerun` | a person; `publish` takes it off | Reviews the current head again as a push would ([ADR-0027](../adr/0027-review-rerun-label.md)); a bot's label starts nothing. Created once by hand, not by `publish` |
