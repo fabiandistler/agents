@@ -71,6 +71,17 @@ def test_missing_files_and_anchors_fail_with_file_and_line(tmp_path, assert_exit
     assert '<a id="old-anchor"></a>' in err
 
 
+def test_an_alias_shown_as_code_is_no_anchor(tmp_path):
+    page = write(
+        tmp_path,
+        "docs/conventions.md",
+        '# Conventions\n\nKeep it as `<a id="old-anchor"></a>` above the heading.\n'
+        '<a id="real-alias"></a>\n',
+    )
+
+    assert check_doc_links.anchors(page) == {"conventions", "real-alias"}
+
+
 def test_links_in_code_fixtures_and_untracked_files_are_ignored(tmp_path, capsys):
     write(
         tmp_path,
