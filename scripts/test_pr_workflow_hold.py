@@ -2,8 +2,8 @@
 
 GitHub keeps auto-merge on when someone with write access pushes. The hold
 disables the bot's auto-merge on every push, before the new head is reviewed,
-and any auto-merge as soon as do-not-merge is added. It needs no review, so a
-label event never calls the model.
+and any auto-merge as soon as do-not-merge is added. It needs no review, so
+do-not-merge never calls the model.
 """
 
 from __future__ import annotations

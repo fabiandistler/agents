@@ -18,7 +18,8 @@ WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "factory-pr-review.yml"
 CALLER_PATH = REPO_ROOT / ".github" / "workflows" / "pr-review.yml"
 
 REVIEW_EVENTS = ["opened", "synchronize", "reopened", "ready_for_review"]
-# Adding a label starts a run too, but only the hold acts on it (do-not-merge).
+# Adding a label starts a run too: the hold acts on do-not-merge, the review on a
+# person's review:rerun (ADR-0027).
 LABEL_EVENT = "labeled"
 JOB_NAMES = {"hold", "assess", "review", "publish"}
 
@@ -32,7 +33,15 @@ HOLD_CONDITION = (
 AUTO_MERGE_SCOPES = {"contents": "write", "pull-requests": "write", "issues": "write"}
 # Publish also sets the pr-review/verdict commit status; no other job may.
 PUBLISH_SCOPES = {**AUTO_MERGE_SCOPES, "statuses": "write"}
-PIPELINE_CLIS = {"pr_github.py", "pr_risk.py", "pr_review.py", "pr_publish.py", "pr_skip.py"}
+# pr_apply.py applies the one-action plan that takes review:rerun off (ADR-0027).
+PIPELINE_CLIS = {
+    "pr_github.py",
+    "pr_risk.py",
+    "pr_review.py",
+    "pr_publish.py",
+    "pr_skip.py",
+    "pr_apply.py",
+}
 # Every job runs the scripts from the factory checkout, never from the workspace.
 FACTORY_SCRIPTS = '"$RUNNER_TEMP/factory/scripts/'
 # The factory checkout: this workflow file's own repository and commit.

@@ -131,7 +131,14 @@ def validate_review(review: object) -> dict:
     for field in ("summary", "raw"):
         if not isinstance(review.get(field), (str, type(None))):
             raise ArtifactError(f"review {field} must be a string or null")
+    _validate_provider_status(review.get("provider_status"))
     return review
+
+
+def _validate_provider_status(status: object) -> None:
+    """The optional HTTP status of the failed provider call behind an unavailable review."""
+    if status is not None and (not isinstance(status, int) or isinstance(status, bool)):
+        raise ArtifactError("review provider_status must be an integer or null")
 
 
 # --- Decisions ---------------------------------------------------------------

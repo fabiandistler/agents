@@ -33,8 +33,21 @@ WORKSPACE_MAX_TURNS = 10
 WORKSPACE_TIMEOUT_SECONDS = 600
 
 
+# HTTP statuses of a provider limit: 429 a usage or rate limit, 529 an overload.
+# The review needs only a re-run after the reset, nothing is broken.
+PROVIDER_LIMIT_STATUSES = (429, 529)
+
+
 class ProviderError(Exception):
-    """The `claude` call failed; `pr_review.review` turns it into unavailable."""
+    """The `claude` call failed; `pr_review.review` turns it into unavailable.
+
+    ``api_status`` is the HTTP status the CLI reported for the provider API
+    (its ``api_error_status``), or None when it reported none.
+    """
+
+    def __init__(self, message: str, api_status: int | None = None) -> None:
+        super().__init__(message)
+        self.api_status = api_status
 
 
 def claude_command(
@@ -85,11 +98,8 @@ def cli_reason(stdout: str, stderr: str) -> str:
     An error result carries the CLI's message (an expired token, a usage limit,
     an unknown model), not the review, so it is safe to log.
     """
-    try:
-        parsed = json.loads(stdout)
-    except ValueError:
-        parsed = None
-    if isinstance(parsed, dict) and parsed.get("is_error") is True:
+    parsed = _error_result(stdout)
+    if parsed is not None:
         parts = [
             f"{field}={parsed[field]}"
             for field in ("subtype", "api_error_status")
@@ -102,6 +112,24 @@ def cli_reason(stdout: str, stderr: str) -> str:
         lines = [line for line in stderr.splitlines() if line.strip()]
         text = lines[-1] if lines else ""
     return " ".join(text.split())[:MAX_REASON_CHARS] or "(no reason given)"
+
+
+def cli_api_status(stdout: str) -> int | None:
+    """Return the provider API's HTTP status from an error result, or None."""
+    parsed = _error_result(stdout)
+    status = None if parsed is None else parsed.get("api_error_status")
+    return status if isinstance(status, int) and not isinstance(status, bool) else None
+
+
+def _error_result(stdout: str) -> dict | None:
+    """The CLI's JSON result when it reports an error, else None."""
+    try:
+        parsed = json.loads(stdout)
+    except ValueError:
+        return None
+    if isinstance(parsed, dict) and parsed.get("is_error") is True:
+        return parsed
+    return None
 
 
 def _run_cli(
@@ -159,7 +187,8 @@ def run_claude(
     if completed.returncode != 0:
         raise ProviderError(
             f"the claude CLI exited with status {completed.returncode}: "
-            f"{cli_reason(completed.stdout, completed.stderr)}"
+            f"{cli_reason(completed.stdout, completed.stderr)}",
+            cli_api_status(completed.stdout),
         )
     try:
         parsed = json.loads(completed.stdout)
@@ -167,7 +196,8 @@ def run_claude(
         raise ProviderError("the claude CLI output is not JSON") from err
     if not isinstance(parsed, dict) or parsed.get("is_error") is not False:
         raise ProviderError(
-            f"the claude CLI reported an error: {cli_reason(completed.stdout, completed.stderr)}"
+            f"the claude CLI reported an error: {cli_reason(completed.stdout, completed.stderr)}",
+            cli_api_status(completed.stdout),
         )
     content = parsed.get("result")
     if not isinstance(content, str) or not content.strip():

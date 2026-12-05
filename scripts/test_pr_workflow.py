@@ -108,14 +108,15 @@ GUARDED_WRITE = re.compile(
 def test_the_write_flag_appears_once_in_the_guarded_publish_branch(
     workflow: dict[Any, Any], workflow_text: str
 ) -> None:
-    assert workflow_text.count("--write") == 2, (
-        "the write flag belongs to exactly two invocations: the guarded publish step "
-        "and the hold, which never runs on a manual run"
+    assert workflow_text.count("--write") == 3, (
+        "the write flag belongs to exactly three invocations: the guarded publish step, "
+        "and the hold and the review:rerun removal, which never run on a manual run"
     )
     for name, job in jobs_of(workflow).items():
         for step in steps_of(job):
             if "--write" in str(step.get("run", "")):
                 assert name in {"publish", "hold"}, f"job {name!r} must not write"
+                assert name == "hold" or "WRITE" in step["run"] or "'labeled'" in step["if"]
     assert normalize(job_named(workflow, "hold").get("if")) == HOLD_CONDITION, (
         "the hold writes unguarded, so it must never run on workflow_dispatch"
     )
