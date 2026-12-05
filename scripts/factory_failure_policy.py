@@ -7,6 +7,10 @@ annotation starting with ``RUN FAILED`` (``agent_run_report.py`` prints it),
 otherwise the job's first error annotation. Numbers, SHAs, URLs and ``#<n>`` become placeholders,
 so two runs failing the same way share a signature and one issue.
 
+A pr-review run that failed only because ``pr_publish.py --fail-on-unavailable``
+exited 8 after a provider limit (HTTP 429 or 529) files nothing: its pull request
+already carries ``review:unavailable`` and ``needs-review``.
+
 ``plan`` decides the one write for a run: a comment on the open issue with the
 signature's marker, or a new issue. ``scripts/factory_failure.py`` fetches the
 facts and applies the plan; see ADR-0016 and docs/agents/triage-labels.md.
@@ -36,7 +40,9 @@ from factory_handoff import (
     read_markers,
     workflow_path,
 )
+from pr_cli import EXIT_REVIEW_UNAVAILABLE
 from pr_comment import fenced_block
+from pr_publish import PROVIDER_LIMIT_PREFIX
 
 LABEL = "factory-failure"
 LABEL_COLOR = "b60205"
@@ -59,7 +65,11 @@ WATCHED_WORKFLOWS = tuple(
     )
 )
 IMPLEMENTER = workflow_path(IMPLEMENTER_WORKFLOW)
+REVIEW = workflow_path(REVIEW_WORKFLOW)
 FAILED_CONCLUSIONS = ("failure", "timed_out")
+# GitHub's own annotation for the publish step's exit code.
+REVIEW_UNAVAILABLE_EXIT = f"Process completed with exit code {EXIT_REVIEW_UNAVAILABLE}."
+REVIEW_LIMITED = "the review was unavailable because of a provider limit; nothing is broken"
 
 MAX_REASON = 200
 NO_REASON = "(no error annotation)"
@@ -114,6 +124,29 @@ def failure_reason(annotations: list[dict]) -> str:
             "",
         )
     return chosen.splitlines()[0] if chosen else ""
+
+
+def review_limited(path: str, jobs: list[dict], annotations: list[dict]) -> bool:
+    """True when a pr-review run failed only because the provider was at its limit.
+
+    The run's one failed job is the first failed one, whose ``annotations``
+    these are. Each of its error annotations must be the provider-limit line
+    ``pr_publish.py`` prints or GitHub's line for its exit 8, and the
+    provider-limit line must be among them: any other error is filed.
+    """
+    if path != REVIEW:
+        return False
+    if len([job for job in jobs if job.get("conclusion") in FAILED_CONCLUSIONS]) != 1:
+        return False
+    errors = [
+        str(a.get("message") or "").strip()
+        for a in annotations
+        if a.get("annotation_level") == "failure"
+    ]
+    return any(error.startswith(PROVIDER_LIMIT_PREFIX) for error in errors) and all(
+        error.startswith(PROVIDER_LIMIT_PREFIX) or error == REVIEW_UNAVAILABLE_EXIT
+        for error in errors
+    )
 
 
 def signature(path: str, job: str, step: str, reason: str) -> dict:
@@ -226,7 +259,8 @@ def plan(
 ) -> dict:
     """The one write for a failed run, or why there is none.
 
-    ``failure`` holds ``job``, ``step`` and the raw ``reason``. ``open_issue``,
+    ``failure`` holds ``job``, ``step`` and the raw ``reason``, and
+    ``review_limited`` (see ``review_limited``) when it is true. ``open_issue``,
     ``closed_issue`` come from ``find_issues``; ``open_issue`` and
     ``fix_issue`` (the issue a fix-related implementer run works on) carry
     ``comments`` as ``{author, body}``. ``date`` is the day shown in a comment.
@@ -240,6 +274,9 @@ def plan(
         "action": None,
     }
     if planned["skip_reason"] is not None:
+        return planned
+    if failure.get("review_limited") is True:
+        planned["skip_reason"] = REVIEW_LIMITED
         return planned
     record = run_record(run)
     target = None

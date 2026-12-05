@@ -138,7 +138,9 @@ On the pull request:
   unavailable; `pending` means a draft.
 
 The review only advises: `concerns` or `block` never blocks your merge, only
-a missing or unavailable review does. On a same-repository
+a missing or unavailable review does. When a verdict went stale without a new
+commit, say after you fixed the body, add `review:rerun`: the head is reviewed
+again and the label comes off. On a same-repository
 `agent/<name>` pull request with `review:concerns` or `review:block`,
 Rework starts by itself. Each round posts one comment that lists every finding
 as fixed or declined, and its push is reviewed again. Rework is over at a

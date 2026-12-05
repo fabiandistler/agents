@@ -19,7 +19,7 @@ setup() {
   mkdir -p "$scripts" "$BATS_TEST_TMPDIR/bin"
   cp "$REPO_ROOT/scripts/factory-repo-setup.sh" "$REPO_ROOT/scripts/factory_repo_setup.py" \
     "$REPO_ROOT/scripts/issue_triage_policy.py" "$REPO_ROOT/scripts/factory_handoff.py" \
-    "$scripts/"
+    "$REPO_ROOT/scripts/pr_labels.py" "$scripts/"
   cat >"$scripts/factory_onboarding_check.py" <<'PY'
 import os, sys
 print(f"check argv={' '.join(sys.argv[1:])} token={os.environ.get('GH_TOKEN', '')}")
@@ -62,8 +62,9 @@ SH
   export GH_VISIBILITY=private GH_LABELS="" GH_SECRETS="" GH_ALLOWED_ACTIONS=all
 }
 
-# The labels the wizard must create: the state labels and the categories.
-ALL_LABELS=$'needs-triage\nneeds-info\nready-for-agent\nready-for-human\nwontfix\nbug\nenhancement'
+# The labels the wizard must create: the state labels, the categories and the
+# pull request's review:rerun.
+ALL_LABELS=$'needs-triage\nneeds-info\nready-for-agent\nready-for-human\nwontfix\nbug\nenhancement\nreview:rerun'
 FULL_SELECTED='{"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":["fabiandistler/agents/.github/workflows/*","actions/checkout@*","actions/setup-python@*","actions/upload-artifact@*","actions/download-artifact@*","anthropics/claude-code-action@*"]}'
 
 # The gh calls that change something.

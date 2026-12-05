@@ -20,7 +20,7 @@ governs; the replacement ADR or current record is named).
 | [0008](0008-fork-improve-codebase.md) | Accepted (2026-10-13); A/B gate passed | Fork `improve-codebase` into the catalogue instead of patching the vendored command. |
 | [0009](0009-fork-pr-description.md) | Superseded (2026-10-20); amended same day | Fork `pr-description` instead of patching `pr`. The skill was removed; Pocock's `pr` is vendored again. |
 | [0010](0010-claude-marketplace-hybrid.md) | Accepted (2026-10-22); amended for `secret-guard`; supersedes [0004](0004-distribution-channels-per-surface.md) in part | `claude` gets plugins from the marketplace only; `codex` and `opencode` keep `install.sh`. |
-| [0011](0011-pr-review-merge-exception.md) | Accepted (2026-10-28); amended 2026-11-07 (decisions A–D), 2026-11-11 (five required checks) and 2026-11-15 (low set, label write order); inert until `PR_AUTO_MERGE=true` | One model-free CI publisher may enable native auto-merge for gated docs-only PRs; interactive agents still never merge. |
+| [0011](0011-pr-review-merge-exception.md) | Accepted (2026-10-28); amended 2026-11-07 (decisions A–D), 2026-11-11 (five required checks) and 2026-11-15 (low set, label write order); inert until `PR_AUTO_MERGE=true`; low set superseded in part (2026-12-05) by [0025](0025-small-skill-edits-low-risk.md) | One model-free CI publisher may enable native auto-merge for gated low-risk PRs; interactive agents still never merge. |
 | [0012](0012-pr-review-on-claude-subscription.md) | Accepted (2026-11-09); superseded in part (2026-11-26) by [0023](0023-pr-review-reads-the-base-tree.md) and (2026-12-05, the default model) by [0024](0024-review-rework-retro-on-opus.md) | The PR review runs `claude -p` on the maintainer's Claude subscription instead of OpenCode Zen. The tool-less call in an empty directory no longer stands. |
 | [0013](0013-automated-issue-triage.md) | Accepted (2026-11-10) | New issues by collaborators get an automated triage comment; the bot sets only `needs-info`, the maintainer every other state. |
 | [0014](0014-agent-runs-in-github-actions.md) | Accepted (2026-11-10); reason for keeping `repo-maintenance` out verified 2026-11-20 | The implementer and the skill audit run in GitHub Actions through `claude-code-action` with the Claude GitHub App token, not as Claude Code scheduled tasks. |
@@ -34,7 +34,9 @@ governs; the replacement ADR or current record is named).
 | [0022](0022-improve-skill-command.md) | Accepted (2026-11-26) | `improve-skill` refactors one skill against slop signals owned by the skill; a rule inventory checks the rewrite by default, a `skill-creator` behavior diff on request. |
 | [0023](0023-pr-review-reads-the-base-tree.md) | Accepted (2026-11-26) | The PR review model reads a checkout of the base commit with Read, Grep and Glob, to find unchanged files that still state a changed rule. Partly supersedes 0012. |
 | [0024](0024-review-rework-retro-on-opus.md) | Accepted (2026-12-05) | The PR review, Rework and Retro default to `opus`, the implementer's model; triage and skill audit stay on `sonnet`. Partly supersedes 0012, 0015 and 0017. |
+| [0025](0025-small-skill-edits-low-risk.md) | Accepted (2026-12-05) | A pull request of at most 20 lines that changes only low-set files and the Markdown of skills outside `.github/protected-skills.txt`, with no `SKILL.md` frontmatter change, is low risk. Partly supersedes 0011. |
 | [0026](0026-rework-serves-all-agent-branches.md) | Accepted (2026-12-05) | Rework serves every same-repository `agent/<name>` pull request; only `agent/issue-<n>` reads an issue. Partly supersedes 0015. |
+| [0027](0027-review-rerun-label.md) | Accepted (2026-12-05) | A person adding `review:rerun` re-runs the PR review of the current head as a push would; `publish` takes the label off. A rerun of a reworked head starts no second Rework round. |
 | [0028](0028-triage-ready-for-human-only-when-binding.md) | Accepted (2026-12-05) | Triage recommends `ready-for-human` only for access, manual testing, another repository or a step the implementer may not take; an expensive open decision is `needs-info`, a reversible one `ready-for-agent`. Partly supersedes 0021. |
 
 ## Supersession
@@ -45,6 +47,9 @@ governs; the replacement ADR or current record is named).
 - **0009:** superseded. The catalogue ships no PR-description skill; the
   decision text is kept as history. The current position is recorded in
   [`.out-of-scope/pr-description-skill.md`](../../.out-of-scope/pr-description-skill.md).
+- **0011 ↔ 0025:** 0025 widens 0011's low set: a small edit to the Markdown of
+  a skill that `.github/protected-skills.txt` does not name is low risk too.
+  The gates, the publisher and the rest of 0011 stand.
 - **0012 ↔ 0023:** 0023 supersedes 0012's tool-less call in an empty
   temporary directory: the review model reads a base checkout with Read, Grep
   and Glob under `--restricted`. The subscription transport and the rest of

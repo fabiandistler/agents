@@ -94,7 +94,7 @@ docs drifts from it; per-agent behaviour is in [`docs/install.md`](docs/install.
 | Flag | Default | Effect |
 |---|---|---|
 | `--target=claude\|codex\|opencode\|all\|detected` | required for installs | Which agent's skill directory to link into (`claude`: none, only `--instructions`, the guard plugins and cleanup of old links; `detected`: every agent whose command or config directory exists). `--update` rejects it; the targetless `--uninstall --git-hook` removes only the Git hooks |
-| `--category=<name>[,<name>...]` | all | Restrict to categories: `architecture`, `refactoring`, `ai-ml`, `workflow`, `communication`, `personal` (not Claude: install only some plugins instead) |
+| `--category=<name>[,<name>...]` | all | Restrict to these [categories](docs/skill-conventions.md#conventions-for-skill-authors) (not Claude: install only some plugins instead) |
 | `--env=coding\|chat\|all` | `all` | Restrict by each skill's `environments:` field — coding agent vs chat app (not Claude) |
 | `--instructions` | off | Compose always-on rules and pointers, install on-demand files, and add Claude's `uv init` context hook |
 | `--merge-guard` | off | Also install the PR merge guard hook (Codex, opencode; for Claude the `merge-guard` plugin, through the `claude` CLI) |

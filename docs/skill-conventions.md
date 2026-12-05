@@ -26,7 +26,9 @@ How and why: *Router members* under
   - `category` — one of `architecture`, `refactoring`,
     `ai-ml`, `workflow`, `communication`, `personal` (the fixed list in
     `scripts/catalogue.py`; `scripts/quick_validate.py` mirrors it so the
-    validator also works on skills outside this repo). Determines the
+    validator also works on skills outside this repo, and `install.sh` so
+    linking needs no `python3`; `scripts/test_doc_lists.py` keeps the three
+    and this list in step). Determines the
     catalogue section, the `install.sh --category` subset, and which plugin
     bundles the skill.
   - `description` — single paragraph; the first sentence becomes the
@@ -111,9 +113,10 @@ How and why: *Router members* under
   `test/precommit_new_smells_hook.bats` pins its entry and `files:` filter) and
   two pre-push hooks that run
   `scripts/check_all.sh --skip prek,mermaid,bats` and
-  `scripts/check_all.sh --only bats`; set `PYTHON=` to a 3.11+ interpreter, or
-  the push stops with exit 4. `PYTHON` alone is enough, with no `PATH`
-  change. The bats hook runs only when a pushed file is one the suites read
+  `scripts/check_all.sh --only bats`; they need a 3.11+ interpreter, which
+  `check_all.sh` finds on `PATH` (`python3`, then `python3.14` down to
+  `python3.11`, then `uv python find`) unless `PYTHON` names one, or the push
+  stops with exit 4. The bats hook runs only when a pushed file is one the suites read
   (its `files:` filter, pinned by `test/precommit_bats_filter.bats`); a suite
   that reads a new checkout path widens that filter. CI runs the full suite on every push.
 - Shell scripts are tested with Bats: one `test/<script>.bats` suite per

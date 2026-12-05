@@ -24,6 +24,7 @@ from typing import TextIO
 
 from factory_handoff import STATE_LABELS
 from issue_triage_policy import CATEGORIES
+from pr_labels import RERUN
 
 # The factory's reusable workflows and the actions they run
 # (docs/agents/factory-onboarding.md, "Manual steps"; pr-review-runbook.md,
@@ -41,8 +42,8 @@ USAGE = "usage: factory_repo_setup.py {labels|missing-patterns|allowlist-body}\n
 
 
 def required_labels() -> tuple[str, ...]:
-    """The state labels of the triage, then the issue categories."""
-    return STATE_LABELS + CATEGORIES
+    """The triage's state labels, the issue categories, then `review:rerun` (ADR-0027)."""
+    return STATE_LABELS + CATEGORIES + (RERUN,)
 
 
 def missing_patterns(selected: dict) -> list[str]:

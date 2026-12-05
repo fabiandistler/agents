@@ -1,0 +1,13 @@
+# Skills whose small edits stay medium risk and need the maintainer's merge
+# (docs/adr/0025-small-skill-edits-low-risk.md). One skill directory name per
+# line; `#` starts a comment. The PR risk policy reads this file from the base
+# commit, never from the pull request, and treats an unreadable list as
+# "every skill protected". scripts/check_protected_skills.py fails when a name
+# has no skills/<name>/SKILL.md. Protection is per directory: a router's
+# members are separate skills and need their own line.
+documentation
+html-artifacts
+problem-first-explanation
+refactoring
+tldr
+was

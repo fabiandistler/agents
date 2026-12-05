@@ -260,3 +260,67 @@ def test_help_exits_zero(capsys):
 def test_a_missing_token_exits_five(monkeypatch, capsys):
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     assert factory_failure.main(["--repo", REPO, "--run-id", "1"]) == pr_cli.EXIT_MISSING_TOKEN
+
+
+# --- pr-review at a provider limit ------------------------------------------------
+
+REVIEW_JOBS = {
+    "total_count": 4,
+    "jobs": [
+        {"id": 1, "name": "pr-review / assess", "conclusion": "success", "steps": []},
+        {"id": 2, "name": "pr-review / review", "conclusion": "success", "steps": []},
+        {"id": 3, "name": "pr-review / hold", "conclusion": "success", "steps": []},
+        {
+            "id": JOB_ID,
+            "name": "pr-review / publish",
+            "conclusion": "failure",
+            "steps": [{"name": "Publish the assessment", "conclusion": "failure"}],
+        },
+    ],
+}
+EXIT_8 = {"annotation_level": "failure", "message": "Process completed with exit code 8."}
+LIMIT = {
+    "annotation_level": "failure",
+    "message": (
+        f"{policy.PROVIDER_LIMIT_PREFIX} (HTTP 429); re-run the review after the limit resets"
+    ),
+}
+
+
+def review_client(annotations: list[dict]) -> FakeClient:
+    client = FakeClient(run=api_run(path=".github/workflows/pr-review.yml", name="pr-review"))
+    client.routes[JOBS_PATH] = REVIEW_JOBS
+    client.routes[ANNOTATIONS_PATH] = annotations
+    return client
+
+
+def test_a_review_at_a_provider_limit_files_no_issue(monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    client = review_client([LIMIT, EXIT_8])
+    assert run_main(client, "--write") == pr_cli.EXIT_OK
+    planned = json.loads(capsys.readouterr().out)
+    assert (planned["action"], planned["written"]) == (None, False)
+    assert planned["skip_reason"] == policy.REVIEW_LIMITED
+    assert client.writes == []
+    assert all(path != ISSUES_PATH for path, _ in client.gets)
+
+
+@pytest.mark.parametrize(
+    "annotations",
+    [
+        [EXIT_8],
+        [{"annotation_level": "failure", "message": "Process completed with exit code 4."}],
+        [LIMIT, {"annotation_level": "failure", "message": "HTTP 403 on labels"}, EXIT_8],
+    ],
+    ids=["unavailable-without-limit", "fetch-failed", "another-error"],
+)
+def test_any_other_publish_failure_still_files_an_issue(monkeypatch, capsys, annotations):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    client = review_client(annotations)
+    assert run_main(client, "--write") == pr_cli.EXIT_OK
+    planned = json.loads(capsys.readouterr().out)
+    assert planned["action"]["kind"] == "create_issue"
+    assert (
+        planned["action"]["title"] == "pr-review: pr-review / publish/Publish the assessment failed"
+    )
+    assert ("POST", ISSUES_PATH) in [(method, path) for method, path, _ in client.writes]
