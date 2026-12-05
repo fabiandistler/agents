@@ -6,15 +6,29 @@ own, and what else the catalogue installs next to them. Installing is in
 
 ## Auto skills
 
-Skills fire on their description. Most skills are model-triggered: the
-agent reads the one-paragraph `description` in every `SKILL.md` and loads the
-body when a request matches. You do not name them.
+You want the agent to follow a method when a task calls for it, without
+naming the method each time. Most skills are model-triggered: the agent reads
+the one-paragraph `description` in every `SKILL.md` and loads the body when a
+request matches. You do not name them.
+
+## Plugins and the plugin namespace
+
+The catalogue reaches Claude Code, claude.ai and Cowork as plugins from a
+marketplace, not as linked skill directories. Each category ships as one
+[plugin](../GLOSSARY.md#plugin) named after it, so installing `architecture`
+brings its skills and its subagents. Two plugins may ship the same name, so
+Claude puts the plugin namespace in front of what a plugin ships:
+`/workflow:repo-status` is the `repo-status` command skill from the `workflow`
+plugin, and `architecture:coupling-analyst` is a subagent. Codex CLI and
+opencode link the skill directories instead and use no namespace. The command
+names below and the [subagents](#subagents) carry it.
 
 ## Command skills
 
-Command skills are invoked explicitly. Skills marked `activation: command`
-are user-invoked only and install as commands. In Claude Code they carry the
-plugin namespace:
+Some methods should run only when you ask: a release, a status sweep, a
+rewrite of your own text. Skills marked `activation: command` are user-invoked
+only and install as commands. In Claude Code they carry the
+[plugin namespace](#plugins-and-the-plugin-namespace):
 
 - `/refactoring:improve-codebase`
 - `/refactoring:improve-skill`
@@ -42,6 +56,21 @@ situation, not for a member: the router loads and reads the member itself. A
 member has no registered name of its own, so do not expect `/architecture:ddd`;
 on Claude the registered entry is the router.
 
+## Subagents
+
+A broad sweep (every open PR, every file of a module) floods the main
+agent's context with output it reads once, and a task that should only read
+is safer without a write tool. A subagent is a separate agent the main agent
+hands one sub-task to: it runs in its own context with the tools its
+definition lists and returns only its report. The `architecture` and
+`workflow` plugins ship subagents in `plugins/<category>/agents/`.
+
+In Claude Code the agent picks one by its namespaced name, such as
+`architecture:coupling-analyst` for a read-only coupling analysis.
+`install.sh` renders the same definitions for Codex CLI (`~/.codex/agents/`)
+and opencode (`~/.config/opencode/agents/`) under their bare names. How the
+tools map: [OpenCode subagents](install.md#opencode-subagents).
+
 ## Shared instructions
 
 Shared rules are separate from skills. Skills are capabilities loaded on
@@ -56,6 +85,11 @@ supplies the Python baseline before `uv init`. Content outside the managed
 markers is never touched.
 
 ## Guards
+
+An instruction asks the agent; it cannot stop a tool call the agent decides
+to make anyway. Agents run under your GitHub account, so branch protection
+does not stop them from merging their own pull requests. A guard is a
+model-free pre-tool hook that blocks one kind of call before it runs.
 
 Only the human merges. No interactive agent merges a pull request or
 enables auto-merge. A pre-tool hook blocks both: the `merge-guard` plugin in
