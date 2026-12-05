@@ -50,7 +50,7 @@ flowchart TD
     pr --> review["pr-review: risk and review labels,<br/>sticky comment, pr-review/verdict"]
     review -->|"concerns or block"| rework["Rework round, at most 2"]
     rework -->|push| review
-    rework -->|"after round 2"| human["Issue set to ready-for-human"]
+    rework -->|"after round 2"| human["Handoff comment; issue,<br/>if any, set to ready-for-human"]
     review --> merge([You merge])
     failed["A factory run fails"] --> fix["Fix task files a factory-failure issue"]
     fix --> decide

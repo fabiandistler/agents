@@ -31,12 +31,9 @@ same-repository branch.
   request's title and body as its context. At the cap the hand-off comment
   alone ends Rework: the pull request keeps `publish`'s `needs-review`, and no
   issue state label goes on a pull request. The red stop rule sets no label.
-- The model job checks the gate's branch again before it checks out, prompts
-  and pushes.
 
-The implementer's `branch_prefix`: Rework reads an issue only from
-`agent/issue-<n>`. A prefix under `agent/` gets Rework without the issue; one
-outside it gets none.
+The implementer's `branch_prefix`: a prefix under `agent/` other than
+`agent/issue-` gets Rework without the issue; one outside `agent/`, none.
 
 ## Considered options
 
@@ -60,3 +57,7 @@ outside it gets none.
   findings to Rework.
 - More pull requests share one working rework run, so more reviews stop at
   capacity; a manual run retries.
+- CodeQL flags the model job's checkout of the gate's branch, which it checks
+  again first (`untrusted-checkout`). Only writers push same-repository
+  branches, and their `pull_request` runs hold the secrets already: the risk
+  ADR-0015 accepted.
