@@ -50,5 +50,7 @@ scripts/hooks/check-file-tokens.sh linguist-vendored
 
 # Written by scripts/build_manifest.py.
 skills.json linguist-generated
+# Written by scripts/check_doc_urls.py --write.
+docs/urls.txt linguist-generated
 # Written by scripts/build_project_claude.py (each carries its managed-by marker).
 .claude/rules/agents-*.md linguist-generated
