@@ -143,8 +143,8 @@ How and why: *Router members* under
   `skills/<router>/members/<name>` and the generated member table, and the
   category plugin contains only the router. CI enforces this with
   `python3 scripts/check_plugins.py`.
-- Fast loop for a docs or plugin change:
-  `scripts/check_all.sh --only docs,plugins`; `--list` shows every check name.
+- Fast loop for a docs or plugin change: see
+  [Run checks](contributing.md#run-checks); `--list` shows every check name.
 - A reference file over 100 lines carries a `## Contents` heading with
   section links within its first 20 lines, so a partial read still shows its
   scope. CI enforces this with `python3 scripts/check_reference_tocs.py`.
@@ -170,6 +170,12 @@ How and why: *Router members* under
   every relative Markdown link exists relative to the linking file — code
   spans and fenced commands included. CI enforces this with
   `python3 scripts/check_skill_paths.py`.
+- Every relative link and `#anchor` in `README.md`, `AGENTS.md`,
+  `GLOSSARY.md`, `MAINTENANCE.md` and `docs/**/*.md` resolves, to a file that
+  exists and a heading GitHub slugs to that anchor. Before renaming a heading
+  that other pages link to, keep its old anchor as `<a id="old-anchor"></a>`
+  above the new heading, so links from outside the repository keep working. CI
+  enforces this with `python3 scripts/check_doc_links.py`.
 - A GitHub step an agent executes names the operation (list open issues,
   read an issue with comments, create a PR), then uses this canonical
   sentence, keeping the `gh` command as the fallback for agents without the
