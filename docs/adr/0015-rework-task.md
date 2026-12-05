@@ -10,7 +10,9 @@ Actions with the Claude GitHub App token) and leaves
 merges and never enables auto-merge.
 
 Superseded in part (2026-12-05) by
-[ADR-0024](0024-review-rework-retro-on-opus.md): the default model is `opus`.
+[ADR-0024](0024-review-rework-retro-on-opus.md): the default model is `opus`;
+and by [ADR-0026](0026-rework-serves-all-agent-branches.md): the scope is every
+same-repository `agent/` branch, with no author check.
 
 Amended 2026-11-14: the gate holds `pull-requests: write`, not `read`. The
 first live run (rework run 43613599819, pull request #835) failed with 403 on
@@ -68,7 +70,8 @@ other rework run is working (the implementer's capacity ordering, now
 `scripts/agent_run_capacity.py`). Every stop writes nothing. A manual run
 reads the latest successful review run of the live head that still holds a
 `pr-review` artifact: a run started by a label event skips the review and
-uploads none, and a failed run would only stop the gate.
+uploads none (since [ADR-0027](0027-review-rerun-label.md), except
+`review:rerun`, which reviews), and a failed run would only stop the gate.
 
 **Counter.** Before the model job starts, the gate posts
 `<!-- rework-round:<k> head:<sha> -->` on the pull request with

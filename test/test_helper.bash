@@ -7,7 +7,9 @@ load 'bats/bats-assert/load'
 
 # shellcheck disable=SC2034 # used by the suites that load this file
 REPO_ROOT="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
-PYTHON="${PYTHON:-python3}"
+# shellcheck source=scripts/require_python.sh
+. "$REPO_ROOT/scripts/require_python.sh"
+PYTHON="$(resolve_python)"
 
 common_setup() {
   set -o pipefail

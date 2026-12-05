@@ -131,6 +131,49 @@ def test_an_unavailable_review_is_published_and_then_fails_the_run(
     assert "--fail-on-unavailable" in stderr
 
 
+@pytest.mark.parametrize("status", [429, 529])
+def test_a_provider_limit_adds_the_annotation_the_fix_task_skips(
+    tmp_path, in_actions, assert_exit_cause, status
+):
+    fake = FakeGitHub(["abc1234", "abc1234"])
+    review = {**UNAVAILABLE, "provider_status": status}
+    arguments = [*args_with_review(tmp_path, **review), "--write", "--fail-on-unavailable"]
+
+    code = pr_publish.main(arguments, client=fake)
+
+    _, stderr = assert_exit_cause(code, pr_cli.EXIT_REVIEW_UNAVAILABLE)
+    annotations = [line for line in stderr.splitlines() if line.startswith("::error::")]
+    assert annotations == [
+        (
+            f"::error::{pr_publish.PROVIDER_LIMIT_PREFIX} (HTTP {status});"
+            " re-run the review after the limit resets"
+        )
+    ]
+
+
+@pytest.mark.parametrize("status", [None, 401, 500])
+def test_any_other_unavailable_review_prints_no_annotation(
+    tmp_path, in_actions, assert_exit_cause, status
+):
+    fake = FakeGitHub(["abc1234", "abc1234"])
+    review = {**UNAVAILABLE, "provider_status": status}
+    arguments = [*args_with_review(tmp_path, **review), "--write", "--fail-on-unavailable"]
+
+    code = pr_publish.main(arguments, client=fake)
+
+    _, stderr = assert_exit_cause(code, pr_cli.EXIT_REVIEW_UNAVAILABLE)
+    assert "::error::" not in stderr
+
+
+def test_a_non_integer_provider_status_is_bad_input(tmp_path, in_actions):
+    fake = FakeGitHub(["abc1234", "abc1234"])
+    review = {**UNAVAILABLE, "provider_status": "429"}
+    arguments = [*args_with_review(tmp_path, **review), "--write", "--fail-on-unavailable"]
+
+    assert pr_publish.main(arguments, client=fake) == pr_cli.EXIT_BAD_INPUT
+    assert write_calls(fake) == []
+
+
 def test_without_the_flag_an_unavailable_review_stays_green(tmp_path, in_actions):
     fake = FakeGitHub(["abc1234", "abc1234"])
     arguments = [*args_with_review(tmp_path, **UNAVAILABLE), "--write"]

@@ -34,7 +34,6 @@ Related pages:
 - [Setup](#setup)
 - [Rollout](#rollout)
 - [Dry run](#dry-run)
-- [Linked issues](#linked-issues)
 - [Manual re-run](#manual-re-run)
 - [Model change](#model-change)
 - [Quota and cost](#quota-and-cost)
@@ -45,7 +44,8 @@ Related pages:
 
 The workflow triggers on `pull_request_target` (`opened`, `synchronize`,
 `reopened`, `ready_for_review`, `labeled`) and on a manual `workflow_dispatch`
-with a pull request number and `dry_run` (default `true`). From 2026-12-02
+with a pull request number and `dry_run` (default `true`). A `labeled` event
+reviews only for [`review:rerun`](#manual-re-run). From 2026-12-02
 the `pull_request_target` trigger runs only with the event policy of
 [setup step 8](#setup).
 
@@ -89,8 +89,9 @@ the `pull_request_target` trigger runs only with the event policy of
   `publish` assigns them and adds `needs-review`. A draft gets neither the
   request nor the assignment; the `ready_for_review` run asks for them.
 - **Concurrency.** One group per pull request; a new push cancels the run for
-  the old head. Each label event has its own group, so it never cancels a
-  review run. The group is defined in `factory-pr-review.yml` only; a caller
+  the old head. Each label event has its own group, so neither a
+  `do-not-merge` hold nor a `review:rerun` run cancels a push review, or is
+  cancelled by one. The group is defined in `factory-pr-review.yml` only; a caller
   defines none, because a group shared with the called workflow would cancel
   the caller.
 
@@ -167,8 +168,9 @@ All settings live under the repository's **Settings** tab.
 3. **Auto-merge switch.** *Variables*: `PR_AUTO_MERGE`. Leave it unset until
    step 5 of the [rollout](#rollout). Any value but `true` keeps auto-merge
    off.
-4. **Labels.** Nothing to create: `publish` creates its ten labels on first
-   use and leaves existing ones as they are.
+4. **Labels.** `publish` creates its ten labels on first use and leaves
+   existing ones as they are. Create `review:rerun` once:
+   `gh api repos/fabiandistler/agents/labels -f name=review:rerun`.
 5. **Repository settings.** *General → Pull Requests*: **Allow auto-merge**
    on, **Automatically delete head branches** on (`delete_branch_on_merge`).
    On 2026-11-07 both were on. Check with
@@ -258,18 +260,11 @@ fresh data and plans exactly what a write run would, then writes nothing.
   the auto-merge state and the planned labels;
 - the pull request has no new labels or comments.
 
-## Linked issues
-
-`pr_github.py --linked-issues` adds up to three same-repository issues the
-pull request body closes (`Closes #n`) to the context, as the field
-`linked_issues`. `pr_review.py` renders them after the diff and the base file
-contents, in the room the
-capped payload leaves, without marking the review partial; only issues by an
-owner, member or collaborator show their text. Fields, caps, failure handling
-and framing: [pr-review-linked-issues.md](pr-review-linked-issues.md).
-
 ## Manual re-run
 
+- **Fresh review of the same head,** such as after fixing the body: add
+  `review:rerun`. It runs as a push would, and `publish` takes the label off;
+  add it again to repeat ([ADR-0027](../adr/0027-review-rerun-label.md)).
 - **Fresh review after a model or prompt change:** dispatch as above with
   `"dry_run": "false"`. It writes exactly what a pull request event would.
 - **Same run again** (a red job after a transient failure):
@@ -311,7 +306,7 @@ pin loses its exact version. First rerun the ADR-0013 sandbox check.
 ## Quota and cost
 
 - One review job makes one `claude -p` call of up to 10 turns, 600 seconds.
-  Label events, drafts and forks make none. The input is capped:
+  Other label events, drafts and forks make none. The input is capped:
 
   | Cap | Limit | Effect |
   |---|---|---|
@@ -362,7 +357,7 @@ ruleset, or merges wait.
   (`scripts/pr_merge_guard.py`, `merge-guard` plugin) is unchanged and blocks
   agents from merging and from enabling auto-merge.
 - **No `unlabeled` trigger.** Removing `do-not-merge` re-arms nothing until
-  the next push or a dispatch with `"dry_run": "false"`.
+  the next push, a `review:rerun` label or a dispatch with `"dry_run": "false"`.
 - **Small race.** `do-not-merge` added between the final re-fetch and the
   enable write leaves auto-merge on until the `labeled` run of `hold`
   disables it moments later.

@@ -9,8 +9,8 @@ pull request, its linked issue and its comments, and applies
 ``rework_policy.decide``. On `proceed` it
 also checks that no other rework run is working, then writes the findings file
 the model job receives and posts the round marker. On `handoff` it swaps the
-issue to `ready-for-human`, then comments on the pull request. A stop writes
-nothing, and neither does a run without `--write`.
+issue, if any (ADR-0026), to `ready-for-human`, then comments on the pull
+request. A stop writes nothing, and neither does a run without `--write`.
 
 Runs with the workflow's GITHUB_TOKEN. Standard library only. Prints one JSON
 object; errors name the API call and status, never pull request or issue text.
@@ -26,7 +26,7 @@ from pathlib import Path
 
 import rework_policy
 from agent_run_capacity import runs_working_ahead
-from factory_handoff import REVIEW_WORKFLOW, REWORK_WORKFLOW, agent_branch
+from factory_handoff import REVIEW_WORKFLOW, REWORK_WORKFLOW
 from implementer_claim import swap_to_human
 from pr_github import comment_entry
 from pr_github_client import (
@@ -53,12 +53,12 @@ EXIT_FAILED = 1
 EXIT_USAGE = 2
 
 HELP_EPILOG = """\
-stdout: locate {"run_id"}; decide {"action", "reason", "pull_request", "issue", "round"}.
+stdout: locate {"run_id"}; decide {"action", "reason", "pull_request", "issue", "branch", "round"}.
 decide actions: proceed (with --write: findings file written, marker posted),
-  handoff (with --write: ready-for-human, then the comment), stop (no write).
+  handoff (with --write: ready-for-human on any issue, then the comment), stop (no write).
 Without --write decide plans only and writes nothing, not even the findings file.
 A missing --review file is a stop: pr-review uploads none when it skips the review.
---outputs FILE appends the same fields as key=value lines (numbers and words only).
+--outputs FILE appends the same fields as key=value lines (numbers, words, branch names).
 exit codes: 0 decided; 1 GitHub API or artifact error; 2 usage error.
 env: GITHUB_TOKEN; GITHUB_RUN_ID (decide: the capacity check).
 
@@ -70,7 +70,7 @@ examples:
 
 
 def _uploaded_review(client: ReadClient, repo: str, run_id: int) -> bool:
-    """Whether the run still holds a `pr-review` artifact; a label-only run uploads none."""
+    """Whether the run still holds a `pr-review` artifact; a do-not-merge run uploads none."""
     path = f"/repos/{repo}/actions/runs/{run_id}/artifacts"
     listing = get_json(client, path, params={"name": REVIEW_ARTIFACT})
     artifacts = listing.get("artifacts") if isinstance(listing, dict) else None
@@ -87,8 +87,9 @@ def _uploaded_review(client: ReadClient, repo: str, run_id: int) -> bool:
 def locate_run(client: ReadClient, repo: str, pr: int) -> int:
     """The latest successful review run of the pull request's live head that uploaded a review.
 
-    A newer failed or cancelled run, or a run started by a label (which skips
-    the review), would only make the gate stop, so neither shadows the review.
+    A newer failed or cancelled run, or a run started by do-not-merge (which
+    skips the review), would only make the gate stop, so neither shadows the
+    review. A run started by `review:rerun` reviews and counts like a push's.
     """
     pull = get_json(client, f"/repos/{repo}/pulls/{pr}")
     head = pull.get("head") if isinstance(pull, dict) else None
@@ -162,8 +163,10 @@ def decide_rework(
     pr = review["number"] if decision.action != rework_policy.STOP else None
     if decision.action == rework_policy.HANDOFF and write:
         # Swap first: the comment's marker turns a rerun into a stop, so it may
-        # land only once the issue waits for a person.
-        swap_to_human(client, f"/repos/{repo}/issues/{decision.issue}")
+        # land only once the issue waits for a person. Without an issue the
+        # comment alone hands off; the pull request keeps publish's needs-review.
+        if decision.issue is not None:
+            swap_to_human(client, f"/repos/{repo}/issues/{decision.issue}")
         client.post(
             f"/repos/{repo}/issues/{pr}/comments",
             {"body": rework_policy.handoff_comment(decision.head_sha or "")},
@@ -175,8 +178,8 @@ def decide_rework(
         return rework_policy.Decision(rework_policy.STOP, "another rework run is working")
     if not write:
         return decision
-    if decision.issue is None:
-        raise ValueError("a proceed decision carries its issue number")
+    if decision.branch is None:
+        raise ValueError("a proceed decision carries its branch")
     round_number = decision.round or 0
     head_sha = decision.head_sha or ""
     findings_path.parent.mkdir(parents=True, exist_ok=True)
@@ -186,7 +189,7 @@ def decide_rework(
                 "repository": repo,
                 "pull_request": pr,
                 "issue": decision.issue,
-                "branch": agent_branch(decision.issue),
+                "branch": decision.branch,
                 "round": round_number,
                 "max_rounds": rework_policy.MAX_REWORK_ROUNDS,
                 "head_sha": head_sha,
@@ -212,6 +215,7 @@ def _report(decision: rework_policy.Decision, pr: int | None) -> dict:
         "reason": decision.reason,
         "pull_request": pr if decision.action != rework_policy.STOP else None,
         "issue": decision.issue,
+        "branch": decision.branch,
         "round": decision.round,
     }
 
@@ -238,7 +242,7 @@ def _repo(value: str) -> str:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Gate one rework round of an agent/issue-<n> pull request.",
+        description="Gate one rework round of an agent/<name> pull request.",
         epilog=HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

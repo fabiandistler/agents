@@ -124,7 +124,10 @@ way are in the [ADR index](adr/README.md).
 - **Plugin subagents** need YAML frontmatter with `name` matching the filename
   stem and a `description`. `install.sh` renders them into the Codex and
   opencode agent directories, and `build_project_claude.py` mirrors them into
-  `.claude/agents/`. Before merging a change to the
+  `.claude/agents/`. `scripts/check_plugins.py` pins the tool list of each
+  read-only agent in `READ_ONLY_AGENTS` (`review-decisions-classifier`: Read,
+  Grep, Glob and Bash, with no Write tool and no forge tool; it writes its
+  one answer file through a Bash heredoc). Before merging a change to the
   `review-decisions-classifier` prompt, run its hand-run eval in
   [`evals/review-decisions-classifier/`](evals/review-decisions-classifier/README.md).
 
@@ -167,8 +170,14 @@ A check whose tool is not installed is reported as `MISSING` and the script
 exits 3, so a skipped gate never reads as green. Its last lines name the
 missing tools and the command that installs each, because `git push` shows a
 failed pre-push hook only as `failed to push some refs`. The checks need Python 3.11 or
-later (CI uses 3.12); if `python3` on `PATH` is older, point `PYTHON=` at a
-newer interpreter. Setting `PYTHON` alone is enough: `check_all.sh` puts a
+later (CI uses 3.12). With `PYTHON` unset, `check_all.sh` takes the first 3.11+
+of `python3`, `python3.14`, `python3.13`, `python3.12`, `python3.11` on `PATH`,
+then the one `uv python find '>=3.11'` reports, so a host whose `python3` is
+older (RHEL 9: 3.9, with `python3.12` as a package) needs no setting; install the
+pinned tools with that interpreter's pip (`python3.12 -m pip install -r ...`,
+the command its `MISSING` lines print). A set `PYTHON` always wins, and with
+no 3.11+ found the run stops with exit 4 and a line that says so. That
+interpreter alone is enough: `check_all.sh` puts a
 temporary `python3` shim for it first on `PATH`, so the bare `python3` a
 test starts is the same interpreter, and its scripts directory last, so the
 zizmor and prek its pip installed are found. The mermaid check also needs Node.js
@@ -214,8 +223,8 @@ adds:
   file is one the suites read (its `files:` filter, pinned by
   `test/precommit_bats_filter.bats`). CI runs the full suite on every push.
 
-`new-smells` and the pre-push hooks need `PYTHON=` as above, or they stop with
-exit 4. Both pre-push hooks pass `--skip-passed`: they skip their checks when
+`new-smells` and the pre-push hooks find their interpreter as above, or stop
+with exit 4. Both pre-push hooks pass `--skip-passed`: they skip their checks when
 `check_all.sh` just passed them on the tree being pushed, as recorded in its
 pass stamp. `scripts/check_all.sh --help` states when a run writes the stamp
 and when the skip applies. CI never passes the flag.

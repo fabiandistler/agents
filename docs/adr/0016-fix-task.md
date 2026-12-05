@@ -48,6 +48,22 @@ and if it does, `github.actor` would file it twice. If it does not, that
 attempt is filed by a manual run. The job's dispatch runs in the group
 `fix-task-dispatch`, as the `follow-up` job's does (see Consequences).
 
+Amended 2026-12-05: a `pr-review` run red only because the provider was at
+its limit files nothing. With `fail_on_unavailable: true`, `publish` exits 8
+after it has published `review:unavailable`, so every usage-limit window
+(HTTP 429) filed or commented on an issue for a run in which nothing broke
+(repo-maintenance#254, dotfiles#137). `pr_review.py` now records the CLI's
+`api_error_status` as `provider_status` in the review artifact; for 429 or
+529, `publish` prints one `::error::REVIEW UNAVAILABLE: provider limit (HTTP
+<n>)` line before its exit 8. The Fix task skips the run only when it is a
+`pr-review` run with one failed job whose error annotations are that line and
+GitHub's `Process completed with exit code 8.`, and nothing else; any other
+error, a second failed job or exit 8 without the line is filed as before. It
+reads the annotation, not the log, through the same check-run annotations the
+signature uses, so it needs no new permission. The pull request's
+`review:unavailable` and `needs-review` are the human signal; nothing re-runs
+on its own.
+
 ## Context
 
 The factory workflows fail in two ways. The agent runs (`implementer`,

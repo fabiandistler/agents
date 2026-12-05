@@ -23,7 +23,8 @@ import yaml
 # scripts/catalogue.py, which build_manifest.py imports. They are restated
 # rather than imported so this validator keeps working on skills outside this
 # repo, where that tooling is not on the path. When the catalogue gains a
-# category, activation or target, update it here too.
+# category, activation or target, update it here too;
+# scripts/test_doc_lists.py fails until you do.
 ALLOWED_PROPERTIES = {
     # Agent Skills format
     "name",
