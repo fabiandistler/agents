@@ -5,7 +5,7 @@ activation: command
 disable-model-invocation: true
 environments: coding, chat
 argument-hint: "[yesterday | today | blockers | <topic>]"
-description: Generate a standup / status update from recent development activity — yesterday/today/blockers, turning rough notes or connected-tool activity into a shareable update.
+description: "Drafts a short standup or team status update (yesterday, today, blockers) from recent development activity or rough notes. Use when preparing a daily standup or short team update; not for leadership status (use stakeholder-update)."
 metadata:
   opencode/slash: "true"
   opencode/autoinvoke: "false"

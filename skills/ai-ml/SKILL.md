@@ -23,8 +23,8 @@ when_to_use: "Use even when no ML jargon is used: the chatbot makes things up or
 <!-- BEGIN generated:members -->
 | Sub-skill | When to use | Read before acting |
 |---|---|---|
-| llm-application-engineering | Engineers LLM applications: fixing bad output (prompting, RAG, finetuning), evals and LLM judges, agents and tools, guardrails, and production monitoring. | `members/llm-application-engineering/SKILL.md` |
-| ml-project-lifecycle | Guides a classical ML project — framing, baselines, model choice, missing data, deployment, retraining. | `members/ml-project-lifecycle/SKILL.md` |
+| llm-application-engineering | Engineers LLM applications and agents: diagnoses bad output, designs evals, guardrails and architecture, and sets up production monitoring. | `members/llm-application-engineering/SKILL.md` |
+| ml-project-lifecycle | Guides a classical ML project from framing to deployment and retraining. | `members/ml-project-lifecycle/SKILL.md` |
 <!-- END generated:members -->
 
 The table above is generated from `skills.json` by

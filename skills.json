@@ -32,7 +32,7 @@
     },
     {
       "name": "blue-team",
-      "summary": "Develops a raw early idea (tech decision, project pitch, LinkedIn thesis, personal choice) into a sharper version that holds up before its audience.",
+      "summary": "Develops a raw early idea into a sharper version that holds up before its audience.",
       "category": "communication",
       "path": "skills/blue-team/SKILL.md",
       "environments": [
@@ -159,7 +159,7 @@
     },
     {
       "name": "llm-application-engineering",
-      "summary": "Engineers LLM applications: fixing bad output (prompting, RAG, finetuning), evals and LLM judges, agents and tools, guardrails, and production monitoring.",
+      "summary": "Engineers LLM applications and agents: diagnoses bad output, designs evals, guardrails and architecture, and sets up production monitoring.",
       "category": "ai-ml",
       "path": "skills/llm-application-engineering/SKILL.md",
       "environments": [
@@ -188,7 +188,7 @@
     },
     {
       "name": "ml-project-lifecycle",
-      "summary": "Guides a classical ML project — framing, baselines, model choice, missing data, deployment, retraining.",
+      "summary": "Guides a classical ML project from framing to deployment and retraining.",
       "category": "ai-ml",
       "path": "skills/ml-project-lifecycle/SKILL.md",
       "environments": [
@@ -274,7 +274,7 @@
     },
     {
       "name": "release-pr",
-      "summary": "Turn the current branch into a release pull request for an R or Python package — confirmed version bump, finalized NEWS.md or CHANGELOG.md, checks run, PR body written.",
+      "summary": "Turns the current branch into a release PR for an R or Python package (confirmed version bump, NEWS.md/CHANGELOG.md, checks, PR body), then tags and publishes the release.",
       "category": "workflow",
       "path": "skills/release-pr/SKILL.md",
       "activation": "command",
@@ -286,7 +286,7 @@
     },
     {
       "name": "repo-status",
-      "summary": "Generate a standup / status update from recent development activity — yesterday/today/blockers, turning rough notes or connected-tool activity into a shareable update.",
+      "summary": "Drafts a short standup or team status update (yesterday, today, blockers) from recent development activity or rough notes.",
       "category": "workflow",
       "path": "skills/repo-status/SKILL.md",
       "activation": "command",
@@ -297,7 +297,7 @@
     },
     {
       "name": "review-decisions",
-      "summary": "Walks a reviewer through the review decisions in an agent-generated pull request, the choices only a human can settle, one card per turn, using its PR text, issue and CI on GitHub or Azure DevOps.",
+      "summary": "Walks a reviewer through the review decisions in an agent-generated PR on GitHub or Azure DevOps, the choices only a human can settle, one card per turn.",
       "category": "workflow",
       "path": "skills/review-decisions/SKILL.md",
       "activation": "command",
@@ -317,7 +317,7 @@
     },
     {
       "name": "tldr",
-      "summary": "Compressing something too long to read into the few facts needed to decide or act, read instead of the source — the last message and the work behind it, or a named file, PR, document, or thread.",
+      "summary": "Compresses the last message and the work behind it, or a named file, PR, document or thread, into the few facts needed to decide or act.",
       "category": "communication",
       "path": "skills/tldr/SKILL.md",
       "activation": "command",
@@ -351,7 +351,7 @@
     },
     {
       "name": "was",
-      "summary": "Re-pitching a short message that was read but not understood, in plain German — only the context the point needs, in a fixed three-part shape, glossary terms kept verbatim.",
+      "summary": "Re-explains the last message in plain German with only the context its point needs, in a fixed three-part shape.",
       "category": "communication",
       "path": "skills/was/SKILL.md",
       "activation": "command",
