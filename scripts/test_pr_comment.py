@@ -210,7 +210,7 @@ def limit_markers(body: str) -> list[dict]:
 @pytest.mark.parametrize(
     ("kind", "resets_at", "resets", "says"),
     [
-        ("5-hour", "2026-12-05T14:50Z", "2026-12-05T14:50Z", "> The review-retry sweep re-runs"),
+        ("5-hour", "2026-12-05T14:50Z", "2026-12-05T14:50Z", "otherwise add `review:rerun`"),
         ("weekly", None, "unknown", "> No automatic re-run: add `review:rerun` after the reset."),
     ],
 )

@@ -121,5 +121,11 @@ def comment_lines(review: dict, head_sha: object) -> list[str]:
         return []
     if resets is None:
         return [">", "> No automatic re-run: add `review:rerun` after the reset.", marker]
-    sentence = "The review-retry sweep re-runs this review once after the reset (ADR-0029)."
+    # The publish job cannot see whether this repository runs the sweep or whether the
+    # sweep already spent this head's one re-run, so the sentence names both cases.
+    sentence = (
+        "If this repository runs the review-retry sweep and it has not re-run this head yet,"
+        " it re-runs this review once after the reset (ADR-0029);"
+        " otherwise add `review:rerun` after the reset."
+    )
     return [">", f"> {sentence}", marker]
