@@ -25,6 +25,33 @@ def test_missing_token_without_an_injected_client_raises_before_any_request(monk
         pr_github.fetch_context(REPO, NUMBER, token="")
 
 
+@pytest.mark.parametrize("token", [None, ""])
+def test_client_from_env_without_a_token_raises_missing_token(monkeypatch, token):
+    if token is None:
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("GITHUB_TOKEN", token)
+
+    with pytest.raises(pr_github_client.MissingTokenError, match="GITHUB_TOKEN is not set"):
+        pr_github_client.client_from_env()
+
+
+def test_client_from_env_returns_an_injected_client_without_reading_the_token(monkeypatch):
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    injected = FakeClient(FakePullRequest())
+
+    assert pr_github_client.client_from_env(injected) is injected
+
+
+def test_client_from_env_builds_a_github_client_from_the_token(monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "dummy")
+
+    client = pr_github_client.client_from_env()
+
+    assert isinstance(client, pr_github_client.GitHubClient)
+    assert client.token == "dummy"  # noqa: S105 - not a credential
+
+
 class FakeHTTPResponse:
     def __init__(self, body: bytes, status: int = 200, headers: dict | None = None) -> None:
         self._body = body

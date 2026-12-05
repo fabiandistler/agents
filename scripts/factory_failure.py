@@ -42,7 +42,7 @@ from factory_failure_policy import (
 from pr_actions import Operation
 from pr_apply import WriteClient, send_operation
 from pr_github import author_login
-from pr_github_client import PER_PAGE, GitHubClient, ReadClient, get_json, paginate
+from pr_github_client import PER_PAGE, ReadClient, get_json, paginate
 
 SCRIPT = "factory_failure.py"
 
@@ -78,15 +78,6 @@ class ApplyError(RuntimeError):
 
 class FixTaskClient(ReadClient, WriteClient, Protocol):
     """Reads the failed run and writes the issue; ``GitHubClient`` and fakes implement it."""
-
-
-def _client(client: FixTaskClient | None) -> FixTaskClient:
-    if client is not None:
-        return client
-    token = os.environ.get("GITHUB_TOKEN")
-    if not token:
-        raise pr_github_client.MissingTokenError("GITHUB_TOKEN is not set")
-    return GitHubClient(token)
 
 
 def _object(client: ReadClient, path: str, params: dict | None = None) -> dict:
@@ -275,7 +266,7 @@ def main(
     date = today or datetime.datetime.now(datetime.UTC).date().isoformat()
     repo = str(options["repo"])
     try:
-        github = _client(client)
+        github = pr_github_client.client_from_env(client)
         planned = make_plan(github, repo, options["run_id"], date, sleep)
         if write and planned["action"] is not None:
             if planned["action"]["kind"] == "create_issue":
