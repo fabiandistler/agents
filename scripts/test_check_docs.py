@@ -46,6 +46,36 @@ def test_check_docs_reports_a_missing_readme_row(tmp_path, monkeypatch, capsys):
     assert "README.md: missing rows for: tldr" in capsys.readouterr().err
 
 
+def test_check_docs_reports_a_missing_command_line(tmp_path, monkeypatch, capsys):
+    usage = (ROOT / "docs" / "usage.md").read_text(encoding="utf-8")
+    trimmed = usage.replace("- `/communication:tldr`\n", "")
+    assert trimmed != usage
+    stale = tmp_path / "usage.md"
+    stale.write_text(trimmed, encoding="utf-8")
+    monkeypatch.setattr(check_docs, "USAGE", stale)
+
+    assert check_docs.main() == 1
+    assert "docs/usage.md: missing command lines for: /communication:tldr" in (
+        capsys.readouterr().err
+    )
+
+
+def test_check_docs_reports_a_command_line_for_an_auto_skill(tmp_path, monkeypatch, capsys):
+    usage = (ROOT / "docs" / "usage.md").read_text(encoding="utf-8")
+    widened = usage.replace(
+        "- `/communication:tldr`\n", "- `/communication:tldr`\n- `/communication:red-team`\n"
+    )
+    assert widened != usage
+    stale = tmp_path / "usage.md"
+    stale.write_text(widened, encoding="utf-8")
+    monkeypatch.setattr(check_docs, "USAGE", stale)
+
+    assert check_docs.main() == 1
+    assert "docs/usage.md: lines for skills that are not commands: /communication:red-team" in (
+        capsys.readouterr().err
+    )
+
+
 def test_check_docs_reports_a_row_under_the_wrong_category(tmp_path, monkeypatch, capsys):
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     lines = readme.splitlines()

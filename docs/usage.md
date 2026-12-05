@@ -30,8 +30,8 @@ plugin namespace:
 OpenCode discovers them as `/name` slash commands from the ordinary skill
 directory through `opencode/slash` and `opencode/autoinvoke` metadata. Codex
 gets them as skills that run only on an explicit `$name`, such as
-`$oss-scouting`. The list above is hand-maintained; `skills.json` records
-`activation: command` for each one.
+`$oss-scouting`. The list above is written by hand; `scripts/check_docs.py`
+fails CI when it and the command skills in `skills.json` differ.
 
 ## Routers and members
 
