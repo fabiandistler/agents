@@ -38,6 +38,7 @@ governs; the replacement ADR or current record is named).
 | [0026](0026-rework-serves-all-agent-branches.md) | Accepted (2026-12-05) | Rework serves every same-repository `agent/<name>` pull request; only `agent/issue-<n>` reads an issue. Partly supersedes 0015. |
 | [0027](0027-review-rerun-label.md) | Accepted (2026-12-05) | A person adding `review:rerun` re-runs the PR review of the current head as a push would; `publish` takes the label off. A rerun of a reworked head starts no second Rework round. |
 | [0028](0028-triage-ready-for-human-only-when-binding.md) | Accepted (2026-12-05) | Triage recommends `ready-for-human` only for access, manual testing, another repository or a step the implementer may not take; an expensive open decision is `needs-info`, a reversible one `ready-for-agent`. Partly supersedes 0021. |
+| [0029](0029-reach-concerns-human-release.md) | Proposed (2026-12-05) | A pull request that touches a reach path and is at `review:concerns` or `review:block` keeps `pr-review/verdict` red until the maintainer adds `human:released`; a push revokes it. |
 
 ## Supersession
 
