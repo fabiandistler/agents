@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the hand-maintained skill catalogue table and command list stay in sync.
+"""Verify the hand-maintained skill catalogue, command list and CLI flags stay in sync.
 
 Run from repo root:
     python3 scripts/check_docs.py    # exit 1 on any drift
@@ -18,6 +18,19 @@ The command list in docs/usage.md (`## Command skills`), lines like
 `- `/<category>:<name>``, gets the same check both ways: every command skill
 has a line, and every line names a command skill.
 
+The `install.sh` flags get two checks against `./install.sh --help`, the
+source of truth the README names:
+
+- the README Configuration table (`## Configuration`, rows like
+  `| `--flag…` | … |`) has exactly one row per option the help lists
+  (`--help` aside), both ways;
+- every `install.sh` and `check_all.sh` invocation in the docs a reader
+  follows (README.md, AGENTS.md, GLOSSARY.md, MAINTENANCE.md and docs/**/*.md,
+  minus the dated records in docs/adr/ and docs/wiki/ and eval fixtures) uses
+  only flags the script's help lists, and every check named after
+  `check_all.sh --only` or `--skip` is one `check_all.sh --list` prints. An
+  invocation is the rest of its line, up to a backtick, `#`, `|` or `)`.
+
 The current skill set and each skill's category come from `skills.json` via
 `catalogue.py`, not from crawling `skills/`, so a stale manifest makes this
 check answer from stale metadata. Run `python3 scripts/build_manifest.py`
@@ -27,6 +40,7 @@ first; CI gates it with `build_manifest.py --check` before this check runs.
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -41,6 +55,16 @@ README_ROW = re.compile(r"^\| `skills/([a-z0-9-]+)/` \| (.*) \|$")
 SECTION_HEADING = re.compile(r"^### .+ \(`([a-z0-9-]+)`\)$")
 # Command list lines look like: - `/workflow:release-pr`
 COMMAND_LINE = re.compile(r"^- `(/[a-z0-9-]+:[a-z0-9-]+)`$")
+# Configuration table rows look like: | `--env=coding\|chat\|all` | `all` | … |
+FLAG_ROW = re.compile(r"^\| `(--[a-z][a-z-]*)")
+# A help option line: two-space indent, then the flag column.
+HELP_OPTION = re.compile(r"^  (-[a-z], )?(--[a-z][a-z-]*)")
+FLAG = re.compile(r"(?<![\w-])--?[a-z][a-z-]*")
+INVOCATION = re.compile(r"(?<![\w-])(install\.sh|check_all\.sh)\b([^`#|)\n]*)")
+CHECK_SELECTION = re.compile(r"--(?:only|skip)[ =]([a-z0-9,-]+)")
+DOC_ROOT_FILES = ("README.md", "AGENTS.md", "GLOSSARY.md", "MAINTENANCE.md")
+# Records keep the flags of their day; fixtures are sample inputs.
+DATED_DOC_PARTS = ("docs/adr/", "docs/wiki/", "/fixtures/")
 
 
 def parse_table(path: Path, pattern: re.Pattern[str]) -> tuple[dict[str, str], dict[str, str]]:
@@ -90,6 +114,90 @@ def command_list_errors(catalogued: list[SkillEntry]) -> list[str]:
     return errors
 
 
+def script_output(*command: str) -> str:
+    """Stdout of a repository script run with bash, from the repo root."""
+    return subprocess.run(  # noqa: S603 -- fixed argv from this module, no shell.
+        ["bash", *command],  # noqa: S607 -- Bash resolves from PATH.
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+
+def help_flags(help_text: str) -> set[str]:
+    """Every flag in the option column of a script's --help text (-h included)."""
+    flags: set[str] = set()
+    for line in help_text.splitlines():
+        if match := HELP_OPTION.match(line):
+            flags.update(f for f in (match.group(1), match.group(2)) if f)
+    return {flag.rstrip(", ") for flag in flags}
+
+
+def configuration_table_errors(install_flags: set[str]) -> list[str]:
+    """Compare the README Configuration rows with the options of install.sh --help."""
+    section = README.read_text(encoding="utf-8").split("\n## Configuration\n", 1)[-1]
+    section = section.split("\n## ", 1)[0]
+    rows = {m.group(1) for line in section.splitlines() if (m := FLAG_ROW.match(line))}
+    options = {flag for flag in install_flags if flag.startswith("--")} - {"--help"}
+    errors = []
+    if missing := options - rows:
+        errors.append(f"README.md: Configuration has no row for: {', '.join(sorted(missing))}")
+    if unknown := rows - options:
+        errors.append(
+            "README.md: Configuration rows for flags install.sh --help does not list: "
+            + ", ".join(sorted(unknown))
+        )
+    return errors
+
+
+def doc_files() -> list[Path]:
+    listed = subprocess.run(  # noqa: S603 -- fixed argv from this module, no shell.
+        ["git", "-C", str(REPO_ROOT), "ls-files", "--", *DOC_ROOT_FILES, "docs/*.md"],  # noqa: S607
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    return [
+        REPO_ROOT / name
+        for name in sorted(listed)
+        if not any(part in f"/{name}" for part in DATED_DOC_PARTS)
+    ]
+
+
+def invocation_errors(docs: list[Path], flags: dict[str, set[str]], checks: set[str]) -> list[str]:
+    """Flags and check names in documented invocations that the scripts do not accept."""
+    errors = []
+    for path in docs:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            for match in INVOCATION.finditer(line):
+                script, rest = match.group(1), match.group(2)
+                where = f"{path.relative_to(REPO_ROOT)}:{number}"
+                for flag in FLAG.findall(rest):
+                    if flag not in flags[script]:
+                        errors.append(f"{where}: {script} has no flag {flag}")
+                if script != "check_all.sh":
+                    continue
+                for selection in CHECK_SELECTION.findall(rest):
+                    for name in selection.split(","):
+                        if name and name not in checks:
+                            errors.append(f"{where}: check_all.sh has no check {name}")
+    return errors
+
+
+def cli_errors() -> list[str]:
+    install_flags = help_flags(script_output("install.sh", "--help"))
+    flags = {
+        "install.sh": install_flags,
+        "check_all.sh": help_flags(script_output("scripts/check_all.sh", "--help")),
+    }
+    checks = {
+        line.split("\t", 1)[0]
+        for line in script_output("scripts/check_all.sh", "--list").splitlines()
+    }
+    return configuration_table_errors(install_flags) + invocation_errors(doc_files(), flags, checks)
+
+
 def main() -> int:
     # Router skills (activation: router) are per-category infrastructure, not a
     # distinct capability, so they carry no "when to use" catalogue row; their
@@ -108,15 +216,19 @@ def main() -> int:
                 f"but its SKILL.md says category: {want}"
             )
     errors += command_list_errors(catalogued)
+    errors += cli_errors()
 
     if errors:
-        sys.stderr.write("catalogue drift detected:\n")
+        sys.stderr.write("docs drift detected:\n")
         for e in errors:
             sys.stderr.write(f"  - {e}\n")
         sys.stderr.write(
             "\nUpdate the table in README.md (## Skill catalogue) so it lists "
             "every skill under the section of its category, and the list in "
-            "docs/usage.md (## Command skills) so it names every command skill.\n"
+            "docs/usage.md (## Command skills) so it names every command skill. "
+            "For a flag or check name, match the docs to the script's --help and "
+            "check_all.sh --list, and give each install.sh option one README "
+            "Configuration row.\n"
         )
         return 1
 
