@@ -26,7 +26,9 @@ How and why: *Router members* under
   - `category` — one of `architecture`, `refactoring`,
     `ai-ml`, `workflow`, `communication`, `personal` (the fixed list in
     `scripts/catalogue.py`; `scripts/quick_validate.py` mirrors it so the
-    validator also works on skills outside this repo). Determines the
+    validator also works on skills outside this repo, and `install.sh` so
+    linking needs no `python3`; `scripts/test_doc_lists.py` keeps the three
+    and this list in step). Determines the
     catalogue section, the `install.sh --category` subset, and which plugin
     bundles the skill.
   - `description` — single paragraph; the first sentence becomes the

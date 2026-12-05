@@ -199,7 +199,8 @@ CATEGORY="all"
 # Skill filters given on the command line (they do not apply to claude).
 FILTER_FLAGS=""
 
-# Must match the category list in scripts/catalogue.py.
+# Must match the category list in scripts/catalogue.py; scripts/test_doc_lists.py
+# checks it.
 CATEGORIES="architecture refactoring ai-ml workflow communication personal"
 
 usage() {
