@@ -36,6 +36,20 @@ def test_unique_real_files_skips_directories(tmp_path: Path):
     assert catalogue.unique_real_files([tmp_path / "references"]) == []
 
 
+def test_skill_and_reference_files_lists_skills_and_references_once(tmp_path: Path):
+    skill = tmp_path / "skills" / "demo"
+    for relative in ["SKILL.md", "references/guide.md", "references/deep/nested.md", "notes.md"]:
+        (skill / relative).parent.mkdir(parents=True, exist_ok=True)
+        (skill / relative).write_text("text\n", encoding="utf-8")
+    members = tmp_path / "skills" / "router" / "members"
+    members.mkdir(parents=True)
+    (members / "demo").symlink_to("../../demo")
+
+    files = catalogue.skill_and_reference_files(tmp_path)
+
+    assert files == [(skill / "SKILL.md").resolve(), (skill / "references/guide.md").resolve()]
+
+
 def test_entry_from_skill_file_builds_complete_default_entry(tmp_path):
     skill_md = tmp_path / "skills" / "demo" / "SKILL.md"
     skill_md.parent.mkdir(parents=True)

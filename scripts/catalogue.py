@@ -330,6 +330,14 @@ def unique_real_files(paths: Iterable[Path]) -> list[Path]:
     return files
 
 
+def skill_and_reference_files(root: Path) -> list[Path]:
+    """Every SKILL.md and `references/*.md` under `root/skills`, resolved and each listed once."""
+    skills_dir = root / "skills"
+    return unique_real_files(
+        sorted([*skills_dir.rglob("SKILL.md"), *skills_dir.rglob("references/*.md")])
+    )
+
+
 def _validated_category(value: str, source: Path | str) -> str:
     if value not in CATEGORIES:
         raise ValueError(
