@@ -3,7 +3,7 @@ name: red-team
 category: communication
 activation: auto
 environments: coding, chat
-description: "Red-teams a finished or near-finished artefact or decision with a materiality gate and a verdict. Use when the user wants it attacked before it goes out („red team das“, „wo bin ich angreifbar?“); not for raw ideas (blue-team) or style (ki-stil)."
+description: "Red-teams a finished or near-finished artefact or decision before it goes out. Use when an ADR, proposal, post, application or career move needs attacking („red team das“, „wo bin ich angreifbar?“); not for raw ideas (blue-team) or style (ki-stil)."
 metadata:
   version: "1.0"
 ---
