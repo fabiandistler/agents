@@ -47,7 +47,8 @@ said that the provider was at its limit.
   no event.
 - **One retry per head, three per sweep.** The retry marker is written before
   the dispatch, so a failed write never doubles a run; a failed dispatch spends
-  the head's retry, and the red run says why. Each sweep re-runs at most 3 pull
+  the head's retry, and the red run says why (see Consequences for who sees
+  it). Each sweep re-runs at most 3 pull
   requests, the earliest reset first. In this repository the largest backlog
   was 12 pull requests waiting for one reset. The retries spend the window
   that interactive sessions share, and each head gets one retry: 12 reviews at
@@ -82,5 +83,11 @@ said that the provider was at its limit.
 - A dispatched run shares the push's concurrency group: a push during a retry
   cancels the retry, and a retry dispatched right after a push cancels that
   push's review and reviews the new head itself.
+- **Accepted gap: a red sweep files no issue.** The Fix task does not watch
+  `review-retry.yml`, so a failed dispatch, which has spent that head's retry,
+  files no `factory-failure` issue. GitHub mails a failed scheduled run to the
+  person who last changed its `cron:` line; besides that mail, the signal is a
+  pull request that stays `review:unavailable` past its reset, and the person
+  who sees it reads the `review-retry` runs and adds `review:rerun`.
 - repo-maintenance, dotfiles and home get the caller with their next pin bump.
   Until then their comments carry the marker and nothing reads it.

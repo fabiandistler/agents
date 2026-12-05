@@ -86,6 +86,12 @@ caller's:
 | `run_id` | `""` | `${{ inputs.run_id }}` |
 | `dry_run` | `true` | `${{ inputs.dry_run != false }}` |
 
+`factory-review-retry.yml` takes no secret:
+
+| Name | Default | Example |
+| --- | --- | --- |
+| `dry_run` | `true` | `${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}` |
+
 `factory-pr-issue-links.yml` and `factory-hand-part-follow-up.yml` take no secret:
 
 | Name | Default | Example |

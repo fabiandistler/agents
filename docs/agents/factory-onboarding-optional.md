@@ -1,8 +1,8 @@
 # Optional callers
 
 Callers a target may add after the stages of the
-[factory onboarding](factory-onboarding.md): Retro, the PR issue-link check and
-the hand-applied follow-up. The onboarding check does not require them. Their
+[factory onboarding](factory-onboarding.md): Retro, the PR issue-link check,
+the hand-applied follow-up and the review retry. The onboarding check does not require them. Their
 inputs are in [factory workflow inputs](factory-inputs.md).
 
 ## Retro
@@ -90,4 +90,38 @@ jobs:
       contents: read
       issues: write
     uses: fabiandistler/agents/.github/workflows/factory-hand-part-follow-up.yml@<SHA> # agents main, <date>
+```
+
+## Review retry
+
+`.github/workflows/review-retry.yml` re-runs, once per head, a review that the
+provider's usage limit left `review:unavailable`, after the limit's reset
+([ADR-0029](../adr/0029-review-retry-after-usage-limit.md)). Model-free, no
+secret. It dispatches the PR review caller, so that caller must be named
+`pr-review.yml` and take the `pr` and `dry_run` inputs of its template. A
+manual run is a dry run unless `dry_run` is unchecked. The Fix task does not
+watch this caller: a red sweep files no `factory-failure` issue, so look at its
+runs when a pull request stays `review:unavailable` past its reset.
+
+```yaml
+name: review-retry
+on:
+  schedule:
+    - cron: "23 * * * *" # pick another minute; scheduled runs start on the default branch only
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Print the planned retries instead of applying them
+        required: false
+        type: boolean
+        default: true
+permissions: {}
+jobs:
+  review-retry:
+    permissions:
+      actions: write
+      pull-requests: write
+    uses: fabiandistler/agents/.github/workflows/factory-review-retry.yml@<SHA> # agents main, <date>
+    with:
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
 ```
