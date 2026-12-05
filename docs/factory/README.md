@@ -4,8 +4,10 @@ An issue that an agent could build still waited for you to open a Claude Code
 session, watch it and check its pull request. The software factory removes
 the wait: you write the issue and add one label, GitHub Actions runs the
 agents on the Claude subscription, an automated review reads the pull request,
-and you merge. Nothing merges without you, apart from one gated docs-only
-exception ([ADR-0011](../adr/0011-pr-review-merge-exception.md)).
+and you merge. Nothing merges without you, apart from one gated low-risk
+exception for docs and small edits to unprotected skills
+([ADR-0011](../adr/0011-pr-review-merge-exception.md),
+[ADR-0025](../adr/0025-small-skill-edits-low-risk.md)).
 
 This page is for the maintainer who works with the factory day to day. It
 assumes you know GitHub and Claude Code. How the parts fit together, for
@@ -129,7 +131,8 @@ requests you as reviewer, so GitHub notifies you.
 On the pull request:
 
 - **Labels.** One `risk:*` from the changed paths (the model can only raise
-  it): `risk:low` is documentation only; `risk:medium` and `risk:high` always
+  it): `risk:low` is documentation or a small edit to an unprotected skill
+  (`.github/protected-skills.txt`); `risk:medium` and `risk:high` always
   get `needs-review` and never auto-merge. One `review:*` holds the model's
   verdict; `needs-review` means you should look.
 - **Sticky comment.** The findings, kept up to date in one bot comment.

@@ -123,9 +123,10 @@ and secret guards, and reading `skills.json` without installing.
 
 **Only the human merges.** Agents never merge pull requests or enable
 auto-merge; the merge guard blocks it. The one exception is this repository's
-CI bot, which may enable native auto-merge on a gated docs-only pull request
-that then waits for the required checks
-([ADR-0011](docs/adr/0011-pr-review-merge-exception.md),
+CI bot, which may enable native auto-merge on a gated low-risk pull request
+(docs, or a small edit to an unprotected skill) that then waits for the
+required checks ([ADR-0011](docs/adr/0011-pr-review-merge-exception.md),
+[ADR-0025](docs/adr/0025-small-skill-edits-low-risk.md),
 [rule details](docs/usage.md#guards)).
 
 ## Skill catalogue

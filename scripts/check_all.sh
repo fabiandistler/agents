@@ -24,7 +24,7 @@ MMDLINT="npx -y -p @sysid/mmdlint@0.1.1 -p mermaid@11.17.0 mmdlint"
 # manifest check runs first.
 CHECKS=(manifest routers descriptions docs plugins instructions python-baseline project-claude
   vendor-lock instruction-unicode frontmatter evals vocab gh-graphql skill-refs reference-tocs
-  dated-claims table-width skill-paths doc-links line-cites secret-argv pr-context-seam new-smells zizmor pytest prek compileall bats mermaid)
+  dated-claims table-width skill-paths doc-links line-cites secret-argv pr-context-seam protected-skills new-smells zizmor pytest prek compileall bats mermaid)
 
 usage() {
   cat <<'EOF'
@@ -174,6 +174,9 @@ run_check() {
     # Consumers take the PR context's shape from pr_context, never from the
     # fetcher pr_github, and pr_context imports none of the pipeline steps.
     pr-context-seam) "$PY" scripts/check_pr_context_seam.py ;;
+    # Every name in .github/protected-skills.txt is a skill directory, so a
+    # typo cannot leave a skill unprotected (ADR-0025).
+    protected-skills) "$PY" scripts/check_protected_skills.py ;;
     # Design smells (complexity, function size, parameter count, broad except)
     # this branch added beyond .habit-hooks/accepted-findings.json, and accepted
     # entries that match nothing. Exit 3 means no default branch to compare
