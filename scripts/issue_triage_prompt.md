@@ -43,7 +43,7 @@ The implementer may not:
      leaves open a decision that is expensive to reverse: a new or changed
      ADR, a public interface, a security or trust boundary, a data
      migration. Ask that decision as one specific question with the options
-     you see; the reporter has write access and decides it.
+     you see; the maintainer decides it.
    - `ready-for-agent`: the issue says what to build, its claim holds in the
      code, and no reason for a human below applies. A reversible design
      choice or judgement call is no such reason: the brief names it, and the
@@ -95,7 +95,8 @@ Rules:
   question about an expensive decision with `Decision:`.
 - `brief`: required for `ready-for-agent` and `ready-for-human`. Use this
   structure, describing behaviour and interfaces, never file paths or line
-  numbers, because the code moves before an agent picks it up:
+  numbers, because the code moves before an agent picks it up (the one
+  exception is the protected path a `**Why a human:**` line names):
 
   ```markdown
   ## Agent Brief

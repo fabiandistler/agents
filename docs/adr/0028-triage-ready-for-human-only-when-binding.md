@@ -15,7 +15,9 @@ stand).
 A sweep of 118 triaged issues in agents, repo-maintenance and dotfiles
 (2026-11-10 to 2026-12-05) found 87 (74%) set to `ready-for-human`; about 27
 of those needed a person. 35 were reversible design choices (agents #997,
-#1161, #1029, #802, #852, #924; repo-maintenance #232). About 25 cited access
+#1161, #1029, #802, #852, #924; repo-maintenance #232); 4 were decisions that
+are expensive to reverse (agents #1000, #765, #753; repo-maintenance #236).
+About 25 cited access
 or testing that only the triage bot lacks: it has Read, Grep and Glob, no
 Bash and no network, while the implementer has Bash, WebFetch and WebSearch
 (`--allowedTools` in `factory-implementer.yml`). The maintainer set
