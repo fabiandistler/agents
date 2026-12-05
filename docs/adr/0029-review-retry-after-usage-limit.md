@@ -24,7 +24,8 @@ said that the provider was at its limit.
 - **The comment names the reason.** On a 429, `pr_review.py` reads the limit,
   5-hour or weekly, and its reset from the CLI message into the artifact's
   `provider_limit`, and the summary names both. An unread 5-hour reset counts
-  as five hours after the failure; an unread weekly reset stays unknown. A
+  as five hours after the failure, rounded up to the next whole minute; an
+  unread weekly reset stays unknown. A
   reset further away than the limit's window (5 hours, 7 days) counts as
   unread. `publish` adds `<!-- review-limit head:<sha> limit:<kind>
   resets:<UTC minute|unknown> -->` to the sticky comment. Any other cause, such

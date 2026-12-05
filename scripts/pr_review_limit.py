@@ -3,9 +3,9 @@
 A review call refused with HTTP 429 carries the CLI's message, such as
 "You've hit your 5-hour limit · resets 2:50pm (UTC)". ``usage_limit`` reads
 the limit kind and the reset time from it. An unread 5-hour reset falls back
-to five hours after the failure; an unread weekly one stays unknown, so the
-review-retry sweep leaves it to a person. ``comment_lines`` writes the
-marker the sweep reads back from the sticky comment.
+to five hours after the failure, rounded up to the next whole minute; an unread
+weekly one stays unknown, so the review-retry sweep leaves it to a person.
+``comment_lines`` writes the marker the sweep reads back from the sticky comment.
 
 Pure and standard library only.
 """
@@ -60,14 +60,14 @@ def _minute(moment: datetime) -> datetime:
     return moment.astimezone(timezone.utc).replace(second=0, microsecond=0)
 
 
-def _reset(text: str, failed_at: datetime) -> datetime | None:
-    """The first time at or after ``failed_at`` that the reset text names, or None."""
+def _reset(text: str, since: datetime) -> datetime | None:
+    """The first time from ``since``, the failure's minute, that the reset text names, or None."""
     found = _RESET.search(text)
     if found is None or not 1 <= int(found["hour"]) <= 12:
         return None
     hour = int(found["hour"]) % 12 + (12 if found["half"] == "pm" else 0)
     minute = int(found["minute"] or 0)
-    base = failed_at.astimezone(timezone.utc)
+    base = since.astimezone(timezone.utc)
     if found["month"] is None:
         resets = base.replace(hour=hour, minute=minute, second=0, microsecond=0)
         return resets if resets >= base else resets + timedelta(days=1)
