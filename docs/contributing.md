@@ -249,5 +249,6 @@ open writes `Part of #n` (or `Part of owner/repo#n`) instead of `No issue:`: the
 check accepts it when the reference resolves to an issue, and GitHub does not
 close that issue on merge. A cross-repository issue must be readable with the
 check's token. Open the PR ready for review: only the human merges. The one exception is the
-CI bot's auto-merge of gated docs-only PRs
-([ADR-0011](adr/0011-pr-review-merge-exception.md)); an agent never merges.
+CI bot's auto-merge of gated low-risk PRs: docs, or a small edit to an
+unprotected skill ([ADR-0011](adr/0011-pr-review-merge-exception.md),
+[ADR-0025](adr/0025-small-skill-edits-low-risk.md)); an agent never merges.

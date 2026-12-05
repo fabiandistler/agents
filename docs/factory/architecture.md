@@ -187,7 +187,7 @@ issue would become a merged change. Each brake stops one path:
 | App token | Writes to `.github/workflows/` | the App's permissions (ADR-0014) |
 | Headless Claude Code | Writes to `.claude/` and `.pre-commit-config.yaml` | observed, cause inferred ([wiki](../wiki/problems/implementer-write-limits.md)) |
 | Credential split | A model holding a write token in the review or the triage | separate jobs joined by artifacts |
-| Risk labels | Auto-merge of anything but low-risk docs | `pr_risk.PATH_RULES`; the model may only raise the risk |
+| Risk labels | Auto-merge of anything but low-risk docs and small edits to unprotected skills | `pr_risk.PATH_RULES`, `pr_risk_skills.small_skill_edits`; the model may only raise the risk |
 | Verdict status | A merge before the head's review is published | `pr_verdict_status.CONTEXT`; green for any verdict |
 | Ruleset | A merge on red checks, a push to `main` | ruleset `default`, agents only |
 | Rework cap | Endless fix rounds | `rework_policy.MAX_REWORK_ROUNDS` |
@@ -290,7 +290,8 @@ a triage bot that sets `needs-info` and `ready-for-human`
 ([0013](../adr/0013-automated-issue-triage.md),
 [0021](../adr/0021-triage-sets-ready-for-human.md)), the latter only when a
 person must act ([0028](../adr/0028-triage-ready-for-human-only-when-binding.md));
-auto-merge for gated docs-only pull requests ([0011](../adr/0011-pr-review-merge-exception.md));
+auto-merge for gated low-risk pull requests ([0011](../adr/0011-pr-review-merge-exception.md),
+[0025](../adr/0025-small-skill-edits-low-risk.md));
 Rework on `workflow_run`, two rounds ([0015](../adr/0015-rework-task.md)); a
 model-free Fix task that never starts a fix ([0016](../adr/0016-fix-task.md));
 Retro on a clock, Proposed as of 2026-11-14 ([0017](../adr/0017-retro-task.md));

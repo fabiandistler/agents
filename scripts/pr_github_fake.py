@@ -16,6 +16,7 @@ from typing import Any
 import pr_github
 import pr_github_client
 from implementer_contract import release_marker
+from pr_context import PROTECTED_SKILLS_PATH
 
 REPO = "fabiandistler/agents"
 NUMBER = 42
@@ -24,6 +25,7 @@ FILES_PATH = f"{PR_PATH}/files"
 COMMENTS_PATH = f"/repos/{REPO}/issues/{NUMBER}/comments"
 REVIEWS_PATH = f"{PR_PATH}/reviews"
 CONTENTS_PREFIX = f"/repos/{REPO}/contents/"
+PROTECTED_SKILLS_CONTENTS = f"{CONTENTS_PREFIX}{PROTECTED_SKILLS_PATH}"
 TREE_PATH = f"/repos/{REPO}/git/trees/base-sha"
 ISSUES_PREFIX = f"/repos/{REPO}/issues/"
 COLLABORATORS_PREFIX = f"/repos/{REPO}/collaborators/"
@@ -79,7 +81,8 @@ class FakePullRequest:
 class FakeBaseCommit:
     """The base commit as the REST API serves it: its recursive tree and file contents.
 
-    A ``contents`` value is the payload, or a ``Response`` to serve as is.
+    A ``contents`` value is the payload, or a ``Response`` to serve as is, such
+    as the raw protected-skills list (``text_response``).
     """
 
     tree: object = field(
@@ -184,7 +187,12 @@ class FakeClient:
         ]
 
     def contents_calls(self) -> list[Call]:
-        return [call for call in self.calls if call.path.startswith(CONTENTS_PREFIX)]
+        """The base-file content requests; the protected-skills list is not one."""
+        return [
+            call
+            for call in self.calls
+            if call.path.startswith(CONTENTS_PREFIX) and call.path != PROTECTED_SKILLS_CONTENTS
+        ]
 
 
 def _page(pages: tuple[list[dict], ...], params: dict) -> pr_github_client.Response:
