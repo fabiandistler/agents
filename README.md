@@ -224,9 +224,8 @@ wants directly:
 ## Contributing
 
 Before opening a PR, run what CI runs: `scripts/check_all.sh` prints one
-PASS/FAIL/MISSING line per check, `--list` names them, and `--only docs,plugins`
-is the fast loop for a docs or plugin change. The step-by-step checklist is
+PASS/FAIL/MISSING line per check and `--list` names them. The step-by-step checklist is
 [`docs/contributing.md`](docs/contributing.md); its
-[Run checks](docs/contributing.md#run-checks) section covers the check setup
-and the prek hooks. Skill-authoring conventions are in
+[Run checks](docs/contributing.md#run-checks) section covers the check setup,
+the fast loop for a docs or plugin change and the prek hooks. Skill-authoring conventions are in
 [`docs/skill-conventions.md`](docs/skill-conventions.md).
