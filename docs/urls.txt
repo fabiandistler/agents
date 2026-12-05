@@ -26,6 +26,7 @@ GLOSSARY.md#command-skill
 GLOSSARY.md#distribution-channel
 GLOSSARY.md#forge
 GLOSSARY.md#glossary
+GLOSSARY.md#guard
 GLOSSARY.md#handoff-protocol
 GLOSSARY.md#install-surface
 GLOSSARY.md#instruction-block
@@ -36,6 +37,7 @@ GLOSSARY.md#manifest-skillsjson
 GLOSSARY.md#marketplace
 GLOSSARY.md#member
 GLOSSARY.md#plugin
+GLOSSARY.md#plugin-namespace
 GLOSSARY.md#pr-context
 GLOSSARY.md#refresh
 GLOSSARY.md#review-decision
@@ -43,6 +45,7 @@ GLOSSARY.md#router
 GLOSSARY.md#rule-inventory
 GLOSSARY.md#skill
 GLOSSARY.md#slop-signal
+GLOSSARY.md#subagent
 GLOSSARY.md#top-level-skill
 GLOSSARY.md#triage-recommendation
 MAINTENANCE.md
@@ -151,7 +154,9 @@ docs/usage.md
 docs/usage.md#auto-skills
 docs/usage.md#command-skills
 docs/usage.md#guards
+docs/usage.md#plugins-and-the-plugin-namespace
 docs/usage.md#reading-without-installing
 docs/usage.md#routers-and-members
 docs/usage.md#shared-instructions
+docs/usage.md#subagents
 docs/usage.md#using-the-skills
