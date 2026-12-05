@@ -36,8 +36,8 @@ gets them as skills that run only on an explicit `$name`, such as
 ## Routers and members
 
 Two categories go through a router. `architecture` and `ai-ml` register a
-single broad entry point that routes to the right sub-skill, so the category
-costs one trigger entry instead of one per sub-skill. Members live under the
+single broad entry point that routes to the right member, so the category
+costs one trigger entry instead of one per member. Members live under the
 router's `members/` directory and load only when routed to. Ask for the
 situation, not for a member: the router loads and reads the member itself. A
 member has no registered name of its own, so do not expect `/architecture:ddd`;
@@ -64,22 +64,14 @@ Claude Code, `./install.sh --merge-guard` for Codex CLI and opencode. This repo'
 `.claude/settings.json` carries the same hook for cloud sessions. Details and limits:
 [docs/install-optional-components.md](install-optional-components.md#pr-merge-guard---merge-guard).
 
-One exception, in this repository only ([ADR-0011](adr/0011-pr-review-merge-exception.md)):
-the model-free `publish` job of `.github/workflows/pr-review.yml` may enable
-GitHub's native auto-merge on a docs-only pull request. Docs-only means
-`risk:low`: only plain Markdown files under `docs/` outside `docs/agents/`,
-`docs/adr/` and `docs/factory/` or under `maintenance/reports/`, plus
-`GLOSSARY.md` and `MAINTENANCE.md`, with no deletion, no rename and within the
-size limits; `README.md`, ADRs and agent instruction files are excluded. It
-also needs a complete `review:pass`, a same-repository non-draft pull request
-to `main`, no `do-not-merge`, and the repository variable `PR_AUTO_MERGE` set
-to `true`. GitHub then merges only after the required checks `checks`,
-`bats`, `mermaid`, `secrets` and `pr-review/verdict` pass; the last is the
-commit status the `publish` job sets once any verdict exists for the head, so
-every merge waits for the review without the review becoming a gate. The bot
-never merges directly, and the merge
-guard still stops any agent session from doing what that job does. Operation:
-[docs/agents/pr-review-runbook.md](agents/pr-review-runbook.md).
+One exception holds in this repository only: the model-free `publish` job of
+the PR review may enable GitHub's native auto-merge on a gated docs-only pull
+request, and GitHub merges once the required checks pass. The bot never merges
+directly, and the merge guard still stops any agent session from doing what
+that job does. Why: [ADR-0011](adr/0011-pr-review-merge-exception.md). The
+gates and the required checks:
+[Auto-merge](agents/pr-review-runbook.md#auto-merge) in the PR review runbook.
+
 The `secret-guard` plugin (`--secret-guard`) likewise blocks reading credential
 files and dumping the environment:
 [docs/install-optional-components.md](install-optional-components.md#secret-read-guard---secret-guard).
@@ -100,6 +92,10 @@ description, with `when_to_use` appended the way Claude does. Query it with
 ```sh
 jq -r '.skills[] | [.category, (.activation // "auto"), .name] | @tsv' skills.json
 ```
+
+An agent outside the three install surfaces uses a skill without an install:
+it opens `skills/<name>/SKILL.md` in a clone, and the `references/` pages that
+file names resolve relative to its directory.
 
 [`AGENTS.md`](../AGENTS.md) is the agent-facing entry point. It points an agent
 to `skills.json` and to the README's [skill catalogue](../README.md#skill-catalogue).

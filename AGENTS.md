@@ -99,8 +99,8 @@ section for the human-written "when to use" tables, grouped by each skill's
 
 Some categories ship a **router** skill (`activation: router`, named after
 the category) as their single registered entry point. Its description is
-deliberately broad, and its body routes to the specific sub-skill to read
-before acting; the sub-skills nest under the router's `members/` directory
+deliberately broad, and its body routes to the specific member to read
+before acting; the members nest under the router's `members/` directory
 and load only when routed to (progressive disclosure), so the category adds
 one trigger entry instead of many. The router's SKILL.md member table is
 generated from `skills.json` by `scripts/build_routers.py` (CI checks it for

@@ -18,11 +18,13 @@ execute code on their own.
 
 ## Quick start
 
-Two supported paths, one per agent family. Both take under five minutes.
+Two supported install paths, one per agent family. Both take under five
+minutes. A third path reads the skills without installing them.
 
 **Claude plugins** (Claude Code, claude.ai, Claude Desktop, Cowork) — the only
-way to get the skills, subagents, merge guard and secret read guard into
-Claude. Install whole categories, no clone needed. In Claude Code:
+way to get the skills, subagents, [merge guard and secret read
+guard](docs/usage.md#guards) into Claude. Install whole categories, no clone
+needed. In Claude Code:
 
 ```text
 /plugin marketplace add fabiandistler/agents
@@ -60,12 +62,15 @@ That output is trimmed; paths follow your home directory and the link set
 follows the current catalogue. The agent files are the plugins' subagents,
 rendered for opencode ([OpenCode subagents](docs/install.md#opencode-subagents)).
 
-Start your agent and ask it something the catalogue covers — *"is this
-service's structure sound?"* — and it loads `architecture`, which routes to
-the sub-skill for the question. Re-running the installer prints `ok` for links
-that already exist; `--uninstall` removes every artifact it created, not only
-links: generated agent files, managed config blocks, guard hooks and its
-saved-state entry go too, while files it does not own stay untouched.
+On either path, start your agent and ask it something the catalogue covers —
+*"is this service's structure sound?"* — and it loads `architecture`, a
+[router](docs/usage.md#routers-and-members) that reads the member for the
+question.
+
+Re-running the installer prints `ok` for links that already exist;
+[`--uninstall`](docs/install.md#uninstall) removes every artifact it created,
+not only links: generated agent files, managed config blocks, guard hooks and
+its saved-state entry go too, while files it does not own stay untouched.
 
 Prefer to answer questions instead of composing flags? `./install-wizard.sh`
 asks for each choice, prints the equivalent `./install.sh` command, offers a
@@ -74,6 +79,11 @@ dry run and then runs it. It needs a terminal; agents and scripts use the flags.
 Symlinks pick up local edits immediately, which makes this the better setup
 while developing skills here. `--target=codex` does more than link skills —
 see [`docs/install.md`](docs/install.md).
+
+**Without installing** (any other agent that reads Markdown). Point the agent at
+`skills/<name>/SKILL.md` in a clone, and list the catalogue from
+[`skills.json`](skills.json); see
+[Reading without installing](docs/usage.md#reading-without-installing).
 
 ## Configuration
 
@@ -104,8 +114,9 @@ behaviour is in [`docs/install.md`](docs/install.md).
 ## Usage
 
 Most skills fire on their `description`: ask for the situation, not the skill.
-`architecture` and `ai-ml` each register one router that loads the right
-sub-skill. Command skills run only when invoked, such as
+`architecture` and `ai-ml` each register one
+[router](docs/usage.md#routers-and-members) that loads the right member.
+[Command skills](docs/usage.md#command-skills) run only when invoked, such as
 `/refactoring:improve-codebase` in Claude Code. [`docs/usage.md`](docs/usage.md)
 covers routers, the list of command skills, the shared instructions, the merge
 and secret guards, and reading `skills.json` without installing.
@@ -115,11 +126,11 @@ auto-merge; the merge guard blocks it. The one exception is this repository's
 CI bot, which may enable native auto-merge on a gated docs-only pull request
 that then waits for the required checks
 ([ADR-0011](docs/adr/0011-pr-review-merge-exception.md),
-[rule details](docs/usage.md)).
+[rule details](docs/usage.md#guards)).
 
 ## Skill catalogue
 
-Categories marked with a router register only that router; every sub-skill is
+Categories marked with a router register only that router; every member is
 still listed here.
 
 ### Architecture & design (`architecture`)

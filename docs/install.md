@@ -279,13 +279,14 @@ a local clone loads its plugins in place, so a `git pull` is enough there.
 `./install.sh --target=... --uninstall` removes the selected target's managed
 artifacts: skill links, generated agent files, managed config and instruction
 blocks, guard hooks, and its saved-state entry. Add `--dry-run` to preview.
-When the whole saved selection is removed, the state file is deleted, so a
-later `--update` exits 4. `--uninstall --instructions` also prunes on-demand
-payload files that no remaining managed block refers to. Files this installer
-does not own are never touched.
+`--uninstall --instructions` also prunes on-demand payload files that no
+remaining managed block refers to. Files this installer does not own are never
+touched.
 
-`--uninstall` updates the same file. Removing the whole saved selection (every
-saved target and category) deletes it, so a later `--update` exits 4. Removing
+`--uninstall` also updates the
+[saved state file](install-operations.md#replay-the-last-install). Removing the
+whole saved selection (every saved target and category) deletes it, so a later
+`--update` exits 4. Removing
 whole targets (all saved categories for them) or whole categories (for every
 saved target) rewrites it without them; component flags such as
 `--instructions` on that run also drop the component when no saved target is

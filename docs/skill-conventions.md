@@ -13,12 +13,10 @@ enforce them. [`AGENTS.md`](../AGENTS.md) points here;
 ## Router members
 
 Claude registers only top-level skills, so the members stay hidden there. Codex
-discovers skills recursively and follows symlinks
-([openai/codex#22275](https://github.com/openai/codex/issues/22275)), so it
-would otherwise register each nested `members/<name>/SKILL.md` as its own skill;
-`install.sh --target=codex` therefore disables every nested member by path in
-`~/.codex/config.toml` (a managed `[[skills.config]]` block, `enabled = false`),
-dropping them from the model's skill list. `--uninstall` removes the block.
+would register each nested `members/<name>/SKILL.md` as its own skill, so
+`install.sh --target=codex` disables every member in `~/.codex/config.toml`.
+How and why: *Router members* under
+[Codex CLI specifics](install.md#codex-cli-specifics).
 
 ## Conventions for skill authors
 

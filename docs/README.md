@@ -5,7 +5,9 @@ product page; this page routes from a job to the page that does it.
 
 ## Use it
 
-- [Install](install.md) — per-agent paths, verification, troubleshooting, uninstall
+- [Install](install.md) — per-agent paths, subsets, Codex and Claude specifics, uninstall
+- [Check and update an install](install-operations.md) — verification, troubleshooting, exit codes, drift check, replay
+- [Optional components](install-optional-components.md) — shared instructions, PR merge guard, secret read guard
 - [Usage](usage.md) — how skills fire, command skills, shared instructions, guards
 - [Skill catalogue](../README.md#skill-catalogue) — every skill and when it fires
 - [`skills.json`](../skills.json) — generated manifest; query it instead of crawling `skills/`
