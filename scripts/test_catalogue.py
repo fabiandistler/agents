@@ -197,6 +197,35 @@ def test_load_catalogue_rejects_invalid_paths_and_router_identity(tmp_path):
         catalogue.load_catalogue(manifest)
 
 
+def _manifest_with(tmp_path: Path, **fields: object) -> Path:
+    manifest = tmp_path / "skills.json"
+    entry = {
+        "name": "demo",
+        "summary": "Demo.",
+        "category": "workflow",
+        "path": "skills/demo/SKILL.md",
+    }
+    manifest.write_text(json.dumps({"skills": [{**entry, **fields}]}), encoding="utf-8")
+    return manifest
+
+
+def test_load_catalogue_reads_an_empty_optional_string_as_absent(tmp_path):
+    manifest = _manifest_with(tmp_path, compatibility="", version="2.0")
+
+    [entry] = catalogue.load_catalogue(manifest)
+
+    assert entry.compatibility is None
+    assert entry.version == "2.0"
+
+
+@pytest.mark.parametrize("key", ["compatibility", "version"])
+def test_load_catalogue_rejects_a_non_string_optional_field(tmp_path, key):
+    manifest = _manifest_with(tmp_path, **{key: ["x"]})
+
+    with pytest.raises(TypeError, match=rf"skills\[0\]: '{key}' must be a string"):
+        catalogue.load_catalogue(manifest)
+
+
 def test_target_and_environment_queries_reject_unknown_names():
     with pytest.raises(ValueError, match="unknown target"):
         catalogue.entries_for_target([], "unknown")
