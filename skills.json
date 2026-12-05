@@ -32,7 +32,7 @@
     },
     {
       "name": "blue-team",
-      "summary": "Develops a raw early idea into a sharper version that holds up before its audience.",
+      "summary": "Develops a raw idea (tech decision, pitch, thesis, personal choice) into a sharper version that holds up before its audience.",
       "category": "communication",
       "path": "skills/blue-team/SKILL.md",
       "environments": [
@@ -253,7 +253,7 @@
     },
     {
       "name": "red-team",
-      "summary": "Red-teams a finished or near-finished artefact or decision with a materiality gate and a verdict.",
+      "summary": "Red-teams a finished artefact or decision with a materiality gate and verdict.",
       "category": "communication",
       "path": "skills/red-team/SKILL.md",
       "environments": [

@@ -5,8 +5,9 @@ Reference: one entry per plugin in
 per subagent in `plugins/<category>/agents/`. What a plugin is:
 [Plugin](../GLOSSARY.md#plugin). How to install one:
 [Claude Code: plugins only](install.md#claude-code-plugins-only).
-`scripts/test_plugin_reference.py` fails when an entry is missing, names
-nothing, or lists other tools than its subagent's frontmatter.
+`scripts/test_plugin_reference.py` fails when a plugin or subagent has no
+entry, an entry matches no plugin or subagent, or a subagent entry's Plugin,
+Tools or Model line differs from its agent file.
 
 ## Contents
 
@@ -106,8 +107,9 @@ under its bare name from `install.sh`. How the tools map for opencode:
 - **Plugin:** `workflow`, as `workflow:analyst`.
 - **Tools:** `Read, Grep, Glob, Bash, Write, mcp__github__list_pull_requests, mcp__github__pull_request_read, mcp__github__list_issues, mcp__github__issue_read, mcp__github__actions_list, mcp__github__actions_get, mcp__github__get_job_logs, mcp__github__list_commits, mcp__github__get_commit, mcp__github__get_file_contents, mcp__github__list_branches, mcp__claude-code-remote__get_trigger, mcp__claude-code-remote__get_session, mcp__claude-code-remote__list_sessions, mcp__claude-code-remote__list_events`
 - **Does:** status sweeps and analyses across GitHub repositories and
-  claude.ai scheduled tasks. It reads and writes only its report file; it
-  never commits, comments, labels, merges or changes a scheduled task.
+  claude.ai scheduled tasks. It reads GitHub and scheduled-task data and
+  writes only its report file; it never commits, comments, labels, merges or
+  changes a scheduled task.
 
 ### review-decisions-classifier
 
