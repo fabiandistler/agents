@@ -124,7 +124,10 @@ way are in the [ADR index](adr/README.md).
 - **Plugin subagents** need YAML frontmatter with `name` matching the filename
   stem and a `description`. `install.sh` renders them into the Codex and
   opencode agent directories, and `build_project_claude.py` mirrors them into
-  `.claude/agents/`. Before merging a change to the
+  `.claude/agents/`. `scripts/check_plugins.py` pins the tool list of each
+  read-only agent in `READ_ONLY_AGENTS` (`review-decisions-classifier`: Read,
+  Grep, Glob and Bash, with no Write tool and no forge tool; it writes its
+  one answer file through a Bash heredoc). Before merging a change to the
   `review-decisions-classifier` prompt, run its hand-run eval in
   [`evals/review-decisions-classifier/`](evals/review-decisions-classifier/README.md).
 
