@@ -28,8 +28,10 @@ source of truth the README names:
   follows (README.md, AGENTS.md, GLOSSARY.md, MAINTENANCE.md and docs/**/*.md,
   minus the dated records in docs/adr/ and docs/wiki/ and eval fixtures) uses
   only flags the script's help lists, and every check named after
-  `check_all.sh --only` or `--skip` is one `check_all.sh --list` prints. An
-  invocation is the rest of its line, up to a backtick, `#`, `|` or `)`.
+  `check_all.sh --only` or `--skip` is one `check_all.sh --list` prints and
+  follows a space, not `=`, which check_all.sh rejects. An invocation is the
+  rest of its line, up to a backtick, `#`, `|` or `)`. A help or list command
+  that exits non-zero is one error with its stderr.
 
 The current skill set and each skill's category come from `skills.json` via
 `catalogue.py`, not from crawling `skills/`, so a stale manifest makes this
@@ -61,7 +63,9 @@ FLAG_ROW = re.compile(r"^\| `(--[a-z][a-z-]*)")
 HELP_OPTION = re.compile(r"^  (-[a-z], )?(--[a-z][a-z-]*)")
 FLAG = re.compile(r"(?<![\w-])--?[a-z][a-z-]*")
 INVOCATION = re.compile(r"(?<![\w-])(install\.sh|check_all\.sh)\b([^`#|)\n]*)")
-CHECK_SELECTION = re.compile(r"--(?:only|skip)[ =]([a-z0-9,-]+)")
+CHECK_SELECTION = re.compile(r"--(?:only|skip) ([a-z0-9,-]+)")
+# check_all.sh parses only the space form; `--only=docs` exits 2.
+SELECTION_EQUALS = re.compile(r"(--(?:only|skip))=")
 DOC_ROOT_FILES = ("README.md", "AGENTS.md", "GLOSSARY.md", "MAINTENANCE.md")
 # Records keep the flags of their day; fixtures are sample inputs.
 DATED_DOC_PARTS = ("docs/adr/", "docs/wiki/", "/fixtures/")
@@ -165,6 +169,21 @@ def doc_files() -> list[Path]:
     ]
 
 
+def selection_errors(where: str, rest: str, checks: set[str]) -> list[str]:
+    """`--only`/`--skip` in one check_all.sh invocation: the space form, known checks."""
+    errors = [
+        f"{where}: check_all.sh takes {flag} CHECKS, not {flag}="
+        for flag in SELECTION_EQUALS.findall(rest)
+    ]
+    for selection in CHECK_SELECTION.findall(rest):
+        errors += [
+            f"{where}: check_all.sh has no check {name}"
+            for name in selection.split(",")
+            if name and name not in checks
+        ]
+    return errors
+
+
 def invocation_errors(docs: list[Path], flags: dict[str, set[str]], checks: set[str]) -> list[str]:
     """Flags and check names in documented invocations that the scripts do not accept."""
     errors = []
@@ -176,25 +195,25 @@ def invocation_errors(docs: list[Path], flags: dict[str, set[str]], checks: set[
                 for flag in FLAG.findall(rest):
                     if flag not in flags[script]:
                         errors.append(f"{where}: {script} has no flag {flag}")
-                if script != "check_all.sh":
-                    continue
-                for selection in CHECK_SELECTION.findall(rest):
-                    for name in selection.split(","):
-                        if name and name not in checks:
-                            errors.append(f"{where}: check_all.sh has no check {name}")
+                if script == "check_all.sh":
+                    errors += selection_errors(where, rest, checks)
     return errors
 
 
 def cli_errors() -> list[str]:
-    install_flags = help_flags(script_output("install.sh", "--help"))
-    flags = {
-        "install.sh": install_flags,
-        "check_all.sh": help_flags(script_output("scripts/check_all.sh", "--help")),
-    }
-    checks = {
-        line.split("\t", 1)[0]
-        for line in script_output("scripts/check_all.sh", "--list").splitlines()
-    }
+    try:
+        install_flags = help_flags(script_output("install.sh", "--help"))
+        flags = {
+            "install.sh": install_flags,
+            "check_all.sh": help_flags(script_output("scripts/check_all.sh", "--help")),
+        }
+        checks = {
+            line.split("\t", 1)[0]
+            for line in script_output("scripts/check_all.sh", "--list").splitlines()
+        }
+    except subprocess.CalledProcessError as failed:
+        command = " ".join(failed.cmd[1:])
+        return [f"{command} exited {failed.returncode}: {failed.stderr.strip()}"]
     return configuration_table_errors(install_flags) + invocation_errors(doc_files(), flags, checks)
 
 

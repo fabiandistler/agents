@@ -140,3 +140,27 @@ def test_help_flags_reads_the_option_column():
         "  -h, --help       Show this help\n\nExamples:\n  ./install.sh --target=all\n"
     )
     assert check_docs.help_flags(help_text) == {"--target", "--output", "-h", "--help"}
+
+
+def test_check_all_selection_with_an_equals_sign_fails(tmp_path, monkeypatch):
+    # check_all.sh parses only `--only docs`; `--only=docs` exits 2 with "unknown argument".
+    monkeypatch.setattr(check_docs, "REPO_ROOT", tmp_path)
+    path = tmp_path / "example.md"
+    path.write_text(
+        "scripts/check_all.sh --only=docs --skip=prek --skip-passed\n", encoding="utf-8"
+    )
+    flags = {"install.sh": set(), "check_all.sh": {"--only", "--skip", "--skip-passed"}}
+
+    errors = check_docs.invocation_errors([path], flags, {"docs", "prek"})
+
+    assert errors == [
+        "example.md:1: check_all.sh takes --only CHECKS, not --only=",
+        "example.md:1: check_all.sh takes --skip CHECKS, not --skip=",
+    ]
+
+
+def test_a_failing_help_command_is_reported_with_its_stderr(tmp_path, monkeypatch):
+    monkeypatch.setattr(check_docs, "REPO_ROOT", tmp_path)
+    (tmp_path / "install.sh").write_text("echo 'missing helper' >&2\nexit 3\n", encoding="utf-8")
+
+    assert check_docs.cli_errors() == ["install.sh --help exited 3: missing helper"]
