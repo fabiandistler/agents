@@ -111,11 +111,12 @@ drift).
 Read [`docs/skill-conventions.md`](docs/skill-conventions.md) before adding,
 renaming or changing a skill, its scripts or references, or a generated file.
 It holds the frontmatter fields and description budgets, the generated files
-and their regeneration order, the prek hooks and Bats suites, the catalogue
-tables and plugin symlinks, the rules for references (tables of contents, dated
-claims, table width, paths), the eval prompts, the GitHub-step sentence, and
-how Codex keeps router members hidden. `scripts/check_all.sh` enforces most of
-them.
+and the Bats suites, the catalogue tables and plugin symlinks, the rules for
+references (tables of contents, dated claims, table width, paths), the eval
+prompts, the GitHub-step sentence, and how Codex keeps router members hidden.
+`scripts/check_all.sh` enforces most of them. The regeneration order and the
+prek hooks are in
+[`docs/contributing.md`](docs/contributing.md#regenerate-generated-files).
 
 ## Scripts an agent runs
 
