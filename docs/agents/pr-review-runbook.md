@@ -357,7 +357,7 @@ ruleset, or merges wait.
   (`scripts/pr_merge_guard.py`, `merge-guard` plugin) is unchanged and blocks
   agents from merging and from enabling auto-merge.
 - **No `unlabeled` trigger.** Removing `do-not-merge` re-arms nothing until
-  the next push or a dispatch with `"dry_run": "false"`.
+  the next push, a `review:rerun` label or a dispatch with `"dry_run": "false"`.
 - **Small race.** `do-not-merge` added between the final re-fetch and the
   enable write leaves auto-merge on until the `labeled` run of `hold`
   disables it moments later.
