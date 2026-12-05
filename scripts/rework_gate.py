@@ -28,7 +28,7 @@ import rework_policy
 from agent_run_capacity import runs_working_ahead
 from factory_handoff import REVIEW_WORKFLOW, REWORK_WORKFLOW, agent_branch
 from implementer_claim import swap_to_human
-from pr_cli import repo_argument
+from pr_cli import positive_int_argument, repo_argument
 from pr_github import comment_entry
 from pr_github_client import (
     FetchError,
@@ -224,12 +224,6 @@ def _append_outputs(path: Path | None, fields: dict) -> None:
         handle.write("\n".join(lines) + "\n")
 
 
-def _positive(value: str) -> int:
-    if not value.isdecimal() or int(value) < 1:
-        raise argparse.ArgumentTypeError("must be a positive integer")
-    return int(value)
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Gate one rework round of an agent/issue-<n> pull request.",
@@ -239,10 +233,14 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     locate = commands.add_parser("locate", help="name the pr-review run to read")
     which = locate.add_mutually_exclusive_group(required=True)
-    which.add_argument("--run-id", type=_positive, help="the triggering run (workflow_run)")
-    which.add_argument("--pr", type=_positive, help="the pull request (manual run)")
+    which.add_argument(
+        "--run-id", type=positive_int_argument, help="the triggering run (workflow_run)"
+    )
+    which.add_argument("--pr", type=positive_int_argument, help="the pull request (manual run)")
     decide = commands.add_parser("decide", help="decide the gate and make its writes")
-    decide.add_argument("--run-id", required=True, type=_positive, help="the pr-review run")
+    decide.add_argument(
+        "--run-id", required=True, type=positive_int_argument, help="the pr-review run"
+    )
     decide.add_argument("--review", required=True, type=Path, help="review.json artifact")
     decide.add_argument("--context", required=True, type=Path, help="context.json artifact")
     decide.add_argument("--findings", required=True, type=Path, help="findings file to write")
