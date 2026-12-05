@@ -3,7 +3,7 @@
 For a developer, usually an agent session, about to change a factory
 workflow, a gate or a guard. The [architecture](architecture.md) explains how
 the tasks fit together and which brake each part holds; read it first. This
-page is the checklist. Line numbers are at `fabiandistler/agents@33f9445`.
+page is the checklist.
 
 A change can pass its tests in agents and still break a target repository
 weeks later, when that target's pin is bumped to it. A reusable workflow runs
@@ -47,11 +47,14 @@ is watching. So check each layer before you push:
    request that edits the review is reviewed by the old one. After the merge,
    bump each target (as of 2026-11-14 `fabiandistler/dotfiles` and
    `fabiandistler/repo-maintenance`) to the SHA of agents `main`, which now
-   holds your change: its four callers `triage-label.yml`, `issue-triage.yml`,
-   `pr-review.yml` and `implementer.yml` in one pull request, merged there.
+   holds your change: all its callers (the
+   [caller templates](../agents/factory-onboarding.md#caller-templates) and any
+   [optional callers](../agents/factory-onboarding-optional.md)) in one pull
+   request, merged there.
    As of 2026-11-14 no Dependabot bump of these pins has been seen (ADR-0018,
    open question 5), so bump by hand. Then run the onboarding check; its
-   `pin` line reads `OK` when all four callers pin one SHA on agents `main`:
+   `pin` line reads `OK` when the template callers pin one SHA on agents `main`
+   (it does not read the optional ones):
 
    ```bash
    gh api repos/fabiandistler/agents/commits/main --jq .sha
@@ -78,7 +81,8 @@ waits for the maintainer.
 
 ## Keeping this page current
 
-The test file names, the cited lines and the dated Dependabot claim drift
-first. `test_workflow_action_pins.py` and the structure tests fail when a pin
-or a scope changes, but no check reads this page; re-read it when a check is
-added to `scripts/check_all.sh` or a factory workflow gains a job.
+The test file names and the dated Dependabot claim drift first.
+`test_workflow_action_pins.py` and the structure tests fail when a pin or a
+scope changes, but no check reads this page's facts (the `line-cites` check
+only bans line numbers); re-read it when a check is added to
+`scripts/check_all.sh` or a factory workflow gains a job.
