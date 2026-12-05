@@ -79,6 +79,7 @@ docs/README.md#use-it
 docs/contributing.md
 docs/contributing.md#add-a-skill
 docs/contributing.md#change-an-instruction-or-plugin
+docs/contributing.md#commit-and-push-hooks
 docs/contributing.md#contents
 docs/contributing.md#contributing
 docs/contributing.md#open-the-pull-request
