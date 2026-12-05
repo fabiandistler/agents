@@ -23,6 +23,7 @@ plugin namespace:
 - `/workflow:pypet-snippets`
 - `/workflow:release-pr`
 - `/workflow:repo-status`
+- `/workflow:review-decisions`
 - `/communication:tldr`
 - `/communication:was`
 
@@ -100,5 +101,5 @@ description, with `when_to_use` appended the way Claude does. Query it with
 jq -r '.skills[] | [.category, (.activation // "auto"), .name] | @tsv' skills.json
 ```
 
-[`AGENTS.md`](../AGENTS.md) is the agent-facing entry point with links to every
-`SKILL.md`.
+[`AGENTS.md`](../AGENTS.md) is the agent-facing entry point. It points an agent
+to `skills.json` and to the README's [skill catalogue](../README.md#skill-catalogue).

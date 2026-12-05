@@ -24,7 +24,7 @@ Two supported paths, one per agent family. Both take under five minutes.
 way to get the skills, subagents, merge guard and secret read guard into
 Claude. Install whole categories, no clone needed. In Claude Code:
 
-```
+```text
 /plugin marketplace add fabiandistler/agents
 /plugin install architecture@fabiandistler-agents
 ```
@@ -46,16 +46,19 @@ $ ./install.sh --target=opencode
 opencode: /home/you/.config/opencode/skills
   linked    /home/you/.config/opencode/skills/ai-ml -> /home/you/src/agents/skills/ai-ml
   linked    /home/you/.config/opencode/skills/architecture -> /home/you/src/agents/skills/architecture
-  linked    /home/you/.config/opencode/skills/communication-analysis -> /home/you/src/agents/skills/communication-analysis
+  linked    /home/you/.config/opencode/skills/blue-team -> /home/you/src/agents/skills/blue-team
   ...
   linked    /home/you/.config/opencode/skills/was -> /home/you/src/agents/skills/was
   updated   /home/you/.config/opencode/agents/cohesion-analyst.md (opencode-agent)
   updated   /home/you/.config/opencode/agents/coupling-analyst.md (opencode-agent)
+  updated   /home/you/.config/opencode/agents/analyst.md (opencode-agent)
+  updated   /home/you/.config/opencode/agents/browser-worker.md (opencode-agent)
+  updated   /home/you/.config/opencode/agents/review-decisions-classifier.md (opencode-agent)
 ```
 
-That output is trimmed and illustrative; paths follow your home directory and
-the link set follows the current catalogue. The two agent files come from the
-`architecture` plugin's read-only analysis subagents.
+That output is trimmed; paths follow your home directory and the link set
+follows the current catalogue. The agent files are the plugins' subagents,
+rendered for opencode ([OpenCode subagents](docs/install.md#opencode-subagents)).
 
 Start your agent and ask it something the catalogue covers — *"is this
 service's structure sound?"* — and it loads `architecture`, which routes to
@@ -194,7 +197,7 @@ still listed here.
 | `maintenance/` | Run records (`runs/`) and reports (`reports/`) from the scheduled maintenance rotation described in [`MAINTENANCE.md`](MAINTENANCE.md) |
 | `vendor/` | Lock file and license of code vendored from other repositories: `repo-maintenance/` pins the maintenance scanner and the instruction-unicode check in `scripts/` (see [`MAINTENANCE.md`](MAINTENANCE.md)) |
 | `docs/` | Documentation beyond this README — start at [`docs/README.md`](docs/README.md) |
-| `.github/` | CI workflows (`ci.yml`, `pr-issue-links.yml`, `maintenance-gate.yml`, `pages.yml`, `triage-label.yml`) and Dependabot configuration |
+| `.github/` | Workflows: CI (`ci.yml` runs `scripts/check_all.sh`), the PR gates, the homepage (`pages.yml`), and the [software factory](docs/factory/README.md)'s tasks and their reusable `factory-*.yml` versions; the PR template and Dependabot configuration |
 | `.out-of-scope/` | Decision archive for mechanisms this repo deliberately does not build |
 
 ## Documentation

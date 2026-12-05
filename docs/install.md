@@ -171,8 +171,8 @@ For Codex, `--target=codex` covers the full plugins, not just the skills. It
 needs `python3` (the extras are skipped with a warning otherwise); `--env`
 filters skills only, while the extras follow `--category`.
 
-**Subagents.** Each selected plugin's subagents (`coupling-analyst`,
-`cohesion-analyst`, `browser-worker`, `analyst`) are converted into
+**Subagents.** Each selected plugin's subagents (`plugins/*/agents/*.md`) are
+converted into
 [Codex custom agents](https://developers.openai.com/codex/subagents) under
 `~/.codex/agents/<name>.toml`. The generated files carry a marker comment;
 files you created yourself are never overwritten, and `--uninstall` removes
