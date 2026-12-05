@@ -33,6 +33,7 @@ import os
 import posixpath
 import sys
 from collections.abc import Callable
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pr_cli
@@ -45,6 +46,8 @@ from pr_review_coverage import (
     diff_coverage,
     missing_base_content,
 )
+from pr_review_limit import describe as describe_limit
+from pr_review_limit import usage_limit
 from pr_review_linked_issues import render_linked_issues
 from pr_review_response import (
     ContextError,
@@ -325,7 +328,12 @@ def _provider_failure_artifact(
         if status in PROVIDER_LIMIT_STATUSES
         else PROVIDER_SUMMARY
     )
-    return {**_unavailable_artifact(context, summary, coverage), "provider_status": status}
+    # A subscription usage limit names its kind and reset (ADR-0029).
+    limit = usage_limit(str(error), datetime.now(timezone.utc)) if status == 429 else None
+    if limit is not None:
+        summary = describe_limit(limit)
+    artifact = _unavailable_artifact(context, summary, coverage)
+    return {**artifact, "provider_status": status, "provider_limit": limit}
 
 
 def _review_with(

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pr_plan
 import pytest
+from factory_handoff import REVIEW_LIMIT, read_markers
 from pr_context_testkit import make_context
 from pr_publish_testkit import (
     BOT_AUTHOR,
@@ -181,6 +182,53 @@ def test_comment_reports_an_unavailable_review():
     assert "Review unavailable: the provider is not configured." in body
     assert "Auto-merge stays off until a review succeeds." in body
     assert "**Findings**" not in body
+
+
+HEAD = "a" * 40
+
+
+def limited_body(kind: str, resets_at: str | None, status: int = 429) -> str:
+    review = make_review(
+        head_sha=HEAD,
+        status="unavailable",
+        risk="high",
+        verdict=None,
+        findings=[],
+        summary="Review unavailable: a usage limit was hit (HTTP 429).",
+        provider_status=status,
+        provider_limit={"kind": kind, "resets_at": resets_at},
+    )
+    context, assessment = make_context(head_sha=HEAD), make_assessment(head_sha=HEAD)
+    return comment_body(pr_plan.plan_publish(context, assessment, review))
+
+
+def limit_markers(body: str) -> list[dict]:
+    reads = read_markers(REVIEW_LIMIT, [{"author": BOT_AUTHOR, "body": body}])
+    return [marker for read in reads for marker in read.markers]
+
+
+@pytest.mark.parametrize(
+    ("kind", "resets_at", "resets"),
+    [("5-hour", "2026-12-05T14:50Z", "2026-12-05T14:50Z"), ("weekly", None, "unknown")],
+)
+def test_a_usage_limit_comment_carries_the_marker_the_sweep_reads(kind, resets_at, resets):
+    body = limited_body(kind, resets_at)
+
+    assert limit_markers(body) == [{"head": HEAD, "limit": kind, "resets": resets}]
+
+
+@pytest.mark.parametrize(
+    ("kind", "resets_at", "status"),
+    [
+        ("5-hour", "2026-12-05T14:50Z", 529),
+        ("monthly", None, 429),
+        ("5-hour", "14:50", 429),
+        ("weekly", "unknown", 429),
+    ],
+    ids=["overload", "unknown-kind", "malformed-reset", "unknown-as-text"],
+)
+def test_no_marker_without_a_well_formed_usage_limit(kind, resets_at, status):
+    assert "review-limit" not in limited_body(kind, resets_at, status)
 
 
 def test_comment_reports_a_skipped_draft_review():
