@@ -51,7 +51,7 @@ automated review yet, or a human labels it"
 ## Considered options
 
 - **An empty commit.** Rejected: a commit that changes nothing restarts CI and,
-  on an `agent/issue-<n>` pull request, gives Rework a new head.
+  on an `agent/` pull request, gives Rework a new head.
 - **Review on `edited`.** Rejected: a model run per edit of the title or body.
 - **`workflow_dispatch` only.** Kept for manual runs, rejected as the answer: it
   needs Actions access and the number, while the stale verdict is noticed on the

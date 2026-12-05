@@ -38,8 +38,9 @@ are the fallback. The factory's day-to-day use is in the
   templates below: `.github/workflows/pr-review.yml` named `pr-review`,
   `implementer.yml` named `implementer`, `implementer-queue.yml` named
   `implementer-queue`, `issue-triage.yml` named `issue-triage`, `rework.yml`
-  named `rework`. Rework serves only branches
-  `agent/issue-<n>`, the implementer's default `branch_prefix`.
+  named `rework`. Rework serves every same-repository `agent/` branch and
+  reads an issue only from `agent/issue-<n>`, the implementer's default
+  `branch_prefix`; a prefix outside `agent/` gets no Rework.
 - **Default-branch rule.** Merge each caller to the target's default branch
   before its first run. Issue events run the default branch's file anyway
   (`pull_request_target` the base branch's), and the implementer's App token
@@ -66,9 +67,8 @@ six stages:
 
 1. Preconditions: `gh auth status`, the repository is reachable, and what its
    visibility means (a private repository on GitHub Free gets no ruleset).
-2. Labels: the five state labels, the categories `bug` and `enhancement`,
-   and `review:rerun`, created if missing; an existing label keeps its
-   colour and description.
+2. Labels: the five state labels, `bug`, `enhancement` and `review:rerun`,
+   created if missing; an existing label keeps its colour and description.
 3. Secret: `CLAUDE_CODE_OAUTH_TOKEN` from hidden entry or `--token-file`,
    created with `claude setup-token`. The value is never printed or logged; an
    existing secret is replaced only after a confirmation. The token must be
@@ -92,8 +92,7 @@ scripts/factory-repo-setup.sh --repo OWNER/NAME --apply  # performs them, asks f
 
 Every stage is safe to re-run. The wizard writes no file: the caller workflows
 come from the template repository or from [Caller templates](#caller-templates),
-and the callers still need merging to the default branch (step 6 below). If the
-wizard cannot run, follow the [manual steps](#manual-steps-in-order).
+and the callers still need merging to the default branch (step 6 below).
 
 ## Caller templates
 
@@ -166,8 +165,8 @@ justified `# zizmor: ignore[dangerous-triggers]` beside the PR review's.
 
 `.github/workflows/pr-review.yml`. A target that runs zizmor keeps the inline
 ignore on the trigger, as this repository's `pr-review.yml` does. Others may
-drop the comment. Keep `labeled`: a person's `review:rerun` re-runs the
-review ([ADR-0027](../adr/0027-review-rerun-label.md)).
+drop the comment. Keep `labeled` for `review:rerun`
+([ADR-0027](../adr/0027-review-rerun-label.md)).
 
 ```yaml
 name: pr-review

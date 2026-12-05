@@ -1,9 +1,10 @@
-"""The Rework task's gate rules, free of I/O (ADR-0015).
+"""The Rework task's gate rules, free of I/O (ADR-0015, ADR-0026).
 
-When the automated review of an implementer pull request (`agent/issue-<n>`)
+When the automated review of a pull request from an agent branch (`agent/<name>`)
 ends with a non-pass verdict, the Rework task lets one model run fix exactly
 the findings it was handed. ``decide`` says whether a review may start such a
-run, must hand the pull request to a person, or stops without a write.
+run, must hand the pull request to a person, or stops without a write. Only
+`agent/issue-<n>` has an issue, which the gate then checks.
 
 The counter lives on the pull request: before the model starts, the gate posts
 one round marker naming the round and the reviewed head. Only markers by the
@@ -21,13 +22,13 @@ from dataclasses import dataclass
 
 from check_pr_issue_links import closing_references
 from factory_handoff import (
-    APP_LOGIN,
     READY_FOR_HUMAN,
     REVIEW_WORKFLOW,
     REWORK_HANDOFF,
     REWORK_ROUND,
     agent_branch_issue,
     format_marker,
+    is_agent_branch,
     read_markers,
     workflow_path,
 )
@@ -56,6 +57,7 @@ class Decision:
     issue: int | None = None
     round: int | None = None
     head_sha: str | None = None
+    branch: str | None = None
 
 
 def _stop(reason: str) -> Decision:
@@ -141,7 +143,6 @@ def _field(item: dict, name: str) -> dict:
 def _pull_stop(pull: dict, repo: str) -> str | None:
     head = _field(pull, "head")
     head_repo = _field(head, "repo").get("full_name")
-    user = _field(pull, "user")
     if pull.get("state") != "open":
         return "the pull request is not open"
     if pull.get("draft") is not False:
@@ -150,13 +151,11 @@ def _pull_stop(pull: dict, repo: str) -> str | None:
         return "the head branch lives in another repository"
     if _field(pull, "base").get("ref") != BASE_BRANCH:
         return "the pull request does not target main"
-    if agent_issue(pull) is None:
-        return "the head branch is not agent/issue-<n>"
-    if user.get("login") != APP_LOGIN or user.get("type") != "Bot":
-        return "the pull request was not opened by the Claude GitHub App"
+    if not is_agent_branch(head.get("ref")):
+        return "the head branch is not agent/<name>"
     if DO_NOT_MERGE in _labels(pull):
         return "the pull request carries do-not-merge"
-    if linked_issue(pull, repo) is None:
+    if agent_issue(pull) is not None and linked_issue(pull, repo) is None:
         return "the body does not close the branch's issue"
     return None
 
@@ -177,19 +176,21 @@ def decide(
     ``head_sha``); ``review`` and ``context`` are its `pr-review` and
     `pr-context` artifacts; ``pull``, ``issue`` and ``comments`` are live
     REST payloads (comments as ``pr_github.comment_entry``). ``issue`` is
-    None when no issue was fetched.
+    None when no issue was fetched; only an `agent/issue-<n>` branch has one.
     """
     reason = _run_stop(run) or _review_stop(review, context, run) or _pull_stop(pull, repo)
     if reason:
         return _stop(reason)
     issue_number = linked_issue(pull, repo)
-    if not isinstance(issue, dict) or issue.get("number") != issue_number:
-        return _stop("the linked issue could not be read")
-    if "pull_request" in issue:
-        return _stop("the linked number is a pull request")
-    if READY_FOR_HUMAN in _labels(issue):
-        return _stop("the linked issue already waits for a person")
+    if issue_number is not None:
+        if not isinstance(issue, dict) or issue.get("number") != issue_number:
+            return _stop("the linked issue could not be read")
+        if "pull_request" in issue:
+            return _stop("the linked number is a pull request")
+        if READY_FOR_HUMAN in _labels(issue):
+            return _stop("the linked issue already waits for a person")
     head_sha = review["head_sha"]
+    found = {"issue": issue_number, "head_sha": head_sha, "branch": pull["head"]["ref"]}
     if _field(pull, "head").get("sha") != head_sha:
         return _stop("the pull request moved past the reviewed head")
     rounds = round_heads(comments)
@@ -201,10 +202,8 @@ def decide(
     if handed_off(comments, head_sha):
         return _stop("the pull request was already handed to a person for this head")
     if len(rounds) >= MAX_REWORK_ROUNDS:
-        return Decision(HANDOFF, "the rework rounds are used up", issue_number, None, head_sha)
-    return Decision(
-        PROCEED, "the review has findings to rework", issue_number, len(rounds) + 1, head_sha
-    )
+        return Decision(HANDOFF, "the rework rounds are used up", **found)
+    return Decision(PROCEED, "the review has findings to rework", round=len(rounds) + 1, **found)
 
 
 def round_marker(round_number: int, head_sha: str) -> str:
@@ -218,8 +217,8 @@ def handoff_comment(head_sha: str) -> str:
 
 The automated review of commit `{head_sha[:7]}` still has findings after \
 {MAX_REWORK_ROUNDS} rework rounds, so no further rework run starts. The pull \
-request and its issue now wait for a person: read the findings in the review \
-comment, then fix them here or close the pull request.
+request, and its issue if it has one, now waits for a person: read the findings \
+in the review comment, then fix them here or close the pull request.
 """
 
 

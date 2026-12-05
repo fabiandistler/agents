@@ -20,6 +20,7 @@ from rework_testkit import (
     PR_COMMENTS,
     REPO,
     REVIEW_RUN,
+    SLUG_BRANCH,
     THIRD_HEAD,
     FakeGitHub,
     context,
@@ -31,6 +32,7 @@ from rework_testkit import (
     rest_comment,
     review,
     run,
+    slug_pull,
 )
 from test_rework_policy import STOP_CASES
 
@@ -57,6 +59,17 @@ def test_proceed_posts_the_round_marker_and_writes_the_findings_file(tmp_path):
     assert handed["findings"] == review()["findings"]
     assert handed["head_sha"] == HEAD and handed["branch"] == f"agent/issue-{ISSUE}"
     assert (handed["pull_request"], handed["issue"], handed["round"]) == (PR, ISSUE, 1)
+
+
+def test_an_agent_branch_without_an_issue_proceeds_and_hands_off_by_comment_alone(tmp_path):
+    fake = FakeGitHub(pull=slug_pull())
+    assert gate(fake, tmp_path).action == rework_policy.PROCEED
+    handed = json.loads((tmp_path / "rework" / "findings.json").read_text(encoding="utf-8"))
+    assert (handed["issue"], handed["branch"]) == (None, SLUG_BRANCH)
+    fake = FakeGitHub(pull=slug_pull(), comments=_two_rounds())
+    assert gate(fake, tmp_path).action == rework_policy.HANDOFF
+    assert fake.writes == [("POST", PR_COMMENTS, {"body": rework_policy.handoff_comment(HEAD)})]
+    assert ISSUE_PATH not in fake.reads
 
 
 def test_a_dry_run_plans_without_writing(tmp_path):
@@ -187,10 +200,19 @@ def test_a_second_run_for_the_same_head_writes_nothing(tmp_path):
     assert fake.writes == []
 
 
-def test_a_rerun_of_a_reworked_head_stops_with_its_reason_and_spends_no_round(tmp_path):
+@pytest.mark.parametrize(
+    "pull_at",
+    [
+        lambda sha: pull(head=head(sha=sha)),
+        lambda sha: slug_pull(head=head(ref=SLUG_BRANCH, sha=sha)),
+    ],
+    ids=["agent/issue-<n>", "agent/<name> without an issue"],
+)
+def test_a_rerun_of_a_reworked_head_stops_with_its_reason_and_spends_no_round(tmp_path, pull_at):
     # ADR-0027: round 1 on HEAD pushed nothing, a person adds review:rerun, and
-    # the fresh review of the same head has findings again.
-    fake = FakeGitHub()
+    # the fresh review of the same head has findings again. The same holds on
+    # every agent/ branch Rework serves, with or without an issue (ADR-0026).
+    fake = FakeGitHub(pull=pull_at(HEAD))
     assert gate(fake, tmp_path).round == 1
     fake.writes.clear()
     decision = gate(fake, tmp_path, review(findings=[finding("The body closes no issue")]))
@@ -200,7 +222,7 @@ def test_a_rerun_of_a_reworked_head_stops_with_its_reason_and_spends_no_round(tm
     )
     assert fake.writes == []
     # The review of a new commit still gets round 2: no loop, and the cap holds.
-    fake.pull, fake.run = pull(head=head(sha=OTHER_HEAD)), run(head_sha=OTHER_HEAD)
+    fake.pull, fake.run = pull_at(OTHER_HEAD), run(head_sha=OTHER_HEAD)
     pushed = gate(
         fake, tmp_path, review(head_sha=OTHER_HEAD), context_payload=context(head_sha=OTHER_HEAD)
     )
@@ -284,6 +306,7 @@ def test_cli_decide_reports_and_writes_outputs(monkeypatch, tmp_path, capsys):
     )
     lines = outputs.read_text(encoding="utf-8").splitlines()
     assert {"action=proceed", f"pull_request={PR}", f"issue={ISSUE}", "round=1"} <= set(lines)
+    assert f"branch=agent/issue-{ISSUE}" in lines
 
 
 def test_cli_stops_when_the_review_job_did_not_run(monkeypatch, tmp_path, capsys):

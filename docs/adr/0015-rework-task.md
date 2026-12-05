@@ -10,7 +10,9 @@ Actions with the Claude GitHub App token) and leaves
 merges and never enables auto-merge.
 
 Superseded in part (2026-12-05) by
-[ADR-0024](0024-review-rework-retro-on-opus.md): the default model is `opus`.
+[ADR-0024](0024-review-rework-retro-on-opus.md): the default model is `opus`;
+and by [ADR-0026](0026-rework-serves-all-agent-branches.md): the scope is every
+same-repository `agent/` branch, with no author check.
 
 Amended 2026-11-14: the gate holds `pull-requests: write`, not `read`. The
 first live run (rework run 43613599819, pull request #835) failed with 403 on
