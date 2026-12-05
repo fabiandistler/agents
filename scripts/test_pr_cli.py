@@ -76,7 +76,7 @@ def test_repo_argument_accepts_owner_slash_repo(value):
     assert pr_cli.repo_argument(value) == value
 
 
-@pytest.mark.parametrize("value", ["", "owner", "owner/repo/extra", "owner/re po"])
+@pytest.mark.parametrize("value", ["", "owner", "owner/repo/extra", "owner/re po", "owner/repo\n"])
 def test_repo_argument_rejects_anything_else(value):
     with pytest.raises(argparse.ArgumentTypeError):
         pr_cli.repo_argument(value)
@@ -86,7 +86,7 @@ def test_positive_int_argument_accepts_a_positive_integer():
     assert pr_cli.positive_int_argument("4242") == 4242
 
 
-@pytest.mark.parametrize("value", ["0", "-1", "12; true", "1.5", "", "٣"])
+@pytest.mark.parametrize("value", ["0", "01", "-1", "12; true", "1.5", "", "٣"])
 def test_positive_int_argument_rejects_anything_else(value):
     with pytest.raises(argparse.ArgumentTypeError):
         pr_cli.positive_int_argument(value)

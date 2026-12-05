@@ -353,7 +353,13 @@ def test_cli_fails_on_a_malformed_artifact_without_writes(monkeypatch, tmp_path,
 
 @pytest.mark.parametrize(
     "arguments",
-    [["locate", "--repo", REPO], ["locate", "--repo", "bad", "--pr", "1"], ["decide"]],
+    [
+        ["locate", "--repo", REPO],
+        ["locate", "--repo", "bad", "--pr", "1"],
+        ["locate", "--repo", REPO, "--pr", "01"],
+        ["locate", "--repo", REPO, "--pr", "\u0661"],
+        ["decide"],
+    ],
 )
 def test_cli_rejects_bad_usage(arguments, assert_exit_cause):
     with pytest.raises(SystemExit) as stopped:

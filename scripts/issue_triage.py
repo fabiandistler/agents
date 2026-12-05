@@ -42,7 +42,7 @@ from issue_triage_policy import (
     unchanged_since_assessment,
 )
 from pr_github import author_login
-from pr_github_client import GitHubClient, get_json, paginate
+from pr_github_client import get_json, paginate
 from pr_review_claude import TOKEN_ENV, ProviderError, run_claude
 
 SCRIPT = "issue_triage.py"
@@ -100,15 +100,6 @@ REQUIRED = {
     "triage": ("context", "workspace"),
     "publish": ("repo", "context"),
 }
-
-
-def _client(client: object | None) -> object:
-    if client is not None:
-        return client
-    token = os.environ.get("GITHUB_TOKEN")
-    if not token:
-        raise pr_github_client.MissingTokenError("GITHUB_TOKEN is not set")
-    return GitHubClient(token)
 
 
 def _label_names(entry: dict) -> list[str]:
@@ -344,7 +335,10 @@ def _parse(argv: list[str]) -> tuple[str, dict] | None:
 def _run(command: str, options: dict, client) -> int:
     if command == "assess":
         context = fetch_context(
-            _client(client), str(options["repo"]), int(str(options["issue"])), options["trigger"]
+            pr_github_client.client_from_env(client),
+            str(options["repo"]),
+            int(str(options["issue"])),
+            options["trigger"],
         )
         if not pr_cli.write_json_file(SCRIPT, "--output", str(options["output"]), context):
             return pr_cli.EXIT_OUTPUT_FAILED
@@ -359,7 +353,7 @@ def _run(command: str, options: dict, client) -> int:
     if options["write"] is True and os.environ.get("GITHUB_ACTIONS") != "true":
         print(f"{SCRIPT}: --write is only available inside GitHub Actions", file=sys.stderr)
         return pr_cli.EXIT_OUTSIDE_ACTIONS
-    pr_cli.print_json(publish(options, _client(client)))
+    pr_cli.print_json(publish(options, pr_github_client.client_from_env(client)))
     return pr_cli.EXIT_OK
 
 

@@ -20,7 +20,8 @@ import os
 import sys
 from dataclasses import asdict, dataclass
 
-from pr_github_client import REPO_PATTERN, FetchError, GitHubClient, ReadClient, get_json
+from pr_cli import repo_argument
+from pr_github_client import FetchError, GitHubClient, ReadClient, get_json
 from skill_audit_select import half_month_start
 
 WORKFLOW_FILE = "skill-audit.yml"
@@ -76,19 +77,13 @@ def decide(client: ReadClient, repo: str, event: str, today: datetime.date) -> D
     return Decision(True, "no successful audit this half-month", since.isoformat(), 0)
 
 
-def _repo_argument(value: str) -> str:
-    if not REPO_PATTERN.fullmatch(value):
-        raise argparse.ArgumentTypeError("must be OWNER/REPO")
-    return value
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Decide whether this skill-audit.yml run should run the audit.",
         epilog=HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--repo", required=True, type=_repo_argument)
+    parser.add_argument("--repo", required=True, type=repo_argument)
     parser.add_argument("--event", required=True, help="github.event_name of this run")
     parser.add_argument(
         "--date",
