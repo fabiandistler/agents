@@ -38,8 +38,10 @@ are the fallback. The factory's day-to-day use is in the
   templates below: `.github/workflows/pr-review.yml` named `pr-review`,
   `implementer.yml` named `implementer`, `implementer-queue.yml` named
   `implementer-queue`, `issue-triage.yml` named `issue-triage`, `rework.yml`
-  named `rework`. Rework serves only branches
-  `agent/issue-<n>`, the implementer's default `branch_prefix`.
+  named `rework`. Rework serves every same-repository branch under `agent/`
+  and reads an issue only from `agent/issue-<n>`, the implementer's default
+  `branch_prefix`. With another `branch_prefix` under `agent/` its pull
+  requests get Rework without their issue; with one outside `agent/`, none.
 - **Default-branch rule.** Merge each caller to the target's default branch
   before its first run. Issue events run the default branch's file anyway
   (`pull_request_target` the base branch's), and the implementer's App token

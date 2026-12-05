@@ -24,7 +24,7 @@ governs; the replacement ADR or current record is named).
 | [0012](0012-pr-review-on-claude-subscription.md) | Accepted (2026-11-09); superseded in part (2026-11-26) by [0023](0023-pr-review-reads-the-base-tree.md) and (2026-12-05, the default model) by [0024](0024-review-rework-retro-on-opus.md) | The PR review runs `claude -p` on the maintainer's Claude subscription instead of OpenCode Zen. The tool-less call in an empty directory no longer stands. |
 | [0013](0013-automated-issue-triage.md) | Accepted (2026-11-10) | New issues by collaborators get an automated triage comment; the bot sets only `needs-info`, the maintainer every other state. |
 | [0014](0014-agent-runs-in-github-actions.md) | Accepted (2026-11-10); reason for keeping `repo-maintenance` out verified 2026-11-20 | The implementer and the skill audit run in GitHub Actions through `claude-code-action` with the Claude GitHub App token, not as Claude Code scheduled tasks. |
-| [0015](0015-rework-task.md) | Accepted (2026-11-14); amended the same day (the gate's `pull-requests: write`); default model superseded (2026-12-05) by [0024](0024-review-rework-retro-on-opus.md) | A model-free gate starts at most two model rounds that fix a non-pass review's findings on an `agent/issue-<n>` pull request, then hands it to a person. |
+| [0015](0015-rework-task.md) | Accepted (2026-11-14); amended the same day (the gate's `pull-requests: write`); default model superseded (2026-12-05) by [0024](0024-review-rework-retro-on-opus.md), scope by [0026](0026-rework-serves-all-agent-branches.md) | A model-free gate starts at most two model rounds that fix a non-pass review's findings on an `agent/issue-<n>` pull request, then hands it to a person. |
 | [0016](0016-fix-task.md) | Accepted (2026-11-14); amended the same day (Rework and Retro watched) and 2026-11-20 (implementer queue watched; a dispatched queue run reports its own failure) | A model-free Fix task files each failed factory run as one issue per failure signature; a fix attempt stays a human-started implementer run. |
 | [0017](0017-retro-task.md) | Proposed (2026-11-14); default model superseded (2026-12-05) by [0024](0024-review-rework-retro-on-opus.md) | A daily, throttled Retro run turns about one merged agent PR in ten into one proposed change to the factory's own instruction texts. |
 | [0018](0018-reusable-factory-workflows.md) | Accepted (2026-11-11, recorded 2026-11-14) | The factory's tasks are `workflow_call` workflows in this repository; other repositories call them through thin callers pinned to a commit SHA. |
@@ -34,6 +34,7 @@ governs; the replacement ADR or current record is named).
 | [0022](0022-improve-skill-command.md) | Accepted (2026-11-26) | `improve-skill` refactors one skill against slop signals owned by the skill; a rule inventory checks the rewrite by default, a `skill-creator` behavior diff on request. |
 | [0023](0023-pr-review-reads-the-base-tree.md) | Accepted (2026-11-26) | The PR review model reads a checkout of the base commit with Read, Grep and Glob, to find unchanged files that still state a changed rule. Partly supersedes 0012. |
 | [0024](0024-review-rework-retro-on-opus.md) | Accepted (2026-12-05) | The PR review, Rework and Retro default to `opus`, the implementer's model; triage and skill audit stay on `sonnet`. Partly supersedes 0012, 0015 and 0017. |
+| [0026](0026-rework-serves-all-agent-branches.md) | Accepted (2026-12-05) | Rework serves every same-repository `agent/<name>` pull request; only `agent/issue-<n>` reads an issue. Partly supersedes 0015. |
 
 ## Supersession
 
@@ -49,6 +50,9 @@ governs; the replacement ADR or current record is named).
   0012 stand.
 - **0013 ↔ 0021:** 0021 supersedes 0013's "the bot applies `needs-info`
   only": the bot also sets `ready-for-human`. The rest of 0013 stands.
+- **0015 ↔ 0026:** 0026 supersedes 0015's scope (`agent/issue-<n>` by
+  `claude[bot]`): any same-repository `agent/` branch gets Rework, without an
+  issue unless it is `agent/issue-<n>`. The rest of 0015 stands.
 - **0008:** the A/B gate passed. The runs and their verdict are in
   [`docs/evals/improve-codebase-ab.md`](../evals/improve-codebase-ab.md).
 - **0010:** amended for the `secret-guard` plugin, which follows the same
