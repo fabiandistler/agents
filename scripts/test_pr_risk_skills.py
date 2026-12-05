@@ -256,6 +256,17 @@ def test_deletion_and_rename_escalations_still_apply(status, risk, reason):
     assert reason in decision["reasons"]
 
 
+def test_a_page_renamed_out_of_a_protected_skill_stays_medium():
+    old, new = "skills/tldr/references/guide.md", "skills/foo/references/guide.md"
+    entry = file_entry(new, status="renamed", additions=0, renamed_from=old)
+
+    decision = classify(make_context(files=[entry], protected_skills_file=PROTECTED))
+
+    assert decision["risk"] == "medium"
+    assert decision["auto_merge_eligible"] is False
+    assert f"rename: {old} -> {new}" in decision["reasons"]
+
+
 def test_the_rule_never_lowers_a_high_path(monkeypatch):
     rule = (re.compile(r"^skills/foo/SKILL\.md$"), pr_risk.HIGH, "guarded")
     monkeypatch.setattr(pr_risk, "PATH_RULES", (*pr_risk.PATH_RULES, rule))
