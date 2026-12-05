@@ -9,6 +9,7 @@ import json
 import factory_repo_setup
 from factory_handoff import STATE_LABELS
 from issue_triage_policy import CATEGORIES
+from pr_labels import RERUN
 
 
 def run(capsys, *argv: str, stdin: str = ""):
@@ -16,10 +17,10 @@ def run(capsys, *argv: str, stdin: str = ""):
     return code, capsys.readouterr()
 
 
-def test_labels_are_the_state_labels_then_the_categories(capsys):
+def test_labels_are_the_state_labels_the_categories_then_the_rerun_label(capsys):
     code, captured = run(capsys, "labels")
     assert code == 0
-    assert captured.out.splitlines() == [*STATE_LABELS, *CATEGORIES]
+    assert captured.out.splitlines() == [*STATE_LABELS, *CATEGORIES, RERUN]
 
 
 def test_missing_patterns_lists_only_what_the_list_lacks(capsys):
