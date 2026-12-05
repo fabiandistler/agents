@@ -1,14 +1,10 @@
 ---
 name: pypet-snippets
 category: workflow
-activation: command
-disable-model-invocation: true
+activation: auto
 environments: coding
 compatibility: Requires pypet-cli 0.9 on PATH (upstream archived Aug 2026, final v0.9.0).
-description: Curate shell-command snippets with the pypet CLI — create, find, edit, run and alias them on request, including proposing one from commands that recur in shell history.
-metadata:
-  opencode/slash: "true"
-  opencode/autoinvoke: "false"
+description: Curates shell-command snippets with the pypet CLI, offering once to save a recurring command. Use when a shell command recurs (3+ runs this session) and is not yet a snippet, or when asked to save, find, run, alias or suggest snippets.
 ---
 
 # Pypet Snippets
@@ -21,15 +17,40 @@ and `~/.config/pypet/snippets.toml` untouched.
 
 ## When to use
 
-- Someone asks to save a command as a snippet ("save this as a snippet",
-  "create a snippet").
-- Someone asks which of their recurring commands deserve a snippet — propose
-  candidates from the sources below, never create one unconfirmed.
+- **On request**: someone asks to save, find, run, edit or alias a snippet
+  ("save this as a snippet", "I always forget this docker command", "I keep
+  typing this").
+- **History scan**: someone asks which of their recurring commands deserve a
+  snippet. Propose candidates from *Proposal sources*; never create one
+  unconfirmed.
+- **Proactive**: the same command, ignoring arguments that change between
+  runs, has run 3+ times in this session, whether the user ran it through a
+  shell escape (`!cmd`) or you ran it for something they will run again
+  themselves. Offer it as described in *Proactive offers*.
+
+No proactive offer for short trivial commands (`ls`, `cd`, `git status`,
+any single word), one-offs, or commands that carry a token, password or key.
+
+You see only the commands in this conversation and a history file you read
+on request. You cannot watch the user's terminal or count runs across
+sessions; say so if someone expects it.
+
+## Proactive offers
+
+- Run `command -v pypet` first. If it fails, stay silent.
+- Run `pypet search "<keyword>"`. If a snippet already covers the command,
+  name its ID in the offer line instead of proposing a new one.
+- Never interrupt a task. Offer in one line, at the end of a turn or at a
+  natural pause: "`docker compose logs -f api` ran 3 times; save it as a
+  pypet snippet?"
+- Offer at most once per command per session. After a no, do not offer that
+  command again this session.
+- On yes, continue with step 3 of *Workflow*.
 
 ## Workflow
 
-1. **Check presence first**: run `command -v pypet`. If pypet is missing,
-   say `uv tool install pypet-cli` and stop before continuing.
+1. **Check presence first**: run `command -v pypet`. If pypet is missing on
+   an explicit request, say `uv tool install pypet-cli` and stop.
 2. **Dedup first**: run `pypet search "<keyword>"` and `pypet list` before
    proposing anything. If a matching snippet exists, point at it instead of
    creating one.
@@ -78,7 +99,8 @@ clipboard flakiness), `sync`, or `gen` — outside this skill's loop.
 
 ## Proposal sources
 
-Start with the command in the current conversation. For recurring commands,
+Start with the command in the current conversation. Read shell history only
+for a history scan, never for a proactive offer. For recurring commands,
 prefer the user's configured `$HISTFILE`. If it is unset or unavailable,
 check the conventional file for their shell (`~/.bash_history` for Bash,
 `~/.zsh_history` for Zsh). Use only a readable regular file. Inspect at most
