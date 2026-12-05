@@ -9,11 +9,11 @@ request. It is a thin caller: the jobs live in the reusable workflow
 pinned commit ([ADR-0018](../adr/0018-reusable-factory-workflows.md);
 [reusable workflow and inputs](pr-review-reusable-workflow.md)). The review
 keeps one sticky comment up to date and requests the maintainer's review. For
-a gated docs-only pull request it may also enable GitHub's native auto-merge,
-once `PR_AUTO_MERGE` is `true`. It never approves, never requests changes and
-never merges directly: the merge happens when GitHub's auto-merge sees the
-required checks pass. Why this exception exists, and its limits:
-[ADR-0011](../adr/0011-pr-review-merge-exception.md).
+a gated low-risk pull request it may also enable GitHub's native auto-merge,
+once `PR_AUTO_MERGE` is `true`. It never approves, requests changes or merges
+directly: GitHub's auto-merge merges once the required checks pass. Why, and
+its limits: [ADR-0011](../adr/0011-pr-review-merge-exception.md),
+[ADR-0025](../adr/0025-small-skill-edits-low-risk.md).
 
 Related pages:
 

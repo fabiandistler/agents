@@ -167,8 +167,8 @@ family, removing stale ones.
 
 | Label | Meaning | Action |
 | --- | --- | --- |
-| `risk:low` | Only plain Markdown (`*.md`, no dot-directory in the path) under `docs/` outside `docs/agents/`, `docs/adr/` and `docs/factory/`, or under `maintenance/reports/`; `GLOSSARY.md`, `MAINTENANCE.md`. An agent instruction file name is never low | Auto-merge eligible when every gate holds |
-| `risk:medium` | Skills, instructions, agent docs (`SKILL.md`, `AGENTS*.md`, `CLAUDE*.md` and `GEMINI.md` anywhere, `docs/agents/**`, `docs/factory/**`), `README.md`, ADRs, plugins, the `.claude/` mirror, tests, non-gate scripts | `needs-review`; never auto-merged |
+| `risk:low` | Only plain Markdown (`*.md`, no dot-directory in the path) under `docs/` outside `docs/agents/`, `docs/adr/` and `docs/factory/`, or under `maintenance/reports/`; `GLOSSARY.md`, `MAINTENANCE.md`. An agent instruction file name is never low. Also a small skill edit: see below | Auto-merge eligible when every gate holds |
+| `risk:medium` | Skills (but a small skill edit), instructions, agent docs (`SKILL.md`, `AGENTS*.md`, `CLAUDE*.md` and `GEMINI.md` anywhere, `docs/agents/**`, `docs/factory/**`), `README.md`, ADRs, plugins, the `.claude/` mirror, tests, non-gate scripts | `needs-review`; never auto-merged |
 | `risk:high` | Workflows, installer, gate, guard, hook and build scripts, the review pipeline itself, config and pins, binary files, unknown paths (including anything under `docs/` or `maintenance/reports/` that is not plain Markdown), forks, unreadable diffs | `needs-review`; never auto-merged |
 
 Thresholds raise the path risk: more than 300 changed lines or 20 files makes
@@ -177,6 +177,14 @@ rename makes it at least medium; deleting a skill, workflow, installer or
 guard file makes it high. An empty file list or an unmatched path is high.
 The label shows the effective risk: the path risk, raised by the model's
 suggestion when that is higher.
+
+A small skill edit is low ([ADR-0025](../adr/0025-small-skill-edits-low-risk.md),
+`scripts/pr_risk_skills.py`): a pull request of at most 20 changed lines whose
+other files are all low, touching only `*.md` under `skills/<name>/` outside
+`scripts/`, for a `<name>` that `.github/protected-skills.txt` at the base
+commit does not list, with no `SKILL.md` frontmatter change. An unreadable
+list, an incomplete diff or any doubt about the frontmatter keeps it medium;
+the risk reasons say why (`small-skill-edit: not applied, ...`).
 
 **Verdict** (from the model review; at most one):
 

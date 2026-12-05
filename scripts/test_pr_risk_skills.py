@@ -2,13 +2,17 @@
 
 ``small_skill_edits`` gets every file of a test context as a candidate of the
 skill its path names, with real unified diffs that difflib builds in GitHub's
-layout. The list and diff parsing get direct cases a fetch does not produce.
+layout; ``pr_risk.classify_pull_request`` is the seam for picking candidates
+and applying the result. The list and diff parsing get direct cases a fetch
+does not produce.
 """
 
 from __future__ import annotations
 
 import difflib
+import re
 
+import pr_risk
 import pr_risk_skills
 import pytest
 from pr_context_testkit import file_entry, make_context
@@ -51,10 +55,7 @@ def skill_context(
 ) -> dict:
     entry, diff = edit(path, base, new)
     fields = {"files": [entry], "diff": diff, "base_files": {path: base}}
-    context = make_context(**{**fields, **overrides})
-    # Not a context field yet: the fetcher fills it once the risk policy reads it.
-    context["protected_skills_file"] = listed
-    return context
+    return make_context(**{**fields, "protected_skills_file": listed, **overrides})
 
 
 def decide(context: dict, changed_lines: int = 1) -> tuple[frozenset[str], list[str]]:
@@ -161,6 +162,126 @@ DRIFTED = {PATH: BASE_SKILL.replace("name: foo\n", "name: foo\nlicense: MIT\n")}
 )
 def test_a_skill_md_whose_frontmatter_cannot_be_proven_kept_is_not_low(field, value):
     assert decide(spoil(skill_context(), field, value)) == (frozenset(), [FRONTMATTER])
+
+
+# --- Through the risk policy ------------------------------------------------
+
+
+def classify(context: dict) -> dict:
+    return pr_risk.classify_pull_request(context)
+
+
+def test_a_small_skill_edit_is_low_and_auto_merge_eligible():
+    decision = classify(skill_context())
+
+    assert decision["risk"] == "low"
+    assert decision["auto_merge_eligible"] is True
+    assert decision["reasons"] == [f"small-skill-edit: {PATH}"]
+
+
+def test_router_members_are_their_own_skills():
+    assert classify(skill_context("skills/improve-codebase/SKILL.md"))["risk"] == "low"
+
+
+@pytest.mark.parametrize(("lines", "risk"), [(20, "low"), (21, "medium")])
+def test_low_docs_keep_it_low_but_count_toward_the_20_lines(lines, risk):
+    context = skill_context()
+    context["files"].append(file_entry("docs/guide.md", additions=lines - 2))
+
+    decision = classify(context)
+
+    assert decision["counts"]["changed_lines"] == lines
+    assert decision["risk"] == risk
+    low_reason = f"small-skill-edit: {PATH}"
+    assert (low_reason if risk == "low" else f"{NOT_APPLIED}21 changed lines > 20") in decision[
+        "reasons"
+    ]
+
+
+def test_a_protected_skill_stays_medium_and_says_why():
+    decision = classify(skill_context("skills/tldr/SKILL.md"))
+
+    assert decision["risk"] == "medium"
+    assert decision["auto_merge_eligible"] is False
+    assert f"{NOT_APPLIED}skill tldr is protected" in decision["reasons"]
+
+
+@pytest.mark.parametrize(("status", "risk"), [("truncated", "medium"), ("unavailable", "high")])
+def test_an_incomplete_diff_keeps_skills_medium_or_higher(status, risk):
+    decision = classify(skill_context(diff_status=status))
+
+    assert decision["risk"] == risk
+    assert f"{NOT_APPLIED}the diff is not complete" in decision["reasons"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "skills/foo/scripts/tool.py",
+        "skills/foo/scripts/README.md",
+        "skills/foo/evals.json",
+        "skills/foo/AGENTS.md",
+        "skills/foo/.claude/notes.md",
+    ],
+)
+def test_scripts_non_markdown_and_instruction_files_are_no_candidates(path):
+    decision = classify(make_context(files=[file_entry(path)], protected_skills_file=PROTECTED))
+
+    assert decision["risk"] == "medium"
+    assert decision["reasons"] == [f"skills: {path}"]
+
+
+def test_one_unqualified_skill_file_keeps_the_pull_request_medium():
+    context = skill_context()
+    context["files"].append(file_entry("skills/foo/evals.json"))
+
+    decision = classify(context)
+
+    assert decision["risk"] == "medium"
+    assert f"small-skill-edit: {PATH}" in decision["reasons"]
+
+
+@pytest.mark.parametrize(
+    ("status", "risk", "reason"),
+    [
+        ("removed", "high", "critical-deletion: skills/foo/references/old.md"),
+        ("renamed", "medium", "rename: skills/foo/references/old.md"),
+    ],
+)
+def test_deletion_and_rename_escalations_still_apply(status, risk, reason):
+    entry = file_entry("skills/foo/references/old.md", status=status, deletions=1)
+    decision = classify(make_context(files=[entry], protected_skills_file=PROTECTED))
+
+    assert decision["risk"] == risk
+    assert reason in decision["reasons"]
+
+
+def test_a_page_renamed_out_of_a_protected_skill_stays_medium():
+    old, new = "skills/tldr/references/guide.md", "skills/foo/references/guide.md"
+    entry = file_entry(new, status="renamed", additions=0, renamed_from=old)
+
+    decision = classify(make_context(files=[entry], protected_skills_file=PROTECTED))
+
+    assert decision["risk"] == "medium"
+    assert decision["auto_merge_eligible"] is False
+    assert f"rename: {old} -> {new}" in decision["reasons"]
+
+
+def test_the_rule_never_lowers_a_high_path(monkeypatch):
+    rule = (re.compile(r"^skills/foo/SKILL\.md$"), pr_risk.HIGH, "guarded")
+    monkeypatch.setattr(pr_risk, "PATH_RULES", (*pr_risk.PATH_RULES, rule))
+
+    decision = classify(skill_context())
+
+    assert decision["risk"] == "high"
+    assert decision["reasons"] == [f"guarded: {PATH}"]
+
+
+def test_a_malformed_context_skips_the_rule():
+    decision = classify(skill_context(protected_skills_file=7))
+
+    assert decision["risk"] == "high"
+    assert not any(reason.startswith("small-skill-edit") for reason in decision["reasons"])
 
 
 # --- Parsing -----------------------------------------------------------------

@@ -45,8 +45,9 @@ BASE_PATH_LIMIT = 5000
 
 # --- Sources -----------------------------------------------------------------
 
-# The skills whose small edits stay medium (ADR-0025). A repository without the
-# file protects every skill.
+# The skills whose small edits stay medium (ADR-0025), read from the base commit
+# into ``protected_skills_file``. A repository without the file protects every
+# skill.
 PROTECTED_SKILLS_PATH = ".github/protected-skills.txt"
 
 
@@ -241,6 +242,9 @@ _CONTEXT = _Object(
         "base_paths_truncated": _BOOLEAN,
         "comments": _ListOf(_COMMENT_ENTRY),
         "reviews": _Object({"changes_requested": _BOOLEAN}),
+        "protected_skills_file": _Scalar(
+            "a string or null", lambda value: value is None or _is_string(value)
+        ),
         "linked_issues": _ListOf(_LINKED_ISSUE_ENTRY),
     },
     optional=frozenset({"linked_issues"}),
@@ -278,6 +282,7 @@ def build_context(
     base_paths_truncated: bool,
     comments: list[dict],
     reviews: dict,
+    protected_skills_file: str | None,
     linked_issues: list[dict] | None = None,
 ) -> dict:
     """The PR context for these values; ``linked_issues`` is left out when ``None``.
@@ -312,6 +317,7 @@ def build_context(
         "base_paths_truncated": base_paths_truncated,
         "comments": comments,
         "reviews": reviews,
+        "protected_skills_file": protected_skills_file,
     }
     if linked_issues is not None:
         context["linked_issues"] = linked_issues

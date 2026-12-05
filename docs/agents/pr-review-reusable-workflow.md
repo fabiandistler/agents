@@ -25,6 +25,11 @@ and `pr-review / publish`.
   `secrets:`, never with `secrets: inherit`.
 - **Contexts.** `github` and `vars` are the caller's. `vars.PR_AUTO_MERGE` is
   set only in this repository, so other callers never plan auto-merge.
+- **Protected skills.** `assess` and `publish` read
+  `.github/protected-skills.txt` from the caller's base commit
+  ([ADR-0025](../adr/0025-small-skill-edits-low-risk.md)). A caller without the
+  file protects every skill, so its small skill edits stay medium; a failed
+  read never fails the run.
 
 | Input | Default | Effect |
 | --- | --- | --- |

@@ -1,7 +1,7 @@
 """Small edits to unprotected skills, the risk policy's one lowering rule (ADR-0025).
 
-``pr_risk.py`` rates every file under ``skills/`` medium. The candidates of
-this rule are the Markdown files of a skill outside ``scripts/``, with no
+``pr_risk.py`` rates every file under ``skills/`` medium and picks the
+candidates: the Markdown files of a skill outside ``scripts/``, with no
 component that starts with a dot and no agent instruction file name other than
 ``SKILL.md``. This module decides which candidates count as low instead, and
 says why the others do not. A candidate is low when every condition holds:

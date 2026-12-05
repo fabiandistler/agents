@@ -24,6 +24,7 @@ from pr_context import (
     BASE_FILE_LIMIT,
     BASE_PATH_LIMIT,
     DIFF_LIMIT,
+    PROTECTED_SKILLS_PATH,
     STATUS_ALIASES,
     build_context,
     is_line_count,
@@ -41,6 +42,7 @@ from pr_github_client import (
 from pr_github_linked_issues import fetch_linked_issues
 
 DIFF_ACCEPT = "application/vnd.github.v3.diff"
+RAW_ACCEPT = "application/vnd.github.raw+json"
 
 USAGE = f"""usage: pr_github.py --pr N --repo OWNER/REPO [--output FILE] [--linked-issues]
 
@@ -220,6 +222,20 @@ def _diff(client: ReadClient, pr_path: str) -> tuple[str, str]:
     return response.body.decode("utf-8", errors="replace"), "complete"
 
 
+def _protected_skills_file(client: ReadClient, repo: str, base_sha: str) -> str | None:
+    """The protected-skills list at the base commit as text; None when it cannot be read.
+
+    A failed read never fails the fetch: a repository that calls the reusable
+    review has no such file. The risk policy then protects every skill.
+    """
+    path = f"/repos/{repo}/contents/{PROTECTED_SKILLS_PATH}"
+    try:
+        response = client.get(path, params={"ref": base_sha}, accept=RAW_ACCEPT)
+        return response.body.decode("utf-8")
+    except (FetchError, UnicodeDecodeError):
+        return None
+
+
 def _base_paths(client: ReadClient, repo: str, base_sha: str) -> tuple[list[str], bool]:
     """Return the base tree's sorted file paths and whether the list is incomplete."""
     path = f"/repos/{repo}/git/trees/{urllib.parse.quote(base_sha, safe='')}"
@@ -288,6 +304,7 @@ def fetch_context(
         raise FetchError(f"GitHub API returned no base commit for {pr_path}")
     base_files = _base_files(client, repo, files, base_sha)
     base_paths, base_paths_truncated = _base_paths(client, repo, base_sha)
+    protected_skills_file = _protected_skills_file(client, repo, base_sha)
 
     head_repo_value = head.get("repo")
     head_repo = head_repo_value if isinstance(head_repo_value, dict) else {}
@@ -333,6 +350,7 @@ def fetch_context(
         base_paths_truncated=base_paths_truncated,
         comments=comments,
         reviews=reviews,
+        protected_skills_file=protected_skills_file,
         linked_issues=fetch_linked_issues(client, repo, body) if linked_issues else None,
     )
 
