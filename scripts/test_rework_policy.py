@@ -8,6 +8,8 @@ from rework_testkit import (
     HEAD,
     ISSUE,
     OTHER_HEAD,
+    PERSON,
+    SLUG_BRANCH,
     THIRD_HEAD,
     comment,
     context,
@@ -18,14 +20,29 @@ from rework_testkit import (
     pull,
     review,
     run,
+    slug_pull,
 )
 
 
 def test_a_non_pass_review_with_findings_proceeds_as_round_one():
     decision = rework_policy.decide(**facts())
     assert decision == rework_policy.Decision(
-        rework_policy.PROCEED, "the review has findings to rework", ISSUE, 1, HEAD
+        rework_policy.PROCEED, "the review has findings to rework", ISSUE, 1, HEAD, "agent/issue-12"
     )
+
+
+def test_any_agent_branch_proceeds_without_an_issue_and_whoever_opened_it():
+    decision = rework_policy.decide(**facts(pull=slug_pull(), issue=None))
+    assert (decision.action, decision.issue, decision.branch) == ("proceed", None, SLUG_BRANCH)
+    assert rework_policy.decide(**facts(pull=pull(user=PERSON))).issue == ISSUE
+
+
+@pytest.mark.parametrize(
+    "ref", ["feat/x", "docs/x", "claude/x", "agent/", "agentx/y", "agent/-x", "agent/x;y"]
+)
+def test_only_a_branch_under_agent_is_served(ref):
+    decision = rework_policy.decide(**facts(pull=slug_pull(head=head(ref=ref))))
+    assert (decision.action, decision.reason) == ("stop", "the head branch is not agent/<name>")
 
 
 def test_a_block_verdict_proceeds_too():
@@ -49,8 +66,9 @@ STOP_CASES = {
     "fork head": {"pull": pull(head=head(repo="x/y"))},
     "base not main": {"pull": pull(base={"ref": "release"})},
     "not an agent branch": {"pull": pull(head=head(ref="fix/x"))},
-    "opened by a person": {"pull": pull(user={"login": "fabiandistler", "type": "User"})},
-    "opened by another bot": {"pull": pull(user={"login": "dependabot[bot]", "type": "Bot"})},
+    "agent branch in a fork": {"pull": slug_pull(head=head(ref=SLUG_BRANCH, repo="x/y"))},
+    "agent branch, draft": {"pull": slug_pull(draft=True)},
+    "agent branch, round ran": {"pull": slug_pull(), "comments": [comment(marker(1, HEAD))]},
     "do-not-merge": {"pull": pull(labels=[{"name": "do-not-merge"}])},
     "body closes another issue": {"pull": pull(body="Closes #13")},
     "body closes nothing": {"pull": pull(body=None)},
@@ -85,10 +103,11 @@ def test_each_gate_condition_stops(overrides):
     assert decision.reason
 
 
-def test_two_markers_and_a_new_non_pass_verdict_hand_off():
+@pytest.mark.parametrize(("payload", "number"), [(pull(), ISSUE), (slug_pull(), None)])
+def test_two_markers_and_a_new_non_pass_verdict_hand_off(payload, number):
     comments = [comment(marker(1, OTHER_HEAD)), comment(marker(2, THIRD_HEAD))]
-    decision = rework_policy.decide(**facts(comments=comments))
-    assert (decision.action, decision.issue, decision.round) == (rework_policy.HANDOFF, ISSUE, None)
+    decision = rework_policy.decide(**facts(pull=payload, comments=comments))
+    assert (decision.action, decision.issue, decision.round) == ("handoff", number, None)
     assert decision.head_sha == HEAD
 
 
