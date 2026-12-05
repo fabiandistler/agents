@@ -5,7 +5,7 @@ A review call refused with HTTP 429 carries the CLI's message, such as
 the limit kind and the reset time from it. An unread 5-hour reset falls back
 to five hours after the failure, rounded up to the next whole minute; an unread
 weekly one stays unknown, so the review-retry sweep leaves it to a person.
-``comment_lines`` writes the marker the sweep reads back from the sticky comment.
+``comment_lines`` writes the sticky comment's retry sentence and the marker the sweep reads.
 
 Pure and standard library only.
 """
@@ -100,7 +100,7 @@ def describe(limit: dict) -> str:
 
 
 def comment_lines(review: dict, head_sha: object) -> list[str]:
-    """The marker line for the sticky comment; none without a well-formed usage limit.
+    """The retry sentence and marker for the sticky comment; none without a well-formed limit.
 
     The artifact keeps an unread reset as None, and only the marker spells it
     ``unknown``; the literal string in the artifact counts as malformed.
@@ -119,4 +119,7 @@ def comment_lines(review: dict, head_sha: object) -> list[str]:
         )
     except ValueError:
         return []
-    return [marker]
+    if resets is None:
+        return [">", "> No automatic re-run: add `review:rerun` after the reset.", marker]
+    sentence = "The review-retry sweep re-runs this review once after the reset (ADR-0029)."
+    return [">", f"> {sentence}", marker]

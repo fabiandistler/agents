@@ -144,7 +144,7 @@ A `concerns` or `block` review of a same-repository pull request from an `agent/
 
 ### PR review
 
-Pull requests are assessed, reviewed and labeled by `.github/workflows/pr-review.yml`. Its model-free `publish` job may enable native auto-merge on a `risk:low` pull request (docs, or a small edit to a skill not listed in `.github/protected-skills.txt`) with `review:pass` while `PR_AUTO_MERGE` is `true`; GitHub merges after the required checks pass (`docs/adr/0011-pr-review-merge-exception.md`, `docs/adr/0025-small-skill-edits-low-risk.md`). This is the only merge exception. You, an interactive agent, never merge and never enable auto-merge, even on a pull request that qualifies. Setup, rollout, labels and troubleshooting: `docs/agents/pr-review-runbook.md`.
+Pull requests are assessed, reviewed and labeled by `.github/workflows/pr-review.yml`. Its model-free `publish` job may enable native auto-merge on a `risk:low` pull request (docs, or a small edit to a skill not listed in `.github/protected-skills.txt`) with `review:pass` while `PR_AUTO_MERGE` is `true`; GitHub merges after the required checks pass (`docs/adr/0011-pr-review-merge-exception.md`, `docs/adr/0025-small-skill-edits-low-risk.md`). This is the only merge exception. You, an interactive agent, never merge and never enable auto-merge, even on a pull request that qualifies. An hourly `.github/workflows/review-retry.yml` re-runs a review that the usage limit left unavailable, once per head, after the reset (`docs/adr/0029-review-retry-after-usage-limit.md`). Setup, rollout, labels and troubleshooting: `docs/agents/pr-review-runbook.md`.
 
 ### Domain docs
 

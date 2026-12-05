@@ -36,7 +36,7 @@ said that the provider was at its limit.
   run, which is a dry run by default. It holds only `GITHUB_TOKEN`. It looks at
   each open, ready, same-repository pull request labelled `review:unavailable`.
   It re-runs the review when the sticky comment's marker names the live head
-  and a reset that has passed, and no `<!-- review-retry head:<sha> -->` names
+  and a reset at least a minute past, and no `<!-- review-retry head:<sha> -->` names
   that head. It posts that marker first, then dispatches `pr-review.yml` with
   `pr=<n>` and `dry_run=false`. A label set with `GITHUB_TOKEN` starts no run,
   but "`workflow_dispatch` and `repository_dispatch` events always create
