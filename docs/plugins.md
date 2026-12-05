@@ -5,7 +5,8 @@ Reference: one entry per plugin in
 per subagent in `plugins/<category>/agents/`. What a plugin is:
 [Plugin](../GLOSSARY.md#plugin). How to install one:
 [Claude Code: plugins only](install.md#claude-code-plugins-only).
-`scripts/test_plugin_reference.py` fails when a plugin or subagent has no
+`scripts/test_plugin_reference.py` fails when `marketplace.json` and the
+`plugins/` directories list different plugins, a plugin or subagent has no
 entry, an entry matches no plugin or subagent, or a subagent entry's Plugin,
 Tools or Model line differs from its agent file.
 
