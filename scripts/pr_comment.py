@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 
+import pr_review_limit
 from factory_handoff import REVIEW_STICKY, format_marker, read_markers
 from pr_review_response import SEVERITIES, name_paths
 
@@ -105,6 +106,7 @@ def _render_comment(
     if status in ("unavailable", "skipped"):
         lines += ["", f"> {summary or f'Review {status}.'}", ">"]
         lines.append(f"> {_status_consequence(context, status)}")
+        lines += pr_review_limit.comment_lines(review, context["head_sha"])
     elif summary:
         lines += ["", summary]
     if status == "ok" and not summary and isinstance(raw, str) and raw.strip():

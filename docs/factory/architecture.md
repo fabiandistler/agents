@@ -264,6 +264,7 @@ A runner keeps nothing, so every fact one run hands the next lives on GitHub:
 | Run name `implementer: issue #<n>` | the `run-name` of `implementer.yml`, as the handoff protocol module (`factory_handoff.py`) formats it; a structure test ties the two | Fix task, implementer queue, Retro gate, through the module's parser |
 | `RUN FAILED: <reason>` in the run summary | model step | `agent_run_report.py`, whose `::error::` becomes the Fix task's signature |
 | Review artifact `provider_status`; annotation `REVIEW UNAVAILABLE: provider limit (HTTP <n>)` | `pr_review.py` from the CLI's `api_error_status`; `publish` on its exit 8 for 429 or 529 | `publish`; the Fix task, which files nothing for a review red only from that annotation |
+| Review artifact `provider_limit`; sticky comment line `<!-- review-limit head:<sha> limit:<kind> resets:<time> -->` | `pr_review.py` from the CLI's 429 message (`pr_review_limit.py`); `publish`, through the handoff protocol module (`factory_handoff.py`) | the review-retry sweep ([ADR-0029](../adr/0029-review-retry-after-usage-limit.md)), through the module's reader |
 
 Only markers in comments by `github-actions[bot]` count, so quoting one
 changes nothing. Events from `GITHUB_TOKEN` writes start no workflow: that is

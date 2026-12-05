@@ -88,6 +88,10 @@ def _head(value: object) -> bool:
     return isinstance(value, str) and re.fullmatch(_HEAD, value) is not None
 
 
+def _matches(pattern: str, value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+
 def _failure_hash(value: object) -> bool:
     return isinstance(value, str) and re.fullmatch(_FAILURE_HASH, value) is not None
 
@@ -142,6 +146,24 @@ REVIEW_STICKY = MarkerKind(
     pattern=re.compile(re.escape("<!-- pr-review-bot -->")),
     fields={},
     parsers={},
+)
+_LIMIT_KIND = r"5-hour|weekly"
+_RESETS = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z|unknown"
+# `<!-- review-limit head:<head> limit:<5-hour|weekly> resets:<time|unknown> -->`: in the
+# sticky comment when a usage limit left this head's review unavailable (ADR-0029).
+REVIEW_LIMIT = MarkerKind(
+    name="review usage limit",
+    template="<!-- review-limit head:{head} limit:{limit} resets:{resets} -->",
+    pattern=re.compile(
+        rf"<!-- review-limit head:(?P<head>{_HEAD}) limit:(?P<limit>{_LIMIT_KIND})"
+        rf" resets:(?P<resets>{_RESETS}) -->"
+    ),
+    fields={
+        "head": _head,
+        "limit": lambda value: _matches(_LIMIT_KIND, value),
+        "resets": lambda value: _matches(_RESETS, value),
+    },
+    parsers={"head": str, "limit": str, "resets": str},
 )
 # `<!-- issue-triage-bot -->`: one issue triage comment; their count caps automatic triages.
 ISSUE_TRIAGE = MarkerKind(

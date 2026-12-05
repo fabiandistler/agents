@@ -1,0 +1,107 @@
+"""The subscription usage limit behind an unavailable review (ADR-0029).
+
+A review call refused with HTTP 429 carries the CLI's message, such as
+"You've hit your 5-hour limit · resets 2:50pm (UTC)". ``usage_limit`` reads
+the limit kind and the reset time from it. An unread 5-hour reset falls back
+to five hours after the failure; an unread weekly one stays unknown, so the
+review-retry sweep leaves it to a person. ``comment_lines`` writes the
+marker the sweep reads back from the sticky comment.
+
+Pure and standard library only.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta, timezone
+
+from factory_handoff import REVIEW_LIMIT, format_marker
+
+FIVE_HOUR = "5-hour"
+WEEKLY = "weekly"
+# How far ahead a reset of each kind can lie; a later one is a misread.
+WINDOWS = {FIVE_HOUR: timedelta(hours=5), WEEKLY: timedelta(days=7)}
+UNKNOWN = "unknown"
+TIME_FORMAT = "%Y-%m-%dT%H:%MZ"
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+_LIMIT = re.compile(r"hit your (?P<kind>5-hour|weekly) limit\b(?P<rest>[^\n]*)")
+_RESET = re.compile(
+    r"resets (?:(?P<month>[A-Z][a-z]{2}) (?P<day>[0-9]{1,2}), )?"
+    r"(?P<hour>[0-9]{1,2})(?::(?P<minute>[0-5][0-9]))?(?P<half>am|pm) \(UTC\)"
+)
+
+
+def usage_limit(message: str, failed_at: datetime) -> dict | None:
+    """``{"kind", "resets_at"}`` of the usage limit ``message`` names, or None.
+
+    ``resets_at`` is a UTC minute (``TIME_FORMAT``), or None for an unread weekly reset.
+    """
+    found = _LIMIT.search(message)
+    if found is None:
+        return None
+    kind = found["kind"]
+    resets = _reset(found["rest"], failed_at)
+    if resets is not None and not failed_at <= resets <= failed_at + WINDOWS[kind]:
+        resets = None
+    if resets is None and kind == FIVE_HOUR:
+        resets = failed_at + WINDOWS[FIVE_HOUR]
+    return {"kind": kind, "resets_at": resets.strftime(TIME_FORMAT) if resets else None}
+
+
+def _reset(text: str, failed_at: datetime) -> datetime | None:
+    """The first time at or after ``failed_at`` that the reset text names, or None."""
+    found = _RESET.search(text)
+    if found is None or not 1 <= int(found["hour"]) <= 12:
+        return None
+    hour = int(found["hour"]) % 12 + (12 if found["half"] == "pm" else 0)
+    minute = int(found["minute"] or 0)
+    base = failed_at.astimezone(timezone.utc)
+    if found["month"] is None:
+        resets = base.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        return resets if resets >= base else resets + timedelta(days=1)
+    if found["month"] not in MONTHS:
+        return None
+    for year in (base.year, base.year + 1):
+        try:
+            resets = datetime(
+                year,
+                MONTHS.index(found["month"]) + 1,
+                int(found["day"]),
+                hour,
+                minute,
+                tzinfo=timezone.utc,
+            )
+        except ValueError:
+            return None
+        if resets >= base:
+            return resets
+    return None
+
+
+def describe(limit: dict) -> str:
+    """The summary of a review this limit left unavailable."""
+    cause = f"Review unavailable: the subscription's {limit['kind']} usage limit was hit (HTTP 429)"
+    resets = limit["resets_at"]
+    if resets is None:
+        return f"{cause}; its reset time could not be read."
+    return f"{cause}; it resets at {resets[:10]} {resets[11:16]} UTC."
+
+
+def comment_lines(review: dict, head_sha: object) -> list[str]:
+    """The marker line for the sticky comment; none without a well-formed usage limit."""
+    limit = review.get("provider_limit")
+    if review.get("status") != "unavailable" or review.get("provider_status") != 429:
+        return []
+    if not isinstance(limit, dict):
+        return []
+    resets = limit.get("resets_at")
+    if resets == UNKNOWN:
+        return []
+    try:
+        marker = format_marker(
+            REVIEW_LIMIT, head=head_sha, limit=limit.get("kind"), resets=resets or UNKNOWN
+        )
+    except ValueError:
+        return []
+    return [marker]

@@ -368,6 +368,18 @@ def test_a_provider_limit_is_unavailable_with_its_status(status: int) -> None:
     assert artifact["summary"] == pr_review.LIMIT_SUMMARY.format(status=status)
 
 
+def test_a_usage_limit_names_its_kind_and_reset() -> None:
+    def limited(request: dict) -> str:
+        message = "api_error_status=429 You've hit your 5-hour limit · resets 2:50pm (UTC)"
+        raise pr_review_claude.ProviderError(message, api_status=429)
+
+    artifact = pr_review.review(make_context(), transport=limited, token=FAKE_TOKEN)
+    kind, resets = artifact["provider_limit"]["kind"], artifact["provider_limit"]["resets_at"]
+    assert (kind, artifact["provider_status"]) == ("5-hour", 429)
+    assert "5-hour usage limit was hit (HTTP 429)" in artifact["summary"]
+    assert f"it resets at {resets[:10]} {resets[11:16]} UTC." in artifact["summary"]
+
+
 def test_another_provider_status_keeps_the_plain_summary() -> None:
     def unauthorized(request: dict) -> str:
         raise pr_review_claude.ProviderError("expired token", api_status=401)
