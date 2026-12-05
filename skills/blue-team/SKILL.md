@@ -3,7 +3,7 @@ name: blue-team
 category: communication
 activation: auto
 environments: coding, chat
-description: Develops a raw early idea (tech decision, project pitch, LinkedIn thesis, personal choice) into a sharper version that holds up before its audience. Use when asked to harden or sharpen an idea; not for verdicts on finished work or wording.
+description: "Develops a raw early idea into a sharper version that holds up before its audience. Use when asked to harden or sharpen an unfinished idea („härte das“, „ist das tragfähig?“); not for verdicts on finished work or wording."
 metadata:
   version: "1.0"
 ---

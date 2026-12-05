@@ -4,7 +4,7 @@ category: communication
 activation: command
 disable-model-invocation: true
 environments: coding, chat
-description: Re-pitching a short message that was read but not understood, in plain German — only the context the point needs, in a fixed three-part shape, glossary terms kept verbatim.
+description: "Re-explains the last message in plain German with only the context its point needs, in a fixed three-part shape. Use when the user read a message but did not understand it („was?“, „versteh ich nicht“)."
 metadata:
   version: "1.2"
   opencode/slash: "true"
