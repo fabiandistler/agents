@@ -7,6 +7,12 @@ Accepted (2026-11-26) by the maintainer. Partly supersedes
 `needs-info` only" becomes "`needs-info` and `ready-for-human`". Every
 other part of ADR-0013 stands, including its brakes.
 
+Partly superseded 2026-12-05 by
+[ADR-0028](0028-triage-ready-for-human-only-when-binding.md): the prompt
+recommends `ready-for-human` only when a person must act and prefers
+`ready-for-agent` when in doubt, so the second consequence below no longer
+holds. The bot still sets `ready-for-human` itself.
+
 ## Context
 
 ADR-0013 left `ready-for-human` as a recommendation in the triage comment,
