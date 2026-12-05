@@ -64,9 +64,9 @@ from implementer_waiting import (
     capacity_comment,
     require_active_queue,
 )
+from pr_cli import repo_argument
 from pr_github_client import (
     HTTP_NOT_FOUND,
-    REPO_PATTERN,
     FetchError,
     GitHubClient,
     MissingTokenError,
@@ -341,12 +341,6 @@ def _workflow_run_id() -> int:
     return int(value)
 
 
-def _repo_argument(value: str) -> str:
-    if not REPO_PATTERN.fullmatch(value):
-        raise argparse.ArgumentTypeError("must be OWNER/REPO")
-    return value
-
-
 def _issue_argument(value: str) -> int:
     if not value.isdecimal() or int(value) < 1:
         raise argparse.ArgumentTypeError("must be a positive integer")
@@ -359,7 +353,7 @@ def main(argv: list[str] | None = None) -> int:
         epilog=HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--repo", required=True, type=_repo_argument, help="OWNER/REPO")
+    parser.add_argument("--repo", required=True, type=repo_argument, help="OWNER/REPO")
     parser.add_argument("--issue", required=True, type=_issue_argument, help="issue number")
     parser.add_argument(
         "--summary", required=True, type=Path, help="run summary file; written only on failure"

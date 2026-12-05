@@ -28,9 +28,9 @@ import rework_policy
 from agent_run_capacity import runs_working_ahead
 from factory_handoff import REVIEW_WORKFLOW, REWORK_WORKFLOW, agent_branch
 from implementer_claim import swap_to_human
+from pr_cli import repo_argument
 from pr_github import comment_entry
 from pr_github_client import (
-    REPO_PATTERN,
     FetchError,
     GitHubClient,
     MissingTokenError,
@@ -230,12 +230,6 @@ def _positive(value: str) -> int:
     return int(value)
 
 
-def _repo(value: str) -> str:
-    if not REPO_PATTERN.fullmatch(value):
-        raise argparse.ArgumentTypeError("must be OWNER/REPO")
-    return value
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Gate one rework round of an agent/issue-<n> pull request.",
@@ -254,7 +248,7 @@ def _parser() -> argparse.ArgumentParser:
     decide.add_argument("--findings", required=True, type=Path, help="findings file to write")
     decide.add_argument("--write", action="store_true", help="make the writes (default: plan)")
     for command in (locate, decide):
-        command.add_argument("--repo", required=True, type=_repo, help="OWNER/REPO")
+        command.add_argument("--repo", required=True, type=repo_argument, help="OWNER/REPO")
         command.add_argument("--outputs", type=Path, help="append key=value lines to FILE")
     return parser
 

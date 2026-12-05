@@ -44,10 +44,10 @@ from factory_handoff import (
 from implementer_contract import contract_text, read_ticket
 from pr_actions import Operation
 from pr_apply import WriteClient, send_operation
+from pr_cli import repo_argument
 from pr_github import author_login, comment_entry
 from pr_github_client import (
     PER_PAGE,
-    REPO_PATTERN,
     FetchError,
     GitHubClient,
     MissingTokenError,
@@ -322,12 +322,6 @@ def build_context(
 # --- CLI ---------------------------------------------------------------------
 
 
-def _repo_argument(value: str) -> str:
-    if not REPO_PATTERN.fullmatch(value):
-        raise argparse.ArgumentTypeError("must be OWNER/REPO")
-    return value
-
-
 def _positive(value: str) -> int:
     if not re.fullmatch(r"[1-9][0-9]*", value):
         raise argparse.ArgumentTypeError("must be a positive integer")
@@ -347,12 +341,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     select = commands.add_parser("select", help="decide, label retro:done, print JSON")
-    select.add_argument("--repo", required=True, type=_repo_argument)
+    select.add_argument("--repo", required=True, type=repo_argument)
     select.add_argument(
         "--every", type=_every, default=DEFAULT_EVERY, help="threshold (default 10; empty = 10)"
     )
     context = commands.add_parser("context", help="write the context file for one PR")
-    context.add_argument("--repo", required=True, type=_repo_argument)
+    context.add_argument("--repo", required=True, type=repo_argument)
     context.add_argument("--pr", required=True, type=_positive)
     context.add_argument("--run-summary", type=Path, help="the implementer's run-summary.md")
     context.add_argument("--output", required=True, type=Path)

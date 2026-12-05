@@ -61,9 +61,9 @@ from implementer_setup import (
     branch_prefix,
     workflow_file,
 )
+from pr_cli import repo_argument
 from pr_github_client import (
     PER_PAGE,
-    REPO_PATTERN,
     FetchError,
     GitHubClient,
     MissingTokenError,
@@ -234,19 +234,13 @@ def start_next(
     return QueueOutcome(EMPTY, dry_run=dry_run, skipped=skipped)
 
 
-def _repo_argument(value: str) -> str:
-    if not REPO_PATTERN.fullmatch(value):
-        raise argparse.ArgumentTypeError("must be OWNER/REPO")
-    return value
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Dispatch the implementer for the next waiting issue, once no run is working.",
         epilog=HELP_EPILOG,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--repo", required=True, type=_repo_argument, help="OWNER/REPO")
+    parser.add_argument("--repo", required=True, type=repo_argument, help="OWNER/REPO")
     parser.add_argument(
         "--workflow-file",
         default=IMPLEMENTER_WORKFLOW,
