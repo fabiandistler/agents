@@ -117,7 +117,7 @@ decides from the review run's artifacts and the live pull request:
 
 Only markers by `github-actions[bot]` count, so a quoted marker neither spends
 nor resets a round. Setup: the secrets of the implementer; the optional
-repository variable `REWORK_MODEL` (default `sonnet`).
+repository variable `REWORK_MODEL` (default `opus`).
 
 ## Fix task
 

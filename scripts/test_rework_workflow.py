@@ -307,7 +307,7 @@ def test_factory_declares_its_inputs_and_the_one_secret():
         "setup_command": "",
         "submodules": False,
         "python_version": "3.12",
-        "model": "sonnet",
+        "model": "opus",
     }
     assert inputs["check_command"]["required"] is True
     assert call["secrets"] == {"CLAUDE_CODE_OAUTH_TOKEN": {"required": True}}
@@ -377,7 +377,7 @@ def test_caller_calls_the_local_factory_workflow_with_this_repositorys_inputs():
         "check_command": "scripts/check_all.sh",
         "setup_command": "pip install -r scripts/check_all.requirements.txt && prek install",
         "submodules": True,
-        "model": "${{ vars.REWORK_MODEL || 'sonnet' }}",
+        "model": "${{ vars.REWORK_MODEL || 'opus' }}",
     }
     secret_ref = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"  # noqa: S105 -- a reference, not a value.
     assert job["secrets"] == {"CLAUDE_CODE_OAUTH_TOKEN": secret_ref}

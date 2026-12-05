@@ -160,7 +160,7 @@ All settings live under the repository's **Settings** tab.
    `review:unavailable` with `needs-review`. Why a subscription and not an
    API key: [ADR-0012](../adr/0012-pr-review-on-claude-subscription.md).
 2. **Model (optional).** *Variables*: `PR_REVIEW_MODEL`, a Claude Code model
-   alias (`sonnet`, `opus`, `haiku`) or full model name. Unset means `sonnet`
+   alias (`sonnet`, `opus`, `haiku`) or full model name. Unset means `opus`
    (`DEFAULT_MODEL` in `scripts/pr_review.py`). Delete the variable if it
    still holds an OpenCode Zen model ID: the CLI rejects it, and every review
    becomes `review:unavailable`.
@@ -282,7 +282,7 @@ and framing: [pr-review-linked-issues.md](pr-review-linked-issues.md).
 
 ## Model change
 
-The default is the alias `sonnet`, which follows the current Sonnet model, so
+The default is the alias `opus`, which follows the current Opus model, so
 it does not go stale. A misspelled model fails safe as `review:unavailable` on
 every pull request.
 

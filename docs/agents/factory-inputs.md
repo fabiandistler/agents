@@ -63,11 +63,11 @@ targets (fabiandistler/dotfiles#61 and fabiandistler/repo-maintenance#153).
 | `setup_command` | `""` | the implementer caller's value |
 | `submodules` | `false` | `true` (dotfiles) |
 | `python_version` | `"3.12"` | `"3.12"` |
-| `model` | `sonnet` | `${{ vars.REWORK_MODEL \|\| 'sonnet' }}` |
+| `model` | `opus` | `${{ vars.REWORK_MODEL \|\| 'opus' }}` |
 | secret `CLAUDE_CODE_OAUTH_TOKEN` | required | `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` |
 
 `factory-retro.yml`; the repository variables `RETRO_EVERY` (pending merges per
-retro, empty means 10) and `RETRO_MODEL` (empty means `sonnet`) are the
+retro, empty means 10) and `RETRO_MODEL` (empty means `opus`) are the
 caller's:
 
 | Name | Default | Example |

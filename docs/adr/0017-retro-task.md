@@ -7,6 +7,9 @@ Proposed (2026-11-14). Builds on
 Actions with the Claude GitHub App token) and
 [ADR-0011](0011-pr-review-merge-exception.md) (the review bot's auto-merge).
 
+Superseded in part (2026-12-05) by
+[ADR-0024](0024-review-rework-retro-on-opus.md): the default model is `opus`.
+
 ## Context
 
 The implementer opens pull requests, the PR review comments on them, Rework

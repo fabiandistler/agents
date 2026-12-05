@@ -129,15 +129,13 @@ def test_action_is_sha_pinned_uses_the_app_token_and_the_model_variable():
     step = _model_step()
     assert SHA_PIN.match(step["uses"])
     assert "github_token" not in step["with"]
-    assert "--model ${{ vars.RETRO_MODEL || 'sonnet' }}" in step["with"]["claude_args"]
+    assert "--model ${{ vars.RETRO_MODEL || 'opus' }}" in step["with"]["claude_args"]
     assert step["with"]["settings"] == "${{ runner.temp }}/agent-run-settings.json", "guards"
 
 
-def test_model_default_is_the_skill_audits():
-    audit = (REPO_ROOT / ".github" / "workflows" / "skill-audit.yml").read_text(encoding="utf-8")
-    match = re.search(r"--model (\w+)", audit)
-    assert match, "skill-audit.yml names no model"
-    alias = match.group(1)
+def test_model_default_is_the_implementers():
+    implementer = yaml.safe_load(FACTORY_IMPLEMENTER.read_text(encoding="utf-8"))
+    alias = implementer[True]["workflow_call"]["inputs"]["model"]["default"]
     assert f"vars.RETRO_MODEL || '{alias}'" in _model_step()["with"]["claude_args"]
 
 
