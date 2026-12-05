@@ -165,8 +165,14 @@ A check whose tool is not installed is reported as `MISSING` and the script
 exits 3, so a skipped gate never reads as green. Its last lines name the
 missing tools and the command that installs each, because `git push` shows a
 failed pre-push hook only as `failed to push some refs`. The checks need Python 3.11 or
-later (CI uses 3.12); if `python3` on `PATH` is older, point `PYTHON=` at a
-newer interpreter. Setting `PYTHON` alone is enough: `check_all.sh` puts a
+later (CI uses 3.12). With `PYTHON` unset, `check_all.sh` takes the first 3.11+
+of `python3`, `python3.14`, `python3.13`, `python3.12`, `python3.11` on `PATH`,
+then the one `uv python find '>=3.11'` reports, so a host whose `python3` is
+older (RHEL 9: 3.9, with `python3.12` as a package) needs no setting; install the
+pinned tools with that interpreter's pip (`python3.12 -m pip install -r ...`,
+the command its `MISSING` lines print). A set `PYTHON` always wins, and with
+no 3.11+ found the run stops with exit 4 and a line that says so. That
+interpreter alone is enough: `check_all.sh` puts a
 temporary `python3` shim for it first on `PATH`, so the bare `python3` a
 test starts is the same interpreter, and its scripts directory last, so the
 zizmor and prek its pip installed are found. The mermaid check also needs Node.js
@@ -184,7 +190,7 @@ every commit; `check_all.sh` runs them too, so a skipped hook fails the build
 rather than landing on `main`. The same install adds a commit-msg hook that
 rejects subjects outside Conventional Commits, a `new-smells` commit hook,
 and two pre-push hooks: one runs `check_all.sh` without its prek, mermaid and bats checks, the other runs just
-the bats check (export `PYTHON=` as above, or the push stops with exit 4).
+the bats check (they find the interpreter as above, or stop with exit 4).
 A pre-push hook that passes `--skip-passed` skips its checks when
 `check_all.sh` just passed them on the tree being pushed. A run that exits 0
 on a clean work tree, with `HEAD` unmoved, writes `<tree> <checks>` to
@@ -198,7 +204,7 @@ The `new-smells` hook runs `scripts/check_all.sh --only new-smells` when a commi
 stages a Python file, `.habit-hooks/accepted-findings.json` or `ruff.toml`, so a
 new design smell fails at the commit that adds it, with the same message as the
 check runner. In a checkout without the default branch the runner prints its
-`SKIP new-smells` line and the hook passes. It needs `PYTHON=` as the push gates
+`SKIP new-smells` line and the hook passes. It finds its interpreter as the push gates
 do. Like every `check_all.sh` run on a dirty tree it removes the pass stamp; the
 commit changes `HEAD`'s tree, so that stamp could not cover the push anyway.
 The `check-file-tokens` hook blocks a commit that stages a text file over 5000
