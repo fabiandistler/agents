@@ -136,6 +136,13 @@ def test_any_frontmatter_change_is_not_low(new):
     assert decide(skill_context(new=new)) == (frozenset(), [FRONTMATTER])
 
 
+def test_a_fence_on_line_2_does_not_close_the_frontmatter():
+    # skill_frontmatter reads name: foo as frontmatter here, so its edit is one.
+    base = "---\n---\nname: foo\n---\n\n# Foo\n\nBody.\n"
+    new = base.replace("name: foo", "name: foo2")
+    assert decide(skill_context(new=new, base=base)) == (frozenset(), [FRONTMATTER])
+
+
 # The base gained a frontmatter line after the diff's base: line numbers differ.
 DRIFTED = {PATH: BASE_SKILL.replace("name: foo\n", "name: foo\nlicense: MIT\n")}
 

@@ -134,13 +134,15 @@ def frontmatter_kept(entry: dict, base: str | None, section: list[str] | None) -
 def frontmatter_end(text: str) -> int | None:
     """The line number of the fence that closes a leading frontmatter, or None.
 
-    Only a bare ``---`` counts as a fence, so a file another parser reads
-    differently ends its frontmatter here no earlier than there.
+    Only a bare ``---`` on line 3 or later counts as a fence, so a file
+    another parser reads differently ends its frontmatter here no earlier than
+    there: ``skill_frontmatter`` closes at the first line from line 3 on that
+    starts with ``---``.
     """
     lines = text.split("\n")
     if lines[0] != FENCE:
         return None
-    for number, line in enumerate(lines[1:], start=2):
+    for number, line in enumerate(lines[2:], start=3):
         if line == FENCE:
             return number
     return None
