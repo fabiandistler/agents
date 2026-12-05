@@ -50,6 +50,12 @@ without the changes of this pull request.
   Report each file the diff leaves unchanged that still states the old rule,
   with its path and line. Report a file outside the diff only after reading
   it; never guess what a file you have not read says.
+- Duplicated helpers, when you have a workspace: for each function the diff
+  adds, grep the workspace for an existing function with the same behaviour.
+  Search for its distinctive parts (a pattern, an error message, a call), not
+  only its name: a copy often has a new name. Report a hit only after reading
+  the existing function, at the new function's `path:line`, with the existing
+  one's path and line in the message and a call to it as the fix.
 
 Do not report formatting that a formatter or linter would catch. Do not invent
 files or lines that are not present in the input. If the input was truncated

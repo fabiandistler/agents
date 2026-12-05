@@ -61,6 +61,20 @@ def test_system_prompt_greps_the_workspace_for_stale_statements_of_a_changed_rul
     assert "Report a file outside the diff only after reading it" in rule
 
 
+def test_system_prompt_greps_the_workspace_for_an_existing_helper_a_new_function_duplicates() -> (
+    None
+):
+    assess = PROMPT.read_text(encoding="utf-8").split("## What to assess", 1)[1]
+    items = assess.lstrip("\n").split("\n\n", 1)[0]
+    # The item follows the stale-statements item directly.
+    assert "\n- Duplicated helpers" in items.split("- Stale statements", 1)[1]
+    rule = " ".join(items.split("- Duplicated helpers", 1)[1].split("\n- ", 1)[0].split())
+    assert "for each function the diff adds, grep the workspace" in rule
+    assert "not only its name: a copy often has a new name" in rule
+    assert "Report a hit only after reading the existing function" in rule
+    assert "the existing one's path and line in the message and a call to it as the fix" in rule
+
+
 def test_system_prompt_names_both_payload_sections_it_receives() -> None:
     untrusted = PROMPT.read_text(encoding="utf-8").split("## Untrusted input", 1)[1]
     rules = " ".join(untrusted.split("\n\n", 3)[2].split())
