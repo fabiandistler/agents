@@ -89,3 +89,78 @@ def test_check_docs_reports_a_row_under_the_wrong_category(tmp_path, monkeypatch
 
     assert check_docs.main() == 1
     assert "tldr listed under section `personal`" in capsys.readouterr().err
+
+
+def test_check_docs_reports_a_configuration_row_drift(tmp_path, monkeypatch, capsys):
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    trimmed = "\n".join(
+        line for line in readme.splitlines() if not line.startswith("| `--git-hook`")
+    )
+    renamed = trimmed.replace("| `--dry-run` |", "| `--preview` |")
+    assert renamed != readme
+    stale = tmp_path / "README.md"
+    stale.write_text(renamed, encoding="utf-8")
+    monkeypatch.setattr(check_docs, "README", stale)
+
+    assert check_docs.main() == 1
+    err = capsys.readouterr().err
+    assert "Configuration has no row for: --dry-run, --git-hook" in err
+    assert "rows for flags install.sh --help does not list: --preview" in err
+
+
+def test_invocations_with_unknown_flags_or_checks_fail(tmp_path, monkeypatch):
+    monkeypatch.setattr(check_docs, "REPO_ROOT", tmp_path)
+    doc_text = (
+        "```sh\n"
+        "./install.sh --target=all --instructions --dry-run  # --not-a-flag in a comment\n"
+        "./install.sh --target=codex --categories=ai-ml\n"
+        "scripts/check_all.sh --only docs,plugins,doc-linx --tail 0\n"
+        "```\n"
+        "Run `install.sh --help` | `scripts/check_all.sh --skip prek`.\n"
+    )
+    flags = {
+        "install.sh": {"--target", "--instructions", "--dry-run", "--help"},
+        "check_all.sh": {"--only", "--skip", "--tail"},
+    }
+    path = tmp_path / "example.md"
+    path.write_text(doc_text, encoding="utf-8")
+
+    errors = check_docs.invocation_errors([path], flags, {"docs", "plugins", "prek"})
+
+    assert errors == [
+        "example.md:3: install.sh has no flag --categories",
+        "example.md:4: check_all.sh has no check doc-linx",
+    ]
+
+
+def test_help_flags_reads_the_option_column():
+    help_text = (
+        "Usage:\n  ./install.sh --target=AGENT [options]\n\nOptions:\n"
+        "  --target=AGENT   Agent\n  --output FILE|--output=FILE  Write\n"
+        "  -h, --help       Show this help\n\nExamples:\n  ./install.sh --target=all\n"
+    )
+    assert check_docs.help_flags(help_text) == {"--target", "--output", "-h", "--help"}
+
+
+def test_check_all_selection_with_an_equals_sign_fails(tmp_path, monkeypatch):
+    # check_all.sh parses only `--only docs`; `--only=docs` exits 2 with "unknown argument".
+    monkeypatch.setattr(check_docs, "REPO_ROOT", tmp_path)
+    path = tmp_path / "example.md"
+    path.write_text(
+        "scripts/check_all.sh --only=docs --skip=prek --skip-passed\n", encoding="utf-8"
+    )
+    flags = {"install.sh": set(), "check_all.sh": {"--only", "--skip", "--skip-passed"}}
+
+    errors = check_docs.invocation_errors([path], flags, {"docs", "prek"})
+
+    assert errors == [
+        "example.md:1: check_all.sh takes --only CHECKS, not --only=",
+        "example.md:1: check_all.sh takes --skip CHECKS, not --skip=",
+    ]
+
+
+def test_a_failing_help_command_is_reported_with_its_stderr(tmp_path, monkeypatch):
+    monkeypatch.setattr(check_docs, "REPO_ROOT", tmp_path)
+    (tmp_path / "install.sh").write_text("echo 'missing helper' >&2\nexit 3\n", encoding="utf-8")
+
+    assert check_docs.cli_errors() == ["install.sh --help exited 3: missing helper"]

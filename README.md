@@ -87,8 +87,9 @@ see [`docs/install.md`](docs/install.md).
 
 ## Configuration
 
-`install.sh` flags. `./install.sh --help` is the source of truth; per-agent
-behaviour is in [`docs/install.md`](docs/install.md).
+`install.sh` flags. `./install.sh --help` is the source of truth, and
+`scripts/check_docs.py` fails when this table or an `install.sh` command in the
+docs drifts from it; per-agent behaviour is in [`docs/install.md`](docs/install.md).
 
 | Flag | Default | Effect |
 |---|---|---|
