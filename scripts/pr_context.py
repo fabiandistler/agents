@@ -43,6 +43,12 @@ BASE_FILE_LIMIT = 20
 BASE_BYTES_LIMIT = 100_000
 BASE_PATH_LIMIT = 5000
 
+# --- Sources -----------------------------------------------------------------
+
+# The skills whose small edits stay medium (ADR-0025). A repository without the
+# file protects every skill.
+PROTECTED_SKILLS_PATH = ".github/protected-skills.txt"
+
 
 def is_line_count(value: object) -> TypeGuard[int]:
     """Whether ``value`` is a usable additions or deletions count of a changed file."""

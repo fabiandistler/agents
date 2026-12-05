@@ -7,6 +7,7 @@ from __future__ import annotations
 import pytest
 from factory_handoff import (
     AGENT_BRANCH_PREFIX,
+    AGENT_NAMESPACE,
     APP_LOGIN,
     FIX_ISSUE,
     FIX_RUN,
@@ -33,6 +34,7 @@ from factory_handoff import (
     format_marker,
     implementer_run_issue,
     implementer_run_name,
+    is_agent_branch,
     read_markers,
     state_labels,
     workflow_path,
@@ -323,8 +325,9 @@ def test_the_caller_workflow_file_names():
 
 
 def test_the_agent_branch_text_is_as_stored_on_github():
-    assert AGENT_BRANCH_PREFIX == "agent/issue-"
+    assert (AGENT_NAMESPACE, AGENT_BRANCH_PREFIX) == ("agent/", "agent/issue-")
     assert agent_branch(889) == "agent/issue-889"
+    assert is_agent_branch(agent_branch(889)) and is_agent_branch("agent/retro-7")
 
 
 @pytest.mark.parametrize("issue", [1, 889, 10**9])

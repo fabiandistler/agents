@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import cast
 
 import factory_handoff
+import pytest
 import rework_gate
 import yaml
 from agent_run_workflow_testkit import step_path
@@ -44,7 +45,8 @@ SHA_PIN = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
 EXPRESSION = re.compile(r"\$\{\{\s*(.*?)\s*\}\}")
 PROMPT_EXPRESSIONS = {
     "steps.gate.outputs.pr",
-    "steps.gate.outputs.issue",
+    "steps.gate.outputs.about",
+    "steps.gate.outputs.branch",
     "steps.gate.outputs.round",
     "github.repository",
 }
@@ -71,12 +73,12 @@ def test_triggers_on_a_completed_review_or_a_manual_run_never_a_label():
     assert set(triggers) == {"workflow_run", "workflow_dispatch"}
 
 
-def test_the_head_branch_filter_uses_the_default_agent_branch_prefix():
+def test_the_head_branch_filter_takes_every_agent_branch():
     condition = _job("gate")["if"]
     filters = re.findall(
         r"startsWith\(github\.event\.workflow_run\.head_branch, '([^']*)'\)", condition
     )
-    assert filters == [factory_handoff.AGENT_BRANCH_PREFIX]
+    assert filters == [factory_handoff.AGENT_NAMESPACE]
 
 
 def test_permissions_are_empty_by_default_and_narrow_in_each_job():
@@ -187,7 +189,7 @@ def test_action_uses_the_app_token_and_allows_only_the_app_bot():
     assert "inputs." not in inputs["claude_args"]
 
 
-def test_prompt_interpolates_only_validated_numbers_and_the_repository():
+def test_prompt_interpolates_only_validated_values_and_the_repository():
     prompt = _model_step()["with"]["prompt"]
     assert set(EXPRESSION.findall(prompt)) <= PROMPT_EXPRESSIONS
     validate = _job("rework")["steps"][0]
@@ -316,7 +318,7 @@ def test_factory_declares_its_inputs_and_the_one_secret():
 def test_the_target_checkout_takes_the_callers_submodules():
     (checkout,) = [s for s in _job("rework")["steps"] if "actions/checkout@" in s.get("uses", "")]
     assert checkout["with"]["submodules"] == "${{ inputs.submodules }}"
-    assert checkout["with"]["ref"] == "agent/issue-${{ steps.gate.outputs.issue }}"
+    assert checkout["with"]["ref"] == "${{ steps.gate.outputs.branch }}"
     assert "repository" not in checkout["with"]
 
 
@@ -334,6 +336,39 @@ def test_the_check_command_and_the_guards_are_prepared_before_the_model_step():
     model = _model_step()
     assert model["with"]["settings"] == "${{ runner.temp }}/agent-run-settings.json"
     assert steps.index(prepare) < steps.index(model)
+
+
+def _gate_outputs(tmp_path: Path, **values: str) -> dict[str, str] | None:
+    """The model job's outputs from its check of the gate's values; None when it refuses them."""
+    step = next(s for s in _job("rework")["steps"] if s.get("id") == "gate")
+    assert step["env"]["BRANCH"] == "${{ needs.gate.outputs.branch }}"
+    assert _job("gate")["outputs"]["branch"] == "${{ steps.decide.outputs.branch }}"
+    output = tmp_path / "output"
+    output.write_text("", encoding="utf-8")
+    env = {"PR": "42", "ISSUE": "", "ROUND": "1", "BRANCH": "agent/x", **values}
+    result = subprocess.run(  # noqa: S603 -- runs the workflow's own validation step.
+        ["bash", "-e", "-c", step["run"]],  # noqa: S607 -- bash intentionally resolves from PATH.
+        env={**env, "GITHUB_OUTPUT": str(output), "PATH": step_path()},
+        check=False,
+    )
+    lines = output.read_text(encoding="utf-8").splitlines()
+    return dict(line.split("=", 1) for line in lines) if result.returncode == 0 else None
+
+
+@pytest.mark.parametrize(
+    "branch", ["agent/a/b.c_d-1", "feat/x", "agent/", "agentx/y", "agent/$(id)", "agent/x\ny"]
+)
+def test_the_model_job_takes_exactly_the_agent_branches_the_gate_serves(tmp_path, branch):
+    taken = _gate_outputs(tmp_path, BRANCH=branch) is not None
+    assert taken is factory_handoff.is_agent_branch(branch)
+
+
+def test_the_model_job_names_the_linked_issue_or_none(tmp_path):
+    outputs = {"pr": "42", "round": "1", "branch": "agent/issue-12", "about": "issue #12"}
+    assert _gate_outputs(tmp_path, ISSUE="12", BRANCH="agent/issue-12") == outputs
+    assert _gate_outputs(tmp_path) == {**outputs, "branch": "agent/x", "about": "no linked issue"}
+    for values in ({"ISSUE": "12"}, {"ISSUE": "0", "BRANCH": "agent/issue-0"}, {"PR": ""}):
+        assert _gate_outputs(tmp_path, **values) is None, values
 
 
 def _run_validation(**values: str) -> subprocess.CompletedProcess:

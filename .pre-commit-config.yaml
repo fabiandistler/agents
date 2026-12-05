@@ -155,8 +155,8 @@ repos:
   # line (no default branch, as in a depth-1 checkout; the hook then exits 0)
   # are the runner's. `files:` lists what the check reads: the Python files,
   # the accepted-findings file and the ruff config that sets the smell rules.
-  # Like the push gates, it needs PYTHON set to a 3.11+ interpreter when
-  # python3 on PATH is older (exit 4). The run removes the pass stamp of an
+  # Like the push gates, it needs a 3.11+ interpreter, which check_all.sh finds
+  # under a versioned name when python3 on PATH is older (exit 4 if none). The run removes the pass stamp of an
   # earlier clean run; the commit changes HEAD's tree, so that stamp could not
   # cover the push anyway (--skip-passed compares it with HEAD's tree).
   - repo: local
@@ -170,7 +170,8 @@ repos:
 
   # Commit subject and push gates. All use the interpreter on PATH: the
   # message check is stdlib-only and 3.9-compatible; check_all.sh honours
-  # PYTHON and exits 4 with one line if the interpreter is older than 3.11.
+  # PYTHON, else finds a 3.11+ (scripts/require_python.sh), and exits 4 with
+  # one line naming the fix if there is none.
   # The check_all push gate skips prek (it would recurse into this config; the
   # commit hooks already ran), the networked mermaid check, which CI still
   # runs, and bats, which has a push gate of its own: a clone without the
