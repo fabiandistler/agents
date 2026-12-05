@@ -52,8 +52,19 @@ def test_the_reset_time_is_read_from_the_message(message, failed_at, kind, reset
     ids=["no-time", "not-utc", "beyond-the-window", "no-such-hour"],
 )
 def test_an_unread_5_hour_reset_is_five_hours_after_the_failure(when: str) -> None:
+    # Rounded up to the next minute, so a retry never comes before the real reset.
     limit = usage_limit(FIVE_HOUR.format(when=when), at("2026-12-05T14:07:26"))
+    assert limit == {"kind": "5-hour", "resets_at": "2026-12-05T19:08Z"}
+
+
+def test_a_fallback_on_a_whole_minute_is_not_rounded() -> None:
+    limit = usage_limit(FIVE_HOUR.format(when="soon"), at("2026-12-05T14:07:00"))
     assert limit == {"kind": "5-hour", "resets_at": "2026-12-05T19:07Z"}
+
+
+def test_a_reset_in_the_minute_of_the_failure_is_that_minute() -> None:
+    limit = usage_limit(FIVE_HOUR.format(when="2:07pm (UTC)"), at("2026-12-05T14:07:26"))
+    assert limit == {"kind": "5-hour", "resets_at": "2026-12-05T14:07Z"}
 
 
 @pytest.mark.parametrize(

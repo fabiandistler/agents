@@ -41,12 +41,23 @@ def usage_limit(message: str, failed_at: datetime) -> dict | None:
     if found is None:
         return None
     kind = found["kind"]
-    resets = _reset(found["rest"], failed_at)
-    if resets is not None and not failed_at <= resets <= failed_at + WINDOWS[kind]:
+    # The message names whole minutes, so compare against the failure's minute.
+    minute = _minute(failed_at)
+    resets = _reset(found["rest"], minute)
+    if resets is not None and not minute <= resets <= failed_at + WINDOWS[kind]:
         resets = None
     if resets is None and kind == FIVE_HOUR:
-        resets = failed_at + WINDOWS[FIVE_HOUR]
+        fallback = failed_at + WINDOWS[FIVE_HOUR]
+        # Round up, so a retry at the recorded minute never comes before the reset.
+        resets = _minute(fallback)
+        if resets != fallback:
+            resets += timedelta(minutes=1)
     return {"kind": kind, "resets_at": resets.strftime(TIME_FORMAT) if resets else None}
+
+
+def _minute(moment: datetime) -> datetime:
+    """``moment`` in UTC with the seconds dropped."""
+    return moment.astimezone(timezone.utc).replace(second=0, microsecond=0)
 
 
 def _reset(text: str, failed_at: datetime) -> datetime | None:
@@ -89,7 +100,11 @@ def describe(limit: dict) -> str:
 
 
 def comment_lines(review: dict, head_sha: object) -> list[str]:
-    """The marker line for the sticky comment; none without a well-formed usage limit."""
+    """The marker line for the sticky comment; none without a well-formed usage limit.
+
+    The artifact keeps an unread reset as None, and only the marker spells it
+    ``unknown``; the literal string in the artifact counts as malformed.
+    """
     limit = review.get("provider_limit")
     if review.get("status") != "unavailable" or review.get("provider_status") != 429:
         return []
