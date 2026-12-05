@@ -10,6 +10,7 @@ import pr_github_client
 import pytest
 from pr_github_fake import (
     CONTENTS_PREFIX,
+    PROTECTED_SKILLS_CONTENTS,
     TREE_PATH,
     FakeBaseCommit,
     FakeClient,
@@ -20,6 +21,7 @@ from pr_github_fake import (
     fetch,
     json_response,
     pull_request,
+    text_response,
     tree_entry,
 )
 
@@ -222,3 +224,34 @@ def test_base_tree_paths_are_capped_and_marked_truncated():
 def test_malformed_base_tree_fails_safe(tree):
     with pytest.raises(pr_github_client.FetchError):
         fetch(FakeClient(base=FakeBaseCommit(tree=tree)))
+
+
+# --- The protected-skills list (ADR-0025) -------------------------------------
+
+LIST_PATH = pr_context.PROTECTED_SKILLS_PATH
+
+
+def test_protected_skills_list_is_read_raw_at_the_base_commit():
+    client = FakeClient(base=FakeBaseCommit(contents={LIST_PATH: text_response("tldr\n")}))
+
+    context = fetch(client)
+
+    assert context["protected_skills_file"] == "tldr\n"
+    (call,) = [call for call in client.calls if call.path == PROTECTED_SKILLS_CONTENTS]
+    assert call.params == {"ref": "base-sha"}
+    assert call.accept == "application/vnd.github.raw+json"
+
+
+@pytest.mark.parametrize(
+    ("served", "errors"),
+    [
+        ({}, {}),
+        ({}, {PROTECTED_SKILLS_CONTENTS: pr_github_client.FetchError("boom", status=500)}),
+        ({LIST_PATH: pr_github_client.Response(status=200, body=b"\xff\xfe")}, {}),
+    ],
+    ids=["missing", "server-error", "not-utf8"],
+)
+def test_an_unreadable_protected_skills_list_is_null_and_never_fails_the_fetch(served, errors):
+    client = FakeClient(base=FakeBaseCommit(contents=served), errors=errors)
+
+    assert fetch(client)["protected_skills_file"] is None

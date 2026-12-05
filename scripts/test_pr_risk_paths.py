@@ -152,12 +152,21 @@ PATH_CASES = [
 ]
 
 
+# The default context has no protected-skills list, so a skill's Markdown keeps
+# its path class and the reasons say why the small-skill rule did not apply.
+UNREADABLE_LIST = "small-skill-edit: not applied, the protected-skills list is unreadable"
+PATH_NOTES = {
+    "skills/foo/SKILL.md": [UNREADABLE_LIST],
+    "skills/foo/references/guide.md": [UNREADABLE_LIST],
+}
+
+
 @pytest.mark.parametrize(("path", "risk", "rule"), PATH_CASES)
 def test_every_path_class_maps_to_its_documented_risk(path, risk, rule):
     decision = pr_risk.classify_pull_request(make_context(files=[file_entry(path)]))
 
     assert decision["risk"] == risk
-    assert decision["reasons"] == [f"{rule}: {path}"]
+    assert decision["reasons"] == [f"{rule}: {path}", *PATH_NOTES.get(path, [])]
     assert decision["auto_merge_eligible"] is (risk == "low")
 
 

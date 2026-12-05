@@ -26,6 +26,7 @@ from pr_github_fake import (
     api_issue,
     contents_response,
     pull_request,
+    text_response,
     tree_entry,
 )
 from pr_publish_testkit import make_assessment, make_review
@@ -48,7 +49,10 @@ def _client() -> FakeClient:
         ),
         base=pr_github_fake.FakeBaseCommit(
             tree={"sha": "base-sha", "tree": [tree_entry("docs/guide.md")], "truncated": False},
-            contents={"docs/guide.md": contents_response("old\n")},
+            contents={
+                "docs/guide.md": contents_response("old\n"),
+                pr_context.PROTECTED_SKILLS_PATH: text_response("tldr\n"),
+            },
         ),
         issues={7: IssueThread(issue=api_issue(7))},
         collaborators={"someone": "write"},
@@ -98,6 +102,7 @@ def _valid(**overrides: object) -> dict:
         "base_paths_truncated": False,
         "comments": [{"id": 1, "body": "hi", "author": "a", "author_association": "OWNER"}],
         "reviews": {"changes_requested": False},
+        "protected_skills_file": "tldr\n",
         "linked_issues": [{"number": 7, "status": "ok", "title": "t", "body": "b", "brief": ""}],
     }
     context.update(overrides)
@@ -235,6 +240,7 @@ MISTYPED = {
     "base_paths_truncated": "no",
     "comments": None,
     "reviews": [],
+    "protected_skills_file": 1,
     "linked_issues": {},
 }
 

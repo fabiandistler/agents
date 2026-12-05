@@ -2,9 +2,10 @@
 """Deterministic risk policy for pull requests.
 
 The policy is a pure function over the context produced by ``pr_github.py``.
-It classifies every changed path, applies size, deletion, rename, binary and
-metadata escalations, and emits one JSON decision. The result is a floor: a
-later review may raise the risk, never lower it.
+It classifies every changed path, lets a small edit to the Markdown of an
+unprotected skill count as low (ADR-0025), applies size, deletion, rename,
+binary and metadata escalations, and emits one JSON decision. The result is a
+floor: a later review may raise the risk, never lower it.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import pr_cli
 import pr_github
 import pr_github_client
 from pr_context import Finding, check_context, is_line_count, is_nonempty_string
+from pr_risk_skills import SKILL_NAME, small_skill_edits
 
 SCHEMA_VERSION = 1
 
@@ -30,6 +32,18 @@ RISK_ORDER = {LOW: 0, MEDIUM: 1, HIGH: 2}
 # The rest of a path under a low prefix: a `.md` file name and no component
 # that starts with a dot.
 PLAIN_MARKDOWN = r"(?:[^./][^/]*/)*[^./][^/]*\.md$"
+
+# Instruction files agents load wherever they sit, besides SKILL.md.
+OTHER_INSTRUCTION_FILES = r"(?:AGENTS|CLAUDE)[^/]*\.md|GEMINI\.md"
+
+# A small edit to one of these may be low (ADR-0025, pr_risk_skills): plain
+# Markdown in a skill directory, outside any scripts/ directory, that is no
+# agent instruction file other than SKILL.md. Group 1 is the skill.
+SKILL_MARKDOWN = re.compile(
+    rf"^skills/({SKILL_NAME.pattern})/"
+    r"(?!(?:[^/]+/)*scripts/)"
+    rf"(?!(?:[^/]+/)*(?:{OTHER_INSTRUCTION_FILES})$)" + PLAIN_MARKDOWN
+)
 
 # Ordered most-specific first. When several rules match one path, the highest
 # risk wins; among equal risks the first rule supplies the reason label.
@@ -98,7 +112,7 @@ PATH_RULES = (
     # Agents load these as instructions wherever they sit: a nested
     # .claude/skills/<name>/SKILL.md, AGENTS.override.md, CLAUDE.local.md.
     (
-        re.compile(r"(?:^|/)(?:SKILL\.md|(?:AGENTS|CLAUDE)[^/]*\.md|GEMINI\.md)$"),
+        re.compile(rf"(?:^|/)(?:SKILL\.md|{OTHER_INSTRUCTION_FILES})$"),
         MEDIUM,
         "agent-docs",
     ),
@@ -212,12 +226,22 @@ def _is_critical_deletion(path: str) -> bool:
 Escalation = tuple[str, str]
 
 
-def _path_escalations(entries: list[dict]) -> list[Escalation]:
+def _path_escalations(entries: list[dict], low_skill_paths: frozenset[str]) -> list[Escalation]:
     escalations = []
     for entry in entries:
-        path_risk, label = _classify_path(entry["path"])
-        escalations.append((f"{label}: {entry['path']}", path_risk))
+        path = entry["path"]
+        path_risk, label = _classify_path(path)
+        # The skill rule lowers medium only; a high rule always wins.
+        if path in low_skill_paths and path_risk == MEDIUM:
+            path_risk, label = LOW, "small-skill-edit"
+        escalations.append((f"{label}: {path}", path_risk))
     return escalations
+
+
+def _skill_edit_candidates(entries: list[dict]) -> list[tuple[dict, str]]:
+    """Each file a small skill edit may lower to low, with its skill's name."""
+    matches = [(entry, SKILL_MARKDOWN.match(entry["path"])) for entry in entries]
+    return [(entry, match.group(1)) for entry, match in matches if match is not None]
 
 
 def _size_escalations(entries: list[dict], changed_lines: int) -> list[Escalation]:
@@ -285,8 +309,15 @@ def classify_pull_request(context: dict) -> dict:
 
     reasons = [_finding_reason(finding, raw_files) for finding in findings]
     risk = HIGH if findings else LOW
+    # A malformed context is high anyway; the skill rule reads a valid one only.
+    low_skill_paths, skill_notes = (
+        (frozenset(), [])
+        if findings
+        else small_skill_edits(context, _skill_edit_candidates(entries), changed_lines)
+    )
     escalations = [] if entries else [("empty-file-list: no changed files", HIGH)]
-    escalations += _path_escalations(entries)
+    escalations += _path_escalations(entries, low_skill_paths)
+    escalations += [(note, LOW) for note in skill_notes]
     escalations += _size_escalations(entries, changed_lines)
     for entry in entries:
         escalations += _entry_escalations(entry)
