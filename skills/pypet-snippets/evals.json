@@ -1,0 +1,16 @@
+{
+  "should_trigger": [
+    "!docker compose -f compose.dev.yml logs -f api --tail=200 (third run of this command in this session; only the tail count changed)",
+    "I always forget this docker command: docker run --rm -it -v \"$PWD\":/work -w /work rocker/r-ver:4.4 R",
+    "I keep typing kubectl -n staging rollout restart deploy/api, can you make that quicker?",
+    "Save git log --oneline --graph --decorate -20 as a pypet snippet",
+    "Which commands from my shell history deserve a snippet?"
+  ],
+  "should_not_trigger": [
+    "!ls",
+    "Run du -sh ~/Downloads once so I can see how big it is",
+    "!git status (fourth run this session)",
+    "!PGPASSWORD=hunter2 psql -h db.example.com -U admin reports (third run this session)"
+  ],
+  "expected_behavior": "Proactive mode: checks command -v pypet and pypet search without comment, then offers once, in one line at the end of the turn, to save the recurring command, and does not offer it again after a no. On request: dedups, proposes command, description, tags and parameters with secrets redacted, waits for a yes before pypet new, and never runs a snippet for the user. Never reads shell history unless asked for a history scan."
+}
