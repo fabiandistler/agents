@@ -65,6 +65,29 @@ guards.
 Not a synonym for "skill": the plugin is the delivery bundle, the skill is the
 content.
 
+## Plugin namespace
+
+The plugin name that Claude puts in front of everything a plugin ships:
+`/<plugin>:<name>` for a command skill, `<plugin>:<name>` for a subagent.
+Two plugins can then ship the same name without a clash. Codex and opencode
+install from the skill directories and use no namespace. Learn:
+[Plugins and the plugin namespace](docs/usage.md#plugins-and-the-plugin-namespace).
+
+Not a synonym for "category": the category is a skill's frontmatter field;
+the namespace is the plugin's name as a runtime shows it. Here each category
+plugin is named after its category, so the two strings match.
+
+## Subagent
+
+An agent definition under `plugins/<category>/agents/<name>.md`: a prompt and
+a tool list that a main agent hands one sub-task to. It runs in its own
+context and returns only its report. Claude Code loads it from the plugin;
+`install.sh` renders it for Codex CLI and opencode. Learn:
+[Subagents](docs/usage.md#subagents).
+
+Not a synonym for "skill": a skill adds instructions to the current agent's
+context; a subagent is a separate agent with its own context and tools.
+
 ## Marketplace
 
 The Claude distribution channel: `.claude-plugin/marketplace.json` lists the
@@ -150,6 +173,18 @@ The managed block in an agent's global instruction file holding the
 composed `instructions/` fragments. It is not a skill: skills load on demand,
 an instruction block applies to every session. Content outside the markers is
 never this repo's to touch.
+
+## Guard
+
+A model-free pre-tool hook that blocks one kind of tool call it recognizes,
+whatever the agent was told: the PR merge guard (`merge-guard`, `--merge-guard`) and
+the secret read guard (`secret-guard`, `--secret-guard`). Claude Code gets
+each from its hook-only plugin; `install.sh` installs it for Codex CLI and
+opencode. It is a guardrail, not a security boundary. Learn:
+[Guards](docs/usage.md#guards).
+
+Not a synonym for an instruction: an instruction asks the agent, a guard
+stops the tool call.
 
 ## ADR
 
