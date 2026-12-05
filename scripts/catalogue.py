@@ -248,10 +248,10 @@ def load_catalogue(manifest_path: Path = MANIFEST_PATH) -> list[SkillEntry]:
                 category=category,
                 path=path,
                 activation=activation_value,
-                compatibility=_manifest_optional_string(raw_entry, "compatibility", location),
+                compatibility=_optional_string(raw_entry, "compatibility", location),
                 environments=_manifest_list(raw_entry, "environments", ENVIRONMENTS, location),
                 targets=_manifest_list(raw_entry, "targets", TARGETS, location),
-                version=_manifest_optional_string(raw_entry, "version", location),
+                version=_optional_string(raw_entry, "version", location),
             )
         )
     return entries
@@ -328,6 +328,14 @@ def unique_real_files(paths: Iterable[Path]) -> list[Path]:
         seen.add(real)
         files.append(real)
     return files
+
+
+def skill_and_reference_files(root: Path) -> list[Path]:
+    """Every SKILL.md and `references/*.md` under `root/skills`, resolved and each listed once."""
+    skills_dir = root / "skills"
+    return unique_real_files(
+        sorted([*skills_dir.rglob("SKILL.md"), *skills_dir.rglob("references/*.md")])
+    )
 
 
 def _validated_category(value: str, source: Path | str) -> str:
@@ -412,15 +420,6 @@ def _metadata_version(fields: Mapping[str, object], source: Path | str) -> str |
     if not isinstance(version, str):
         raise TypeError(f"{source}: 'metadata.version' must be a string")
     return version
-
-
-def _manifest_optional_string(entry: Mapping[str, object], key: str, location: str) -> str | None:
-    value = entry.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        raise TypeError(f"{location}: '{key}' must be a string")
-    return value or None
 
 
 def _manifest_list(
