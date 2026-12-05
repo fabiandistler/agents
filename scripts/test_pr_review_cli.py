@@ -23,7 +23,7 @@ def test_dry_run_assembles_the_request(tmp_path: Path) -> None:
     context = make_context(**REVIEW_SNAPSHOT_FIELDS)
     request = dry_run_request(tmp_path, context)
     assert set(request) == {"model", "messages"}
-    assert request["model"] == "sonnet"
+    assert request["model"] == "opus"
     assert [message["role"] for message in request["messages"]] == ["system", "user"]
     payload = user_payload(request)
     assert context["title"] in payload
@@ -88,7 +88,7 @@ def test_dry_run_prints_a_bounded_summary_without_output(tmp_path: Path) -> None
     summary = json.loads(run.stdout)
     assert len(run.stdout) < 1000
     assert "messages" not in summary
-    assert summary["model"] == "sonnet"
+    assert summary["model"] == "opus"
     assert summary["partial"] is False
     assert summary["output"] is None
     assert summary["user_bytes"] > 135_000

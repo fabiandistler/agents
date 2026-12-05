@@ -81,7 +81,7 @@ def test_the_base_request_matches_the_pinned_snapshot(monkeypatch) -> None:
     monkeypatch.delenv(pr_review.MODEL_ENV, raising=False)
     request, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS))
     assert request == {
-        "model": "sonnet",
+        "model": "opus",
         "messages": [
             {"role": "system", "content": (SNAPSHOT / "system.txt").read_text(encoding="utf-8")},
             {"role": "user", "content": (SNAPSHOT / "payload.txt").read_text(encoding="utf-8")},

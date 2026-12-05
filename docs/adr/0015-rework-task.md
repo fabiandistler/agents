@@ -9,6 +9,9 @@ Actions with the Claude GitHub App token) and leaves
 [ADR-0011](0011-pr-review-merge-exception.md) untouched: the Rework task never
 merges and never enables auto-merge.
 
+Superseded in part (2026-12-05) by
+[ADR-0024](0024-review-rework-retro-on-opus.md): the default model is `opus`.
+
 Amended 2026-11-14: the gate holds `pull-requests: write`, not `read`. The
 first live run (rework run 43613599819, pull request #835) failed with 403 on
 `/issues/835/comments`. pr-review's `assess` job had listed those comments a

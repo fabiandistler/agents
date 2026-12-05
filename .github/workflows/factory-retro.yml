@@ -5,7 +5,7 @@
 # commit SHA and passes CLAUDE_CODE_OAUTH_TOKEN by name.
 #
 # The `github` context and `vars` are the caller's: RETRO_EVERY (pending merges
-# per retro, empty means 10) and RETRO_MODEL (empty means sonnet) are set per
+# per retro, empty means 10) and RETRO_MODEL (empty means opus) are set per
 # repository. The caller starts it on a daily schedule and on a manual run; the
 # cron line belongs to the caller, so a target's maintainer owns it
 # (docs/factory/changing-a-task.md, item 9).
@@ -251,9 +251,9 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # No github_token input: the action uses the Claude GitHub App token,
           # whose pull requests start the checks and the PR review. The model
-          # is the caller's RETRO_MODEL, sonnet when it is empty.
+          # is the caller's RETRO_MODEL, opus when it is empty.
           claude_args: >-
-            --model ${{ vars.RETRO_MODEL || 'sonnet' }}
+            --model ${{ vars.RETRO_MODEL || 'opus' }}
             --allowedTools "Agent,Task,Bash,Read,Edit,Write,Glob,Grep,Skill,TodoWrite,WebFetch,WebSearch"
           # The merge guard and the default-branch push guard, loaded from the
           # factory checkout as in factory-implementer.yml.

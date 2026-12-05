@@ -10,6 +10,9 @@ Superseded in part (2026-11-26) by
 [ADR-0023](0023-pr-review-reads-the-base-tree.md): the call no longer runs
 without tools in an empty directory. The rest of this record stands.
 
+Superseded in part (2026-12-05) by
+[ADR-0024](0024-review-rework-retro-on-opus.md): the default model is `opus`.
+
 ## Context
 
 The `review` job of `.github/workflows/pr-review.yml` called OpenCode Zen's

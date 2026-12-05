@@ -62,7 +62,7 @@ from pr_review_sanitize import (
 )
 from pr_review_standards import read_standards, system_prompt_with
 
-DEFAULT_MODEL = "sonnet"
+DEFAULT_MODEL = "opus"
 MODEL_ENV = "PR_REVIEW_MODEL"
 
 MAX_DIFF_LINES = 2000
@@ -94,7 +94,7 @@ unavailable artifact with exit 0, never a pass.
   --response FILE   parse this canned response instead of calling the model
   -h, --help        show this message
 env: CLAUDE_CODE_OAUTH_TOKEN (needed for a live call; from `claude setup-token`),
-  PR_REVIEW_MODEL (Claude Code model alias or name, default sonnet)
+  PR_REVIEW_MODEL (Claude Code model alias or name, default opus)
 
 examples:
   python3 scripts/pr_review.py --context context.json --dry-run --output request.json
