@@ -36,7 +36,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pr_cli
-from pr_review_claude import TOKEN_ENV, ProviderError, run_claude
+from pr_review_claude import PROVIDER_LIMIT_STATUSES, TOKEN_ENV, ProviderError, run_claude
 from pr_review_comments import render_comments
 from pr_review_coverage import (
     TEXT_CUT_NOTE,
@@ -76,6 +76,10 @@ TOTAL_CUT_NOTE = "\n\n[Input truncated to the total review limit.]\n"
 
 MISSING_KEY_SUMMARY = "Review unavailable: the provider is not configured."
 PROVIDER_SUMMARY = "Review unavailable: the provider call failed."
+LIMIT_SUMMARY = (
+    "Review unavailable: the provider is at its usage limit or overloaded (HTTP {status})."
+    " Re-run the review after the limit resets."
+)
 
 USAGE = f"""\
 usage: pr_review.py --context FILE [--standards FILE]
@@ -311,6 +315,19 @@ def _unavailable_artifact(context: dict, summary: str, coverage: InputCoverage) 
     return build_artifact(context, "unavailable", risk="high", summary=summary, coverage=coverage)
 
 
+def _provider_failure_artifact(
+    context: dict, error: ProviderError | TimeoutError, coverage: InputCoverage
+) -> dict:
+    """The unavailable artifact of a failed call, with the provider's HTTP status if known."""
+    status = error.api_status if isinstance(error, ProviderError) else None
+    summary = (
+        LIMIT_SUMMARY.format(status=status)
+        if status in PROVIDER_LIMIT_STATUSES
+        else PROVIDER_SUMMARY
+    )
+    return {**_unavailable_artifact(context, summary, coverage), "provider_status": status}
+
+
 def _review_with(
     context: dict, respond: Callable[[dict, InputCoverage], dict], standards: str | None
 ) -> dict:
@@ -350,7 +367,7 @@ def review(
         except (ProviderError, TimeoutError) as error:
             # The run stays green on a failed call, so this line is the only trace of why.
             print(f"pr_review.py: {error}", file=sys.stderr)
-            return _unavailable_artifact(context, PROVIDER_SUMMARY, coverage)
+            return _provider_failure_artifact(context, error, coverage)
         if not isinstance(text, str) or not text.strip():
             return _unavailable_artifact(context, PROVIDER_SUMMARY, coverage)
         return parse_response(text, context, coverage=coverage)

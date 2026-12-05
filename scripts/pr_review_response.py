@@ -165,6 +165,8 @@ def build_artifact(
         "partial": coverage.partial,
         "omissions": coverage.omissions(),
         "raw": raw,
+        # pr_review.py sets the HTTP status of a failed provider call.
+        "provider_status": None,
     }
 
 

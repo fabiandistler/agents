@@ -31,7 +31,7 @@ and `pr-review / publish`.
 | `pr`, `dry_run` | `""`, `true` | The caller's dispatch inputs. A pull request event ignores both and writes. |
 | `skip_head_prefixes` | `""` | Comma-separated head-branch prefixes (repo-maintenance: `maintenance/`). Such a pull request gets no model call, no publish and no hold, also on a manual run: `assess` reads the head branch from the fetched context (`scripts/pr_skip.py`), and the publisher aborts with `head_skipped`. |
 | `standards_path` | `""` | Passed to `pr_review.py --standards`: a path in the caller's base checkout or an absolute runner path ([standards file](#standards-file)). |
-| `fail_on_unavailable` | `false` | When `true`, `publish` writes `review:unavailable` as usual and then exits 8, so the run turns red. A `skipped` review (draft, fork) does not fail. |
+| `fail_on_unavailable` | `false` | When `true`, `publish` writes `review:unavailable` as usual and then exits 8, so the run turns red. A `skipped` review (draft, fork) does not fail. When a provider limit (HTTP 429 or 529) made the review unavailable, `publish` first writes the error annotation `REVIEW UNAVAILABLE: provider limit (HTTP <n>)`. |
 | `quiet_logs` | `false` | When `true`, neither the log nor the step summary holds the plan JSON, whose sticky comment carries the model's text. |
 | `setup_command` | `""` | Runs with `bash -euo pipefail -c` in the caller's base checkout, in the `review` job only, before Claude Code is installed and without the model token. A failure fails the review, which publishes `review:unavailable`. The model never reads that checkout: it reads `pr-review-base`, checked out after this step ([ADR-0023](../adr/0023-pr-review-reads-the-base-tree.md)). |
 
