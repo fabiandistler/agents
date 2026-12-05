@@ -58,7 +58,7 @@ DELIMITER_ROW = re.compile(
 )
 
 
-def skill_texts(root: Path) -> list[Path]:
+def skill_markdown_files(root: Path) -> list[Path]:
     return unique_real_files(sorted((root / "skills").rglob("*.md")))
 
 
@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args:
         sys.stderr.write(f"unknown argument: {' '.join(args)}\n{USAGE}")
         return 2
-    files = skill_texts(root)
+    files = skill_markdown_files(root)
     violations = [
         f"{path.relative_to(root)}:{number}: {columns} columns"
         for path in files

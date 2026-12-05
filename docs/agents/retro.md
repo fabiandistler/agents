@@ -134,5 +134,5 @@ No issue: a Retro proposal from a merged agent pull request. Refs #<pr>
 ## Tuning
 
 - `RETRO_EVERY` (repository variable): pending merges per retro. Empty means 10.
-- `RETRO_MODEL` (repository variable): the model alias. Empty means the
-  skill audit's.
+- `RETRO_MODEL` (repository variable): the model alias. Empty means `opus`
+  (`factory-retro.yml`, step *Run the retro*).

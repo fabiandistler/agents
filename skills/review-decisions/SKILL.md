@@ -5,7 +5,7 @@ activation: command
 disable-model-invocation: true
 environments: coding
 argument-hint: "[<base-ref> | <protocol-file>]"
-description: Walks a reviewer through the review decisions in an agent-generated pull request, the choices only a human can settle, one card per turn, using its PR text, issue and CI on GitHub or Azure DevOps.
+description: "Walks a reviewer through the review decisions in an agent-generated PR on GitHub or Azure DevOps, the choices only a human can settle, one card per turn. Use when reviewing an agent-written PR, before reading it in full."
 metadata:
   opencode/slash: "true"
   opencode/autoinvoke: "false"

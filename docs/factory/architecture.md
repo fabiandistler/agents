@@ -6,8 +6,7 @@ brake each part holds. Day-to-day use is in the [user guide](README.md), the
 checklist for a change in [changing a task](changing-a-task.md); the
 vocabulary (task, run, trigger, brake) is the
 [software-factory skill's](../../.claude/skills/software-factory/SKILL.md).
-Line numbers are at `fabiandistler/agents@33f9445`; scripts are under
-`scripts/` and workflows under `.github/workflows/`.
+Scripts are under `scripts/` and workflows under `.github/workflows/`.
 
 ## Context and goals
 
@@ -72,22 +71,21 @@ write back with that App token or with the job's `GITHUB_TOKEN`.
 title: Container diagram — software factory
 ---
 flowchart LR
-    callers["Caller workflows<br/>[YAML in each repository]<br/>triage-label, issue-triage,<br/>pr-review, implementer"]
+    callers["Caller workflows<br/>[YAML in each repository]<br/>triage-label, issue-triage,<br/>pr-review, implementer,<br/>rework, fix-task, retro"]
     subgraph factory ["Software factory, in fabiandistler/agents"]
         tl["factory-triage-label.yml<br/>[reusable]<br/>model-free"]
         it["factory-issue-triage.yml<br/>[reusable]<br/>assess, triage, publish"]
         prr["factory-pr-review.yml<br/>[reusable]<br/>hold, assess, review, publish"]
         im["factory-implementer.yml<br/>[reusable]<br/>claim, build, open PR"]
-        rw["rework.yml<br/>[agents only]<br/>gate, model round"]
-        fx["fix-task.yml<br/>[agents only]<br/>model-free"]
+        rw["factory-rework.yml<br/>[reusable]<br/>gate, model round"]
+        fx["factory-fix-task.yml<br/>[reusable]<br/>model-free"]
         rt["factory-retro.yml<br/>[reusable]<br/>gate, model"]
         sa["skill-audit.yml<br/>[agents only]<br/>model"]
         scripts[("scripts/<br/>[Python, stdlib]<br/>gates, policies, guards")]
     end
-    callers -- "uses: …@SHA" --> tl & it & prr & im
-    tl & it & prr & im -- "anonymous fetch at job.workflow_sha" --> scripts
+    callers -- "uses: …@SHA" --> tl & it & prr & im & rw & fx & rt
+    tl & it & prr & im & rw & fx & rt -- "anonymous fetch at job.workflow_sha" --> scripts
     prr -- "completed run [workflow_run]" --> rw
-    rw & fx & rt -- "anonymous fetch at job.workflow_sha" --> scripts
     sa -- "runs from the checkout" --> scripts
     fx -. "watches failed runs of" .-> callers
     classDef system fill:#1168bd,color:#fff
@@ -99,10 +97,12 @@ flowchart LR
 Key: blue boxes are the factory's containers, grey the callers; a dashed
 arrow is a watch, not a call.
 
-Text equivalent: the **callers** (`triage-label.yml`, `issue-triage.yml`,
-`pr-review.yml`, `implementer.yml`) hold the triggers, `permissions: {}`, the
-scope cap and any secret by name; agents calls with `./`, a target pins a SHA.
-They call four reusable workflows: **`factory-triage-label.yml`** (adds
+Text equivalent: the **callers** (the
+[caller templates](../agents/factory-onboarding.md#caller-templates) and the
+[optional callers](../agents/factory-onboarding-optional.md)) hold the
+triggers, `permissions: {}`, the scope cap and any secret by name; agents calls
+with `./`, a target pins a SHA. Among the reusable workflows they call are
+**`factory-triage-label.yml`** (adds
 `needs-triage`, no model), **`factory-issue-triage.yml`** (`assess` reads
 issues, `triage` holds the model token and no GitHub token, `publish` writes
 issues), **`factory-pr-review.yml`** (`hold`, `assess`, `review` with the
@@ -111,8 +111,8 @@ model and no write scope, `publish` with write scopes and no model token) and
 model-free `follow-up` job). **`rework.yml`,
 `fix-task.yml` and `retro.yml`** call the reusable `factory-rework.yml`, `factory-fix-task.yml` and
 `factory-retro.yml` (Retro since 2026-11-28); **`skill-audit.yml`** runs in agents only and
-reads `scripts/` from its own checkout; Fix watches seven workflows by name
-(`fix-task.yml`, trigger `workflow_run`). **`scripts/`** holds the
+reads `scripts/` from its own checkout; Fix watches its repository's runs by
+workflow name (in agents seven, `fix-task.yml`, trigger `workflow_run`). **`scripts/`** holds the
 model-free logic: the claim,
 `pr_risk.py`, `pr_publish.py`, the gates and the two guards.
 `implementer_queue.py` (#847) dispatches the next waiting issue from
@@ -263,6 +263,7 @@ A runner keeps nothing, so every fact one run hands the next lives on GitHub:
 | Issue state labels (`needs-triage` … `wontfix`) | triage `publish`, Fix task, implementer claim, Rework gate, all with the names from the handoff protocol module (`factory_handoff.py`) | triage `assess`, implementer claim and queue, onboarding check, through the module's names and its `state_labels` picker |
 | Run name `implementer: issue #<n>` | the `run-name` of `implementer.yml`, as the handoff protocol module (`factory_handoff.py`) formats it; a structure test ties the two | Fix task, implementer queue, Retro gate, through the module's parser |
 | `RUN FAILED: <reason>` in the run summary | model step | `agent_run_report.py`, whose `::error::` becomes the Fix task's signature |
+| Review artifact `provider_status`; annotation `REVIEW UNAVAILABLE: provider limit (HTTP <n>)` | `pr_review.py` from the CLI's `api_error_status`; `publish` on its exit 8 for 429 or 529 | `publish`; the Fix task, which files nothing for a review red only from that annotation |
 
 Only markers in comments by `github-actions[bot]` count, so quoting one
 changes nothing. Events from `GITHUB_TOKEN` writes start no workflow: that is
@@ -287,7 +288,8 @@ App write token in the model step instead of a model/publisher split
 subscription through the CLI ([0012](../adr/0012-pr-review-on-claude-subscription.md));
 a triage bot that sets `needs-info` and `ready-for-human`
 ([0013](../adr/0013-automated-issue-triage.md),
-[0021](../adr/0021-triage-sets-ready-for-human.md));
+[0021](../adr/0021-triage-sets-ready-for-human.md)), the latter only when a
+person must act ([0028](../adr/0028-triage-ready-for-human-only-when-binding.md));
 auto-merge for gated docs-only pull requests ([0011](../adr/0011-pr-review-merge-exception.md));
 Rework on `workflow_run`, two rounds ([0015](../adr/0015-rework-task.md)); a
 model-free Fix task that never starts a fix ([0016](../adr/0016-fix-task.md));
@@ -297,8 +299,7 @@ reusable workflows over copies ([0018](../adr/0018-reusable-factory-workflows.md
 Known weaknesses, as of 2026-11-15: a failed run leaves
 `ready-for-agent`, and the queue skips it, so nothing retries; the claim
 branches from `main`, not the caller's default branch
-(`implementer_claim.MAIN_BRANCH`); the Fix task watches agents' runs only. Still
-open (ADR-0018): whether Dependabot bumps the callers' agents pins
+(`implementer_claim.MAIN_BRANCH`). Still open (ADR-0018): whether Dependabot bumps the callers' agents pins
 (question 5), and how an event policy targets a caller, which matters only
 if a target goes public (question 2).
 
@@ -308,9 +309,9 @@ The checklist is its own page: [changing a task](changing-a-task.md).
 
 ## Keeping this page current
 
-Cited lines shift with any edit to their file; the required checks, target
-status and ADR statuses are dated because they change by hand. No check
-reads this prose (the `mermaid` check parses the diagrams only): re-read it
+The required checks, target status and ADR statuses are dated because they
+change by hand. No check reads this prose's facts (the `mermaid` check parses
+the diagrams only, `line-cites` bans line numbers): re-read it
 when a `factory-*.yml`, a caller, `implementer_claim.py`, `pr_plan.py` or a
 guard changes. The `check-file-tokens` hook stops a file over 20000 bytes;
 split a section off before this page gets there.

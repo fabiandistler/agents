@@ -3,19 +3,21 @@
 ``GitHubClient`` is a small stdlib client with an injectable opener, so tests
 run without a network. ``FetchError`` is the one error every GitHub call
 raises; ``REPO_PATTERN`` is the OWNER/REPO shape every API path is built from.
-``get_json`` and ``paginate`` decode the JSON a ``ReadClient`` returns.
+``client_from_env`` builds the client from the GITHUB_TOKEN environment
+variable. ``get_json`` and ``paginate`` decode the JSON a ``ReadClient`` returns.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 BASE_URL = "https://api.github.com"
 TIMEOUT_SECONDS = 30
@@ -139,6 +141,22 @@ class GitHubClient:
             ) from error
         except urllib.error.URLError as error:
             raise FetchError(f"GitHub API request failed for {path}: {error.reason}") from error
+
+
+InjectedClient = TypeVar("InjectedClient")
+
+
+def client_from_env(client: InjectedClient | None = None) -> InjectedClient | GitHubClient:
+    """``client`` when a test injected one, else a ``GitHubClient`` for GITHUB_TOKEN.
+
+    The token comes from the environment. Raises ``MissingTokenError`` when neither is there.
+    """
+    if client is not None:
+        return client
+    token = os.environ.get("GITHUB_TOKEN")
+    if not token:
+        raise MissingTokenError("GITHUB_TOKEN is not set")
+    return GitHubClient(token)
 
 
 def _api_reason(error: urllib.error.HTTPError) -> str:

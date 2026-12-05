@@ -36,13 +36,14 @@ from factory_failure_policy import (
     first_failure,
     fix_issue_number,
     plan,
+    review_limited,
     signature,
     skip_reason,
 )
 from pr_actions import Operation
 from pr_apply import WriteClient, send_operation
 from pr_github import author_login
-from pr_github_client import PER_PAGE, GitHubClient, ReadClient, get_json, paginate
+from pr_github_client import PER_PAGE, ReadClient, get_json, paginate
 
 SCRIPT = "factory_failure.py"
 
@@ -54,9 +55,10 @@ usage: factory_failure.py --repo O/R --run-id N [--write]
 
 File a failed factory workflow run as an issue, one per failure signature; a
 recurring failure becomes a comment on its open issue. Prints the plan as JSON
-and writes only with --write. Runs that did not fail, and workflows that are
-not watched, plan nothing. A run that has not completed is waited for, up to
-{COMPLETION_WAIT_SECONDS} seconds; past that, the fetch fails.
+and writes only with --write. Runs that did not fail, workflows that are not
+watched, and a pr-review run red only from a provider limit, plan nothing. A
+run that has not completed is waited for, up to {COMPLETION_WAIT_SECONDS} seconds;
+past that, the fetch fails.
 
   --repo O/R     repository as OWNER/REPO
   --run-id N     the workflow run id
@@ -78,15 +80,6 @@ class ApplyError(RuntimeError):
 
 class FixTaskClient(ReadClient, WriteClient, Protocol):
     """Reads the failed run and writes the issue; ``GitHubClient`` and fakes implement it."""
-
-
-def _client(client: FixTaskClient | None) -> FixTaskClient:
-    if client is not None:
-        return client
-    token = os.environ.get("GITHUB_TOKEN")
-    if not token:
-        raise pr_github_client.MissingTokenError("GITHUB_TOKEN is not set")
-    return GitHubClient(token)
 
 
 def _object(client: ReadClient, path: str, params: dict | None = None) -> dict:
@@ -156,11 +149,17 @@ def _failure(client: ReadClient, repo: str, run: dict) -> dict:
     jobs = _object(client, path, {"per_page": PER_PAGE}).get("jobs")
     if not isinstance(jobs, list):
         raise pr_github_client.FetchError(f"GitHub API returned no job list for {path}")
-    failure = first_failure([job for job in jobs if isinstance(job, dict)])
+    jobs = [job for job in jobs if isinstance(job, dict)]
+    failure = first_failure(jobs)
     annotations: list[dict] = []
     if failure["job_id"] is not None:
         annotations = paginate(client, f"/repos/{repo}/check-runs/{failure['job_id']}/annotations")
-    return {"job": failure["job"], "step": failure["step"], "reason": failure_reason(annotations)}
+    return {
+        "job": failure["job"],
+        "step": failure["step"],
+        "reason": failure_reason(annotations),
+        "review_limited": review_limited(run["path"], jobs, annotations),
+    }
 
 
 def make_plan(
@@ -176,6 +175,8 @@ def make_plan(
         failure = {"job": UNKNOWN, "step": UNKNOWN, "reason": ""}
         return plan(run, failure, None, None, None, date)
     failure = _failure(client, repo, run)
+    if failure["review_limited"]:
+        return plan(run, failure, None, None, None, date)
     marker = signature(run["path"], failure["job"], failure["step"], failure["reason"])["marker"]
     issues = [
         _issue(entry)
@@ -275,7 +276,7 @@ def main(
     date = today or datetime.datetime.now(datetime.UTC).date().isoformat()
     repo = str(options["repo"])
     try:
-        github = _client(client)
+        github = pr_github_client.client_from_env(client)
         planned = make_plan(github, repo, options["run_id"], date, sleep)
         if write and planned["action"] is not None:
             if planned["action"]["kind"] == "create_issue":

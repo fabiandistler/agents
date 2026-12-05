@@ -13,6 +13,9 @@ NEEDS_REVIEW = "needs-review"
 DO_NOT_MERGE = "do-not-merge"
 # Marks an auto-merge the bot enabled itself; one without it belongs to a human.
 AUTO_MERGE_BOT = "auto-merge:bot"
+# A person's request for a fresh review (ADR-0027). Not in LABELS: publish never
+# adds it, and as a review:* label the verdict write and a push take it off.
+RERUN = f"{VERDICT_PREFIX}rerun"
 
 # The ten labels with their colour and description. Creating them is
 # idempotent, so a fresh repository needs no manual setup before the first

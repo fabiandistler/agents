@@ -121,10 +121,9 @@ outside this repo are never touched.
 
 ## Selecting a subset
 
-**By category.** Every `SKILL.md` carries a `category` field — one of
-`architecture`, `refactoring`, `ai-ml`, `workflow`, `communication`,
-`personal`. It decides the catalogue section, the `--category` subset, and
-which plugin bundles the skill.
+**By category.** Every `SKILL.md` carries a `category` field, which also
+decides the catalogue section and the plugin; the category names are listed
+under [Conventions for skill authors](skill-conventions.md#conventions-for-skill-authors).
 
 ```sh
 ./install.sh --target=opencode --category=architecture

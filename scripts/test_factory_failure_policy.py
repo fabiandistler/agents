@@ -276,3 +276,62 @@ def test_an_implementer_run_on_an_ordinary_issue_files_normally():
 )
 def test_only_the_implementer_run_name_names_the_fix_issue(run, expected):
     assert policy.fix_issue_number(run) == expected
+
+
+# --- provider limit --------------------------------------------------------------
+
+REVIEW = ".github/workflows/pr-review.yml"
+LIMIT_LINE = f"{policy.PROVIDER_LIMIT_PREFIX} (HTTP 429); re-run the review after the limit resets"
+EXIT_8 = "Process completed with exit code 8."
+
+
+def _jobs(*conclusions: str) -> list[dict]:
+    return [
+        {"id": index, "name": f"job {index}", "conclusion": conclusion, "steps": []}
+        for index, conclusion in enumerate(conclusions)
+    ]
+
+
+def _errors(*messages: str) -> list[dict]:
+    return [
+        {"annotation_level": "warning", "message": "Node 20 is deprecated"},
+        *({"annotation_level": "failure", "message": message} for message in messages),
+    ]
+
+
+def test_a_review_red_only_from_a_provider_limit_is_limited():
+    jobs = _jobs("success", "success", "success", "failure")
+    assert policy.review_limited(REVIEW, jobs, _errors(LIMIT_LINE, EXIT_8))
+
+
+@pytest.mark.parametrize(
+    ("path", "jobs", "annotations"),
+    [
+        (IMPLEMENTER, _jobs("failure"), _errors(LIMIT_LINE, EXIT_8)),
+        (REVIEW, _jobs("failure", "failure"), _errors(LIMIT_LINE, EXIT_8)),
+        (REVIEW, _jobs("timed_out", "failure"), _errors(LIMIT_LINE, EXIT_8)),
+        (REVIEW, _jobs("success", "failure"), _errors(EXIT_8)),
+        (REVIEW, _jobs("success", "failure"), _errors("Process completed with exit code 4.")),
+        (REVIEW, _jobs("success", "failure"), _errors(LIMIT_LINE, "HTTP 403 on labels", EXIT_8)),
+        (REVIEW, _jobs("success", "failure"), []),
+    ],
+    ids=[
+        "other-workflow",
+        "two-failed-jobs",
+        "another-job-timed-out",
+        "unavailable-without-limit",
+        "other-exit-code",
+        "another-error-in-the-job",
+        "no-annotations",
+    ],
+)
+def test_every_other_review_failure_is_not_limited(path, jobs, annotations):
+    assert not policy.review_limited(path, jobs, annotations)
+
+
+def test_a_limited_review_files_nothing_and_says_why():
+    run = _run(path=REVIEW, name="pr-review", display_title="pr-review")
+    failure = {**FAILURE, "review_limited": True}
+    planned = policy.plan(run, failure, _issue(5), None, None, "2026-12-05")
+    assert planned["action"] is None
+    assert planned["skip_reason"] == policy.REVIEW_LIMITED

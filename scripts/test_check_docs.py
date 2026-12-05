@@ -164,3 +164,49 @@ def test_a_failing_help_command_is_reported_with_its_stderr(tmp_path, monkeypatc
     (tmp_path / "install.sh").write_text("echo 'missing helper' >&2\nexit 3\n", encoding="utf-8")
 
     assert check_docs.cli_errors() == ["install.sh --help exited 3: missing helper"]
+
+
+def test_install_flag_values_the_script_rejects_fail(tmp_path, monkeypatch):
+    monkeypatch.setattr(check_docs, "REPO_ROOT", tmp_path)
+    path = tmp_path / "example.md"
+    path.write_text(
+        "./install.sh --target=codex --env=coding --category=architecture,all\n"
+        "./install.sh --target=claude-code --env=desktop --category=ai-ml,design\n"
+        "./install.sh --target=... --category=<name>  # placeholders pass\n",
+        encoding="utf-8",
+    )
+    values = check_docs.help_values(
+        "Usage:\n  ./install.sh --target=claude|codex|opencode|all|detected [options]\n"
+        "Options:\n  --env=coding|chat|all        Filter skills\n"
+    )
+
+    errors = check_docs.install_value_errors([path], values)
+
+    assert errors == [
+        "example.md:2: install.sh --target= takes no value claude-code",
+        "example.md:2: install.sh --env= takes no value desktop",
+        "example.md:2: install.sh --category= takes no value design",
+    ]
+
+
+def test_python_script_commands_need_the_script_and_its_flags(tmp_path, monkeypatch):
+    monkeypatch.setattr(check_docs, "REPO_ROOT", tmp_path)
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "build_site.py").write_text(
+        'parser.add_argument("--output")\nparser.add_argument("--dry-run")\n', encoding="utf-8"
+    )
+    path = tmp_path / "example.md"
+    path.write_text(
+        "Run `python3 scripts/build_site.py --output _site --dry-run`.\n"
+        "Run `python3 scripts/build_site.py --out _site`.\n"
+        "Run `python3 scripts/build_sites.py`.\n"
+        "A skill calls `python3 scripts/tool.py <repo-path>`.\n",
+        encoding="utf-8",
+    )
+
+    errors = check_docs.python_script_errors([path])
+
+    assert errors == [
+        "example.md:2: scripts/build_site.py has no flag --out",
+        "example.md:3: no script scripts/build_sites.py",
+    ]

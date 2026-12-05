@@ -31,7 +31,13 @@ source of truth the README names:
   `check_all.sh --only` or `--skip` is one `check_all.sh --list` prints and
   follows a space, not `=`, which check_all.sh rejects. An invocation is the
   rest of its line, up to a backtick, `#`, `|` or `)`. A help or list command
-  that exits non-zero is one error with its stderr.
+  that exits non-zero is one error with its stderr;
+- every literal value of an `install.sh` flag in those docs is one the script
+  accepts: a value `--help` enumerates (`--target=`, `--env=`), or a
+  catalogue category or `all` for each name in `--category=`.
+
+Every `python3 scripts/<name>.py` command in the same docs names a script that
+exists, and each of its flags appears quoted in that script's source.
 
 The current skill set and each skill's category come from `skills.json` via
 `catalogue.py`, not from crawling `skills/`, so a stale manifest makes this
@@ -46,7 +52,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from catalogue import SkillEntry, load_catalogue
+from catalogue import CATEGORIES, SkillEntry, load_catalogue
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 README = REPO_ROOT / "README.md"
@@ -66,6 +72,18 @@ INVOCATION = re.compile(r"(?<![\w-])(install\.sh|check_all\.sh)\b([^`#|)\n]*)")
 CHECK_SELECTION = re.compile(r"--(?:only|skip) ([a-z0-9,-]+)")
 # check_all.sh parses only the space form; `--only=docs` exits 2.
 SELECTION_EQUALS = re.compile(r"(--(?:only|skip))=")
+# A value list in --help, such as `--env=coding|chat|all`.
+HELP_VALUES = re.compile(r"(--[a-z][a-z-]*)=([a-z]+(?:\|[a-z]+)+)")
+# A literal value in the docs; placeholders such as `--target=...` or
+# `--category=<name>` do not match.
+FLAG_VALUE = re.compile(r"(?<![\w-])(--[a-z][a-z-]*)=([a-z][a-z0-9,-]*)")
+# --help says `--category=NAME[,NAME...]`; install.sh checks each name against
+# its own copy of catalogue.CATEGORIES and also accepts `all`.
+CATEGORY_VALUES = {*CATEGORIES, "all"}
+PYTHON_SCRIPT = re.compile(r"(?<![\w./-])python3 (scripts/[a-z0-9_]+\.py)\b([^`#|)\n]*)")
+# AGENTS.md shows how a skill calls its own bundled script; the path is
+# relative to the installed skill, not to this repo.
+SKILL_RELATIVE_EXAMPLES = {"scripts/tool.py"}
 DOC_ROOT_FILES = ("README.md", "AGENTS.md", "GLOSSARY.md", "MAINTENANCE.md")
 # Records keep the flags of their day; fixtures are sample inputs.
 DATED_DOC_PARTS = ("docs/adr/", "docs/wiki/", "/fixtures/")
@@ -138,6 +156,14 @@ def help_flags(help_text: str) -> set[str]:
     return {flag.rstrip(", ") for flag in flags}
 
 
+def help_values(help_text: str) -> dict[str, set[str]]:
+    """The values a script's --help enumerates per flag, as in `--env=coding|chat|all`."""
+    values: dict[str, set[str]] = {}
+    for flag, alternatives in HELP_VALUES.findall(help_text):
+        values.setdefault(flag, set()).update(alternatives.split("|"))
+    return values
+
+
 def configuration_table_errors(install_flags: set[str]) -> list[str]:
     """Compare the README Configuration rows with the options of install.sh --help."""
     section = README.read_text(encoding="utf-8").split("\n## Configuration\n", 1)[-1]
@@ -200,9 +226,62 @@ def invocation_errors(docs: list[Path], flags: dict[str, set[str]], checks: set[
     return errors
 
 
+def install_value_errors(docs: list[Path], values: dict[str, set[str]]) -> list[str]:
+    """Literal values of install.sh flags in the docs that install.sh rejects."""
+    errors = []
+    for path in docs:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            for match in INVOCATION.finditer(line):
+                if match.group(1) != "install.sh":
+                    continue
+                where = f"{path.relative_to(REPO_ROOT)}:{number}"
+                for flag, value in FLAG_VALUE.findall(match.group(2)):
+                    if flag == "--category":
+                        allowed, given = CATEGORY_VALUES, value.split(",")
+                    elif flag in values:
+                        allowed, given = values[flag], [value]
+                    else:
+                        continue
+                    errors += [
+                        f"{where}: install.sh {flag}= takes no value {name}"
+                        for name in given
+                        if name and name not in allowed
+                    ]
+    return errors
+
+
+def python_script_errors(docs: list[Path]) -> list[str]:
+    """`python3 scripts/<name>.py` commands whose script or flags do not exist.
+
+    A flag counts as defined when the script's source holds it as a quoted
+    string, as argparse's add_argument does; running each script's --help would
+    run the scripts that have none.
+    """
+    errors = []
+    for path in docs:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            for match in PYTHON_SCRIPT.finditer(line):
+                script, rest = match.group(1), match.group(2)
+                if script in SKILL_RELATIVE_EXAMPLES:
+                    continue
+                where = f"{path.relative_to(REPO_ROOT)}:{number}"
+                source = REPO_ROOT / script
+                if not source.is_file():
+                    errors.append(f"{where}: no script {script}")
+                    continue
+                text = source.read_text(encoding="utf-8")
+                errors += [
+                    f"{where}: {script} has no flag {flag}"
+                    for flag in FLAG.findall(rest)
+                    if f'"{flag}"' not in text and f"'{flag}'" not in text
+                ]
+    return errors
+
+
 def cli_errors() -> list[str]:
     try:
-        install_flags = help_flags(script_output("install.sh", "--help"))
+        install_help = script_output("install.sh", "--help")
+        install_flags = help_flags(install_help)
         flags = {
             "install.sh": install_flags,
             "check_all.sh": help_flags(script_output("scripts/check_all.sh", "--help")),
@@ -214,7 +293,13 @@ def cli_errors() -> list[str]:
     except subprocess.CalledProcessError as failed:
         command = " ".join(failed.cmd[1:])
         return [f"{command} exited {failed.returncode}: {failed.stderr.strip()}"]
-    return configuration_table_errors(install_flags) + invocation_errors(doc_files(), flags, checks)
+    docs = doc_files()
+    return (
+        configuration_table_errors(install_flags)
+        + invocation_errors(docs, flags, checks)
+        + install_value_errors(docs, help_values(install_help))
+        + python_script_errors(docs)
+    )
 
 
 def main() -> int:

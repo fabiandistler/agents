@@ -30,12 +30,14 @@ governs; the replacement ADR or current record is named).
 | [0018](0018-reusable-factory-workflows.md) | Accepted (2026-11-11, recorded 2026-11-14) | The factory's tasks are `workflow_call` workflows in this repository; other repositories call them through thin callers pinned to a commit SHA. |
 | [0019](0019-remove-claude-mention-workflow.md) | Accepted (2026-11-15) | The `@claude` mention workflow is removed: its App token could write and its thread input came from anyone; no workflow starts `claude-code-action` from a comment or review. |
 | [0020](0020-audit-finding-issues.md) | Accepted (2026-11-23) | The skill audit files one `audit-finding` issue per skill; its body becomes the implementer's contract once a person adds `ready-for-agent`. |
-| [0021](0021-triage-sets-ready-for-human.md) | Accepted (2026-11-26) | The triage bot also sets `ready-for-human`; `ready-for-agent` and `wontfix` stay with the maintainer. Partly supersedes 0013. |
+| [0021](0021-triage-sets-ready-for-human.md) | Accepted (2026-11-26); prompt guidance superseded (2026-12-05) by [0028](0028-triage-ready-for-human-only-when-binding.md) | The triage bot also sets `ready-for-human`; `ready-for-agent` and `wontfix` stay with the maintainer. Partly supersedes 0013. |
 | [0022](0022-improve-skill-command.md) | Accepted (2026-11-26) | `improve-skill` refactors one skill against slop signals owned by the skill; a rule inventory checks the rewrite by default, a `skill-creator` behavior diff on request. |
 | [0023](0023-pr-review-reads-the-base-tree.md) | Accepted (2026-11-26) | The PR review model reads a checkout of the base commit with Read, Grep and Glob, to find unchanged files that still state a changed rule. Partly supersedes 0012. |
 | [0024](0024-review-rework-retro-on-opus.md) | Accepted (2026-12-05) | The PR review, Rework and Retro default to `opus`, the implementer's model; triage and skill audit stay on `sonnet`. Partly supersedes 0012, 0015 and 0017. |
 | [0025](0025-small-skill-edits-low-risk.md) | Accepted (2026-12-05) | A pull request of at most 20 lines that changes only low-set files and the Markdown of skills outside `.github/protected-skills.txt`, with no `SKILL.md` frontmatter change, is low risk. Partly supersedes 0011. |
 | [0026](0026-rework-serves-all-agent-branches.md) | Accepted (2026-12-05) | Rework serves every same-repository `agent/<name>` pull request; only `agent/issue-<n>` reads an issue. Partly supersedes 0015. |
+| [0027](0027-review-rerun-label.md) | Accepted (2026-12-05) | A person adding `review:rerun` re-runs the PR review of the current head as a push would; `publish` takes the label off. A rerun of a reworked head starts no second Rework round. |
+| [0028](0028-triage-ready-for-human-only-when-binding.md) | Accepted (2026-12-05) | Triage recommends `ready-for-human` only for access, manual testing, another repository or a step the implementer may not take; an expensive open decision is `needs-info`, a reversible one `ready-for-agent`. Partly supersedes 0021. |
 
 ## Supersession
 
@@ -54,6 +56,9 @@ governs; the replacement ADR or current record is named).
   0012 stand.
 - **0013 ↔ 0021:** 0021 supersedes 0013's "the bot applies `needs-info`
   only": the bot also sets `ready-for-human`. The rest of 0013 stands.
+- **0021 ↔ 0028:** 0028 supersedes 0021's consequence that the prompt
+  prefers `ready-for-human` when in doubt: it now prefers `ready-for-agent`,
+  which stays a recommendation. The bot still sets `ready-for-human`.
 - **0015 ↔ 0026:** 0026 supersedes 0015's scope (`agent/issue-<n>` by
   `claude[bot]`): any same-repository `agent/` branch gets Rework, without an
   issue unless it is `agent/issue-<n>`. The rest of 0015 stands.

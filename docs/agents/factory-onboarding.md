@@ -38,10 +38,9 @@ are the fallback. The factory's day-to-day use is in the
   templates below: `.github/workflows/pr-review.yml` named `pr-review`,
   `implementer.yml` named `implementer`, `implementer-queue.yml` named
   `implementer-queue`, `issue-triage.yml` named `issue-triage`, `rework.yml`
-  named `rework`. Rework serves every same-repository branch under `agent/`
-  and reads an issue only from `agent/issue-<n>`, the implementer's default
-  `branch_prefix`. With another `branch_prefix` under `agent/` its pull
-  requests get Rework without their issue; with one outside `agent/`, none.
+  named `rework`. Rework serves every same-repository `agent/` branch and
+  reads an issue only from `agent/issue-<n>`, the implementer's default
+  `branch_prefix`; a prefix outside `agent/` gets no Rework.
 - **Default-branch rule.** Merge each caller to the target's default branch
   before its first run. Issue events run the default branch's file anyway
   (`pull_request_target` the base branch's), and the implementer's App token
@@ -68,7 +67,7 @@ six stages:
 
 1. Preconditions: `gh auth status`, the repository is reachable, and what its
    visibility means (a private repository on GitHub Free gets no ruleset).
-2. Labels: the five state labels and the categories `bug` and `enhancement`,
+2. Labels: the five state labels, `bug`, `enhancement` and `review:rerun`,
    created if missing; an existing label keeps its colour and description.
 3. Secret: `CLAUDE_CODE_OAUTH_TOKEN` from hidden entry or `--token-file`,
    created with `claude setup-token`. The value is never printed or logged; an
@@ -93,8 +92,7 @@ scripts/factory-repo-setup.sh --repo OWNER/NAME --apply  # performs them, asks f
 
 Every stage is safe to re-run. The wizard writes no file: the caller workflows
 come from the template repository or from [Caller templates](#caller-templates),
-and the callers still need merging to the default branch (step 6 below). If the
-wizard cannot run, follow the [manual steps](#manual-steps-in-order).
+and the callers still need merging to the default branch (step 6 below).
 
 ## Caller templates
 
@@ -167,7 +165,8 @@ justified `# zizmor: ignore[dangerous-triggers]` beside the PR review's.
 
 `.github/workflows/pr-review.yml`. A target that runs zizmor keeps the inline
 ignore on the trigger, as this repository's `pr-review.yml` does. Others may
-drop the comment.
+drop the comment. Keep `labeled` for `review:rerun`
+([ADR-0027](../adr/0027-review-rerun-label.md)).
 
 ```yaml
 name: pr-review
@@ -372,15 +371,13 @@ Every `workflow_call` input and secret, with its default and an example value,
 and the caller's optional repository variables are in
 [factory workflow inputs](factory-inputs.md).
 
-`factory-implementer-queue.yml` had no template here: as of 2026-11-20 only
-agents called it. A target that adds a queue caller passes it
-`fix_task_workflow` as well, the same file as the implementer caller's, so a
-failed queue run that the `follow-up` job dispatched reaches the Fix task
-(#909). Updated 2026-11-25 (fabiandistler/repo-maintenance#205): the claim
-lets a `blocked` or `at-capacity` issue wait only for the queue that the
-implementer caller names in `queue_workflow`, and otherwise removes
-`ready-for-agent`. The queue caller now has a [template](#caller-templates),
-and the check requires it wherever the implementer is called.
+The onboarding check requires the queue caller wherever the implementer is
+called ([template](#caller-templates)): the claim lets a `blocked` or
+`at-capacity` issue wait only for the queue that the implementer caller names
+in `queue_workflow`, and otherwise removes `ready-for-agent`
+(fabiandistler/repo-maintenance#205). The queue caller passes
+`fix_task_workflow`, the same file as the implementer caller's, so a failed
+queue run that the `follow-up` job dispatched reaches the Fix task (#909).
 
 ## One SHA for all callers
 
@@ -414,9 +411,10 @@ The fallback for the [setup wizard](#setup-wizard), and the order it follows.
    `anthropics/claude-code-action`) must be on the caller's list too is
    unverified: that page does not say. Allow them as well, or record the
    first run's result.
-4. Create the five state labels if missing (`needs-triage`, `needs-info`,
-   `ready-for-agent`, `ready-for-human`, `wontfix`; their meaning:
-   [triage labels](triage-labels.md)), one call per label:
+4. Create the five state labels and `review:rerun` if missing
+   (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`,
+   `wontfix`; their meaning: [triage labels](triage-labels.md)), one call
+   per label:
 
    ```bash
    gh api repos/OWNER/NAME/labels -f name=needs-triage

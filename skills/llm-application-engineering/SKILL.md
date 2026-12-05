@@ -2,7 +2,7 @@
 name: llm-application-engineering
 category: ai-ml
 environments: coding
-description: "Engineers LLM applications: fixing bad output (prompting, RAG, finetuning), evals and LLM judges, agents and tools, guardrails, and production monitoring. Use when building or debugging an app on top of an LLM."
+description: "Engineers LLM applications and agents: diagnoses bad output, designs evals, guardrails and architecture, and sets up production monitoring. Use when building or debugging an app or agent on top of an LLM."
 metadata:
   version: "2.1"
 ---

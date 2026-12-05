@@ -291,6 +291,7 @@ def test_valid_response_parses_into_the_artifact() -> None:
             "base_content_missing": [],
         },
         "raw": None,
+        "provider_status": None,
     }
 
 
@@ -341,6 +342,25 @@ def test_provider_error_is_unavailable() -> None:
         None,
     )
     assert artifact["raw"] is None
+
+
+@pytest.mark.parametrize("status", [429, 529])
+def test_a_provider_limit_is_unavailable_with_its_status(status: int) -> None:
+    def limited(request: dict) -> str:
+        raise pr_review_claude.ProviderError("weekly limit", api_status=status)
+
+    artifact = pr_review.review(make_context(), transport=limited, token=FAKE_TOKEN)
+    assert (artifact["status"], artifact["provider_status"]) == ("unavailable", status)
+    assert artifact["summary"] == pr_review.LIMIT_SUMMARY.format(status=status)
+
+
+def test_another_provider_status_keeps_the_plain_summary() -> None:
+    def unauthorized(request: dict) -> str:
+        raise pr_review_claude.ProviderError("expired token", api_status=401)
+
+    artifact = pr_review.review(make_context(), transport=unauthorized, token=FAKE_TOKEN)
+    assert (artifact["status"], artifact["provider_status"]) == ("unavailable", 401)
+    assert artifact["summary"] == pr_review.PROVIDER_SUMMARY
 
 
 def test_timeout_is_unavailable() -> None:

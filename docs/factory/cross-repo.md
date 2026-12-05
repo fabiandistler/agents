@@ -6,9 +6,11 @@ workflows run from a caller in another repository. How the tasks fit together
 is in the [architecture](architecture.md); the rollout checklist is in
 [changing a task](changing-a-task.md).
 
-- **Pins.** A target's four callers pin `fabiandistler/agents/.github/workflows/factory-*.yml`
-  to one full commit SHA with the comment `# agents main, <date>`. A change reaches a target when a
-  pull request bumping all four merges on its default branch; the App token
+- **Pins.** A target's callers (the [caller templates](../agents/factory-onboarding.md#caller-templates)
+  and any [optional callers](../agents/factory-onboarding-optional.md)) pin
+  `fabiandistler/agents/.github/workflows/factory-*.yml` to one full commit SHA with the comment
+  `# agents main, <date>`. A change reaches a target when a pull request bumping all of them
+  merges on its default branch; the App token
   exchange also checks the caller there
   ([onboarding](../agents/factory-onboarding.md#one-sha-for-all-callers)).
 - **Anonymous fetch.** Every reusable job but the triage label's fetches

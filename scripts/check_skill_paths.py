@@ -39,7 +39,7 @@ import re
 import sys
 from pathlib import Path
 
-from catalogue import unique_real_files
+from catalogue import skill_and_reference_files
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -71,13 +71,6 @@ MARKDOWN_LINK = re.compile(r"\]\((?P<target><[^>]*>|[^)\s]+)(?:\s+\"[^\"]*\")?\)
 LINK_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*:", re.IGNORECASE)
 BACKTICKED_NAME = re.compile(r"`([a-z0-9][a-z0-9-]*)`")
 GLOB = re.compile(r"[*?\[]")
-
-
-def skill_texts(root: Path) -> list[Path]:
-    skills_dir = root / "skills"
-    return unique_real_files(
-        sorted([*skills_dir.rglob("SKILL.md"), *skills_dir.rglob("references/*.md")])
-    )
 
 
 def skill_dir_of(path: Path, skills_dir: Path) -> Path:
@@ -144,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args:
         sys.stderr.write(f"unknown argument: {' '.join(args)}\n{USAGE}")
         return 2
-    files = skill_texts(root)
+    files = skill_and_reference_files(root)
     violations = [
         f"{path.relative_to(root)}:{number}: {mention}"
         for path in files

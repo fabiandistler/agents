@@ -27,7 +27,7 @@ import re
 import sys
 from pathlib import Path
 
-from catalogue import unique_real_files
+from catalogue import skill_and_reference_files
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -59,13 +59,6 @@ AS_OF_NOTE = re.compile(r"^As of 20\d{2}-(?:0[1-9]|1[0-2])\b")
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
 CODE_SPAN = re.compile(r"(`+).+?\1")
 URL = re.compile(r"https?://[^\s)>]+")
-
-
-def skill_texts(root: Path) -> list[Path]:
-    skills_dir = root / "skills"
-    return unique_real_files(
-        sorted([*skills_dir.rglob("SKILL.md"), *skills_dir.rglob("references/*.md")])
-    )
 
 
 def dated_claims(text: str) -> list[tuple[int, str]]:
@@ -120,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args:
         sys.stderr.write(f"unknown argument: {' '.join(args)}\n{USAGE}")
         return 2
-    files = skill_texts(root)
+    files = skill_and_reference_files(root)
     violations = [
         f"{path.relative_to(root)}:{number}: {claim}"
         for path in files

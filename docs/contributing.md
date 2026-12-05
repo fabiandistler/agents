@@ -124,7 +124,10 @@ way are in the [ADR index](adr/README.md).
 - **Plugin subagents** need YAML frontmatter with `name` matching the filename
   stem and a `description`. `install.sh` renders them into the Codex and
   opencode agent directories, and `build_project_claude.py` mirrors them into
-  `.claude/agents/`. Before merging a change to the
+  `.claude/agents/`. `scripts/check_plugins.py` pins the tool list of each
+  read-only agent in `READ_ONLY_AGENTS` (`review-decisions-classifier`: Read,
+  Grep, Glob and Bash, with no Write tool and no forge tool; it writes its
+  one answer file through a Bash heredoc). Before merging a change to the
   `review-decisions-classifier` prompt, run its hand-run eval in
   [`evals/review-decisions-classifier/`](evals/review-decisions-classifier/README.md).
 
@@ -140,10 +143,12 @@ python3 scripts/build_project_claude.py
 
 `build_manifest.py` writes `skills.json`; `build_routers.py` writes the router
 member symlinks and member tables; `build_project_claude.py` writes the
-`.claude/` mirror. The prek commit hooks do the same on a commit that touches a
-`SKILL.md`, an instruction fragment or a plugin subagent. A deletion does not
-trigger them, so regenerate by hand after removing a skill. Each generator has
-a `--check` form, which is what CI runs.
+`.claude/` mirror. The prek commit hooks `build-manifest`, `build-routers` and
+`build-project-claude` run them on a commit that touches a `SKILL.md`, an
+instruction fragment or a plugin subagent. On drift a hook rewrites the files
+and fails the commit; stage them and commit again. A deletion does not trigger
+them, so regenerate by hand after removing a skill. Each generator has a
+`--check` form, which is what CI runs.
 
 ## Run checks
 
@@ -154,7 +159,7 @@ pull request. `ci.yml` calls the same script, so this is CI's whole list:
 pip install -r scripts/check_all.requirements.txt  # pinned prek, pytest, pyyaml, zizmor
 scripts/check_all.sh          # one PASS/FAIL/MISSING line per check
 scripts/check_all.sh --list   # the checks and the tools each needs
-scripts/check_all.sh --only docs,doc-links,plugins  # the fast loop for a docs or plugin change
+scripts/check_all.sh --only docs,doc-links,doc-urls,plugins  # the fast loop for a docs or plugin change
 ```
 
 `--only` and `--skip` omit the other checks entirely; they are not reported as
@@ -165,8 +170,14 @@ A check whose tool is not installed is reported as `MISSING` and the script
 exits 3, so a skipped gate never reads as green. Its last lines name the
 missing tools and the command that installs each, because `git push` shows a
 failed pre-push hook only as `failed to push some refs`. The checks need Python 3.11 or
-later (CI uses 3.12); if `python3` on `PATH` is older, point `PYTHON=` at a
-newer interpreter. Setting `PYTHON` alone is enough: `check_all.sh` puts a
+later (CI uses 3.12). With `PYTHON` unset, `check_all.sh` takes the first 3.11+
+of `python3`, `python3.14`, `python3.13`, `python3.12`, `python3.11` on `PATH`,
+then the one `uv python find '>=3.11'` reports, so a host whose `python3` is
+older (RHEL 9: 3.9, with `python3.12` as a package) needs no setting; install the
+pinned tools with that interpreter's pip (`python3.12 -m pip install -r ...`,
+the command its `MISSING` lines print). A set `PYTHON` always wins, and with
+no 3.11+ found the run stops with exit 4 and a line that says so. That
+interpreter alone is enough: `check_all.sh` puts a
 temporary `python3` shim for it first on `PATH`, so the bare `python3` a
 test starts is the same interpreter, and its scripts directory last, so the
 zizmor and prek its pip installed are found. The mermaid check also needs Node.js
@@ -175,41 +186,48 @@ bats-assert submodules pinned under `test/bats/`; fetch them once per clone and
 per worktree (`git worktree add` does not) with `git submodule update --init`
 (installing the catalogue does not need them).
 
+`build_manifest.py --check` runs first for a reason: the catalogue and plugin
+checks read `skills.json`, so a stale manifest makes them answer from stale
+metadata.
+
+### Commit and push hooks
+
 The hooks in `.pre-commit-config.yaml` are run by
 [prek](https://github.com/j178/prek); they pin ruff, ty, shellcheck, shfmt and
 the secret scanner. The shellcheck and shfmt hooks install under Python 3.12,
 and the secret scanner builds with the Go on `PATH` (prek downloads a
 toolchain only when none is found). Run `prek install` once and they fire on
 every commit; `check_all.sh` runs them too, so a skipped hook fails the build
-rather than landing on `main`. The same install adds a commit-msg hook that
-rejects subjects outside Conventional Commits, a `new-smells` commit hook,
-and two pre-push hooks: one runs `check_all.sh` without its prek, mermaid and bats checks, the other runs just
-the bats check (export `PYTHON=` as above, or the push stops with exit 4).
-A pre-push hook that passes `--skip-passed` skips its checks when
-`check_all.sh` just passed them on the tree being pushed. A run that exits 0
-on a clean work tree, with `HEAD` unmoved, writes `<tree> <checks>` to
-`$(git rev-parse --git-path check_all-pass)`, and every other run removes it.
-`--skip-passed` then exits 0 with one `skipped: tree ...` line only if that
-tree is `HEAD`'s and the pushed commit's (prek exports it as
-`PRE_COMMIT_TO_REF`), the work tree is still clean, and the stamp lists every
-check the hook selects; otherwise the checks run. A clean work tree ignores
-gitignored files, so the skip holds only for checks that read tracked content. CI never passes the flag.
-The `new-smells` hook runs `scripts/check_all.sh --only new-smells` when a commit
-stages a Python file, `.habit-hooks/accepted-findings.json` or `ruff.toml`, so a
-new design smell fails at the commit that adds it, with the same message as the
-check runner. In a checkout without the default branch the runner prints its
-`SKIP new-smells` line and the hook passes. It needs `PYTHON=` as the push gates
-do. Like every `check_all.sh` run on a dirty tree it removes the pass stamp; the
-commit changes `HEAD`'s tree, so that stamp could not cover the push anyway.
-The `check-file-tokens` hook blocks a commit that stages a text file over 5000
-tokens (bytes / 4, so over 20000 bytes) and prints how to split it along its
-seams; mark a generated file `linguist-generated` in `.gitattributes` instead.
-A clone runs only the hook types that `default_install_hook_types` listed
-when `prek install` last ran, so run it again after a pull adds one.
+rather than landing on `main`. A clone runs only the hook types that
+`default_install_hook_types` listed when `prek install` last ran, so run it
+again after a pull adds one.
 
-`build_manifest.py --check` runs first for a reason: the catalogue and plugin
-checks read `skills.json`, so a stale manifest makes them answer from stale
-metadata.
+Besides the [regeneration hooks](#regenerate-generated-files), the install
+adds:
+
+- `conventional-commit-msg`: a commit-msg hook (`scripts/check_commit_msg.py`)
+  that rejects subjects outside Conventional Commits.
+- `new-smells`: runs `scripts/check_all.sh --only new-smells` when a commit
+  stages a Python file, `.habit-hooks/accepted-findings.json` or `ruff.toml`,
+  so a new design smell fails at the commit that adds it, with the same
+  message as the check runner. In a checkout without the default branch the
+  runner prints its `SKIP new-smells` line and the hook passes.
+  `test/precommit_new_smells_hook.bats` pins its entry and `files:` filter.
+- `check-file-tokens`: blocks a commit that stages a text file over 5000
+  tokens (bytes / 4, so over 20000 bytes) and prints how to split it along
+  its seams; mark a generated file `linguist-generated` in `.gitattributes`
+  instead.
+- Two pre-push hooks: `check-all-pre-push` runs
+  `scripts/check_all.sh --skip prek,mermaid,bats`, and `bats-pre-push` runs
+  `scripts/check_all.sh --only bats`. The bats hook runs only when a pushed
+  file is one the suites read (its `files:` filter, pinned by
+  `test/precommit_bats_filter.bats`). CI runs the full suite on every push.
+
+`new-smells` and the pre-push hooks find their interpreter as above, or stop
+with exit 4. Both pre-push hooks pass `--skip-passed`: they skip their checks when
+`check_all.sh` just passed them on the tree being pushed, as recorded in its
+pass stamp. `scripts/check_all.sh --help` states when a run writes the stamp
+and when the skip applies. CI never passes the flag.
 
 ## Open the pull request
 

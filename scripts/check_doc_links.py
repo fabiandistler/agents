@@ -116,7 +116,8 @@ def anchors(path: Path) -> frozenset[str]:
     seen: dict[str, int] = {}
     # Headings keep their code spans: GitHub slugs the text inside them.
     for _, line in prose_lines(path.read_text(encoding="utf-8"), blank_code_spans=False):
-        found.update(EXPLICIT_ANCHOR.findall(line))
+        # An alias shown as code, such as `<a id="old-anchor"></a>`, is not one.
+        found.update(EXPLICIT_ANCHOR.findall(CODE_SPAN.sub("``", line)))
         heading = HEADING.match(line)
         if not heading:
             continue

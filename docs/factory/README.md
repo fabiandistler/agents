@@ -13,11 +13,12 @@ whoever changes them: [architecture](architecture.md), with the checklist in
 [changing a task](changing-a-task.md) and what holds in the target
 repositories in [cross-repo specifics](cross-repo.md).
 
-As of 2026-11-14 the factory runs every task in `fabiandistler/agents`, and
-`fabiandistler/dotfiles` and `fabiandistler/repo-maintenance` call its
-triage label, triage, PR review and implementer (onboarded in dotfiles#61
-and repo-maintenance#153). The commands below name agents; in a target,
-use its name.
+As of 2026-12-05 the factory runs every task in `fabiandistler/agents`, and
+`fabiandistler/dotfiles` and `fabiandistler/repo-maintenance` call every task
+of the [caller templates](../agents/factory-onboarding.md#caller-templates)
+(onboarded in dotfiles#61 and repo-maintenance#153); repo-maintenance also
+calls the [optional callers](../agents/factory-onboarding-optional.md). The
+commands below name agents; in a target, use its name.
 
 ## Contents
 
@@ -138,7 +139,9 @@ On the pull request:
   unavailable; `pending` means a draft.
 
 The review only advises: `concerns` or `block` never blocks your merge, only
-a missing or unavailable review does. On a same-repository
+a missing or unavailable review does. When a verdict went stale without a new
+commit, say after you fixed the body, add `review:rerun`: the head is reviewed
+again and the label comes off. On a same-repository
 `agent/<name>` pull request with `review:concerns` or `review:block`,
 Rework starts by itself. Each round posts one comment that lists every finding
 as fixed or declined, and its push is reviewed again. Rework is over at a

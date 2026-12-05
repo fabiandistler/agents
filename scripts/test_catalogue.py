@@ -36,6 +36,20 @@ def test_unique_real_files_skips_directories(tmp_path: Path):
     assert catalogue.unique_real_files([tmp_path / "references"]) == []
 
 
+def test_skill_and_reference_files_lists_skills_and_references_once(tmp_path: Path):
+    skill = tmp_path / "skills" / "demo"
+    for relative in ["SKILL.md", "references/guide.md", "references/deep/nested.md", "notes.md"]:
+        (skill / relative).parent.mkdir(parents=True, exist_ok=True)
+        (skill / relative).write_text("text\n", encoding="utf-8")
+    members = tmp_path / "skills" / "router" / "members"
+    members.mkdir(parents=True)
+    (members / "demo").symlink_to("../../demo")
+
+    files = catalogue.skill_and_reference_files(tmp_path)
+
+    assert files == [(skill / "SKILL.md").resolve(), (skill / "references/guide.md").resolve()]
+
+
 def test_entry_from_skill_file_builds_complete_default_entry(tmp_path):
     skill_md = tmp_path / "skills" / "demo" / "SKILL.md"
     skill_md.parent.mkdir(parents=True)
@@ -194,6 +208,35 @@ def test_load_catalogue_rejects_invalid_paths_and_router_identity(tmp_path):
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="router's name.*equal its category"):
+        catalogue.load_catalogue(manifest)
+
+
+def _manifest_with(tmp_path: Path, **fields: object) -> Path:
+    manifest = tmp_path / "skills.json"
+    entry = {
+        "name": "demo",
+        "summary": "Demo.",
+        "category": "workflow",
+        "path": "skills/demo/SKILL.md",
+    }
+    manifest.write_text(json.dumps({"skills": [{**entry, **fields}]}), encoding="utf-8")
+    return manifest
+
+
+def test_load_catalogue_reads_an_empty_optional_string_as_absent(tmp_path):
+    manifest = _manifest_with(tmp_path, compatibility="", version="2.0")
+
+    [entry] = catalogue.load_catalogue(manifest)
+
+    assert entry.compatibility is None
+    assert entry.version == "2.0"
+
+
+@pytest.mark.parametrize("key", ["compatibility", "version"])
+def test_load_catalogue_rejects_a_non_string_optional_field(tmp_path, key):
+    manifest = _manifest_with(tmp_path, **{key: ["x"]})
+
+    with pytest.raises(TypeError, match=rf"skills\[0\]: '{key}' must be a string"):
         catalogue.load_catalogue(manifest)
 
 

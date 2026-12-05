@@ -9,6 +9,7 @@ product page; this page routes from a job to the page that does it.
 - [Check and update an install](install-operations.md) — verification, troubleshooting, exit codes, drift check, replay
 - [Optional components](install-optional-components.md) — shared instructions, PR merge guard, secret read guard
 - [Usage](usage.md) — how skills fire, command skills, shared instructions, guards
+- [Plugins and subagents](plugins.md) — what each Claude plugin bundles, and each subagent's tools
 - [Skill catalogue](../README.md#skill-catalogue) — every skill and when it fires
 - [`skills.json`](../skills.json) — generated manifest; query it instead of crawling `skills/`
 - [Glossary](../GLOSSARY.md) — the repo's canonical vocabulary

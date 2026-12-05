@@ -10,7 +10,9 @@ The counter lives on the pull request: before the model starts, the gate posts
 one round marker naming the round and the reviewed head. Only markers by the
 workflow bot count, so a person quoting one cannot spend or reset a round.
 After ``MAX_REWORK_ROUNDS`` markers, the next non-pass verdict hands the pull
-request to a person, once per head.
+request to a person, once per head. A later review of a head that already had
+a round, such as one a person started with `review:rerun` (ADR-0027), stops:
+the model fixed or declined those findings on this very commit.
 """
 
 from __future__ import annotations
@@ -193,7 +195,10 @@ def decide(
         return _stop("the pull request moved past the reviewed head")
     rounds = round_heads(comments)
     if head_sha in rounds:
-        return _stop("a rework round already ran for this head")
+        return _stop(
+            "a rework round already ran for this head; "
+            "only a review of a new commit can start another"
+        )
     if handed_off(comments, head_sha):
         return _stop("the pull request was already handed to a person for this head")
     if len(rounds) >= MAX_REWORK_ROUNDS:

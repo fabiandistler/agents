@@ -2,7 +2,7 @@
 name: ml-project-lifecycle
 category: ai-ml
 environments: coding
-description: "Guides a classical ML project — framing, baselines, model choice, missing data, deployment, retraining. Use when training a model on your own data, not when building an LLM app."
+description: "Guides a classical ML project from framing to deployment and retraining. Use when training a model on your own data; not for building an LLM app."
 metadata:
   version: "1.0"
 ---
