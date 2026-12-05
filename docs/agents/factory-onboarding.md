@@ -371,15 +371,13 @@ Every `workflow_call` input and secret, with its default and an example value,
 and the caller's optional repository variables are in
 [factory workflow inputs](factory-inputs.md).
 
-`factory-implementer-queue.yml` had no template here: as of 2026-11-20 only
-agents called it. A target that adds a queue caller passes it
-`fix_task_workflow` as well, the same file as the implementer caller's, so a
-failed queue run that the `follow-up` job dispatched reaches the Fix task
-(#909). Updated 2026-11-25 (fabiandistler/repo-maintenance#205): the claim
-lets a `blocked` or `at-capacity` issue wait only for the queue that the
-implementer caller names in `queue_workflow`, and otherwise removes
-`ready-for-agent`. The queue caller now has a [template](#caller-templates),
-and the check requires it wherever the implementer is called.
+The onboarding check requires the queue caller wherever the implementer is
+called ([template](#caller-templates)): the claim lets a `blocked` or
+`at-capacity` issue wait only for the queue that the implementer caller names
+in `queue_workflow`, and otherwise removes `ready-for-agent`
+(fabiandistler/repo-maintenance#205). The queue caller passes
+`fix_task_workflow`, the same file as the implementer caller's, so a failed
+queue run that the `follow-up` job dispatched reaches the Fix task (#909).
 
 ## One SHA for all callers
 

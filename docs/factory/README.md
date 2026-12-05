@@ -13,11 +13,12 @@ whoever changes them: [architecture](architecture.md), with the checklist in
 [changing a task](changing-a-task.md) and what holds in the target
 repositories in [cross-repo specifics](cross-repo.md).
 
-As of 2026-11-14 the factory runs every task in `fabiandistler/agents`, and
-`fabiandistler/dotfiles` and `fabiandistler/repo-maintenance` call its
-triage label, triage, PR review and implementer (onboarded in dotfiles#61
-and repo-maintenance#153). The commands below name agents; in a target,
-use its name.
+As of 2026-12-05 the factory runs every task in `fabiandistler/agents`, and
+`fabiandistler/dotfiles` and `fabiandistler/repo-maintenance` call every task
+of the [caller templates](../agents/factory-onboarding.md#caller-templates)
+(onboarded in dotfiles#61 and repo-maintenance#153); repo-maintenance also
+calls the [optional callers](../agents/factory-onboarding-optional.md). The
+commands below name agents; in a target, use its name.
 
 ## Contents
 

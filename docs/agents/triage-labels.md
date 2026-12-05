@@ -113,8 +113,7 @@ When the automated review of an `agent/<name>` pull request ends with
 that fixes only those findings ([ADR-0015](../adr/0015-rework-task.md);
 any `agent/` branch, an issue only on `agent/issue-<n>`: [ADR-0026](../adr/0026-rework-serves-all-agent-branches.md)). It
 calls the reusable `.github/workflows/factory-rework.yml`, which other
-repositories call too ([factory onboarding](factory-onboarding.md)). The
-workflow is added to `main` by hand; until it is there, nothing below runs. Its
+repositories call too ([factory onboarding](factory-onboarding.md)). Its
 model-free gate, `scripts/rework_gate.py` over `scripts/rework_policy.py`,
 decides from the review run's artifacts and the live pull request:
 

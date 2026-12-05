@@ -33,11 +33,12 @@ Every `scripts/pr_*.py` command line shares one exit-code table
 | 5 | missing `GITHUB_TOKEN` | `pr_github.py`, `pr_risk.py`, `pr_publish.py`, `pr_apply.py` |
 | 6 | output file (`--output`, `--summary`) not writable | `pr_github.py`, `pr_risk.py`, `pr_review.py`, `pr_publish.py` |
 | 7 | `--write` outside GitHub Actions | `pr_publish.py`, `pr_apply.py` |
+| 8 | review unavailable (failed model call, such as a provider's HTTP 429), only with `--fail-on-unavailable`; exits after publishing `review:unavailable`, on purpose | `pr_publish.py` |
 
 The jobs run `pr_github.py` and `pr_risk.py` (assess), `pr_review.py`
 (review) and `pr_publish.py` (hold, publish). A provider failure is never a
-red run: `pr_review.py` exits 0 and the pull request shows
-`review:unavailable`.
+red run unless the caller sets `fail_on_unavailable` (code 8 above):
+`pr_review.py` exits 0 and the pull request shows `review:unavailable`.
 
 ## Symptoms
 
