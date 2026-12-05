@@ -85,11 +85,8 @@ def cli_reason(stdout: str, stderr: str) -> str:
     An error result carries the CLI's message (an expired token, a usage limit,
     an unknown model), not the review, so it is safe to log.
     """
-    try:
-        parsed = json.loads(stdout)
-    except ValueError:
-        parsed = None
-    if isinstance(parsed, dict) and parsed.get("is_error") is True:
+    parsed = _error_result(stdout)
+    if parsed is not None:
         parts = [
             f"{field}={parsed[field]}"
             for field in ("subtype", "api_error_status")
@@ -102,6 +99,17 @@ def cli_reason(stdout: str, stderr: str) -> str:
         lines = [line for line in stderr.splitlines() if line.strip()]
         text = lines[-1] if lines else ""
     return " ".join(text.split())[:MAX_REASON_CHARS] or "(no reason given)"
+
+
+def _error_result(stdout: str) -> dict | None:
+    """The CLI's JSON result when it reports an error, else None."""
+    try:
+        parsed = json.loads(stdout)
+    except ValueError:
+        return None
+    if isinstance(parsed, dict) and parsed.get("is_error") is True:
+        return parsed
+    return None
 
 
 def _run_cli(
