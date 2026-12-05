@@ -7,7 +7,7 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 | `needs-triage`      | `needs-triage`       | Maintainer needs to evaluate this issue  |
 | `needs-info`        | `needs-info`         | Waiting on reporter for more information |
 | `ready-for-agent`   | `ready-for-agent`    | Fully specified, ready for an AFK agent  |
-| `ready-for-human`   | `ready-for-human`    | Requires human implementation            |
+| `ready-for-human`   | `ready-for-human`    | A person must do or permit it            |
 | `wontfix`           | `wontfix`            | Will not be actioned                     |
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
@@ -41,6 +41,16 @@ it looked in the code, and either questions or a draft agent brief.
 | Recommends `ready-for-human` | Sets `ready-for-human`; the draft brief in the comment is the brief | The maintainer works the issue |
 | Recommends `ready-for-agent` | Keeps `needs-triage` | The maintainer sets the state and posts the brief |
 | Recommends `wontfix` | Keeps `needs-triage` | The maintainer sets `wontfix` and closes |
+
+The model recommends `ready-for-human` only when a person must do or permit
+the work: access the implementer lacks, manual testing neither CI nor the
+implementer can do, a fix in another repository, or a step the implementer
+may not take, such as a change to a path it cannot write
+([write limits](../wiki/problems/implementer-write-limits.md)). An open
+decision that is expensive to reverse gets `needs-info` with the decision as
+a question; a reversible one gets `ready-for-agent` with a `**Decision:**`
+line in the brief. In doubt between the two ready states it recommends
+`ready-for-agent` ([ADR-0028](../adr/0028-triage-ready-for-human-only-when-binding.md)).
 
 Runs start on a new issue, on the reporter's reply to `needs-info`, when the
 maintainer adds `needs-triage` again, and from a manual run (Actions →
