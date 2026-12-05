@@ -24,10 +24,14 @@ from rework_testkit import (
     THIRD_HEAD,
     FakeGitHub,
     context,
+    finding,
     gate_job,
+    head,
     marker,
+    pull,
     rest_comment,
     review,
+    run,
     slug_pull,
 )
 from test_rework_policy import STOP_CASES
@@ -196,6 +200,35 @@ def test_a_second_run_for_the_same_head_writes_nothing(tmp_path):
     assert fake.writes == []
 
 
+@pytest.mark.parametrize(
+    "pull_at",
+    [
+        lambda sha: pull(head=head(sha=sha)),
+        lambda sha: slug_pull(head=head(ref=SLUG_BRANCH, sha=sha)),
+    ],
+    ids=["agent/issue-<n>", "agent/<name> without an issue"],
+)
+def test_a_rerun_of_a_reworked_head_stops_with_its_reason_and_spends_no_round(tmp_path, pull_at):
+    # ADR-0027: round 1 on HEAD pushed nothing, a person adds review:rerun, and
+    # the fresh review of the same head has findings again. The same holds on
+    # every agent/ branch Rework serves, with or without an issue (ADR-0026).
+    fake = FakeGitHub(pull=pull_at(HEAD))
+    assert gate(fake, tmp_path).round == 1
+    fake.writes.clear()
+    decision = gate(fake, tmp_path, review(findings=[finding("The body closes no issue")]))
+    assert (decision.action, decision.reason) == (
+        rework_policy.STOP,
+        "a rework round already ran for this head; only a review of a new commit can start another",
+    )
+    assert fake.writes == []
+    # The review of a new commit still gets round 2: no loop, and the cap holds.
+    fake.pull, fake.run = pull_at(OTHER_HEAD), run(head_sha=OTHER_HEAD)
+    pushed = gate(
+        fake, tmp_path, review(head_sha=OTHER_HEAD), context_payload=context(head_sha=OTHER_HEAD)
+    )
+    assert (pushed.action, pushed.round) == (rework_policy.PROCEED, 2)
+
+
 REVIEWED = ["pr-context", "pr-review"]
 
 
@@ -212,8 +245,8 @@ def test_locate_takes_the_latest_successful_review_of_the_live_head():
 
 
 def test_locate_skips_a_newer_failed_run_and_a_newer_label_only_run():
-    # A failed or cancelled review, and a run started by a label (which skips
-    # the review and uploads no review artifact), must not shadow the review.
+    # A failed or cancelled review, and a run started by do-not-merge (which
+    # skips the review and uploads no review artifact), must not shadow the review.
     fake = FakeGitHub(
         review_runs=[
             {"id": 5, "conclusion": "success"},
@@ -224,6 +257,14 @@ def test_locate_skips_a_newer_failed_run_and_a_newer_label_only_run():
         run_artifacts={5: REVIEWED, 8: REVIEWED, 7: REVIEWED, 9: []},
     )
     assert rework_gate.locate_run(cast(GitHubClient, fake), REPO, PR) == 5
+
+
+def test_locate_takes_a_review_rerun_run_over_the_older_push_review():
+    # A review:rerun run (6) uploads a review as a push run (5) does (ADR-0027);
+    # a later do-not-merge run (7) uploads none.
+    runs = [{"id": run_id, "conclusion": "success"} for run_id in (5, 6, 7)]
+    fake = FakeGitHub(review_runs=runs, run_artifacts={5: REVIEWED, 6: REVIEWED, 7: []})
+    assert rework_gate.locate_run(cast(GitHubClient, fake), REPO, PR) == 6
 
 
 def test_locate_fails_when_no_successful_run_uploaded_a_review():

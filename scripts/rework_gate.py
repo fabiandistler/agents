@@ -70,7 +70,7 @@ examples:
 
 
 def _uploaded_review(client: ReadClient, repo: str, run_id: int) -> bool:
-    """Whether the run still holds a `pr-review` artifact; a label-only run uploads none."""
+    """Whether the run still holds a `pr-review` artifact; a do-not-merge run uploads none."""
     path = f"/repos/{repo}/actions/runs/{run_id}/artifacts"
     listing = get_json(client, path, params={"name": REVIEW_ARTIFACT})
     artifacts = listing.get("artifacts") if isinstance(listing, dict) else None
@@ -87,8 +87,9 @@ def _uploaded_review(client: ReadClient, repo: str, run_id: int) -> bool:
 def locate_run(client: ReadClient, repo: str, pr: int) -> int:
     """The latest successful review run of the pull request's live head that uploaded a review.
 
-    A newer failed or cancelled run, or a run started by a label (which skips
-    the review), would only make the gate stop, so neither shadows the review.
+    A newer failed or cancelled run, or a run started by do-not-merge (which
+    skips the review), would only make the gate stop, so neither shadows the
+    review. A run started by `review:rerun` reviews and counts like a push's.
     """
     pull = get_json(client, f"/repos/{repo}/pulls/{pr}")
     head = pull.get("head") if isinstance(pull, dict) else None

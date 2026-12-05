@@ -35,6 +35,7 @@ governs; the replacement ADR or current record is named).
 | [0023](0023-pr-review-reads-the-base-tree.md) | Accepted (2026-11-26) | The PR review model reads a checkout of the base commit with Read, Grep and Glob, to find unchanged files that still state a changed rule. Partly supersedes 0012. |
 | [0024](0024-review-rework-retro-on-opus.md) | Accepted (2026-12-05) | The PR review, Rework and Retro default to `opus`, the implementer's model; triage and skill audit stay on `sonnet`. Partly supersedes 0012, 0015 and 0017. |
 | [0026](0026-rework-serves-all-agent-branches.md) | Accepted (2026-12-05) | Rework serves every same-repository `agent/<name>` pull request; only `agent/issue-<n>` reads an issue. Partly supersedes 0015. |
+| [0027](0027-review-rerun-label.md) | Accepted (2026-12-05) | A person adding `review:rerun` re-runs the PR review of the current head as a push would; `publish` takes the label off. A rerun of a reworked head starts no second Rework round. |
 
 ## Supersession
 

@@ -14,8 +14,9 @@
 # before the new head is reviewed (GitHub keeps auto-merge on when someone with
 # write access pushes), and any auto-merge when do-not-merge is added. A push
 # also removes the review:* label, so the verdict label is absent until publish
-# labels the new head. A label event runs only the hold: it never re-runs the
-# review.
+# labels the new head. A label event runs only the hold, except a person's
+# review:rerun, which reviews the current head as a push would; publish then
+# takes the label off (ADR-0027).
 #
 # Publish also sets the commit status pr-review/verdict on the reviewed head:
 # green for any verdict, so a merge that requires it waits for the review
@@ -93,7 +94,8 @@ permissions: {}
 # group never cancels its own caller. A new push supersedes the run still
 # reviewing the previous head. A label event gets a group per label, so it
 # never cancels a review run and a later label never cancels a do-not-merge
-# hold. `github` is the caller's context, `inputs.pr` the caller's dispatch input.
+# hold. A review:rerun run and a push review run side by side (ADR-0027).
+# `github` is the caller's context, `inputs.pr` the caller's dispatch input.
 concurrency:
   group: >-
     pr-review-${{ github.event.pull_request.number || inputs.pr }}${{
@@ -144,8 +146,11 @@ jobs:
 
   assess:
     # A label event only needs the hold; skipping the assessment also skips the
-    # review and publish, so it never calls the model.
-    if: github.event.action != 'labeled'
+    # review and publish, so it never calls the model. Except a person's
+    # review:rerun: a bot's starts no model run.
+    if: >-
+      github.event.action != 'labeled' ||
+      (github.event.label.name == 'review:rerun' && github.event.sender.type != 'Bot')
     runs-on: ubuntu-latest
     # Read-only: the policy needs the pull request, its comments and the base
     # file contents. Check results are no gate (the ruleset waits for them), so
@@ -433,3 +438,20 @@ jobs:
             cat plan.json
           fi
           exit "$status"
+
+      - name: Take review:rerun off
+        # Ends a rerun, also after a failed publish, so adding the label again
+        # re-runs. Never on a manual run, so no dry-run guard; never red, so
+        # Rework still reads the review.
+        if: >-
+          !cancelled() && github.event.action == 'labeled' &&
+          github.event.label.name == 'review:rerun'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number || inputs.pr }}
+        run: |
+          jq -n --arg repo "$GITHUB_REPOSITORY" --argjson number "$PR" '{$repo, $number,
+            status: "planned", actions: [{kind: "set_labels", add: [], remove: ["review:rerun"]}]}' \
+            > rerun.json
+          python3 "$RUNNER_TEMP/factory/scripts/pr_apply.py" --plan rerun.json --write

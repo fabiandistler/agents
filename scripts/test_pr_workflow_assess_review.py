@@ -221,7 +221,9 @@ def test_review_uploads_the_review(workflow: dict[Any, Any]) -> None:
 
 def test_a_label_event_starts_no_assessment_and_no_review(workflow: dict[Any, Any]) -> None:
     # Review and publish need the assessment, so skipping it skips the model call.
+    # The one exception, a person's review:rerun, is in test_pr_review_rerun.py.
     condition = normalize(job_named(workflow, "assess").get("if"))
-    assert condition == "github.event.action != 'labeled'", (
+    assert condition.startswith("github.event.action != 'labeled' || ("), (
         f"a label event must not re-run the review; found {condition!r}"
     )
+    assert "github.event.label.name == 'review:rerun'" in condition
