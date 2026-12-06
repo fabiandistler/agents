@@ -63,11 +63,18 @@ def test_template_has_one_row_per_change_with_file_evidence_type_and_link():
     assert "## Proposed upstream changes to vendored guidance" in body
 
 
-def test_the_evidence_types_are_a_closed_list_holding_dead_reference():
+def test_the_evidence_types_are_a_closed_list():
     match = EVIDENCE_TYPES.search(RUNBOOK.read_text(encoding="utf-8"))
     assert match, "docs/agents/consolidation.md lost its evidence-type list"
     names = re.findall(r"^- \*\*([a-z ]+)\*\*", match.group(1), re.MULTILINE)
-    assert names == ["dead reference"]
+    assert names == ["dead reference", "override pattern"]
+
+
+def test_override_pattern_needs_three_linked_overrides():
+    match = EVIDENCE_TYPES.search(RUNBOOK.read_text(encoding="utf-8"))
+    assert match
+    entry = match.group(1).split("- **override pattern**", 1)[1]
+    assert "at least three" in " ".join(entry.split())
 
 
 def test_filled_body_passes_the_issue_link_check():

@@ -65,6 +65,8 @@ class FakeRepo:
             f"/repos/{REPO}/pulls?state=open": self.open_pulls,
             f"/repos/{REPO}/pulls?state=closed": self.closed_pulls,
             f"/repos/{REPO}/labels": [{"name": name} for name in self.labels],
+            # Issues updated since the watermark, for triage overrides; none by default.
+            f"/repos/{REPO}/issues": [],
         }
         for pull in self.closed_pulls:
             number = pull["number"]

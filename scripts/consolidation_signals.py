@@ -20,11 +20,15 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from agent_brief import is_trusted
+from consolidation_overrides import explaining_comments, find_overrides
 from factory_handoff import APP_LOGIN, WORKFLOW_BOT_LOGIN
 from pr_github import author_login
 from pr_github_client import FetchError, ReadClient, paginate
 from retro_counter import json_object
 from retro_gate import RETRO_BRANCH_PREFIX
+
+# The file triage overrides count for unless their comment cites another (#1201).
+TRIAGE_PROMPT = "scripts/issue_triage_prompt.md"
 
 # Bots whose text may reach the context besides people with write access.
 TRUSTED_BOTS = frozenset({APP_LOGIN, WORKFLOW_BOT_LOGIN})
@@ -136,10 +140,73 @@ def merged_retro_pulls(client: ReadClient, view: GateView) -> list[Signal]:
     return signals
 
 
+def _event_time(value: object) -> datetime:
+    return timestamp(value, "event or comment time")
+
+
+def attribute(text: str, candidates: Sequence[str], default: str | None) -> str | None:
+    """The file a signal counts for (spec #1201, "Attributing signals").
+
+    Rule 1: a candidate the text names by path, or a skill by `skills/<name>`
+    or `` `<name>` ``, wins. Rule 2: else ``default``, the file of the task
+    that produced the signal. Only a candidate is ever returned.
+    """
+    for path in candidates:
+        parts = path.split("/")
+        names = [path]
+        if len(parts) > 2 and parts[0] == "skills":
+            names += [f"skills/{parts[1]}", f"`{parts[1]}`"]
+        if any(name in text for name in names):
+            return path
+    return default if default in candidates else None
+
+
+def triage_overrides(client: ReadClient, view: GateView) -> list[Signal]:
+    """People replacing a state label the issue triage set, since the watermark.
+
+    Counts for the triage prompt unless the overrider's comment cites another
+    candidate. Label changes by bots alone are no override.
+    """
+    signals = []
+    params = {"state": "all", "since": view.since.isoformat()}
+    for issue in paginate(client, f"/repos/{view.repo}/issues", params):
+        if "pull_request" in issue:
+            continue
+        number = pull_number(issue)
+        base = f"/repos/{view.repo}/issues/{number}"
+        events = paginate(client, f"{base}/events")
+        comments = paginate(client, f"{base}/comments")
+        for override in find_overrides(events, comments, _event_time):
+            if override.at <= view.since:
+                continue
+            said = [c for c in explaining_comments(override, comments, _event_time) if trusted(c)]
+            text = "\n\n".join(
+                [
+                    (
+                        f"The triage set `{override.triage_label}`; {override.login} "
+                        f"replaced it with `{override.label}`."
+                    ),
+                    *(_text(c) for c in said),
+                ]
+            )
+            cited = "\n".join(_text(c) for c in said)
+            signals.append(
+                Signal(
+                    kind="triage override",
+                    url=f"https://github.com/{view.repo}/issues/{number}#event-{override.event_id}",
+                    author=override.login,
+                    at=override.at,
+                    text=text,
+                    file=attribute(cited, view.candidates, TRIAGE_PROMPT),
+                )
+            )
+    return signals
+
+
 # The sources the gate asks for signals. Later ones (spec #1201: review
 # findings, Rework markers, maintainer commits, triage overrides, rejected
 # proposals) are appended here; see the module docstring for how they count.
-SIGNAL_SOURCES: tuple[SignalSource, ...] = (merged_retro_pulls,)
+SIGNAL_SOURCES: tuple[SignalSource, ...] = (merged_retro_pulls, triage_overrides)
 
 
 def collect_signals(
