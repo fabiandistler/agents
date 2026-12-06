@@ -105,3 +105,14 @@ effort by risk (summarized in #1199).
   new review publishes, and a gated verdict turns green with the release.
   The implementer may not edit `.github/workflows/`, so that change needs an
   interactive session or the maintainer.
+
+## Amended (2026-12-06): opencode adapters are reach paths
+
+Decided by the maintainer: the opencode adapters of the two guards,
+`scripts/opencode/pr-merge-guard.js` and
+`scripts/opencode/secret-read-guard.js`, are reach paths too. Each adapter runs
+its guard before every opencode tool call, so an adapter that stops calling it
+turns the guard off for opencode while the guard itself stays unchanged.
+Before, both were `risk:high` (`hook-script`) but not reach, and the gate did
+not hold a pull request that defused one. `REACH_PATHS` names the two files,
+not all of `scripts/opencode/`. The list under Decision stands otherwise.
