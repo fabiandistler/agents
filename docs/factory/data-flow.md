@@ -22,7 +22,7 @@ A runner keeps nothing, so every fact one run hands the next lives on GitHub:
 | Labels `retro:done`, `auto-merge:bot`, `consolidation:done` | Retro gate; `publish`; Consolidation gate | Retro gate (counter); `hold`, `publish` (ownership); Consolidation gate (watermark: signals before it are spent) |
 | Label `review:rerun` | a person | the PR review, which reviews the head again unless a bot added the label; `publish` takes it off ([ADR-0027](../adr/0027-review-rerun-label.md)) |
 | Label `human:released` | the maintainer; `hold` takes it off on a push | `pr_release.py`, which counts only the maintainer's own label event after the head's push, for the review gate ([ADR-0032](../adr/0032-reach-concerns-human-release.md)) |
-| Status `pr-review/verdict` | `publish` | the ruleset |
+| Status `pr-review/verdict` | `publish`; `release` on the maintainer's `human:released` ([ADR-0032](../adr/0032-reach-concerns-human-release.md)) | the ruleset; `release`, which takes the verdict from the head's gated status |
 | Issue state labels (`needs-triage` … `wontfix`) | triage `publish`, Fix task, implementer claim, Rework gate, all with the names from the handoff protocol module (`factory_handoff.py`) | triage `assess`, implementer claim and queue, onboarding check, through the module's names and its `state_labels` picker |
 | Run name `implementer: issue #<n>` | the `run-name` of `implementer.yml`, as the handoff protocol module (`factory_handoff.py`) formats it; a structure test ties the two | Fix task, implementer queue, Retro gate, through the module's parser |
 | `RUN FAILED: <reason>` in the run summary | model step | `agent_run_report.py`, whose `::error::` becomes the Fix task's signature |

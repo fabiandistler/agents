@@ -6,12 +6,13 @@ the [runbook](pr-review-runbook.md#jobs-and-security-model); the decision to
 host the factory as reusable workflows is
 [ADR-0018](../adr/0018-reusable-factory-workflows.md).
 
-`.github/workflows/factory-pr-review.yml` (`on: workflow_call`) holds the four
+`.github/workflows/factory-pr-review.yml` (`on: workflow_call`) holds the five
 jobs. `.github/workflows/pr-review.yml` keeps the file name, the
 `pull_request_target` and `workflow_dispatch` triggers, `permissions: {}` and
 one job, `pr-review`, that calls it. The Actions UI and the jobs API therefore
-list the jobs as `pr-review / hold`, `pr-review / assess`, `pr-review / review`
-and `pr-review / publish`.
+list the jobs as `pr-review / hold`, `pr-review / assess`, `pr-review / review`,
+`pr-review / publish` and `pr-review / release`. `release` runs only when a
+person adds `human:released` ([review gate](pr-review-verdict-status.md#review-gate)).
 
 - **Scripts.** A called workflow checks out the caller, so every job fetches
   `job.workflow_repository` at `job.workflow_sha` (the repository and commit
@@ -31,14 +32,17 @@ and `pr-review / publish`.
   file protects every skill, so its small skill edits stay medium; a failed
   read never fails the run.
 
-| Input | Default | Effect |
-| --- | --- | --- |
-| `pr`, `dry_run` | `""`, `true` | The caller's dispatch inputs. A pull request event ignores both and writes. |
-| `skip_head_prefixes` | `""` | Comma-separated head-branch prefixes (repo-maintenance: `maintenance/`). Such a pull request gets no model call, no publish and no hold, also on a manual run: `assess` reads the head branch from the fetched context (`scripts/pr_skip.py`), and the publisher aborts with `head_skipped`. |
-| `standards_path` | `""` | Passed to `pr_review.py --standards`: a path in the caller's base checkout or an absolute runner path ([standards file](#standards-file)). |
-| `fail_on_unavailable` | `false` | When `true`, `publish` writes `review:unavailable` as usual and then exits 8, so the run turns red. A `skipped` review (draft, fork) does not fail. When a provider limit (HTTP 429 or 529) made the review unavailable, `publish` first writes the error annotation `REVIEW UNAVAILABLE: provider limit (HTTP <n>)`, and the Fix task files no `factory-failure` issue for that run ([ADR-0016](../adr/0016-fix-task.md)). |
-| `quiet_logs` | `false` | When `true`, neither the log nor the step summary holds the plan JSON, whose sticky comment carries the model's text. |
-| `setup_command` | `""` | Runs with `bash -euo pipefail -c` in the caller's base checkout, in the `review` job only, before Claude Code is installed and without the model token. A failure fails the review, which publishes `review:unavailable`. The model never reads that checkout: it reads `pr-review-base`, checked out after this step ([ADR-0023](../adr/0023-pr-review-reads-the-base-tree.md)). |
+The defaults and a caller's example values are in
+[factory inputs](factory-inputs.md); this table holds each input's effect.
+
+| Input | Effect |
+| --- | --- |
+| `pr`, `dry_run` | The caller's dispatch inputs. A pull request event ignores both and writes. |
+| `skip_head_prefixes` | Comma-separated head-branch prefixes (repo-maintenance: `maintenance/`). Such a pull request gets no model call, no publish and no hold, also on a manual run: `assess` reads the head branch from the fetched context (`scripts/pr_skip.py`), and the publisher aborts with `head_skipped`. |
+| `standards_path` | Passed to `pr_review.py --standards`: a path in the caller's base checkout or an absolute runner path ([standards file](#standards-file)). |
+| `fail_on_unavailable` | When `true`, `publish` writes `review:unavailable` as usual and then exits 8, so the run turns red. A `skipped` review (draft, fork) does not fail. When a provider limit (HTTP 429 or 529) made the review unavailable, `publish` first writes the error annotation `REVIEW UNAVAILABLE: provider limit (HTTP <n>)`, and the Fix task files no `factory-failure` issue for that run ([ADR-0016](../adr/0016-fix-task.md)). |
+| `quiet_logs` | When `true`, neither the log nor the step summary holds the plan JSON, whose sticky comment carries the model's text. |
+| `setup_command` | Runs with `bash -euo pipefail -c` in the caller's base checkout, in the `review` job only, before Claude Code is installed and without the model token. A failure fails the review, which publishes `review:unavailable`. The model never reads that checkout: it reads `pr-review-base`, checked out after this step ([ADR-0023](../adr/0023-pr-review-reads-the-base-tree.md)). |
 
 This repository passes only `pr` and `dry_run`, so its review behaves as before
 the extraction. Another repository's caller pins the reusable workflow to a

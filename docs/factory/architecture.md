@@ -75,7 +75,7 @@ flowchart LR
     subgraph factory ["Software factory, in fabiandistler/agents"]
         tl["factory-triage-label.yml<br/>[reusable]<br/>model-free"]
         it["factory-issue-triage.yml<br/>[reusable]<br/>assess, triage, publish"]
-        prr["factory-pr-review.yml<br/>[reusable]<br/>hold, assess, review, publish"]
+        prr["factory-pr-review.yml<br/>[reusable]<br/>hold, assess, review, publish, release"]
         im["factory-implementer.yml<br/>[reusable]<br/>claim, build, open PR"]
         rw["factory-rework.yml<br/>[reusable]<br/>gate, model round"]
         fx["factory-fix-task.yml<br/>[reusable]<br/>model-free"]
