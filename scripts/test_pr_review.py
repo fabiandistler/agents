@@ -83,11 +83,14 @@ def test_system_prompt_traces_where_a_destructive_shell_path_comes_from() -> Non
         assert command in rule
     assert "name the variables and the `cd` its target depends on" in rule
     assert "whether each can be empty or wrong at that point" in rule
+    assert "ShellCheck checks quoting, not this" in rule
+    assert "A command whose target widens when a variable is empty or a `cd` failed" in rule
+    assert '(`"$dir/"*`, a relative path after an unchecked `cd`) is a `blocker`' in rule
+    assert "For a command on data the script did not create in this run" in rule
     assert "whether a rerun after an abort halfway is safe" in rule
     assert "whether a destructive run offers `--dry-run`" in rule
-    assert "ShellCheck checks quoting, not this" in rule
-    assert "A destructive command on a path that can be empty is a `blocker`" in rule
-    assert "a missing `--dry-run` is a `warning`" in rule
+    assert "a missing `--dry-run` there is a `warning`" in rule
+    assert "A file the script created in this run (`mktemp`, its own output) needs neither" in rule
 
 
 def test_system_prompt_names_both_payload_sections_it_receives() -> None:
