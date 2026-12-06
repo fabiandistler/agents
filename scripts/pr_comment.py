@@ -2,11 +2,13 @@
 
 One comment per pull request carries the risk, the verdict, the summary, the
 risk reasons and the findings. At risk medium or high a human reviews before
-merge, so the comment opens with questions for that human and collapses the
-bot's verdict, summary and findings below them; status notices, risk reasons
-and the footer stay visible. It is found again through the handoff protocol
-reader (``factory_handoff``), which counts its marker only in a comment by the
-workflow bot, and updated in place; an unchanged body plans no action.
+merge, so the comment of a review that ran opens with questions for that human
+and collapses the bot's verdict, summary and findings below them; status
+notices, risk reasons and the footer stay visible. A review that did not run
+has no findings to anchor on, so its comment asks no questions at any risk.
+It is found again through the handoff protocol reader (``factory_handoff``),
+which counts its marker only in a comment by the workflow bot, and updated in
+place; an unchanged body plans no action.
 """
 
 from __future__ import annotations
@@ -149,11 +151,8 @@ def _heading(risk: str, review: dict, human_first: bool) -> str:
 
 def _human_first_lines(risk: str, review: dict, summary: str) -> list[str]:
     """The questions, then the bot's view of a successful review collapsed below them."""
-    lines = _question_lines(risk)
-    if review["status"] != "ok":
-        return lines
     findings = review.get("findings") or []
-    return lines + [
+    return _question_lines(risk) + [
         "",
         f"<details><summary>Bot verdict and findings ({len(findings)})</summary>",
         "",
@@ -191,7 +190,8 @@ def _render_comment(
 ) -> str:
     status = review["status"]
     summary = _single_line(review.get("summary"))
-    human_first = risk in HUMAN_REVIEW_RISKS
+    # Without a successful review there are no bot findings to anchor on, so no questions.
+    human_first = status == "ok" and risk in HUMAN_REVIEW_RISKS
     lines = [COMMENT_MARKER, _heading(risk, review, human_first)]
     lines += ["", f"Reviewed commit `{context['head_sha'][:7]}`."]
 

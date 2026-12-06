@@ -1,7 +1,9 @@
 """Tests for the human-first layout of the sticky review comment (#1197).
 
-At risk medium or high the comment opens with questions for the human reviewer
-and collapses the bot's verdict, summary and findings; risk low is unchanged.
+When a review ran at risk medium or high, the comment opens with questions for
+the human reviewer and collapses the bot's verdict, summary and findings; risk
+low is unchanged. A review that did not run has no findings to anchor on, so
+its comment asks no questions at any risk.
 """
 
 from __future__ import annotations
@@ -124,18 +126,63 @@ def test_human_review_comment_keeps_the_refused_auto_merge_notice_visible():
     ],
     ids=["unavailable", "skipped-draft"],
 )
-def test_a_review_that_did_not_run_at_high_risk_keeps_its_notice_visible_and_collapses_nothing(
-    status, summary, draft, consequence
+@pytest.mark.parametrize("risk", ["medium", "high"])
+def test_a_review_that_did_not_run_keeps_its_notice_and_asks_no_questions(
+    risk, status, summary, draft, consequence
 ):
     review = make_review(status=status, risk=None, verdict=None, summary=summary, findings=[])
+    context = make_context(draft=draft)
 
-    body = human_review_body("high", review, context=make_context(draft=draft))
+    body = human_review_body(risk, review, context=context)
 
-    assert f"## Automated PR review: risk **high**, review {status}" in body
+    assert f"## Automated PR review: risk **{risk}**, review {status}\n" in body
     assert f"> {summary}" in body
     assert consequence in body
-    assert QUESTIONS_HEADING in body
+    assert QUESTIONS_HEADING not in body
     assert "<details>" not in body
+    low = human_review_body("low", review, context=context)
+    assert body == low.replace("risk **low**", f"risk **{risk}**", 1)
+
+
+# A full human-first comment as main rendered it after #1220, pinned byte for byte.
+HIGH_RISK_LINES = (
+    pr_comment.COMMENT_MARKER,
+    "## Automated PR review: risk **high**",
+    "",
+    "Reviewed commit `abc1234`.",
+    "",
+    "**Before you open the bot's findings** (risk: high)",
+    "1. Does the diff do what the issue asked, and nothing more?",
+    "2. Does it break a constraint or boundary of the system that tests cannot see?",
+    "3. Is there complexity the issue did not ask for: extra validation, options, layers?",
+    "4. Did existing tests get weaker: deleted assertions, new skips, rewritten snapshots?",
+    "",
+    "<details><summary>Bot verdict and findings (1)</summary>",
+    "",
+    "Verdict: **concerns**",
+    "",
+    "The documentation change is accurate and complete.",
+    "",
+    "**Findings**",
+    "",
+    "- `docs/guide.md:12` — **info**: The heading could name the command it documents.",
+    "  - Fix: Use the command name in the heading.",
+    "",
+    "</details>",
+    "",
+    "**Risk reasons**",
+    "",
+    "- scripts: scripts/a.py",
+    "",
+    "---",
+    "Advisory only: this bot never approves a pull request and never merges one directly.",
+)
+
+
+def test_a_review_that_ran_at_high_risk_renders_the_human_first_layout_byte_for_byte():
+    body = human_review_body("high", make_review(risk="high", verdict="concerns"))
+
+    assert body == "\n".join(HIGH_RISK_LINES)
 
 
 # A full low-risk comment as main rendered it before #1197, pinned byte for byte.
