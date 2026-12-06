@@ -3,13 +3,14 @@
 
 Run from a checkout of the pull request's head, with its base commit fetched:
     python3 scripts/check_task_allowlist.py --branch agent/retro-12 \\
-        --base BASE_SHA --editable editable-paths.txt
+        --base BASE_SHA --retro-editable retro.txt \\
+        --consolidation-editable consolidation.txt
 
 Retro (docs/agents/retro.md) and Consolidation may edit only the paths their
-caller lists in ``editable_paths``. The prompt states that limit; this check
-enforces it on the diff. It checks a pull request only when its head branch
-starts with ``agent/retro-`` or ``agent/consolidation-``; every other branch
-passes unchecked.
+caller lists in ``editable_paths``; the branch picks the task's list. The
+prompt states that limit; this check enforces it on the diff. It checks a
+pull request only when its head branch starts with ``agent/retro-`` or
+``agent/consolidation-``; every other branch passes unchecked.
 
 A changed path passes when the list names it: the exact path, a directory
 entry with a trailing ``/`` (every file below it), or an entry with ``*``
@@ -32,31 +33,37 @@ from collections.abc import Iterable
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from factory_handoff import TASK_BRANCH_PREFIXES
+from factory_handoff import CONSOLIDATION_BRANCH_PREFIX, RETRO_BRANCH_PREFIX, TASK_BRANCH_PREFIXES
 from task_paths import TaskPathsError, is_never_editable, protected_skills, vendored_paths
 
-USAGE = """usage: check_task_allowlist.py --branch REF --base REV --editable FILE [--root DIR]
+USAGE = """usage: check_task_allowlist.py --branch REF --base REV --retro-editable FILE
+                               --consolidation-editable FILE [--root DIR]
 
 Fail when a pull request on an agent/retro-* or agent/consolidation-* branch
-changes a path outside its editable-path list, a dot-path, a vendored file or
-a protected skill. Other branches pass unchecked.
+changes a path outside its task's editable-path list, a dot-path, a vendored
+file or a protected skill. Other branches pass unchecked.
 
-  --branch REF     the pull request's head branch name
-  --base REV       the pull request's base commit; the diff is REV...HEAD
-  --editable FILE  the caller's editable paths, one per line (a trailing /
-                   names a directory, * matches across /)
-  --root DIR       the checkout to diff (default: the current directory)
-  --help           show this message
+  --branch REF                     the pull request's head branch name
+  --base REV                       its base commit; the diff is REV...HEAD
+  --retro-editable FILE            Retro's editable paths, one per line
+  --consolidation-editable FILE    Consolidation's, in the same format
+                                   (a trailing / names a directory, * matches across /)
+  --root DIR                       the checkout to diff (default: .)
 
 exit: 0 within the list or not checked | 1 a path outside the list
       | 2 usage error | 3 git or the list file failed
 
 examples:
   check_task_allowlist.py --branch agent/retro-12 --base "$BASE_SHA" \\
-      --editable editable-paths.txt
-  check_task_allowlist.py --branch agent/consolidation-2026-12-07 \\
-      --base origin/main --editable paths.txt --root ../caller
+      --retro-editable retro.txt --consolidation-editable consolidation.txt
+  check_task_allowlist.py --branch agent/consolidation-2026-12-07 --base origin/main \\
+      --retro-editable r.txt --consolidation-editable c.txt --root ../caller
 """
+
+LIST_FLAGS = {
+    RETRO_BRANCH_PREFIX: "--retro-editable",
+    CONSOLIDATION_BRANCH_PREFIX: "--consolidation-editable",
+}
 
 
 def _allowed(path: str, editable: Iterable[str]) -> bool:
@@ -120,11 +127,16 @@ def read_editable(file: Path) -> list[str]:
     return [line.strip() for line in lines if line.strip()]
 
 
-def check(root: Path, branch: str, base: str, editable_file: Path) -> int:
-    """Run the check; write the outcome and return the exit code."""
-    if not branch.startswith(TASK_BRANCH_PREFIXES):
+def check(root: Path, branch: str, base: str, lists: dict[str, Path]) -> int:
+    """Run the check against the list for the branch's task; return the exit code.
+
+    ``lists`` maps each task branch prefix to its editable-path file.
+    """
+    prefix = next((p for p in TASK_BRANCH_PREFIXES if branch.startswith(p)), None)
+    if prefix is None:
         sys.stdout.write(f"{branch} is no Retro or Consolidation branch: not checked\n")
         return 0
+    editable_file = lists[prefix]
     try:
         editable = read_editable(editable_file)
         if not editable:
@@ -157,21 +169,21 @@ def main(argv: list[str] | None = None) -> int:
     if "--help" in args or "-h" in args:
         sys.stdout.write(USAGE)
         return 0
+    required = ("--branch", "--base", *LIST_FLAGS.values())
     options = {"--root": "."}
     it = iter(args)
     for flag in it:
         value = next(it, None)
-        if flag not in ("--branch", "--base", "--editable", "--root") or value is None:
+        if flag not in (*required, "--root") or value is None:
             sys.stderr.write(f"unknown argument: {' '.join(args)}\n{USAGE}")
             return 2
         options[flag] = value
-    missing = [flag for flag in ("--branch", "--base", "--editable") if flag not in options]
+    missing = [flag for flag in required if flag not in options]
     if missing:
         sys.stderr.write(f"missing {', '.join(missing)}\n{USAGE}")
         return 2
-    return check(
-        Path(options["--root"]), options["--branch"], options["--base"], Path(options["--editable"])
-    )
+    lists = {prefix: Path(options[flag]) for prefix, flag in LIST_FLAGS.items()}
+    return check(Path(options["--root"]), options["--branch"], options["--base"], lists)
 
 
 if __name__ == "__main__":

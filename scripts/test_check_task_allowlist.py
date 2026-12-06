@@ -169,10 +169,14 @@ def run_check(root, branch="agent/consolidation-2026-12-06"):
             branch,
             "--base",
             "base",
-            "--editable",
-            str(root.parent / "editable.txt"),
+            *lists(root.parent / "editable.txt"),
         ]
     )
+
+
+def lists(file, other=None):
+    """The two list flags: ``file`` for both tasks unless ``other`` names Retro's."""
+    return ["--retro-editable", str(other or file), "--consolidation-editable", str(file)]
 
 
 def commit(root, *paths):
@@ -246,8 +250,7 @@ def test_cli_skips_other_branches_without_reading_git(tmp_path, capsys):
             "agent/issue-9",
             "--base",
             "x",
-            "--editable",
-            str(tmp_path / "missing.txt"),
+            *lists(tmp_path / "missing.txt"),
         ]
     )
 
@@ -264,8 +267,7 @@ def test_an_unknown_base_is_a_git_error(repo, assert_exit_cause):
             "agent/retro-1",
             "--base",
             "nope",
-            "--editable",
-            str(repo.parent / "editable.txt"),
+            *lists(repo.parent / "editable.txt"),
         ]
     )
 
@@ -281,7 +283,26 @@ def test_an_empty_list_is_an_error(repo, assert_exit_cause):
 
 
 @pytest.mark.parametrize(
-    "args", [[], ["--branch", "agent/retro-1"], ["--bogus", "x"], ["--branch"]]
+    "args",
+    [
+        [],
+        ["--branch", "agent/retro-1"],
+        ["--bogus", "x"],
+        ["--branch"],
+        ["--branch", "agent/retro-1", "--base", "x", "--retro-editable", "r.txt"],
+    ],
 )
 def test_usage_errors(args, assert_exit_cause):
     assert_exit_cause(check_task_allowlist.main(args), 2)
+
+
+def test_each_task_is_checked_against_its_own_list(repo, assert_exit_cause):
+    retro = repo.parent / "retro.txt"
+    retro.write_text("docs/agents/\n", encoding="utf-8")
+    commit(repo, "AGENTS.md")
+    consolidation = [*lists(repo.parent / "editable.txt", other=retro)]
+    args = ["--root", str(repo), "--base", "base", *consolidation]
+
+    assert check_task_allowlist.main(["--branch", "agent/consolidation-1", *args]) == 0
+    _, err = assert_exit_cause(check_task_allowlist.main(["--branch", "agent/retro-1", *args]), 1)
+    assert "AGENTS.md" in err

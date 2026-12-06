@@ -78,11 +78,9 @@ jobs:
           CONSOLIDATION_PATHS: ${{ inputs.consolidation_editable_paths }}
         run: |
           set -euo pipefail
-          case "$HEAD_REF" in
-            agent/consolidation-*) paths="$CONSOLIDATION_PATHS" ;;
-            *) paths="$RETRO_PATHS" ;;
-          esac
-          printf '%s\n' "$paths" > "$RUNNER_TEMP/editable-paths.txt"
+          printf '%s\n' "$RETRO_PATHS" > "$RUNNER_TEMP/retro-paths.txt"
+          printf '%s\n' "$CONSOLIDATION_PATHS" > "$RUNNER_TEMP/consolidation-paths.txt"
           python3 "$FACTORY_DIR/scripts/check_task_allowlist.py" \
             --branch "$HEAD_REF" --base "$BASE_SHA" \
-            --editable "$RUNNER_TEMP/editable-paths.txt"
+            --retro-editable "$RUNNER_TEMP/retro-paths.txt" \
+            --consolidation-editable "$RUNNER_TEMP/consolidation-paths.txt"
