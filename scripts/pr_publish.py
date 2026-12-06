@@ -21,6 +21,7 @@ import pr_github_client
 import pr_plan
 import pr_skip
 import pr_summary
+import pr_verdict_status
 from pr_review_claude import PROVIDER_LIMIT_STATUSES
 
 AUTO_MERGE_ENV = "PR_AUTO_MERGE"
@@ -119,6 +120,36 @@ def hold_live(repo: str, number: int, event: str, write: bool = False, client=No
     return _apply(plan, token, client)
 
 
+def release_live(
+    repo: str, number: int, write: bool = False, client=None, status_url: str | None = None
+):
+    """Fetch, plan and optionally apply the review gate after a ``human:released`` label.
+
+    Runs no review: the verdict comes from the head's ``pr-review/verdict``
+    status (``pr_plan.plan_release``). Return values follow ``publish_live``.
+    """
+    token = _token(write, client)
+    context = pr_github.fetch_context(repo, number, token=token, client=client)
+    status = _verdict_status(_writer(token, client), repo, context["head_sha"])
+    plan = pr_plan.plan_release(context, status, status_url)
+    if not write or plan["status"] == "aborted":
+        return plan
+    return _apply(plan, token, client)
+
+
+def _verdict_status(client, repo: str, sha: str) -> dict | None:
+    """The latest ``pr-review/verdict`` status on ``sha``; None when it has none."""
+    path = f"/repos/{repo}/commits/{sha}/status"
+    combined = pr_github_client.get_json(client, path, params={"per_page": 100})
+    statuses = combined.get("statuses") if isinstance(combined, dict) else None
+    if not isinstance(statuses, list):
+        raise pr_github_client.FetchError(f"GitHub API returned an unexpected payload for {path}")
+    found = [
+        s for s in statuses if isinstance(s, dict) and s.get("context") == pr_verdict_status.CONTEXT
+    ]
+    return found[0] if found else None
+
+
 def _token(write: bool, client) -> str | None:
     token = os.environ.get("GITHUB_TOKEN") or None
     if write and client is None and token is None:
@@ -154,6 +185,7 @@ the pr-review/verdict status of one pull request. Prints JSON; --write applies i
   --live --repo O/R --pr N  re-fetch pull request N of OWNER/REPO; needs GITHUB_TOKEN
   --hold              without a review: only disable the bot's auto-merge (any under do-not-merge)
   --event E           with --hold: synchronize (also removes review:* labels) or labeled
+  --release           without a review: re-evaluate pr-review/verdict after human:released
   --write             apply the plan; needs --live and GITHUB_ACTIONS=true
   --summary FILE      append a Markdown summary to FILE; --quiet omits its JSON (not --hold)
   --status-url URL    https link for the pr-review/verdict status (not --hold)
@@ -161,8 +193,7 @@ the pr-review/verdict status of one pull request. Prints JSON; --write applies i
 env: PR_AUTO_MERGE=true plans auto-merge; PR_SKIP_HEAD_PREFIXES=a/,b/ aborts those heads
 examples:
   python3 scripts/pr_publish.py --context c.json --assessment a.json --review r.json
-  python3 scripts/pr_publish.py --live --repo fabiandistler/agents --pr 42 \\
-      --assessment a.json --review r.json --write
+  python3 scripts/pr_publish.py --live --repo o/r --pr 1 --assessment a.json --review r.json --write
 
 {pr_cli.exit_help(0, 1, 2, 3, 4, 5, 6, 7, 8)}
 """
@@ -177,28 +208,36 @@ VALUE_FLAGS = (
     "--status-url",
     "--event",
 )
+SWITCHES = ("--live", "--write", "--hold", "--release", "--quiet", "--fail-on-unavailable")
+# The modes that decide without a review artifact, and the flags each refuses.
+_NO_REVIEW = (
+    "--context",
+    "--assessment",
+    "--review",
+    "--summary",
+    "--quiet",
+    "--fail-on-unavailable",
+)
+REVIEW_FREE_REFUSES = {
+    "--hold": (*_NO_REVIEW, "--status-url", "--release"),
+    "--release": (*_NO_REVIEW, "--event", "--hold"),
+}
 
 
 def _parse_arguments(argv: list[str]) -> dict | None:
-    options = pr_cli.parse_flags(
-        argv, VALUE_FLAGS, ("--live", "--write", "--hold", "--quiet", "--fail-on-unavailable")
-    )
+    options = pr_cli.parse_flags(argv, VALUE_FLAGS, SWITCHES)
     if options is None:
         return None
-    if options["hold"] is True:
-        if any(
-            options[name] is not None
-            for name in ("context", "assessment", "review", "summary", "status_url")
-        ) or any(options[name] is True for name in ("quiet", "fail_on_unavailable")):
-            raise pr_cli.UsageError(
-                "--hold takes no --context, --assessment, --review, --summary, --status-url,"
-                " --quiet or --fail-on-unavailable"
-            )
+    mode = "--release" if options["release"] is True else "--hold" if options["hold"] else None
+    if mode is not None:
+        refused = REVIEW_FREE_REFUSES[mode]
+        if any(options[flag[2:].replace("-", "_")] not in (None, False) for flag in refused):
+            raise pr_cli.UsageError(f"{mode} takes no {', '.join(refused)}")
         if options["live"] is not True:
-            raise pr_cli.UsageError("--hold requires --live")
-        if options["event"] is None:
+            raise pr_cli.UsageError(f"{mode} requires --live")
+        if mode == "--hold" and options["event"] is None:
             raise pr_cli.UsageError("--event is required with --hold")
-        if options["event"] not in pr_plan.HOLD_EVENTS:
+        if mode == "--hold" and options["event"] not in pr_plan.HOLD_EVENTS:
             raise pr_cli.UsageError(f"--event must be one of {', '.join(pr_plan.HOLD_EVENTS)}")
     elif options["event"] is not None:
         raise pr_cli.UsageError("--event is only valid with --hold")
@@ -243,15 +282,9 @@ def main(argv: list[str] | None = None, client=None) -> int:
         )
         return pr_cli.EXIT_OUTSIDE_ACTIONS
 
-    if options["hold"] is True:
+    if options["hold"] is True or options["release"] is True:
         try:
-            payload = hold_live(
-                str(options["repo"]),
-                int(options["pr"]),
-                str(options["event"]),
-                write=options["write"] is True,
-                client=client,
-            )
+            payload = _review_free_live(options, client)
         except pr_github_client.MissingTokenError as error:
             print(f"pr_publish.py: {error}", file=sys.stderr)
             return pr_cli.EXIT_MISSING_TOKEN
@@ -313,6 +346,15 @@ def main(argv: list[str] | None = None, client=None) -> int:
         _annotate_provider_limit(review)
         return pr_cli.EXIT_REVIEW_UNAVAILABLE
     return status
+
+
+def _review_free_live(options: dict, client) -> dict:
+    """Run --hold or --release, which decide without a review artifact."""
+    repo, number, write = str(options["repo"]), int(options["pr"]), options["write"] is True
+    if options["release"] is True:
+        status_url = options["status_url"]
+        return release_live(repo, number, write=write, client=client, status_url=status_url)
+    return hold_live(repo, number, str(options["event"]), write=write, client=client)
 
 
 def _annotate_provider_limit(review: dict) -> None:
