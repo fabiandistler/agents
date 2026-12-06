@@ -14,6 +14,10 @@ first 7 hours, as GitHub drops scheduled runs under load, so the sweep also
 starts when a `pr-review` run completes, and a waiter sweeps at a reset due
 within 5h40m (*A completed review starts the sweep*).
 
+Amended (2026-12-06) by the maintainer: a private repository pays for
+each job in runner minutes, so a caller may turn the waiter off (*A caller
+may turn the waiter off*).
+
 ## Context
 
 From 2026-11-21 to 2026-12-05, 53 of the factory's 522 model jobs got HTTP 429
@@ -63,6 +67,18 @@ said that the provider was at its limit.
   has its own group with `cancel-in-progress`, so the waiter of the newest
   run replaces an older one, which cancels only a sleep. A later reset is
   left to the clock and the next completed review.
+- **A caller may turn the waiter off.** The input `wait_for_reset`, default
+  `true`, skips `wait` and `sweep-at-reset` when `false`; a reset is then
+  retried at the first start after it. In a private repository each job
+  draws from the owner's included compute, $12 a month on GitHub Free, about
+  2,000 minutes of a Linux runner at $0.006, and GitHub rounds each job up to
+  a whole minute
+  ([runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing)).
+  An hourly clock alone bills about 720 minutes a month, and the waiters up
+  to about 340 for each usage-limit episode. dotfiles, private on GitHub
+  Free, billed about 511 job-minutes from 2026-12-01 to 2026-12-06 by a rough
+  count; its caller moves to a sweep every 6 hours without the waiter.
+  agents is public, pays nothing for runner minutes, and keeps the waiter.
 - **One retry per head, three per sweep.** The retry marker is written before
   the dispatch, so a failed write never doubles a run; a failed dispatch spends
   the head's retry, and the red run says why (see Consequences for who sees

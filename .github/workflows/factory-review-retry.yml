@@ -7,6 +7,8 @@
 # left to the next start. Each writing sweep waits for the one before it, so
 # two cannot both re-run a head; a newer waiter replaces an older one, which
 # cancels only a sleep. No run-wide group: it would hold every sweep for a wait.
+# `wait_for_reset: false` skips `wait` and with it `sweep-at-reset`, for a
+# repository that pays for runner minutes (ADR-0029, amended 2026-12-06).
 name: factory-review-retry
 
 on:
@@ -14,6 +16,11 @@ on:
     inputs:
       dry_run:
         description: Print the planned retries instead of posting markers and dispatching
+        required: false
+        type: boolean
+        default: true
+      wait_for_reset:
+        description: Sleep until a reset due within 5h40m and sweep again; false leaves it to the next start
         required: false
         type: boolean
         default: true
@@ -66,7 +73,7 @@ jobs:
 
   wait:
     needs: sweep
-    if: needs.sweep.outputs.wait_seconds != '' && !inputs.dry_run
+    if: needs.sweep.outputs.wait_seconds != '' && !inputs.dry_run && inputs.wait_for_reset
     runs-on: ubuntu-latest
     # review_retry.py's MAX_WAIT (5h40m) plus setup, under the 6-hour job limit.
     timeout-minutes: 350
@@ -84,6 +91,7 @@ jobs:
           sleep "$WAIT_SECONDS"
 
   sweep-at-reset:
+    # No `if`: a job whose `needs` was skipped is skipped too.
     needs: wait
     runs-on: ubuntu-latest
     timeout-minutes: 10
