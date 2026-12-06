@@ -19,9 +19,11 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 from agent_brief import is_trusted
-from consolidation_attribution import IMPLEMENTER_FILES, REVIEW_PROMPT, attribute
+from consolidation_attribution import IMPLEMENTER_FILES, REVIEW_PROMPT, TRIAGE_PROMPT, attribute
+from consolidation_overrides import issue_overrides
 from factory_handoff import APP_LOGIN, REWORK_ROUND, WORKFLOW_BOT_LOGIN, read_markers
 from pr_comment import is_sticky_comment
 from pr_github import author_login, comment_entry
@@ -346,13 +348,30 @@ def rejected_proposals(client: ReadClient, view: GateView) -> list[Signal]:
     return signals
 
 
-# The sources the gate asks for signals. Later ones (spec #1201: triage
-# overrides) are appended here; see the module docstring for how they count.
+def triage_overrides(client: ReadClient, view: GateView) -> list[Signal]:
+    """People replacing a state label the issue triage set, since the watermark.
+
+    A cited instruction file in the overrider's trusted comments wins; else it
+    counts for the triage prompt. Label changes by bots alone are no override.
+    """
+    time = partial(timestamp, what="event or comment time")
+    signals = []
+    for found in issue_overrides(client, view.repo, view.since, time):
+        said = [_text(item) for item in found.comments if trusted(item)]
+        files = attribute("\n".join(said), view.candidates, (TRIAGE_PROMPT,))
+        source = {"url": found.url, "author": found.override.login}
+        text = "\n\n".join([found.override.describe(), *said])
+        signals.extend(_placed("triage override", source, found.override.at, text, files))
+    return signals
+
+
+# The sources the gate asks for signals; see the module docstring for how they count.
 SIGNAL_SOURCES: tuple[SignalSource, ...] = (
     merged_retro_pulls,
     review_findings,
     rework_markers,
     maintainer_commits,
+    triage_overrides,
     rejected_proposals,
 )
 

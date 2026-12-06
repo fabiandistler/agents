@@ -20,6 +20,7 @@ import re
 from collections.abc import Sequence
 
 REVIEW_PROMPT = "scripts/pr_review_prompt.md"
+TRIAGE_PROMPT = "scripts/issue_triage_prompt.md"
 # What the implementer follows: AGENTS.md (CLAUDE.md imports it) and its runbook.
 IMPLEMENTER_FILES = ("AGENTS.md", "docs/agents/implementer-queue.md")
 

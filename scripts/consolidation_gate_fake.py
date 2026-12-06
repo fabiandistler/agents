@@ -83,6 +83,8 @@ class FakeRepo:
                 {"closed_at": pull["merged_at"] or iso(FLOOR), **pull} for pull in self.closed_pulls
             ],
             f"/repos/{REPO}/labels": [{"name": name} for name in self.labels],
+            # Issues updated since the watermark, for triage overrides; none by default.
+            f"/repos/{REPO}/issues": [],
         }
         for pull in self.closed_pulls:
             number = pull["number"]

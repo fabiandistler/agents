@@ -13,6 +13,7 @@ auto-merges: the maintainer merges it by hand (spec #1201).
 - [Selection](#selection)
 - [What the model may edit](#what-the-model-may-edit)
 - [Evidence types](#evidence-types)
+- [Triage overrides](#triage-overrides)
 - [Procedure](#procedure)
 - [PR body format](#pr-body-format)
 - [Tuning](#tuning)
@@ -52,6 +53,10 @@ auto-merges: the maintainer merges it by hand (spec #1201).
     `agent/*` branch; else, on `agent/issue-*`, `AGENTS.md` and
     `docs/agents/implementer-queue.md`, on another agent branch context only.
   - merged Retro pull requests: context only.
+
+  From the issues updated since the watermark, it reads triage overrides: a
+  person replacing a state label the issue triage set
+  ([Triage overrides](#triage-overrides)); else the triage prompt.
 - **Selected:** the candidate with the most dead references and signals; on a
   tie the one consolidated least recently (its newest merged
   `agent/consolidation-*` pull request; never consolidated goes first), then
@@ -112,6 +117,11 @@ list is closed: no other reason justifies a change.
   rule with its link, and correct the rule to match it. A rule backed by an
   ADR (it names the ADR, or the ADR records it) is removed or changed only
   when the change cites a superseding ADR: a newer rule alone is not enough.
+- **override pattern**: at least three triage overrides in the context, each
+  linked, that one rule of the selected file explains (the rule set the label
+  the person replaced). Cite all of them in the Evidence cell. Change the
+  rule so it would have picked the person's label; fewer than three is no
+  evidence.
 <!-- consolidation-evidence-types:end -->
 
 Never remove or change a rule because it "seems unnecessary", long or
@@ -125,6 +135,38 @@ did not exist when that pull request closed (a later commit, override, ADR or
 gate finding), linked, beside a link to the rejected pull request. The same
 evidence again, or more insistence, is no reason. When the closing comment
 says why the change is wrong, follow it.
+
+## Triage overrides
+
+The issue triage's publish job posts its marked comment
+(`<!-- issue-triage-bot -->`) and, one or two seconds later, sets
+`ready-for-human` or `needs-info` as `github-actions[bot]` (type `Bot`).
+A person's label event has an actor of type `User`, also when a Claude
+session acts with the maintainer's token (`performed_via_github_app`
+`claude`); the Claude App acts as `claude[bot]` (type `Bot`). So a person's
+replacement is told apart from the bot's label by the actor alone
+(`scripts/consolidation_overrides.py`).
+
+`github-actions[bot]` is not only the triage: other workflows move
+`ready-for-agent` to `ready-for-human` with the same token, hours after any
+triage comment ([#950](https://github.com/fabiandistler/agents/issues/950),
+[#960](https://github.com/fabiandistler/agents/issues/960),
+[#1151](https://github.com/fabiandistler/agents/issues/1151)). The gate
+therefore takes a workflow-bot label as the triage's only within one minute
+after a marked triage comment.
+
+Checked on 2026-12-06 against the label events of the issues of
+`fabiandistler/agents` opened in the 30 days before (204 issues, 79 with a
+triage comment, 23 with a state label the triage set; every one 1 to 2 s
+after its comment, for example
+[#997](https://github.com/fabiandistler/agents/issues/997),
+[#1161](https://github.com/fabiandistler/agents/issues/1161) and
+[#1208](https://github.com/fabiandistler/agents/issues/1208)). One override
+was found:
+[#1058](https://github.com/fabiandistler/agents/issues/1058#event-37626061310),
+`ready-for-human` to `ready-for-agent` by the maintainer. The triage sets
+`ready-for-agent` and `wontfix` only as recommendations and leaves
+`needs-triage`, so a person following or rejecting those is no override.
 
 ## Procedure
 
