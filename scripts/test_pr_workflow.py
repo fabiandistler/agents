@@ -6,8 +6,9 @@ or executed. Each safety property is asserted on its own, so removing one names
 itself in the failing test instead of hiding behind a generic YAML comparison.
 This module holds the trigger, the inputs, the permissions and the run-wide
 invariants; the per-job tests live in test_pr_workflow_assess_review.py,
-test_pr_workflow_hold.py and test_pr_workflow_publish.py, and this repository's
-caller is tested in test_pr_review_caller.py.
+test_pr_workflow_hold.py, test_pr_workflow_publish.py and
+test_pr_workflow_release.py, and this repository's caller is tested in
+test_pr_review_caller.py.
 """
 
 from __future__ import annotations
@@ -93,7 +94,7 @@ def test_default_permissions_are_empty(workflow: dict[Any, Any]) -> None:
     )
 
 
-def test_the_pipeline_has_exactly_its_four_jobs(workflow: dict[Any, Any]) -> None:
+def test_the_pipeline_has_exactly_its_five_jobs(workflow: dict[Any, Any]) -> None:
     assert set(jobs_of(workflow)) == JOB_NAMES, (
         f"the pipeline is {sorted(JOB_NAMES)}; found {sorted(jobs_of(workflow))}"
     )
@@ -108,18 +109,26 @@ GUARDED_WRITE = re.compile(
 def test_the_write_flag_appears_once_in_the_guarded_publish_branch(
     workflow: dict[Any, Any], workflow_text: str
 ) -> None:
-    assert workflow_text.count("--write") == 3, (
-        "the write flag belongs to exactly three invocations: the guarded publish step, "
-        "and the hold and the review:rerun removal, which never run on a manual run"
+    assert workflow_text.count("--write") == 4, (
+        "the write flag belongs to exactly four invocations: the guarded publish step, "
+        "and the hold, the release and the review:rerun removal, which never run on a "
+        "manual run"
     )
     for name, job in jobs_of(workflow).items():
         for step in steps_of(job):
             if "--write" in str(step.get("run", "")):
-                assert name in {"publish", "hold"}, f"job {name!r} must not write"
-                assert name == "hold" or "WRITE" in step["run"] or "'labeled'" in step["if"]
+                assert name in {"publish", "hold", "release"}, f"job {name!r} must not write"
+                assert (
+                    name in {"hold", "release"}
+                    or "WRITE" in step["run"]
+                    or "'labeled'" in step["if"]
+                )
     assert normalize(job_named(workflow, "hold").get("if")) == HOLD_CONDITION, (
         "the hold writes unguarded, so it must never run on workflow_dispatch"
     )
+    assert normalize(job_named(workflow, "release").get("if")).startswith(
+        "github.event.action == 'labeled' && "
+    ), "the release writes unguarded, so it must never run on workflow_dispatch"
 
     command = run_containing(job_named(workflow, "publish"), "scripts/pr_publish.py")
     match = GUARDED_WRITE.search(command)

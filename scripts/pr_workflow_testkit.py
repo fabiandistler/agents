@@ -19,9 +19,9 @@ CALLER_PATH = REPO_ROOT / ".github" / "workflows" / "pr-review.yml"
 
 REVIEW_EVENTS = ["opened", "synchronize", "reopened", "ready_for_review"]
 # Adding a label starts a run too: the hold acts on do-not-merge, the review on a
-# person's review:rerun (ADR-0027).
+# person's review:rerun (ADR-0027), the release on a person's human:released (ADR-0032).
 LABEL_EVENT = "labeled"
-JOB_NAMES = {"hold", "assess", "review", "publish"}
+JOB_NAMES = {"hold", "assess", "review", "publish", "release"}
 
 # The hold runs on a push and when do-not-merge is added, never on a manual run.
 HOLD_CONDITION = (

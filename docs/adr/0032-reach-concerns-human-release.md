@@ -116,3 +116,16 @@ turns the guard off for opencode while the guard itself stays unchanged.
 Before, both were `risk:high` (`hook-script`) but not reach, and the gate did
 not hold a pull request that defused one. `REACH_PATHS` names the two files,
 not all of `scripts/opencode/`. The list under Decision stands otherwise.
+
+## Amended (2026-12-06): the workflow part is built
+
+The last bullet under Consequences no longer holds. When a person adds
+`human:released`, the model-free `release` job of `factory-pr-review.yml`
+re-evaluates `pr-review/verdict` without a review; a bot sender starts
+nothing. It takes the verdict from the head's own gated status, which
+`publish` set on that commit, the reach flag from `pr_risk.py` and the
+release from `pr_release.py`, and writes the status `publish` would write.
+A head without a status, any other status or anyone else's label gets no
+write. The job holds the read scopes of `assess` and `statuses: write`, and
+never touches a label or auto-merge. A release no longer needs
+`review:rerun`.
