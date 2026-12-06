@@ -40,14 +40,31 @@ def _verdict_description(review: dict) -> str:
     return f"Verdict: {review['verdict']}{partial}. Advisory; read the review comment."
 
 
+def _gate_head(verdict: str) -> str:
+    return f"{GATE_PREFIX}verdict {verdict} on a reach path."
+
+
 def _gate_description(review: dict, released: bool) -> str:
     verdict = review["verdict"]
     if released:
         return f"Verdict: {verdict} on a reach path. Released by the maintainer ({HUMAN_RELEASED})."
     return (
-        f"{GATE_PREFIX}verdict {verdict} on a reach path. "
+        f"{_gate_head(verdict)} "
         f"Read the review comment; the maintainer's {HUMAN_RELEASED} label releases it."
     )
+
+
+def gated_verdict(status: dict | None) -> str | None:
+    """The verdict a gated ``failure`` status holds; None for no status or any other.
+
+    ``status`` is the head's current status of this context, as GitHub lists
+    it. Publish set it on that very commit, so the release job reads the
+    verdict of the head's last review here without running one (ADR-0032).
+    """
+    if not isinstance(status, dict) or status.get("state") != "failure":
+        return None
+    description = str(status.get("description"))
+    return next((v for v in GATED_VERDICTS if description.startswith(_gate_head(v))), None)
 
 
 def status_for(context: dict, review: dict, reach: bool, released: bool) -> tuple[str, str]:

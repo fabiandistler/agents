@@ -392,6 +392,39 @@ def plan_hold(context: dict, event: str, skip_prefixes: tuple[str, ...] = ()) ->
     return _plan(context, "planned", None, actions, {**decision, "auto_merge": state})
 
 
+def plan_release(context: dict, verdict_status: dict | None, status_url: str | None = None) -> dict:
+    """Return the review-free re-evaluation of the review gate; never writes.
+
+    The workflow runs it when a person adds ``human:released`` (ADR-0032).
+    ``verdict_status`` is the head's current ``pr-review/verdict`` status, the
+    verdict source (``pr_verdict_status.gated_verdict``). Only a gated head
+    with the maintainer's release for it (``human_released``) gets an action:
+    the status publish would set from the same reach, verdict and release. A
+    head without a status (its review still runs, and that publish reads the
+    release itself), any other status, or no valid release aborts without one.
+    The plan never holds a label, comment or auto-merge action.
+    """
+    context = _validate_context_identity(context)
+    # Only the status is decided here; risk, review and auto-merge are publish's.
+    decision: dict = {"verdict": None, "verdict_status": None}
+    if context.get("state") == "closed":
+        return _plan(context, "aborted", "pull_request_closed", [], decision)
+    _validate_context_shape(context)
+    verdict = pr_verdict_status.gated_verdict(verdict_status)
+    if verdict is None:
+        reason = "no_verdict_status" if verdict_status is None else "not_gated"
+        return _plan(context, "aborted", reason, [], decision)
+    decision["verdict"] = verdict
+    if context["human_released"] is not True:
+        return _plan(context, "aborted", "not_released", [], decision)
+    reach = pr_risk.classify_pull_request(context)["reach"]
+    review = {"status": "ok", "verdict": verdict}
+    status = pr_verdict_status.status_action(context, review, reach, True, status_url)
+    return _plan(
+        context, "planned", None, [status], {**decision, "verdict_status": status["state"]}
+    )
+
+
 def _stale_verdict_removal(context: dict) -> dict | None:
     stale = [
         label
