@@ -26,7 +26,9 @@ event started Rework for #1222.
   request checks, carries `review:concerns` or `review:block`, and whose live
   head is the queued head with no round or handoff marker. It edits the marker
   out, then dispatches the caller with `pr=<n>`; a failed dispatch puts it back.
-  Of two runs that end together, the later one's `next` dispatches.
+  Of two runs that end together, the later one's `next` dispatches; if both
+  find no run working, both may dispatch the same pull request, and the round
+  marker stops the second gate, so it is reworked once.
 - **The dispatched run** is a manual run: the gate reads the latest
   `pull_request_target` review of the live head and decides as for any review,
   so a newer head, a close or another verdict cancels the item, and the round

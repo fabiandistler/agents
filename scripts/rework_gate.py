@@ -241,8 +241,10 @@ def start_next(client: GitHubClient, repo: str, own_run_id: int, ref: str, *, wr
 
     Every run whose gate ran ends in the next job, after its working jobs. One
     that finds another run working leaves the queue to that run's next job, so
-    of two runs ending together the later one dispatches. The queue comment is
-    edited before the dispatch and restored if the dispatch fails.
+    of two runs ending together the later one dispatches. Two next jobs that
+    both find no run working may both dispatch the same pull request; the round
+    marker stops the second gate, so the duplicate is harmless. The queue
+    comment is edited before the dispatch and restored if the dispatch fails.
     """
     if working_runs(client, repo, REWORK_WORKFLOW, (GATE_JOB, REWORK_JOB), skip=own_run_id):
         return {"action": "busy", "pull_request": None}
