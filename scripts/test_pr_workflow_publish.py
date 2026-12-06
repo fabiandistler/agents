@@ -59,15 +59,16 @@ def test_publish_has_the_scopes_the_write_path_needs(workflow: dict[Any, Any]) -
     )
 
 
-def test_only_publish_may_write_a_commit_status(workflow: dict[Any, Any]) -> None:
+def test_only_publish_and_the_release_may_write_a_commit_status(workflow: dict[Any, Any]) -> None:
     writers = {
         name
         for name, job in jobs_of(workflow).items()
         if "statuses" in (job.get("permissions") or {})
     }
-    assert writers == {"publish"}, (
-        "the verdict status comes from the publish job alone: an earlier stage that set "
-        f"it could turn it green before a verdict exists; found {sorted(writers)}"
+    assert writers == {"publish", "release"}, (
+        "the verdict status comes from publish, and from the release only on top of a gated "
+        "verdict publish set: an earlier stage that set it could turn it green before a "
+        f"verdict exists; found {sorted(writers)}"
     )
 
 
