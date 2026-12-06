@@ -3,6 +3,17 @@
 ## Status
 Accepted (2026-09-19)
 
+Amended 2026-12-06: the maintainer asked for generic release PRs, so the
+"generic cut a release" note below no longer stands. A repository that is
+neither an R nor a Python package releases from a root `VERSION` file and
+`CHANGELOG.md`; one with neither gets them in its first release PR (state
+`unversioned`, first version `0.1.0` unless other repositories already
+consume a version or tag of it). Such a repository releases
+periodically, weekly or on demand: ordinary PRs leave `VERSION` and
+`CHANGELOG.md` alone, and the release PR collects everything since the last
+tag. R and Python packages keep the per-PR bump. Other manifests
+(`package.json`, `Cargo.toml`) stay out.
+
 ## Context
 
 The owner's packages release in two incompatible ways. `fmisc` bumps in a
@@ -97,4 +108,5 @@ Deliberately not in the skill, recorded so it is not helpfully re-added:
   a `docs:` title; commits are one signal of three.
 - A post-release `use_dev_version()` step.
 - Automatic CRAN submission or `uv publish`.
-- A generic "cut a release" for other languages.
+- A generic "cut a release" for other languages (reversed by the 2026-12-06
+  amendment above).

@@ -14,7 +14,7 @@ governs; the replacement ADR or current record is named).
 | [0002](0002-keep-architecture-router.md) | Accepted (2026-09-13) | Keep the `architecture` category behind one router with its sub-skills as members. |
 | [0003](0003-looks-easy-trigger-floor.md) | Accepted (2026-09-13) | Accept the auto-trigger floor for requests that look easy; stop chasing them with description rewrites. |
 | [0004](0004-distribution-channels-per-surface.md) | Superseded in part (2026-10-22) by [0010](0010-claude-marketplace-hybrid.md) | One distribution channel per install surface. The `claude` row stands; the `codex` and `opencode` rows do not. |
-| [0005](0005-release-pr-version-model.md) | Accepted (2026-09-19) | `release-pr` uses a corrected per-PR version bump and stops at the PR, or tags after the merge. |
+| [0005](0005-release-pr-version-model.md) | Accepted (2026-09-19); amended 2026-12-06 (generic repositories: a `VERSION` file, periodic release PRs) | `release-pr` uses a corrected per-PR version bump and stops at the PR, or tags after the merge. |
 | [0006](0006-skill-eval-prompts.md) | Accepted (2026-09-27); strict CI since 2026-10-19 | Every auto or router skill ships `skills/<name>/evals.json`; command skills are exempt. |
 | [0007](0007-ai-ml-router-recall.md) | Accepted (2026-10-30) | Keep the `ai-ml` router: routed reached the expected member 61/70 against flat 45/70. |
 | [0008](0008-fork-improve-codebase.md) | Accepted (2026-10-13); A/B gate passed | Fork `improve-codebase` into the catalogue instead of patching the vendored command. |

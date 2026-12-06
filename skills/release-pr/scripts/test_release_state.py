@@ -265,6 +265,86 @@ def test_malformed_pyproject_ignored_for_r_release(tmp_path):
     assert data["package"] == "demo"
 
 
+def commit(repo, message):
+    git(repo, "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", message)
+
+
+def generic_files(version, heading, body):
+    return {"VERSION": f"{version}\n", "CHANGELOG.md": CHANGELOG.format(heading=heading, body=body)}
+
+
+@pytest.mark.parametrize(
+    ("heading", "tag", "code", "state"),
+    [
+        ("1.4.0", None, 0, "consistent"),
+        ("1.4.0", "v1.4.0", 0, "released"),
+        ("1.3.0", None, 3, "mismatch"),
+    ],
+)
+def test_generic_version_file(tmp_path, heading, tag, code, state):
+    repo = make_repo(tmp_path / "repo", generic_files("1.4.0", heading, BULLET), tag=tag)
+    proc, data = report(repo)
+    assert proc.returncode == code
+    assert (data["language"], data["version_source"], data["state"]) == (
+        "generic",
+        "VERSION",
+        state,
+    )
+    assert data["version"] == "1.4.0"
+
+
+@pytest.mark.parametrize("content", ["1.4\n", "v1.4.0\n", "1.4.0-rc1\n"])
+def test_generic_malformed_version_is_input_error(tmp_path, content):
+    repo = make_repo(tmp_path / "repo", {"VERSION": content})
+    proc = run(repo)
+    assert proc.returncode == 2
+    assert proc.stdout == ""
+    assert "VERSION must hold exactly X.Y.Z" in proc.stderr
+
+
+def test_python_wins_over_version_file_unless_asked(tmp_path):
+    files = python_files("1.4.0", "1.4.0", BULLET)
+    files["VERSION"] = "2.0.0\n"
+    repo = make_repo(tmp_path / "repo", files)
+    assert report(repo)[1]["language"] == "python"
+    _, data = report(repo, "--language", "generic")
+    assert (data["language"], data["version"], data["state"]) == ("generic", "2.0.0", "mismatch")
+
+
+def test_unversioned_reports_bootstrap_and_evidence(tmp_path):
+    repo = make_repo(tmp_path / "repo", {"README.md": "# tools\n"})
+    git(repo, "remote", "add", "origin", "git@github.com:owner/tools.git")
+    commit(repo, "feat: add a tool")
+    commit(repo, "fix: repair a tool")
+    proc, data = report(repo)
+    assert proc.returncode == 0
+    assert (data["state"], data["language"], data["package"]) == ("unversioned", "generic", "tools")
+    assert data["version"] is None
+    assert data["forge"] == "github"
+    assert data["commits_since_tag"]["count"] == 3
+    assert data["commits_since_tag"]["feat"] == 1
+    assert (data["suggested_bump"], data["suggested_version"]) == ("initial", "0.1.0")
+    assert any("references/generic.md" in p for p in data["problems"])
+
+
+def test_unversioned_after_tag_bumps_from_tag(tmp_path):
+    repo = make_repo(tmp_path / "repo", {"README.md": "# tools\n"}, tag="v0.2.0")
+    commit(repo, "feat: add a tool")
+    _, data = report(repo)
+    assert data["state"] == "unversioned"
+    assert (data["suggested_bump"], data["suggested_version"]) == ("minor", "0.3.0")
+
+
+def test_shallow_clone_is_noted(tmp_path):
+    origin = make_repo(tmp_path / "origin", {"README.md": "# tools\n"})
+    commit(origin, "feat: add a tool")
+    clone = tmp_path / "clone"
+    git(tmp_path, "clone", "-q", "--depth", "1", origin.as_uri(), str(clone))
+    _, data = report(clone)
+    assert data["commits_since_tag"]["count"] == 1
+    assert any("shallow" in n for n in data["notes"])
+
+
 def test_mentions_none_found_is_empty(tmp_path):
     # The version appears only in the skipped manifest and changelog, so git grep's
     # hits are all filtered; a version absent everywhere makes git grep exit 1.

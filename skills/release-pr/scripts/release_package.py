@@ -1,7 +1,9 @@
-"""Detect the R or Python package a repository declares, for release_state.py.
+"""Detect the R, Python or generic project a repository declares, for release_state.py.
 
 `DESCRIPTION` makes an R package (changelog `NEWS.md`); `pyproject.toml` with a
-`[project]` table makes a Python package (changelog `CHANGELOG.md`).
+`[project]` table makes a Python package (changelog `CHANGELOG.md`); failing
+both, a root `VERSION` holding exactly `X.Y.Z` makes a generic project
+(changelog `CHANGELOG.md`), and no marker at all an unversioned one.
 """
 
 from __future__ import annotations
@@ -76,15 +78,38 @@ def read_pyproject(repo: Path) -> dict | None:
     }
 
 
-def detect(repo: Path, language: str | None) -> dict:
+def read_version_file(repo: Path, name: str) -> dict:
+    """Generic project from a root VERSION; without one, source None (unversioned)."""
+    path = repo / "VERSION"
+    version = None
+    if path.is_file():
+        version = path.read_text(encoding="utf-8", errors="replace").strip()
+        if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+            print(
+                f"error: VERSION must hold exactly X.Y.Z, found {version[:40]!r}", file=sys.stderr
+            )
+            sys.exit(2)
+    return {
+        "language": "generic",
+        "package": name,
+        "version": version,
+        "source": "VERSION" if version else None,
+        "changelog": "CHANGELOG.md",
+    }
+
+
+def detect(repo: Path, language: str | None, name: str) -> dict:
+    """The declared package; `name` names a generic project, which has no manifest."""
+    if language == "generic":
+        return read_version_file(repo, name)
     readers = {"r": read_description, "python": read_pyproject}
     if language:
         readers = {language: readers[language]}
     found = [p for p in (read(repo) for read in readers.values()) if p]
-    if not found:
+    if not found and language:
         print("error: no DESCRIPTION or pyproject.toml [project] found", file=sys.stderr)
         sys.exit(2)
     if len(found) > 1:
         print("error: both R and Python packages found; pass --language", file=sys.stderr)
         sys.exit(2)
-    return found[0]
+    return found[0] if found else read_version_file(repo, name)
