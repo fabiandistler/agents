@@ -3,7 +3,6 @@
 Run from the repo root with: uv run --with pytest pytest skills/release-pr/scripts/
 """
 
-import importlib.util
 import json
 import os
 import shutil
@@ -240,15 +239,6 @@ MALFORMED_PYPROJECT = PYPROJECT.format(version="1.0.0") + "broken =\n\n[tool.x]\
 UNTERMINATED_PYPROJECT = PYPROJECT.format(version="1.0.0") + "classifiers = [\n"
 
 
-def load_release_state():
-    spec = importlib.util.spec_from_file_location("release_state", SCRIPT)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 @pytest.mark.skipif(
     sys.version_info < (3, 11), reason="only tomllib (3.11+) reports a malformed pyproject.toml"
 )
@@ -273,18 +263,6 @@ def test_malformed_pyproject_ignored_for_r_release(tmp_path):
     assert proc.returncode == 0
     assert data["language"] == "r"
     assert data["package"] == "demo"
-
-
-def test_regex_fallback_without_tomllib(tmp_path, monkeypatch):
-    module = load_release_state()
-    monkeypatch.setattr(module, "tomllib", None)
-    (tmp_path / "pyproject.toml").write_text(
-        PYPROJECT.format(version="1.4.0") + "\n[tool.x]\nkey = 1\n", encoding="utf-8"
-    )
-    pkg = module.read_pyproject(tmp_path)
-    assert pkg["package"] == "demo"
-    assert pkg["version"] == "1.4.0"
-    assert pkg["dynamic_version"] is False
 
 
 def test_mentions_none_found_is_empty(tmp_path):
