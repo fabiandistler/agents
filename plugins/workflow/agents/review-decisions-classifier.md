@@ -108,10 +108,14 @@ undoing the choice after the merge, most expensive first:
 5. **Tests**: what is tested and how. A deleted test, a weakened assertion, a
    skipped or loosened check goes first in this group: it can make CI green by
    removing the check. Start its criterion with `deleted or weakened test:`.
-   Queue a Tests decision only for a test file or test the change adds,
-   changes or deletes. A change without tests is not a Tests decision: when
-   the issue or the conventions ask for tests, it is a Deviation; otherwise
-   leave it to the reviewer.
+   Queue a Tests decision for a test file or test the change adds, changes
+   or deletes, and for a change without tests when a convention, cited as
+   `<file:line>`, requires tests for the kind of file the change touches
+   (criterion `no tests, required by <file:line>`, `Location: -`). For a
+   split diff, queue that one only in batch 1 and only when `batches.json`
+   lists no test file in any batch. When the issue asks for tests that the
+   change lacks, it is a Deviation. Otherwise leave a missing test to the
+   reviewer.
 
 When a decision fits two categories, take the earlier one. Within a category,
 put first the decision the later ones build on.

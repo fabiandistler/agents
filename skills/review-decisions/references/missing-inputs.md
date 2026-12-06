@@ -1,8 +1,10 @@
 # Missing inputs
 
-Read this when `inputs.json` lists inputs under `unchecked`, or when its
-`merge_status` is `conflicts` or `unknown`. With every input read and a
-`clean` merge status, nothing here applies.
+Read this right after gathering, before you split the diff, when
+`inputs.json` lists inputs under `unchecked` or its `merge_status` is
+`conflicts` or `unknown`. The fallback must finish before the classifier
+runs, so the classifier sees an issue the reviewer supplies. With every input
+read and a `clean` merge status, nothing here applies.
 
 ## Fallback
 
@@ -25,8 +27,8 @@ For any input still unchecked:
 
 Before the first card, list each input that stays unchecked, the reason and
 what the review could not check. Record the same lines in the protocol header.
-Use the no-issue rule under [Queue](../SKILL.md#queue). Without CI, no change is marked as proven
-by green CI.
+Use the no-issue rule under [Queue](../SKILL.md#queue). Without CI, no change
+is marked as proven by green CI.
 
 When the manifest's `merge_status` is `conflicts` or `unknown`, say so in the
 same place before the first card: the PR conflicts with its target branch, or

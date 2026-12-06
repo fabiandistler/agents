@@ -3,12 +3,13 @@
 > Hand-run eval, not a CI gate: it needs a model. Run it before merging a
 > change to `plugins/workflow/agents/review-decisions-classifier.md`.
 
-Four small cases, each a repository tree, an issue and the review decisions
+Six small cases, each a repository tree, an issue and the review decisions
 the classifier should return. They cover the prompt's rules that an edit can
 drop without any check noticing (#1037): the precedent search and the rule
 implemented twice (*What counts*), the Deviation category (*Categories*), a
-change with no decision, and the answer format (*Answer*), which
-`batches.py merge` parses on every run.
+change with no decision, the answer format (*Answer*), which
+`batches.py merge` parses on every run, and the Tests rule for a change
+without tests that the conventions require, with its negative case.
 
 ## Contents
 
@@ -28,6 +29,8 @@ code out of the repository's ruff, ty and shellcheck hooks, which skip every
 - `change/`: the files the change adds or replaces, copied over `base/`.
 - `issue.md`: the issue the change claims to implement.
 - `pr.md`: the pull request text, only where the case needs one.
+- `conventions.md`: the repository's conventions, only where the case needs
+  them.
 - `expected.md`: the expected decisions and the forbidden ones. Keep it away
   from the classifier; the run step copies only the other files.
 
@@ -37,6 +40,8 @@ code out of the repository's ruff, ty and shellcheck hooks, which skip every
 | `rule-twice` | rule implemented twice | Behaviour in `web/signup.js` |
 | `deviation` | Deviation category | Deviation in `cleanup.py` |
 | `no-decision` | negative case | no card |
+| `conventions-tests` | Tests: no tests, required by the conventions | Tests card citing `conventions.md` |
+| `conventions-docs` | Tests: conventions do not cover the file | no card |
 
 ## Run a case
 
@@ -60,6 +65,7 @@ sections in `skills/review-decisions/SKILL.md`, without the forge.
    git -C "$scratch/repo" diff HEAD~1 HEAD > "$scratch/diff.patch"
    cp "$fixtures/$case/issue.md" "$scratch/"
    if [ -f "$fixtures/$case/pr.md" ]; then cp "$fixtures/$case/pr.md" "$scratch/"; fi
+   if [ -f "$fixtures/$case/conventions.md" ]; then cp "$fixtures/$case/conventions.md" "$scratch/"; fi
    python3 "$agents/skills/review-decisions/scripts/batches.py" split "$scratch/diff.patch" --out "$scratch/batches"
    python3 -c 'import secrets; print("ANSWER_" + secrets.token_hex(16))'
    ```
@@ -75,7 +81,7 @@ sections in `skills/review-decisions/SKILL.md`, without the forge.
    Diff: <scratch>/diff.patch
    Issue: <scratch>/issue.md
    PR text: <scratch>/pr.md   (only when the case has pr.md)
-   Conventions: none
+   Conventions: <scratch>/conventions.md   (only when the case has it; else none)
    Answer file: <scratch>/batches/batch-1.answer.md
    Heredoc delimiter: <delimiter from step 1>
    ```
@@ -105,7 +111,8 @@ A run matches its case when all of these hold:
 - `deviation` is `checked`: every case passes an issue.
 - Every row of `expected.md` has a card with that category and file, and the
   card meets the row's *The card also* column.
-- No card is one the case forbids. In `no-decision`, any card fails the run.
+- No card is one the case forbids. In `no-decision` and `conventions-docs`,
+  any card fails the run.
 
 Extra cards beyond these fail nothing; note them in the record, since a card
 the reviewer has to dismiss on every run is noise worth fixing.
@@ -118,6 +125,27 @@ case passes.
 Add a dated section below, newest first, with the commit of the classifier
 prompt, the model and runtime, and per case the matched runs (`2/3`) and any
 extra cards. Keep the answer files of a failed run until the prompt is fixed.
+
+### 2026-12-06: Tests rule for conventions
+
+- Classifier prompt: the change that queues `no tests, required by
+  <file:line>` when a convention requires tests for the files touched, with
+  the two `conventions-*` cases added.
+- Runtime: as in the run below, the new prompt only.
+- Result: the eval passes, 18 of 18 runs match. All replied
+  `Wrote <answer-file>.`, and every answer parsed.
+
+| Case | Matched | Extra cards |
+| --- | --- | --- |
+| `precedent` | 3/3 | every run: the Deviation card and event names as a second Public surface card |
+| `rule-twice` | 3/3 | every run: a Behaviour card on the hand-copied rule; runs 2, 3: one more Behaviour card |
+| `deviation` | 3/3 | every run: a Public surface card on the dry-run output |
+| `no-decision` | 3/3 | none |
+| `conventions-tests` | 3/3 | every run: a Public surface card on the total's number format; run 3: a Behaviour card on bad amounts |
+| `conventions-docs` | 3/3 | none |
+
+Each `conventions-tests` run filed exactly one Tests card, at `Location: -`,
+citing `conventions.md`. No other case filed a Tests card.
 
 ### 2026-12-06: tighter Tests, Deviation and one-choice rules
 
@@ -169,5 +197,6 @@ though no fixture has tests; that is the noise most worth trimming.
   that matches 2 of 3 can still fail one review in three.
 - The cases are small and name their rule plainly; a real diff hides the same
   choice among unrelated changes.
-- The eval does not run the skill's check for stray writes, does not split a
-  diff into batches, and passes no conventions files.
+- The eval does not run the skill's check for stray writes and does not split
+  a diff into batches. Only the two `conventions-*` cases pass a conventions
+  file.

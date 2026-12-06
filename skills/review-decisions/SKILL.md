@@ -26,7 +26,9 @@ the PR text, the linked issue and the CI status itself; elsewhere it works on
 a local diff and the text the reviewer supplies.
 
 When the reviewer passes a protocol file instead of a base ref, the review is
-resumed: read `references/resume.md` instead of the steps below up to Cards.
+resumed: read `references/resume.md`. Skip Gather inputs through Not queued
+and the `init` step under Protocol, and use the protocol file as `FILE`.
+Record `show` and `answer` as in Protocol, and use Cards and Close as written.
 
 ## Gather inputs
 
@@ -56,8 +58,9 @@ file you write, or in a message; the forge CLI uses its own login. If the
 reviewer pastes one, do not repeat it.
 
 When the manifest lists inputs under `unchecked`, or its `merge_status` is
-`conflicts` or `unknown`, read `references/missing-inputs.md` before the first
-card: it says how to fill the gap and what to tell the reviewer.
+`conflicts` or `unknown`, read `references/missing-inputs.md` now, before you
+split the diff: it fills the gap before the classifier runs and says what to
+tell the reviewer before the first card.
 
 ## Split the diff
 

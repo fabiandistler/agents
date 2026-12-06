@@ -11,9 +11,11 @@ resume <protocol-file>`: its JSON names the first card without an answer
 
 - `closed` is true: use the preview and publication steps under
   [Close](../SKILL.md#close), with a fresh preview in this session.
-- Otherwise: continue at `next` with the cards as the protocol holds them.
+- Otherwise: continue at `next` with the cards as the protocol holds them,
+  recording each `show` and `answer` as in [Protocol](../SKILL.md#protocol).
 
-Exit 3 means the file is not a protocol this skill wrote; say so and stop.
+`resume` exits 3: the file is not a protocol this skill wrote; say so and
+stop.
 
 ## Older protocols
 
