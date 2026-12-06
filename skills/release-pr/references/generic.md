@@ -21,6 +21,9 @@ packages keep the per-PR bump of the version model.
 - Its evidence is everything since the last tag: the script's commit counts
   and the PRs merged since then (`git log --merges --oneline <tag>..HEAD`).
   The section has one bullet per user-visible change, not one per PR.
+- Its commit uses the repository's convention: where a commit-msg hook or a
+  CI check enforces Conventional Commits, the subject is
+  `chore(release): X.Y.Z`, not the default `Increment version number to X.Y.Z`.
 - After it merges, the `tag` procedure runs as for any release.
 
 ## Set the version
