@@ -6,7 +6,7 @@ disable-model-invocation: true
 environments: coding
 compatibility: Requires git plus the forge's CLI — `gh` or the GitHub MCP tools (GitHub), `az` with the azure-devops extension (Azure Repos), or `glab` (GitLab); other hosts fall back to git only. R packages need Rscript with usethis and devtools; Python packages need uv. `scripts/release_state.py` is stdlib-only (tomllib on Python 3.11+, regex fallback below).
 argument-hint: "[major | minor | patch | X.Y.Z | tag]"
-description: "Turns the current branch into a release PR for an R or Python package (confirmed version bump, NEWS.md/CHANGELOG.md, checks, PR body), then tags and publishes the release. Use when a branch is ready to release or a release PR just merged (tag mode)."
+description: "Turns the current branch into a release PR for an R or Python package or any repo (confirmed version bump, changelog, checks, PR body), then tags and publishes the release. Use when a branch is ready to release or a release PR just merged (tag mode)."
 metadata:
   version: "1.2"
   opencode/slash: "true"
@@ -31,10 +31,14 @@ writes its entries under exactly that heading. Nothing runs ahead: no `.9000`
 development suffix on the default branch, no empty next-version heading opened "for the next
 PR". So on the default branch:
 
-- `DESCRIPTION` / `pyproject.toml` version == the top heading of `NEWS.md` /
-  `CHANGELOG.md`, and that heading has entries.
+- `DESCRIPTION` / `pyproject.toml` / `VERSION` version == the top heading of
+  `NEWS.md` / `CHANGELOG.md`, and that heading has entries.
 - A tag `<tag_prefix>X.Y.Z` points at a commit whose declared version is `X.Y.Z`.
 - Every merge of a release PR is followed by exactly one `tag` run.
+
+A generic repository batches instead: ordinary PRs leave `VERSION` and
+`CHANGELOG.md` alone, and a periodic release PR collects everything since the
+last tag (`references/generic.md`). The three rules above hold for it too.
 
 Never move or delete a tag, force-push, or release a tagged version again.
 
@@ -58,8 +62,9 @@ python3 scripts/release_state.py --repo <package-root>  # from the skill directo
 Run `scripts/release_state.py --help` for the script's options.
 
 The script prints JSON to stdout. It detects the language (`DESCRIPTION` → R, `pyproject.toml` →
-Python), reports the declared version, the top changelog heading and whether it
-has entries, the last version tag, a bump suggestion from the commits since
+Python, else a root `VERSION` holding `X.Y.Z` → generic), reports the declared
+version, the top changelog heading and whether it has entries, the last
+version tag, a bump suggestion from the commits since
 that tag (and, for R, exports removed from `NAMESPACE`), places outside the
 changelog that mention the current version, the `forge` hosting the remote
 (`github`, `azure`, `gitlab`, `unknown`, `none`), and a `state`:
@@ -71,12 +76,15 @@ changelog that mention the current version, the `forge` hosting the remote
 | `open-heading` | adopt the empty heading and reset the version only if the evidence calls for a larger bump |
 | `consistent` | this branch already bumped and wrote entries: verify only |
 | `mismatch` | version and heading disagree, or no changelog: fix first |
+| `unversioned` | none of the three markers: this PR creates `VERSION` and `CHANGELOG.md`, a first release |
 
 Only `mismatch` exits non-zero (3), with the reason in `problems`: it stops the
-run. `open-heading` exits 0 and lists the empty heading in `problems`.
-Read `references/r.md` for R versioning, NEWS and checks, or
-`references/python.md` for uv, CHANGELOG and checks. For a forge other than
-`github`, read `references/forges.md` for PR, CI and release commands.
+run. `open-heading` and `unversioned` exit 0 and say what to fill or create in
+`problems`. Read `references/r.md` for R versioning, NEWS and checks,
+`references/python.md` for uv, CHANGELOG and checks, or `references/generic.md`
+for `VERSION`, the release cadence, the first version and the repository's own
+gate. For a forge other than `github`, read `references/forges.md` for PR, CI
+and release commands.
 
 ### 1 Derive the bump
 
@@ -92,8 +100,9 @@ Three sources, in this order of authority:
 3. **Removed exports** (R, from `NAMESPACE`) → breaking.
 
 Below 1.0.0 a breaking change bumps minor. An explicit `X.Y.Z` takes
-precedence. If the requested bump or version falls below what the evidence
-supports, stop, explain why, and ask which version to use.
+precedence. For `unversioned`, propose the first version per
+`references/generic.md`. If the requested bump or version falls below what the
+evidence supports, stop, explain why, and ask which version to use.
 
 Show the evidence in three lines, the proposed version, and the last tag.
 Wait for an explicit yes before writing the version.
@@ -101,7 +110,8 @@ Wait for an explicit yes before writing the version.
 ### 2 Set the version
 
 Use the version tool from the language reference. For R, use
-`usethis::use_version()` for a bump. For Python, use `uv version`. Follow
+`usethis::use_version()` for a bump. For Python, use `uv version`. For a
+generic repo, write `VERSION`. Follow
 the language reference for an explicit R version or a dynamic Python version.
 The tools keep package metadata and the lockfile in step where applicable.
 Set the version before writing the changelog entries so the default branch
@@ -144,7 +154,7 @@ List the checks you could not run, such as the CI-only OS matrix.
 
 Commit the version bump and the changelog together, separate from the
 feature commits, as `Increment version number to X.Y.Z` (usethis's own
-message; used for Python too so both languages read the same in `git log`).
+message; used for Python and generic repos too so all read the same in `git log`).
 
 Get explicit confirmation, push the branch, and find its open PR. Prepare
 the body to update it or open a new PR titled `<package> X.Y.Z`. Get separate
@@ -184,8 +194,9 @@ Then stop. Merging is the user's decision.
 ## Procedure: tag
 
 Run on the default branch after the release PR merges. Read
-`references/r.md` for the CRAN and r-universe cases, or
-`references/python.md` for Python prereleases and PyPI. For a forge other
+`references/r.md` for the CRAN and r-universe cases,
+`references/python.md` for Python prereleases and PyPI, or
+`references/generic.md` for a generic repo's dependents. For a forge other
 than GitHub, read `references/forges.md` for CI and release commands.
 
 The commands use placeholders: `<default-branch>` from step 0, `<tag>` for

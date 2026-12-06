@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report the release state of an R or Python package as JSON.
+"""Report the release state of an R, Python or generic project as JSON.
 
 Answers the questions a release needs answered before anything is edited:
 which version the package declares, which version the top changelog heading
@@ -9,7 +9,9 @@ version string appears in tracked files, and which forge hosts the remote
 (github, gitlab, azure, or unknown) so the caller picks the right CLI.
 
 The package is detected from `DESCRIPTION` (R, changelog `NEWS.md`) or
-`pyproject.toml` with a `[project]` table (Python, changelog `CHANGELOG.md`).
+`pyproject.toml` with a `[project]` table (Python, changelog `CHANGELOG.md`);
+failing both, from a root `VERSION` file holding exactly `X.Y.Z` (generic,
+changelog `CHANGELOG.md`, named after the remote's repository).
 R versions are compared on their leading numeric components; a fourth component
 of 9000 or more (R) or a `(development version)` / `[Unreleased]` heading marks
 a development state. Python versions follow PEP 440 (release, pre, dev, post);
@@ -26,11 +28,14 @@ STATE is one of:
   development   a dev suffix or an Unreleased/development heading: the
                 release step replaces it with the concrete version.
   mismatch      version and top heading disagree, or no changelog exists.
+  unversioned   none of the three markers: the release creates VERSION and
+                CHANGELOG.md; the first version is 0.1.0 or bumps the last tag.
 
-Exit codes: 0 state is consistent, released, development or open-heading (an
-open heading is adopted, not fixed, so it must not stop a caller); 1 usage
-error; 2 not an R or Python package (or ambiguous without --language, or a
-malformed pyproject.toml); 3 state is mismatch, details in the JSON; 4 git
+Exit codes: 0 state is consistent, released, development, open-heading or
+unversioned (an open heading is adopted and a missing VERSION is created, not
+fixed, so neither must stop a caller); 1 usage error; 2 the requested language
+is missing, R and Python are ambiguous without --language, or pyproject.toml or
+VERSION is malformed; 3 state is mismatch, details in the JSON; 4 git
 unavailable or no commits.
 """
 
@@ -211,25 +216,33 @@ def version_mentions(repo: Path, version: str | None, skip: set[str]) -> tuple[l
     return hits[:MAX_MENTIONS], truncated
 
 
+def remote_url(repo: Path, remote: str) -> str:
+    """The remote's URL, or "" without one; callers never echo it (it may carry a token)."""
+    return subprocess.run(  # noqa: S603 -- read-only Git argv; no shell.
+        [  # noqa: S607 -- Git intentionally resolves from PATH.
+            "git",
+            "-C",
+            str(repo),
+            "remote",
+            "get-url",
+            remote,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+
+
+def remote_name(repo: Path, remote: str) -> str:
+    """The URL's last path segment without `.git`, else the directory name."""
+    url = remote_url(repo, remote).rstrip("/")
+    name = re.split(r"[/:]", url)[-1].removesuffix(".git") if url else ""
+    return name or repo.name
+
+
 def forge(repo: Path, remote: str) -> str:
-    """Classify the remote's host; never echo the URL (it may carry a token)."""
-    url = (
-        subprocess.run(  # noqa: S603 -- read-only Git argv; no shell.
-            [  # noqa: S607 -- Git intentionally resolves from PATH.
-                "git",
-                "-C",
-                str(repo),
-                "remote",
-                "get-url",
-                remote,
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        .stdout.strip()
-        .lower()
-    )
+    """Classify the remote's host."""
+    url = remote_url(repo, remote).lower()
     if not url:
         return "none"
     if "github" in url:
@@ -243,23 +256,50 @@ def forge(repo: Path, remote: str) -> str:
     return "unknown"
 
 
+def shallow_notes(repo: Path) -> list[str]:
+    if git(repo, "rev-parse", "--is-shallow-repository").strip() != "true":
+        return []
+    return ["shallow clone: commits_since_tag counts only the fetched history"]
+
+
+def missing_marker(pkg: dict) -> tuple[str, str]:
+    """The state and problem when the version source or the changelog is missing."""
+    if pkg["source"] is None:
+        return "unversioned", (
+            "no DESCRIPTION, pyproject.toml [project] or VERSION found: "
+            "create VERSION and CHANGELOG.md per references/generic.md"
+        )
+    return "mismatch", f"{pkg['changelog']} not found"
+
+
+def next_version(
+    state: str, base: tuple[int, ...], which: str | None
+) -> tuple[str | None, str | None]:
+    """The bump and version to suggest; a first release without a tag starts at 0.1.0."""
+    if state == "unversioned" and not base:
+        return "initial", "0.1.0"
+    return which, (bump(base, which) if which else None)
+
+
 # --- main --------------------------------------------------------------------
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="release_state.py",
-        description="Report the release state of an R or Python package as JSON.",
+        description="Report the release state of an R, Python or generic project as JSON.",
         epilog=(
             "examples:\n"
             "  release_state.py\n"
             "  release_state.py --repo ~/pkg --section 1.2.0 > notes.md\n"
-            "exit: 0 ok | 1 usage | 2 not a package | 3 mismatch | 4 git"
+            "exit: 0 ok | 1 usage | 2 no or bad package marker | 3 mismatch | 4 git"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--repo", default=".", help="package root (default: cwd)")
-    parser.add_argument("--language", choices=["r", "python"], help="pick when both exist")
+    parser.add_argument(
+        "--language", choices=["r", "python", "generic"], help="pick when several exist"
+    )
     parser.add_argument(
         "--section", metavar="VERSION", help="print that changelog section as Markdown and exit"
     )
@@ -272,7 +312,7 @@ def main() -> None:
         usage_error(f"not a directory: {repo}")
     git(repo, "rev-parse", "--verify", "HEAD")
 
-    pkg = detect(repo, args.language)
+    pkg = detect(repo, args.language, remote_name(repo, args.remote))
     language, package, version = pkg["language"], pkg["package"], pkg["version"]
 
     if args.section:
@@ -294,7 +334,7 @@ def main() -> None:
     )
 
     problems: list[str] = []
-    notes: list[str] = []
+    notes = shallow_notes(repo)
     dynamic = bool(pkg.get("dynamic_version"))
     if dynamic:
         problems.append(
@@ -306,9 +346,9 @@ def main() -> None:
     dev = is_dev_version(language, version) or bool(
         changelog and changelog.get("development_heading")
     )
-    if changelog is None:
-        problems.append(f"{pkg['changelog']} not found")
-        state = "mismatch"
+    if changelog is None or pkg["source"] is None:
+        state, problem = missing_marker(pkg)
+        problems.append(problem)
     elif dev:
         state = "development"
     elif changelog["version"] is None or (
@@ -334,7 +374,7 @@ def main() -> None:
     else:
         state = "consistent"
 
-    base = numeric(version)
+    base = numeric(version or tag_version)
     if counts["breaking"] or exports_gone:
         which = "minor" if base and base[0] == 0 else "major"
     elif counts["feat"]:
@@ -345,7 +385,7 @@ def main() -> None:
         which = None
     if state == "development" and which is None:
         which = "patch"
-    suggested = bump(base, which) if which else None
+    which, suggested = next_version(state, base, which)
     if state in ("consistent", "open-heading") and which and numeric(suggested) <= base:
         suggested = version
     if has_prerelease(language, version):

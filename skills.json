@@ -274,7 +274,7 @@
     },
     {
       "name": "release-pr",
-      "summary": "Turns the current branch into a release PR for an R or Python package (confirmed version bump, NEWS.md/CHANGELOG.md, checks, PR body), then tags and publishes the release.",
+      "summary": "Turns the current branch into a release PR for an R or Python package or any repo (confirmed version bump, changelog, checks, PR body), then tags and publishes the release.",
       "category": "workflow",
       "path": "skills/release-pr/SKILL.md",
       "activation": "command",
