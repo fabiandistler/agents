@@ -148,6 +148,15 @@ REWORK_HANDOFF = MarkerKind(
     fields={"head": _head},
     parsers={"head": str},
 )
+# `<!-- rework-queued head:<head> -->`: a capacity stop queued this head's review (ADR-0031);
+# Rework's next job edits the marker away when it dispatches the run.
+REWORK_QUEUED = MarkerKind(
+    name="rework queued",
+    template="<!-- rework-queued head:{head} -->",
+    pattern=re.compile(rf"<!-- rework-queued head:(?P<head>{_HEAD}) -->"),
+    fields={"head": _head},
+    parsers={"head": str},
+)
 # `<!-- pr-review-bot -->`: the review's sticky comment, edited in place by `publish`.
 REVIEW_STICKY = MarkerKind(
     name="review sticky comment",

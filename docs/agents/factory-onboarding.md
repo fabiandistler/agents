@@ -278,7 +278,7 @@ jobs:
   rework:
     permissions:
       contents: read
-      actions: read
+      actions: write
       pull-requests: write
       issues: write
       id-token: write

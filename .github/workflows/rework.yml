@@ -34,10 +34,10 @@ jobs:
   rework:
     # These cap the called jobs' permissions: the gate asks for contents,
     # actions, pull-requests and issues, the model job for contents and
-    # id-token.
+    # id-token, the next job for actions: write to dispatch this file.
     permissions:
       contents: read
-      actions: read
+      actions: write
       pull-requests: write
       issues: write
       id-token: write

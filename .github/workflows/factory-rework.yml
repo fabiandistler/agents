@@ -15,7 +15,9 @@
 # review run's artifacts by run id, re-checks the live pull request and its
 # issue, if any (scripts/rework_policy.py), posts the round marker that counts the
 # rounds, or hands off, or stops without a write. rework runs only after a
-# `proceed`. Like factory-implementer.yml, it holds the Claude GitHub App token:
+# `proceed`; a gate stopped by another working rework run queues the review,
+# and next, after every gate, starts the oldest one once none works (ADR-0031).
+# Like factory-implementer.yml, rework holds the Claude GitHub App token:
 # only its push starts the target's checks and PR review, which a GITHUB_TOKEN
 # push would not. The jobs API lists the jobs as `<caller job> / gate` and
 # `<caller job> / rework`, which the capacity check in scripts/rework_gate.py
@@ -299,8 +301,9 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The review run this one follows is often started by the App's own
           # push. The action stops runs by bot actors unless listed here
-          # (src/github/validation/actor.ts); only the App itself is listed.
-          allowed_bots: claude
+          # (src/github/validation/actor.ts): the App, and github-actions for
+          # the next job's GITHUB_TOKEN dispatch, whose number the gate re-checks.
+          allowed_bots: claude,github-actions
           # No github_token input: the action uses the Claude GitHub App token,
           # whose pushes start the checks and the PR review.
           claude_args: >-
@@ -340,3 +343,43 @@ jobs:
             --summary "$RUNNER_TEMP/run-summary.md" \
             --execution-file "$EXECUTION_FILE" \
             --output "$GITHUB_STEP_SUMMARY"
+
+  next:
+    # Model-free, after every gate that ran: the capacity check does not match
+    # `<caller job> / next`. A GITHUB_TOKEN workflow_dispatch starts a run (#858).
+    needs: [gate, rework]
+    if: always() && needs.gate.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # actions: write lists runs and dispatches; pull-requests: write edits the queue comment.
+    permissions:
+      actions: write
+      pull-requests: write
+    steps:
+      - name: Fetch the factory scripts
+        id: factory
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          FACTORY_REPOSITORY: ${{ job.workflow_repository }}
+          FACTORY_SHA: ${{ job.workflow_sha }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/factory"
+          git init --quiet "$dir"
+          git -C "$dir" fetch --quiet --depth 1 --no-tags \
+            "$SERVER_URL/$FACTORY_REPOSITORY" "$FACTORY_SHA"
+          git -C "$dir" checkout --quiet --detach FETCH_HEAD
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Start the next queued rework
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          python3 "$FACTORY_DIR/scripts/rework_gate.py" next --repo "$GITHUB_REPOSITORY" \
+            --ref "$DEFAULT_BRANCH" --write

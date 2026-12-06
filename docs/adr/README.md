@@ -40,6 +40,7 @@ governs; the replacement ADR or current record is named).
 | [0028](0028-triage-ready-for-human-only-when-binding.md) | Accepted (2026-12-05) | Triage recommends `ready-for-human` only for access, manual testing, another repository or a step the implementer may not take; an expensive open decision is `needs-info`, a reversible one `ready-for-agent`. Partly supersedes 0021. |
 | [0029](0029-review-retry-after-usage-limit.md) | Accepted (2026-12-05) | A review that a usage limit (HTTP 429) left unavailable names the limit and its reset; an hourly sweep re-runs it once per head after the reset by `workflow_dispatch`, at most 3 per sweep. Rework does not follow the retry. |
 | [0030](0030-consolidation-task.md) | Accepted (2026-12-05) | A weekly Consolidation run shortens and corrects one instruction file per run, each change citing one piece of evidence; its pull request never auto-merges. Narrows 0025. |
+| [0031](0031-rework-queue.md) | Accepted (2026-12-06) | A review the Rework lock stopped is queued on its pull request; the next rework run's model-free `next` job dispatches it once no rework run works. Partly supersedes 0015 and 0026. |
 
 ## Supersession
 
@@ -67,6 +68,8 @@ governs; the replacement ADR or current record is named).
 - **0015 ↔ 0026:** 0026 supersedes 0015's scope (`agent/issue-<n>` by
   `claude[bot]`): any same-repository `agent/` branch gets Rework, without an
   issue unless it is `agent/issue-<n>`. The rest of 0015 stands.
+- **0015, 0026 ↔ 0031:** a capacity stop now queues the review, and a later
+  run's `next` job starts it; no manual run is needed. The rest stands.
 - **0008:** the A/B gate passed. The runs and their verdict are in
   [`docs/evals/improve-codebase-ab.md`](../evals/improve-codebase-ab.md).
 - **0010:** amended for the `secret-guard` plugin, which follows the same

@@ -19,6 +19,7 @@ import factory_handoff
 import pytest
 import rework_gate
 import yaml
+from agent_run_capacity import is_job
 from agent_run_workflow_testkit import step_path
 from pr_github_client import GitHubClient
 from rework_testkit import (
@@ -91,6 +92,8 @@ def test_permissions_are_empty_by_default_and_narrow_in_each_job():
         "issues": "write",
     }
     assert _job("rework")["permissions"] == {"contents": "read", "id-token": "write"}
+    # Lists the rework runs, dispatches the caller, edits the queue comment.
+    assert _job("next")["permissions"] == {"actions": "write", "pull-requests": "write"}
 
 
 def _gate_write_paths(tmp_path: Path, comments: list[dict]) -> set[str]:
@@ -128,9 +131,22 @@ def test_job_names_match_the_capacity_check():
     # by their composed names, `<caller job> / gate` (agent_run_capacity.is_job).
     jobs = _workflow()["jobs"]
     assert CALLER.name == rework_gate.REWORK_WORKFLOW
-    assert set(jobs) == {rework_gate.GATE_JOB, rework_gate.REWORK_JOB}
+    working = (rework_gate.GATE_JOB, rework_gate.REWORK_JOB)
+    assert set(jobs) == {*working, rework_gate.NEXT_JOB}
     for job in jobs.values():
         assert "name" not in job and "matrix" not in job.get("strategy", {})
+    # The next job runs once its run no longer counts as working.
+    assert not any(is_job(f"rework / {rework_gate.NEXT_JOB}", job) for job in working)
+
+
+def test_every_gate_that_ran_ends_in_the_next_job():
+    job = _job(rework_gate.NEXT_JOB)
+    assert job["needs"] == [rework_gate.GATE_JOB, rework_gate.REWORK_JOB]
+    assert job["if"] == "always() && needs.gate.result != 'skipped'"
+    (step,) = [s for s in job["steps"] if "rework_gate.py" in s.get("run", "")]
+    assert '"$FACTORY_DIR/scripts/rework_gate.py" next' in step["run"]
+    assert '--ref "$DEFAULT_BRANCH" --write' in step["run"]
+    assert step["env"]["DEFAULT_BRANCH"] == "${{ github.event.repository.default_branch }}"
 
 
 def test_every_action_is_sha_pinned():
@@ -179,12 +195,13 @@ def test_findings_reach_the_model_as_a_file_artifact():
     assert "finding" not in "".join(EXPRESSION.findall(prompt)), "findings never enter the prompt"
 
 
-def test_action_uses_the_app_token_and_allows_only_the_app_bot():
+def test_action_uses_the_app_token_and_allows_the_app_and_the_queues_dispatch():
     inputs = _model_step()["with"]
     assert "github_token" not in inputs
     secret_ref = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"  # noqa: S105 -- a reference, not a value.
     assert inputs["claude_code_oauth_token"] == secret_ref
-    assert inputs["allowed_bots"] == "claude"
+    # A run the next job dispatched with GITHUB_TOKEN has the actor github-actions[bot].
+    assert inputs["allowed_bots"] == "claude,github-actions"
     assert "--model ${{ steps.setup.outputs.model }}" in inputs["claude_args"]
     assert "inputs." not in inputs["claude_args"]
 
@@ -268,7 +285,7 @@ def _fetch_lines(run: str) -> list[str]:
     ]
 
 
-def test_both_jobs_fetch_the_factory_as_the_pr_review_does():
+def test_every_job_fetches_the_factory_as_the_pr_review_does():
     """One mechanism for every factory task (ADR-0018): same env, same git commands."""
     review = _workflow(WORKFLOWS / "factory-pr-review.yml")
     (reference, *_) = [
@@ -277,7 +294,7 @@ def test_both_jobs_fetch_the_factory_as_the_pr_review_does():
         for step in job.get("steps", [])
         if step.get("name") == "Fetch the factory scripts"
     ]
-    for name in (rework_gate.GATE_JOB, rework_gate.REWORK_JOB):
+    for name in (rework_gate.GATE_JOB, rework_gate.REWORK_JOB, rework_gate.NEXT_JOB):
         (fetch,) = [step for step in _job(name)["steps"] if step.get("id") == "factory"]
         assert fetch["name"] == "Fetch the factory scripts"
         assert fetch["env"] == reference["env"], "no token reaches the fetch"

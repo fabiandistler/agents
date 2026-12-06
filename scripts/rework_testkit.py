@@ -30,6 +30,7 @@ BOT = WORKFLOW_BOT_LOGIN
 PR_COMMENTS = f"/repos/{REPO}/issues/{PR}/comments"
 ISSUE_PATH = f"/repos/{REPO}/issues/{ISSUE}"
 REWORK_RUNS = f"/repos/{REPO}/actions/workflows/rework.yml/runs"
+REWORK_DISPATCH = f"/repos/{REPO}/actions/workflows/rework.yml/dispatches"
 
 
 def finding(message: str = "Missing test") -> dict:
@@ -143,6 +144,7 @@ class FakeGitHub:
     run_artifacts: dict[int, list[str]] = field(default_factory=dict)
     missing_label: bool = False
     failing_label_add: bool = False
+    failing_dispatch: bool = False
     # When set, the total_count the Rework run and job listings report.
     listed_total: int | None = None
     writes: list[tuple[str, str, dict | None]] = field(default_factory=list)
@@ -153,14 +155,18 @@ class FakeGitHub:
     ) -> pr_github_client.Response:
         params = params or {}
         self.reads.append(path)
-        if path == f"/repos/{REPO}/actions/runs/{REVIEW_RUN}":
-            return json_response(self.run)
-        if path == f"/repos/{REPO}/pulls/{PR}":
-            return json_response(self.pull)
-        if path == ISSUE_PATH:
-            return json_response(self.issue)
-        if path == PR_COMMENTS:
-            return json_response(self.comments if params.get("page") == 1 else [])
+        single = {
+            f"/repos/{REPO}/actions/runs/{REVIEW_RUN}": self.run,
+            f"/repos/{REPO}/pulls/{PR}": self.pull,
+            ISSUE_PATH: self.issue,
+        }
+        if path in single:
+            return json_response(single[path])
+        # Lists read page by page; the open pull requests are this one while it is open.
+        listed = self.pull["state"] == params.get("state")
+        lists = {PR_COMMENTS: self.comments, f"/repos/{REPO}/pulls": [self.pull] if listed else []}
+        if path in lists:
+            return json_response(lists[path] if params.get("page") == 1 else [])
         if path == REWORK_RUNS:
             runs = [{"id": run_id} for run_id in self.jobs]
             total = len(runs) if self.listed_total is None else self.listed_total
@@ -190,13 +196,23 @@ class FakeGitHub:
         self.writes.append(("POST", path, payload))
         if self.failing_label_add and path == f"{ISSUE_PATH}/labels":
             raise pr_github_client.FetchError(f"GitHub API returned 502 for {path}", status=502)
+        if self.failing_dispatch and path == REWORK_DISPATCH:
+            raise pr_github_client.FetchError(f"GitHub API returned 422 for {path}", status=422)
         if path == PR_COMMENTS and payload is not None:
             # A posted comment is seen by the next run, as on GitHub.
-            self.comments.append({"id": 9, "body": payload["body"], "user": {"login": BOT}})
+            entry = {
+                "id": 100 + len(self.comments),
+                "body": payload["body"],
+                "user": {"login": BOT},
+            }
+            self.comments.append(entry)
         return json_response({})
 
     def patch(self, path: str, payload: dict | None = None) -> pr_github_client.Response:
         self.writes.append(("PATCH", path, payload))
+        for entry in self.comments:
+            if payload is not None and path == f"/repos/{REPO}/issues/comments/{entry['id']}":
+                entry["body"] = payload["body"]
         return json_response({})
 
     def delete(self, path: str, payload: dict | None = None) -> pr_github_client.Response:

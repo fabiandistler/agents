@@ -16,10 +16,12 @@ from rework_testkit import (
     ISSUE_PATH,
     OTHER_HEAD,
     OWN_RUN,
+    PERSON,
     PR,
     PR_COMMENTS,
     REPO,
     REVIEW_RUN,
+    REWORK_DISPATCH,
     SLUG_BRANCH,
     THIRD_HEAD,
     FakeGitHub,
@@ -109,28 +111,96 @@ def test_a_verdict_without_findings_posts_no_marker(tmp_path):
     assert fake.writes == []
 
 
-def test_another_working_rework_run_stops_the_gate_without_writes(tmp_path):
-    fake = FakeGitHub()
-    # An earlier run whose gate finished and whose model job still works.
+def _earlier_run_working(fake: FakeGitHub) -> None:
+    """An earlier run whose gate finished and whose model job still works."""
     fake.jobs[OWN_RUN - 1] = [
         gate_job(status="completed", started="2026-11-14T09:00:00Z"),
         gate_job("rework", status="in_progress"),
     ]
+
+
+def test_another_working_rework_run_stops_the_gate_and_queues_the_review_once(tmp_path):
+    fake = FakeGitHub()
+    _earlier_run_working(fake)
+    assert gate(fake, tmp_path, write=False).action == rework_policy.STOP
+    assert fake.writes == []
     decision = gate(fake, tmp_path)
     assert (decision.action, decision.reason) == (
         rework_policy.STOP,
         "another rework run is working",
     )
+    assert fake.writes == [("POST", PR_COMMENTS, {"body": rework_policy.queued_comment(HEAD)})]
+    assert not (tmp_path / "rework" / "findings.json").exists()
+    fake.writes.clear()
+    assert gate(fake, tmp_path).action == rework_policy.STOP
+    assert fake.writes == [], "one queue comment per head"
+
+
+def start_next(fake: FakeGitHub, write: bool = True) -> dict:
+    return rework_gate.start_next(cast(GitHubClient, fake), REPO, OWN_RUN, "main", write=write)
+
+
+def test_a_review_stopped_at_capacity_is_reworked_once_the_lock_frees(tmp_path):
+    # PR #1222: gate run 47623090775 stopped its concerns while #1221's round 2
+    # worked, and no later event started Rework for it (2026-12-06).
+    fake = FakeGitHub()
+    _earlier_run_working(fake)
+    gate(fake, tmp_path)
+    fake.writes.clear()
+    assert start_next(fake) == {"action": "busy", "pull_request": None}
+    assert fake.writes == [], "the working run's own next job takes the queue over"
+    fake.jobs[OWN_RUN - 1][1]["status"] = "completed"
+    assert (start_next(fake, write=False), fake.writes) == (
+        {"action": "start", "pull_request": PR},
+        [],
+    )
+    assert start_next(fake) == {"action": "start", "pull_request": PR}
+    queue_comment = f"/repos/{REPO}/issues/comments/{fake.comments[0]['id']}"
+    assert fake.writes == [
+        ("PATCH", queue_comment, {"body": rework_policy.started_comment(HEAD)}),
+        ("POST", REWORK_DISPATCH, {"ref": "main", "inputs": {"pr": str(PR)}}),
+    ]
+    # The dispatched run's gate takes the round; nothing is queued after it.
+    assert gate(fake, tmp_path).round == 1
+    fake.writes.clear()
+    assert start_next(fake) == {"action": "empty", "pull_request": None}
     assert fake.writes == []
 
 
-def test_a_finished_or_skipped_earlier_run_does_not_hold_capacity(tmp_path):
-    fake = FakeGitHub()
-    fake.jobs[OWN_RUN - 1] = [
-        gate_job(status="completed", started="2026-11-14T09:00:00Z"),
-        gate_job("rework", status="completed"),
-    ]
-    assert gate(fake, tmp_path).action == rework_policy.PROCEED
+def _queued(**kwargs) -> FakeGitHub:
+    """A pull request whose review a capacity stop queued at its live head."""
+    return FakeGitHub(comments=[rest_comment(rework_policy.queued_comment(HEAD))], **kwargs)
+
+
+NO_LONGER_WAITING = {
+    "newer head": lambda fake: setattr(fake, "pull", pull(head=head(sha=OTHER_HEAD))),
+    "closed or merged": lambda fake: setattr(fake, "pull", pull(state="closed")),
+    "pass verdict": lambda fake: setattr(fake, "pull", pull(labels=[{"name": "review:pass"}])),
+    "round ran": lambda fake: fake.comments.append(rest_comment(marker(1, HEAD))),
+    "handed off": lambda fake: fake.comments.append(
+        rest_comment(rework_policy.handoff_comment(HEAD))
+    ),
+    "quoted by a person": lambda fake: fake.comments[0].update(user=PERSON),
+}
+
+
+@pytest.mark.parametrize("change", NO_LONGER_WAITING.values(), ids=NO_LONGER_WAITING.keys())
+def test_next_cancels_a_queued_review_that_no_longer_waits(change):
+    fake = _queued()
+    change(fake)
+    assert start_next(fake) == {"action": "empty", "pull_request": None}
+    assert fake.writes == []
+
+
+def test_a_failed_dispatch_puts_the_review_back_in_the_queue(monkeypatch, assert_exit_cause):
+    fake = _queued(failing_dispatch=True)
+    monkeypatch.setattr(rework_gate, "GitHubClient", lambda token: fake)
+    monkeypatch.setenv("GITHUB_TOKEN", "token")
+    monkeypatch.setenv("GITHUB_RUN_ID", str(OWN_RUN))
+    code = rework_gate.main(["next", "--repo", REPO, "--ref", "main", "--write"])
+    _, stderr = assert_exit_cause(code, rework_gate.EXIT_FAILED)
+    assert f"GitHub API returned 422 for {REWORK_DISPATCH}" in stderr
+    assert fake.comments[0]["body"] == rework_policy.queued_comment(HEAD)
 
 
 @pytest.mark.parametrize("earlier_working", [False, True], ids=["alone", "earlier-run-working"])
@@ -140,10 +210,7 @@ def test_a_total_count_beyond_the_listed_runs_and_jobs_is_read_not_failed(
     # Issue #905: the shared capacity guard failed on such a listing.
     fake = FakeGitHub(listed_total=200)
     if earlier_working:
-        fake.jobs[OWN_RUN - 1] = [
-            gate_job(status="completed", started="2026-11-14T09:00:00Z"),
-            gate_job("rework", status="in_progress"),
-        ]
+        _earlier_run_working(fake)
     expected = rework_policy.STOP if earlier_working else rework_policy.PROCEED
     assert gate(fake, tmp_path).action == expected
 
