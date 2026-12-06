@@ -40,6 +40,7 @@ from pr_github_client import (
     paginate,
 )
 from pr_github_linked_issues import fetch_linked_issues
+from pr_release import fetch_human_released
 
 DIFF_ACCEPT = "application/vnd.github.v3.diff"
 RAW_ACCEPT = "application/vnd.github.raw+json"
@@ -351,6 +352,7 @@ def fetch_context(
         comments=comments,
         reviews=reviews,
         protected_skills_file=protected_skills_file,
+        human_released=fetch_human_released(client, repo, number, labels),
         linked_issues=fetch_linked_issues(client, repo, body) if linked_issues else None,
     )
 

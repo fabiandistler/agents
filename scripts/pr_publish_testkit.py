@@ -123,6 +123,7 @@ ACTIVE_AUTO_MERGE = {"merge_method": "merge", "enabled_by": {"login": WORKFLOW_B
 
 
 ISSUE_LABELS_PATH = f"/repos/{REPO}/issues/{NUMBER}/labels"
+EVENTS_PATH = f"/repos/{REPO}/issues/{NUMBER}/events"
 COMMENT_PREFIX = f"/repos/{REPO}/issues/comments/"
 
 
@@ -145,6 +146,9 @@ class FakeGitHub:
         self.comments: list[dict] = []
         # The `errors` list every GraphQL mutation answers with; empty succeeds.
         self.graphql_errors: list[dict] = []
+        # The changed paths and the issue events (label events) it serves.
+        self.changed_paths = ["docs/guide.md"]
+        self.events: list[dict] = []
 
     def get(self, path: str, params: dict | None = None, accept: str | None = None):
         self.calls.append({"method": "GET", "path": path, "payload": None})
@@ -158,12 +162,13 @@ class FakeGitHub:
             return json_response(
                 [
                     {
-                        "filename": "docs/guide.md",
+                        "filename": path,
                         "status": "modified",
                         "additions": 1,
                         "deletions": 0,
                         "patch": "@@",
                     }
+                    for path in self.changed_paths
                 ]
             )
         if path == COMMENTS_PATH:
@@ -175,6 +180,8 @@ class FakeGitHub:
             )
         if path == REVIEWS_PATH:
             return json_response([])
+        if path == EVENTS_PATH:
+            return json_response(self.events)
         if path.startswith(CONTENTS_PREFIX):
             raise pr_github_client.FetchError("not found", status=404)
         if "/git/trees/" in path:
