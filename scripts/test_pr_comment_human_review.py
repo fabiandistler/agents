@@ -20,11 +20,13 @@ def human_review_body(
     review: dict | None = None,
     policy_risk: str | None = None,
     auto_merge_state: str = "off",
+    context: dict | None = None,
 ) -> str:
     """The comment at ``risk``, rendered from a policy that named ``scripts/a.py``."""
     review = review or make_review(risk=risk, verdict="concerns")
     policy = {"risk": policy_risk or risk, "reasons": ["scripts: scripts/a.py"]}
-    action = pr_comment.comment_action(make_context(), risk, policy, review, auto_merge_state)
+    context = context or make_context()
+    action = pr_comment.comment_action(context, risk, policy, review, auto_merge_state)
     assert action is not None, "a fresh pull request always gets a comment action"
     return action["body"]
 
@@ -104,22 +106,86 @@ def test_human_review_comment_keeps_the_refused_auto_merge_notice_visible():
     assert "Auto-merge could not be armed." in visible_part(body)
 
 
-def test_unavailable_review_at_high_risk_keeps_its_notice_visible_and_has_nothing_to_collapse():
-    review = make_review(
-        status="unavailable",
-        risk="high",
-        verdict=None,
-        summary="Review unavailable: the provider is not configured.",
-        findings=[],
-    )
+@pytest.mark.parametrize(
+    ("status", "summary", "draft", "consequence"),
+    [
+        (
+            "unavailable",
+            "Review unavailable: the provider is not configured.",
+            False,
+            "Auto-merge stays off until a review succeeds.",
+        ),
+        (
+            "skipped",
+            "Review skipped: the pull request is a draft.",
+            True,
+            "Auto-merge stays off until the pull request is ready for review.",
+        ),
+    ],
+    ids=["unavailable", "skipped-draft"],
+)
+def test_a_review_that_did_not_run_at_high_risk_keeps_its_notice_visible_and_collapses_nothing(
+    status, summary, draft, consequence
+):
+    review = make_review(status=status, risk=None, verdict=None, summary=summary, findings=[])
 
-    body = human_review_body("high", review)
+    body = human_review_body("high", review, context=make_context(draft=draft))
 
-    assert "## Automated PR review: risk **high**, review unavailable" in body
-    assert "> Review unavailable: the provider is not configured." in body
-    assert "Auto-merge stays off until a review succeeds." in body
+    assert f"## Automated PR review: risk **high**, review {status}" in body
+    assert f"> {summary}" in body
+    assert consequence in body
     assert QUESTIONS_HEADING in body
     assert "<details>" not in body
+
+
+# A full low-risk comment as main rendered it before #1197, pinned byte for byte.
+LOW_RISK_LINES = (
+    pr_comment.COMMENT_MARKER,
+    "## Automated PR review: risk **low**, verdict **pass**",
+    "",
+    "Reviewed commit `abc1234`.",
+    "",
+    "The documentation change is accurate and complete.",
+    "",
+    (
+        "> **Partial review.** Parts of the diff were not reviewed: hidden markup was removed "
+        "from the diff. Auto-merge stays off."
+    ),
+    "",
+    (
+        "> **Sent without base content:** `scripts/a.py`. It did not fit the review limits or "
+        "could not be fetched. Findings that depend on the unchanged lines of these files may "
+        "be missing."
+    ),
+    "",
+    (
+        "> **Auto-merge could not be armed.** GitHub reports the pull request as already "
+        "mergeable, so it waits for a human merge."
+    ),
+    "",
+    "**Risk reasons**",
+    "",
+    "- scripts: scripts/a.py",
+    "",
+    "**Findings**",
+    "",
+    "- `docs/guide.md:12` — **info**: The heading could name the command it documents.",
+    "  - Fix: Use the command name in the heading.",
+    "",
+    "---",
+    "Advisory only: this bot never approves a pull request and never merges one directly.",
+)
+
+
+def test_low_risk_comment_renders_byte_for_byte_as_before_the_human_first_layout():
+    review = make_review(
+        partial=True,
+        omissions=omissions(diff_markup_removed=True, base_content_missing=["scripts/a.py"]),
+    )
+
+    body = human_review_body("low", review, auto_merge_state="refused")
+
+    assert body == "\n".join(LOW_RISK_LINES)
 
 
 def test_low_risk_comment_keeps_the_verdict_in_the_heading_and_nothing_collapsed():
