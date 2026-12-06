@@ -34,7 +34,10 @@ model:
   selected pull request's merge time does not: a retro that picks an older
   pull request would otherwise count the merges after it again.
 - **Due:** at least `RETRO_EVERY` pending (repository variable, default 10)
-  and no open pull request from an `agent/retro-*` branch.
+  and no open pull request from an `agent/retro-*` or an
+  `agent/consolidation-*` branch. Retro and Consolidation never have pull
+  requests open at the same time, so they never edit one file against each
+  other.
 - **Selected:** the pending pull request with the most non-pass review
   rounds: Rework markers (`<!-- rework-round:... -->`) in comments by
   `github-actions[bot]`, plus one for a `review:concerns`, `review:block` or
