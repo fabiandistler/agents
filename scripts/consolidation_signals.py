@@ -168,7 +168,7 @@ def triage_overrides(client: ReadClient, view: GateView) -> list[Signal]:
     candidate. Label changes by bots alone are no override.
     """
     signals = []
-    params = {"state": "all", "since": view.since.isoformat()}
+    params: dict[str, object] = {"state": "all", "since": view.since.isoformat()}
     for issue in paginate(client, f"/repos/{view.repo}/issues", params):
         if "pull_request" in issue:
             continue
