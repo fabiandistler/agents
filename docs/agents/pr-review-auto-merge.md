@@ -25,12 +25,11 @@ data:
   (spec #1201).
 
 The required checks are not a gate in the script (decision A). The default
-ruleset requires the five checks of [setup step 6](pr-review-runbook.md#setup); native auto-merge
+ruleset requires the six checks of [setup step 6](pr-review-runbook.md#setup); native auto-merge
 waits for them and merges only when they pass. Pending checks never disable the bot's auto-merge; a failing check
-blocks the merge. Setup step 6 also makes `allowlist / allowlist`, the task
-allowlist check (ADR-0030), a required status check. Until the maintainer
-has done that, it only reports: a Retro pull request that leaves its
-editable paths can still auto-merge on a red allowlist check.
+blocks the merge. Since 2026-12-06 `allowlist / allowlist`, the task
+allowlist check (ADR-0030), is also required, so a red allowlist check
+blocks native auto-merge.
 
 The write is GitHub's GraphQL `enablePullRequestAutoMerge` with merge method
 `MERGE` (a merge commit) and `expectedHeadOid` pinned to the assessed head.
