@@ -159,7 +159,8 @@ REACH_PATHS = (
     re.compile(r"^plugins/(?:merge-guard|secret-guard)(?:/|$)"),
     re.compile(r"^scripts/(?:pr_merge_guard|secret_read_guard|secret_paths)\.py$"),
     # The opencode adapters run those guards; one that no longer calls its
-    # guard turns the guard off.
+    # guard turns the guard off. A new guard adapter in scripts/opencode/
+    # must be added here.
     re.compile(r"^scripts/opencode/(?:pr-merge-guard|secret-read-guard)\.js$"),
     re.compile(r"^scripts/check_[^/]*$"),
 )
