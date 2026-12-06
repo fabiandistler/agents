@@ -43,10 +43,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-try:
-    import tomllib
-except ImportError:  # Python < 3.11: regex fallback below
-    tomllib = None
+from release_changelog import read_changelog, section
+from release_package import detect
 
 DEV_R = 9000
 MAX_MENTIONS = 20
@@ -118,83 +116,6 @@ def git(repo: Path, *args: str, ok_codes: frozenset[int] = frozenset({0})) -> st
     return out.stdout
 
 
-# --- package detection -------------------------------------------------------
-
-
-def read_description(repo: Path) -> dict | None:
-    path = repo / "DESCRIPTION"
-    if not path.is_file():
-        return None
-    fields: dict[str, str] = {}
-    key = None
-    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        if line[:1].isspace() and key:
-            fields[key] += " " + line.strip()
-        elif ":" in line:
-            key, _, value = line.partition(":")
-            key = key.strip()
-            fields[key] = value.strip()
-    if "Package" not in fields or "Version" not in fields:
-        return None
-    return {
-        "language": "r",
-        "package": fields["Package"],
-        "version": fields["Version"],
-        "source": "DESCRIPTION",
-        "changelog": "NEWS.md",
-    }
-
-
-def read_pyproject(repo: Path) -> dict | None:
-    path = repo / "pyproject.toml"
-    if not path.is_file():
-        return None
-    text = path.read_text(encoding="utf-8", errors="replace")
-    if tomllib is not None:
-        try:
-            project = tomllib.loads(text).get("project")
-        except tomllib.TOMLDecodeError as exc:
-            print(f"error: pyproject.toml is malformed: {exc}", file=sys.stderr)
-            sys.exit(2)
-    else:
-        # The regex reads only name, version and dynamic; it does not validate TOML.
-        block = re.search(r"^\[project\]\n(.*?)(?=^\[|\Z)", text, re.DOTALL | re.MULTILINE)
-        if not block:
-            return None
-        name = re.search(r'^name\s*=\s*"([^"]+)"', block.group(1), re.MULTILINE)
-        version = re.search(r'^version\s*=\s*"([^"]+)"', block.group(1), re.MULTILINE)
-        dynamic = re.search(r"^dynamic\s*=\s*\[[^\]]*\bversion\b", block.group(1), re.MULTILINE)
-        project = {
-            "name": name.group(1) if name else None,
-            "version": version.group(1) if version else None,
-            "dynamic": ["version"] if dynamic else [],
-        }
-    if not project or not project.get("name"):
-        return None
-    return {
-        "language": "python",
-        "package": project["name"],
-        "version": project.get("version"),
-        "dynamic_version": "version" in (project.get("dynamic") or []),
-        "source": "pyproject.toml",
-        "changelog": "CHANGELOG.md",
-    }
-
-
-def detect(repo: Path, language: str | None) -> dict:
-    readers = {"r": read_description, "python": read_pyproject}
-    if language:
-        readers = {language: readers[language]}
-    found = [p for p in (read(repo) for read in readers.values()) if p]
-    if not found:
-        print("error: no DESCRIPTION or pyproject.toml [project] found", file=sys.stderr)
-        sys.exit(2)
-    if len(found) > 1:
-        print("error: both R and Python packages found; pass --language", file=sys.stderr)
-        sys.exit(2)
-    return found[0]
-
-
 # --- versions ----------------------------------------------------------------
 
 
@@ -227,66 +148,6 @@ def bump(parts: tuple[int, ...], which: str) -> str:
     if which == "minor":
         return f"{major}.{minor + 1}.0"
     return f"{major}.{minor}.{patch + 1}"
-
-
-# --- changelog ---------------------------------------------------------------
-
-
-def read_changelog(repo: Path, language: str, package: str) -> dict | None:
-    path = repo / ("NEWS.md" if language == "r" else "CHANGELOG.md")
-    if not path.is_file():
-        return None
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    level = "# " if language == "r" else "## "
-    headings = [i for i, line in enumerate(lines) if line.startswith(level)]
-    if not headings:
-        return {"file": path.name, "version": None, "entries": 0, "line": None}
-    first = headings[0]
-    end = headings[1] if len(headings) > 1 else len(lines)
-    body = [line for line in lines[first + 1 : end] if line.strip()]
-    entries = sum(1 for line in body if re.match(r"^\s*[-*+]\s", line))
-    text = lines[first][len(level) :].strip()
-    version = None
-    development = False
-    if language == "r":
-        m = re.match(re.escape(package) + r"\s+(.+)$", text, re.IGNORECASE)
-        rest = m.group(1) if m else text
-        if "development version" in rest:
-            development = True
-        else:
-            version = rest.split()[0] if rest else None
-    else:
-        m = re.match(r"\[?([^\]\s]+)\]?", text)
-        rest = m.group(1) if m else text
-        if rest.lower() == "unreleased":
-            development = True
-        else:
-            version = rest
-    return {
-        "file": path.name,
-        "version": version,
-        "development_heading": development,
-        "entries": entries,
-        "line": first + 1,
-    }
-
-
-def section(repo: Path, language: str, version: str) -> str | None:
-    path = repo / ("NEWS.md" if language == "r" else "CHANGELOG.md")
-    if not path.is_file():
-        return None
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-    level = "# " if language == "r" else "## "
-    start = None
-    for i, line in enumerate(lines):
-        if line.startswith(level):
-            if start is not None:
-                return "\n".join(lines[start + 1 : i]).strip() + "\n"
-            if re.search(r"(?<![\w.])" + re.escape(version) + r"(?![\w.])", line):
-                start = i
-    if start is None:
-        return None
-    return "\n".join(lines[start + 1 :]).strip() + "\n"
 
 
 # --- git ---------------------------------------------------------------------
