@@ -12,7 +12,8 @@ The maintenance runs in this repo call `scripts/maintenance-scan.sh`. A hand-kep
 copy of it drifted from upstream, so every scanner fix had to be ported by hand
 (#673, #675). This script copies the scanner from upstream
 `plugins/repo-maintenance/assets/` together with the two helpers it loads from its
-own directory, so the three stay siblings and keep upstream's file mode. The
+own directory and the two detection scripts it sources from there, so the five
+stay siblings and keep upstream's file mode. The
 invisible-character check `maintenance-instruction-unicode.py` comes from the same
 assets directory; `scripts/check_all.sh` runs it as the `instruction-unicode`
 check, and its tests stay upstream (`tests/test_instruction_unicode.py`). The
@@ -54,7 +55,8 @@ UPSTREAM = "https://github.com/fabiandistler/repo-maintenance"
 UPSTREAM_ASSETS = "plugins/repo-maintenance/assets"
 UPSTREAM_PREK_HOOKS = "plugins/repo-maintenance/skills/prek-hooks/references"
 # Destination in this repo -> path in the upstream repo. The scanner runs the
-# two helpers from its own directory (SCRIPT_DIR), and
+# two helpers and sources the two maintenance-scan-*.sh detection scripts from
+# its own directory (SCRIPT_DIR), and
 # maintenance-r-advisories.py imports maintenance-new-deps.py the same way.
 # Each destination is also marked linguist-vendored in .gitattributes
 # (scripts/test_gitattributes.py checks it).
@@ -62,6 +64,10 @@ VENDORED = {
     "scripts/maintenance-scan.sh": f"{UPSTREAM_ASSETS}/maintenance-scan.sh",
     "scripts/maintenance-r-advisories.py": f"{UPSTREAM_ASSETS}/maintenance-r-advisories.py",
     "scripts/maintenance-new-deps.py": f"{UPSTREAM_ASSETS}/maintenance-new-deps.py",
+    "scripts/maintenance-scan-update-automation.sh": (
+        f"{UPSTREAM_ASSETS}/maintenance-scan-update-automation.sh"
+    ),
+    "scripts/maintenance-scan-mutation.sh": f"{UPSTREAM_ASSETS}/maintenance-scan-mutation.sh",
     # scripts/check_all.sh runs this copy as the instruction-unicode check.
     "scripts/maintenance-instruction-unicode.py": (
         f"{UPSTREAM_ASSETS}/maintenance-instruction-unicode.py"
@@ -72,7 +78,8 @@ VENDORED = {
 REVENDOR = "python3 scripts/vendor_repo_maintenance.py --ref"
 
 DESCRIPTION = """\
-Copy maintenance-scan.sh, its two helpers and maintenance-instruction-unicode.py
+Copy maintenance-scan.sh, its two helpers, the two maintenance-scan-*.sh scripts
+it sources and maintenance-instruction-unicode.py
 from fabiandistler/repo-maintenance (plugins/repo-maintenance/assets/) into
 scripts/, and the check-file-tokens.sh prek hook
 (plugins/repo-maintenance/skills/prek-hooks/references/) into scripts/hooks/;

@@ -10,6 +10,7 @@ exits 4 with the broken field, not a traceback.
 
 import hashlib
 import json
+import re
 import stat
 import subprocess
 import sys
@@ -24,12 +25,22 @@ ASSETS = {
     "scripts/maintenance-scan.sh": b"#!/usr/bin/env bash\necho scan\n",
     "scripts/maintenance-r-advisories.py": b"#!/usr/bin/env python3\nprint('advisories')\n",
     "scripts/maintenance-new-deps.py": b"#!/usr/bin/env python3\nprint('new deps')\n",
+    "scripts/maintenance-scan-update-automation.sh": b"#!/usr/bin/env bash\necho automation\n",
+    "scripts/maintenance-scan-mutation.sh": b"#!/usr/bin/env bash\necho mutation\n",
     "scripts/maintenance-instruction-unicode.py": b"#!/usr/bin/env python3\nprint('unicode')\n",
     "scripts/hooks/check-file-tokens.sh": b"#!/usr/bin/env bash\necho tokens\n",
 }
 # Upstream ships every vendored file executable; this fake one is not, so the lock's
 # "100644" mode is exercised as well as "100755".
 NOT_EXECUTABLE = "scripts/maintenance-new-deps.py"
+
+
+def test_every_file_the_scanner_loads_from_its_directory_is_vendored():
+    """A file the vendored scanner reads via $SCRIPT_DIR must be vendored next to it (#1213)."""
+    scanner = (vendor.REPO_ROOT / "scripts" / "maintenance-scan.sh").read_text(encoding="utf-8")
+    loaded = set(re.findall(r'\$SCRIPT_DIR/([\w.-]+\.(?:sh|py))"', scanner))
+    assert "maintenance-scan-update-automation.sh" in loaded
+    assert not {f"scripts/{name}" for name in loaded} - vendor.VENDORED.keys()
 
 
 def _git(cwd: Path, *args: str) -> None:

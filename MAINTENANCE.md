@@ -139,8 +139,10 @@ the Bats suites), so most of their work was by hand. Data:
 
 ## Notes on the pre-stages in this repository
 
-`scripts/maintenance-scan.sh` and the two helpers it calls
-(`scripts/maintenance-r-advisories.py`, `scripts/maintenance-new-deps.py`) are vendored
+`scripts/maintenance-scan.sh`, the two helpers it calls
+(`scripts/maintenance-r-advisories.py`, `scripts/maintenance-new-deps.py`) and the two
+detection scripts it sources (`scripts/maintenance-scan-update-automation.sh`,
+`scripts/maintenance-scan-mutation.sh`) are vendored
 from [fabiandistler/repo-maintenance](https://github.com/fabiandistler/repo-maintenance)
 (`plugins/repo-maintenance/assets/`), and so are the invisible-character check
 `scripts/maintenance-instruction-unicode.py` (same directory; `scripts/check_all.sh` runs it
