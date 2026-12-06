@@ -124,6 +124,8 @@ output. That file is their only home. This repository adds:
 
 ## Agent skills
 
+Before you change a factory workflow, gate or guard (the tasks below), work through the checklist in `docs/factory/changing-a-task.md`.
+
 ### Issue tracker
 
 Issues live as GitHub issues on fabiandistler/agents. GitHub reads and writes (issues, pull requests, search) go through `gh api` REST: `docs/agents/issue-tracker.md`.
