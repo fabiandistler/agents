@@ -56,6 +56,12 @@ a protected skill. Other branches pass unchecked.
 
 exit: 0 within the list or not checked | 1 a path outside the list
       | 2 usage error | 3 git or the list file failed
+
+examples:
+  check_task_allowlist.py --branch agent/retro-12 --base "$BASE_SHA" \\
+      --editable editable-paths.txt
+  check_task_allowlist.py --branch agent/consolidation-2026-12-07 \\
+      --base origin/main --editable paths.txt --root ../caller
 """
 
 

@@ -21,6 +21,7 @@ from consolidation_gate_fake import (
     write_tree,
 )
 from consolidation_signals import Signal
+from pr_github_client import FetchError
 
 CANDIDATES = ["AGENTS.md", "docs/agents/"]
 
@@ -210,22 +211,41 @@ def test_cli_labels_before_it_prints(monkeypatch, capsys, tmp_path):
     assert client.events[-1] == f"POST /repos/{REPO}/issues/1/labels"
 
 
-def test_cli_without_a_floor_commit_exits_five(monkeypatch, tmp_path):
+def select_args(tmp_path):
     root = two_files_one_dead_reference_each(tmp_path / "repo")
     entries = tmp_path / "candidates.txt"
     entries.write_text("AGENTS.md\n", encoding="utf-8")
+    return ["select", "--repo", REPO, "--root", str(root), "--candidates", str(entries)]
+
+
+def test_cli_without_a_floor_commit_exits_five(monkeypatch, tmp_path, assert_exit_cause):
     monkeypatch.setenv("GITHUB_TOKEN", "test-token")
     client = FakeRepo(floor=None).client()
     monkeypatch.setattr(consolidation_gate, "GitHubClient", lambda token: client)
-    args = ["select", "--repo", REPO, "--root", str(root), "--candidates", str(entries)]
-    assert consolidation_gate.main(args, today=TODAY) == consolidation_gate.EXIT_NO_FLOOR
+    code = consolidation_gate.main(select_args(tmp_path), today=TODAY)
+    _, stderr = assert_exit_cause(code, consolidation_gate.EXIT_NO_FLOOR)
+    assert "no commit on the default branch adds" in stderr
     assert client.posts == []
 
 
-def test_cli_without_a_token_exits_three(monkeypatch, tmp_path):
+def test_cli_fetch_failure_exits_four(monkeypatch, tmp_path, assert_exit_cause):
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    failure = FetchError("GitHub API returned 502", status=502)
+    client = FakeRepo(extra={f"/repos/{REPO}/pulls?state=closed": failure}).client()
+    monkeypatch.setattr(consolidation_gate, "GitHubClient", lambda token: client)
+    code = consolidation_gate.main(select_args(tmp_path), today=TODAY)
+    _, stderr = assert_exit_cause(code, consolidation_gate.EXIT_FETCH_FAILED)
+    assert "GitHub API returned 502" in stderr
+    assert client.posts == []
+
+
+def test_cli_without_a_token_exits_three(monkeypatch, tmp_path, assert_exit_cause):
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     args = ["select", "--repo", REPO, "--root", str(tmp_path), "--candidates", "x"]
-    assert consolidation_gate.main(args) == consolidation_gate.EXIT_MISSING_TOKEN
+    _, stderr = assert_exit_cause(
+        consolidation_gate.main(args), consolidation_gate.EXIT_MISSING_TOKEN
+    )
+    assert "GITHUB_TOKEN is not set" in stderr
 
 
 # --- Candidates --------------------------------------------------------------
@@ -351,7 +371,7 @@ def test_cli_context_writes_the_file(monkeypatch, capsys, tmp_path):
 
 
 @pytest.mark.parametrize("file", ["../AGENTS.md", "/etc/passwd", "docs//a.md", "./AGENTS.md"])
-def test_cli_context_refuses_an_unusable_file(tmp_path, file):
+def test_cli_context_refuses_an_unusable_file(tmp_path, file, assert_exit_cause):
     args = [
         "context",
         "--repo",
@@ -365,4 +385,6 @@ def test_cli_context_refuses_an_unusable_file(tmp_path, file):
         "--output",
         str(tmp_path / "o.md"),
     ]
-    assert consolidation_gate.main(args) == consolidation_gate.EXIT_USAGE
+    _, stderr = assert_exit_cause(consolidation_gate.main(args), consolidation_gate.EXIT_USAGE)
+    assert "--file" in stderr
+    assert "must be a plain relative path" in stderr
