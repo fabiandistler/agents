@@ -51,11 +51,14 @@ REACH_PATHS = [
     "scripts/pr_merge_guard.py",
     "scripts/secret_read_guard.py",
     "scripts/secret_paths.py",
+    "scripts/opencode/pr-merge-guard.js",
+    "scripts/opencode/secret-read-guard.js",
     "scripts/check_secret_argv.py",
 ]
 
 OFF_REACH_PATHS = [
     "docs/guide.md",
+    "scripts/opencode/other-plugin.js",
     "skills/tdd/SKILL.md",
     "scripts/pr_plan.py",
     "scripts/test_check_secret_argv.py",
