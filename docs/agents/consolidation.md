@@ -84,7 +84,10 @@ auto-merges: the maintainer merges it by hand (spec #1201).
   back, since GitHub records no event for a label already there. Signals
   count from the newest `labeled` event of that label on a merged pull
   request that still carries it, so a failed model run does not count the
-  same signals again.
+  same signals again. If the gate fails between taking the label off and
+  putting it back, that pull request no longer carries it: the next run
+  counts from the previous watermark and sees some signals again. The
+  failure also fails the run, so the Fix task reports it.
 - **Line count:** every run, a skipped one included, reports the candidates'
   total line count (`instruction_lines`, `instruction_files`) as the first
   line of the gate job's summary. The weekly run summaries in the Actions tab
