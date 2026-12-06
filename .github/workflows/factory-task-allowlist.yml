@@ -81,6 +81,13 @@ jobs:
         with:
           python-version: ${{ inputs.python_version }}
 
+      # Bootstrap: when the fetched commit is the pull request's base and has
+      # no checker yet (the pull request that adds it, or one based on an older
+      # commit), there is nothing to enforce and the check passes with a
+      # notice. That is safe because only the base decides it, and a pull
+      # request cannot change its base; the pull request's own copy never runs
+      # in its place. A pinned commit without the checker, a checker that
+      # crashes and a violation still fail.
       - name: Check the diff against the task's allowlist
         env:
           FACTORY_DIR: ${{ steps.factory.outputs.dir }}
@@ -90,6 +97,11 @@ jobs:
           CONSOLIDATION_PATHS: ${{ inputs.consolidation_editable_paths }}
         run: |
           set -euo pipefail
+          if [ ! -e "$FACTORY_DIR/scripts/check_task_allowlist.py" ] &&
+            [ "$(git -C "$FACTORY_DIR" rev-parse HEAD)" = "$BASE_SHA" ]; then
+            echo "::notice title=No allowlist check at the base::The base commit has no scripts/check_task_allowlist.py yet, so there is nothing to enforce; the check passes."
+            exit 0
+          fi
           printf '%s\n' "$RETRO_PATHS" > "$RUNNER_TEMP/retro-paths.txt"
           printf '%s\n' "$CONSOLIDATION_PATHS" > "$RUNNER_TEMP/consolidation-paths.txt"
           python3 "$FACTORY_DIR/scripts/check_task_allowlist.py" \
