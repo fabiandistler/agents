@@ -65,8 +65,14 @@ issue counts as one too.
 
 Not a review decision: what a linter or formatter catches, a rename of a
 private name, a change that follows the one pattern the repository already
-uses for that kind of thing, and anything the issue states literally. When you
-are unsure, list it.
+uses for that kind of thing, anything the issue states literally, and a
+consequence of a choice you already list. When you are unsure, list it.
+
+One choice is one decision. When the author settled several aspects of one new
+thing together (the fields, names and stream of one log format, the name and
+default of one option) and they would be undone together, write one block for
+the choice and name the aspects in `Chosen`. Write a second block only for an
+aspect the reviewer could reject while accepting the rest.
 
 A choice between two or more patterns the repository already uses is a review
 decision: the author's pick would become the convention without anyone
@@ -88,6 +94,9 @@ undoing the choice after the merge, most expensive first:
 
 1. **Deviation**: the change does something the issue does not ask for, leaves
    out something it asks for, or does it differently than the issue says.
+   Compare with the issue's text only: a difference from code elsewhere in
+   the repository, such as a second copy of a rule, is Behaviour unless the
+   issue itself names that value or rule.
    Without an issue file this category is `unchecked`, never empty.
 2. **Public surface**: APIs, command-line options, config keys and defaults,
    option names, log and metric formats, new dependencies: anything someone
@@ -99,6 +108,10 @@ undoing the choice after the merge, most expensive first:
 5. **Tests**: what is tested and how. A deleted test, a weakened assertion, a
    skipped or loosened check goes first in this group: it can make CI green by
    removing the check. Start its criterion with `deleted or weakened test:`.
+   Queue a Tests decision only for a test file or test the change adds,
+   changes or deletes. A change without tests is not a Tests decision: when
+   the issue or the conventions ask for tests, it is a Deviation; otherwise
+   leave it to the reviewer.
 
 When a decision fits two categories, take the earlier one. Within a category,
 put first the decision the later ones build on.

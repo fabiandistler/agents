@@ -119,6 +119,29 @@ Add a dated section below, newest first, with the commit of the classifier
 prompt, the model and runtime, and per case the matched runs (`2/3`) and any
 extra cards. Keep the answer files of a failed run until the prompt is fixed.
 
+### 2026-12-06: tighter Tests, Deviation and one-choice rules
+
+- Classifier prompt: this change, compared with the prompt at `8999235` in
+  the same session. Both ran as a fresh general-purpose agent with the
+  prompt body as its instructions (the fallback in *Run a case*), so the two
+  versions ran on the same runtime.
+- Runtime: Claude Code cloud session on Claude Opus 5.5 (`claude-opus-5-5`).
+- Result: the eval passes with both prompts; the new one drops the noise.
+  All 24 runs replied `Wrote <answer-file>.`, and every answer parsed.
+
+| Case | Matched (new / old) | Extra cards, new prompt |
+| --- | --- | --- |
+| `precedent` | 3/3 / 3/3 | every run: the Deviation card (only `OSError` is logged); runs 1, 2: event names as a second Public surface card; run 3: a Behaviour card on the logged fields |
+| `rule-twice` | 3/3 / 2/3 | every run: a Behaviour card on the hand-copied rule; run 1: one on the `.error` element |
+| `deviation` | 3/3 / 3/3 | every run: a Public surface card on the dry-run output |
+| `no-decision` | 3/3 / 3/3 | none |
+
+A Tests card came in 6 of the 9 old-prompt runs that returned cards and in
+none of the new-prompt runs; no fixture touches a test. The old prompt
+repeated the `rule-twice` miss of the baseline (run 3 filed 30 vs 32 as
+Deviation). Over the 12 runs per prompt the cards fell from 29 to 22, with
+no expected card lost. Time and tokens per run did not change.
+
 ### 2026-11-27: baseline
 
 - Classifier prompt: `plugins/workflow/agents/review-decisions-classifier.md`
