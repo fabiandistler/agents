@@ -12,7 +12,7 @@ not the history before it.
 
 ### Added
 
-- Skills and Claude plugins: 32 skills in six categories (architecture,
+- Skills and Claude plugins: 34 skills in six categories (architecture,
   refactoring, AI & ML, workflow, communication, personal), written once as
   plain Markdown for Claude Code, Codex CLI and opencode. The README's *Skill
   catalogue* says when to use each; `skills.json` lists them for tools and for
