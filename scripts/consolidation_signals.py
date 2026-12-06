@@ -17,14 +17,17 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from agent_brief import is_trusted
 from factory_handoff import APP_LOGIN, WORKFLOW_BOT_LOGIN
 from pr_github import author_login
 from pr_github_client import FetchError, ReadClient, paginate
 from retro_counter import json_object
-from retro_gate import RETRO_BRANCH_PREFIX
+from retro_gate import CONSOLIDATION_BRANCH_PREFIX, RETRO_BRANCH_PREFIX
+
+# How long a rejected Consolidation proposal stays in view (spec #1201, story 22).
+REJECTION_MEMORY = timedelta(days=90)
 
 # Bots whose text may reach the context besides people with write access.
 TRUSTED_BOTS = frozenset({APP_LOGIN, WORKFLOW_BOT_LOGIN})
@@ -50,12 +53,16 @@ class Signal:
 
 @dataclass(frozen=True)
 class GateView:
-    """What every signal source gets: the candidates, the watermark and the shared reads."""
+    """What every signal source gets: the candidates, the watermark and the shared reads.
+
+    ``now`` is the gate's clock (the run's day); None means the wall clock.
+    """
 
     repo: str
     candidates: tuple[str, ...]
     since: datetime
     closed_pulls: tuple[dict, ...]
+    now: datetime | None = None
 
 
 SignalSource = Callable[[ReadClient, GateView], list[Signal]]
@@ -136,10 +143,72 @@ def merged_retro_pulls(client: ReadClient, view: GateView) -> list[Signal]:
     return signals
 
 
+def _closing_comment(client: ReadClient, repo: str, number: int, closed: datetime) -> dict | None:
+    """The last trusted comment at or before the close, None when there is none."""
+    before = [
+        item
+        for item in paginate(client, f"/repos/{repo}/issues/{number}/comments")
+        if trusted(item)
+        and _text(item).strip()
+        and timestamp(item.get("created_at"), "comment time") <= closed
+    ]
+    return before[-1] if before else None
+
+
+def _rejection_text(pull: dict, closing: dict | None) -> str:
+    proposal = _text(pull) if trusted(pull) else "(proposal text by an untrusted author left out)"
+    if closing is None:
+        return f"Proposal:\n\n{proposal}\n\nClosed without a comment."
+    by = author_login(closing) or ""
+    return f"Proposal:\n\n{proposal}\n\nClosing comment by @{by}:\n\n{_text(closing)}"
+
+
+def rejected_proposals(client: ReadClient, view: GateView) -> list[Signal]:
+    """Closed, unmerged Consolidation pull requests of the last 90 days, per file they changed.
+
+    Every one reaches the context, so a rejected change is not proposed again
+    without new evidence. The maintainer's closing comment (the last trusted
+    comment at or before the close) is an override signal: it counts for the
+    file when the pull request closed after the watermark.
+    """
+    cutoff = (view.now or datetime.now(UTC)) - REJECTION_MEMORY
+    signals = []
+    for pull in view.closed_pulls:
+        if merged_at(pull) is not None:
+            continue
+        if not own_branch(pull, view.repo, CONSOLIDATION_BRANCH_PREFIX):
+            continue
+        closed = timestamp(pull.get("closed_at"), "close time")
+        if closed < cutoff:
+            continue
+        number = pull_number(pull)
+        changed = {
+            item.get("filename")
+            for item in paginate(client, f"/repos/{view.repo}/pulls/{number}/files")
+        }
+        files = [file for file in view.candidates if file in changed]
+        if not files:
+            continue
+        closing = _closing_comment(client, view.repo, number, closed)
+        signals.extend(
+            Signal(
+                kind="rejected Consolidation proposal",
+                url=str(pull.get("html_url") or f"https://github.com/{view.repo}/pull/{number}"),
+                author=author_login(closing or pull) or "",
+                at=closed,
+                text=_rejection_text(pull, closing),
+                file=file,
+                counts=closing is not None and closed > view.since,
+            )
+            for file in files
+        )
+    return signals
+
+
 # The sources the gate asks for signals. Later ones (spec #1201: review
 # findings, Rework markers, maintainer commits, triage overrides, rejected
 # proposals) are appended here; see the module docstring for how they count.
-SIGNAL_SOURCES: tuple[SignalSource, ...] = (merged_retro_pulls,)
+SIGNAL_SOURCES: tuple[SignalSource, ...] = (merged_retro_pulls, rejected_proposals)
 
 
 def collect_signals(
