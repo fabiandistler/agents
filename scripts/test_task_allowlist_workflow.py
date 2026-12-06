@@ -83,21 +83,29 @@ def _fetch_step() -> dict:
     return step
 
 
-def _run_fetch(tmp_path: Path, *, caller_repository: str) -> Path:
+def _run_fetch(
+    tmp_path: Path, *, caller_repository: str, base_checker: str | None = "base\n"
+) -> tuple[Path, str]:
     """Run the fetch step against a local "server" holding agents/agents.
 
-    The pull request's head changes the checker; the base commit holds the original.
+    The pull request's head writes a checker that passes everything; the base commit
+    holds `base_checker`, or no checker at all when it is None (a base that predates
+    the check). Returns the fetched directory and the base commit.
     """
     server = tmp_path / "server"
     repo = server / "agents" / "agents"
-    (repo / "scripts").mkdir(parents=True)
-    (repo / "scripts" / "check_task_allowlist.py").write_text("base\n")
+    checker = repo / "scripts" / "check_task_allowlist.py"
+    checker.parent.mkdir(parents=True)
+    (repo / "README.md").write_text("factory\n")
+    if base_checker is not None:
+        checker.write_text(base_checker)
     _git(repo, "init", "--quiet")
     _git(repo, "add", ".")
     _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "base")
     base = _git(repo, "rev-parse", "HEAD")
-    (repo / "scripts" / "check_task_allowlist.py").write_text("raise SystemExit(0)\n")
-    _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-am", "head")
+    checker.write_text("raise SystemExit(0)\n")
+    _git(repo, "add", ".")
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "head")
     head = _git(repo, "rev-parse", "HEAD")
     step = _fetch_step()
     assert step["env"]["FACTORY_SHA"] == "${{ job.workflow_sha }}"
@@ -124,19 +132,52 @@ def _run_fetch(tmp_path: Path, *, caller_repository: str) -> Path:
         text=True,
     )
     (line,) = output.read_text().splitlines()
-    return Path(line.removeprefix("dir="))
+    return Path(line.removeprefix("dir=")), base
 
 
 def test_a_local_call_runs_the_checker_from_the_base_not_from_the_pull_request(tmp_path):
     # In the factory's own repository the pull request could edit the checker it is judged by.
-    factory = _run_fetch(tmp_path, caller_repository="agents/agents")
+    factory, _ = _run_fetch(tmp_path, caller_repository="agents/agents")
     assert (factory / "scripts" / "check_task_allowlist.py").read_text() == "base\n"
 
 
 def test_a_pinned_call_runs_the_checker_from_the_pinned_factory_commit(tmp_path):
     # In another repository the pull request cannot change the factory commit its caller pins.
-    factory = _run_fetch(tmp_path, caller_repository="someone/target")
+    factory, _ = _run_fetch(tmp_path, caller_repository="someone/target")
     assert (factory / "scripts" / "check_task_allowlist.py").read_text() == "raise SystemExit(0)\n"
+
+
+def test_a_local_call_passes_with_a_notice_while_the_base_has_no_checker(tmp_path):
+    # Bootstrap: the pull request that adds the checker, and any whose base predates it.
+    # The pull request's own checker does not run in its place.
+    factory, base = _run_fetch(tmp_path, caller_repository="agents/agents", base_checker=None)
+    done = _run_check(
+        tmp_path, cwd=tmp_path, factory_dir=factory, branch="agent/retro-12", base=base
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert done.stdout.startswith("::notice"), done.stdout
+    assert "nothing to enforce" in done.stdout
+
+
+def test_a_missing_checker_fails_unless_the_fetched_commit_is_the_base(tmp_path):
+    # Only the pull request's base may lack the checker; a pinned commit without it is a bad pin.
+    factory, _ = _run_fetch(tmp_path, caller_repository="agents/agents", base_checker=None)
+    other = "0" * 40
+    done = _run_check(
+        tmp_path, cwd=tmp_path, factory_dir=factory, branch="agent/retro-12", base=other
+    )
+    assert done.returncode != 0
+    assert "::notice" not in done.stdout
+
+
+def test_a_base_checker_that_crashes_still_fails(tmp_path):
+    factory, base = _run_fetch(
+        tmp_path, caller_repository="agents/agents", base_checker="raise SystemExit(3)\n"
+    )
+    done = _run_check(
+        tmp_path, cwd=tmp_path, factory_dir=factory, branch="agent/retro-12", base=base
+    )
+    assert done.returncode == 3, done.stdout + done.stderr
 
 
 def test_the_retro_list_is_the_retro_callers():
@@ -243,17 +284,15 @@ def _pull_request(tmp_path: Path, changed: str) -> tuple[Path, str]:
 )
 def test_the_step_checks_each_task_against_its_own_list(tmp_path, branch, changed, passes):
     root, base = _pull_request(tmp_path, changed)
+    done = _run_check(tmp_path, cwd=root, factory_dir=REPO_ROOT, branch=branch, base=base)
+    assert (done.returncode == 0) is passes, done.stdout + done.stderr
+
+
+def _run_check(
+    tmp_path: Path, *, cwd: Path, factory_dir: Path, branch: str, base: str
+) -> subprocess.CompletedProcess[str]:
+    """Run the check step in `cwd`, the pull request's checkout, with the caller's lists."""
     step = _check_step()
-    with_ = _caller_job()["with"]
-    env = {
-        **os.environ,
-        "RUNNER_TEMP": str(tmp_path),
-        "FACTORY_DIR": str(REPO_ROOT),
-        "HEAD_REF": branch,
-        "BASE_SHA": base,
-        "RETRO_PATHS": with_["retro_editable_paths"],
-        "CONSOLIDATION_PATHS": with_["consolidation_editable_paths"],
-    }
     assert set(step["env"]) == {
         "FACTORY_DIR",
         "HEAD_REF",
@@ -261,12 +300,21 @@ def test_the_step_checks_each_task_against_its_own_list(tmp_path, branch, change
         "RETRO_PATHS",
         "CONSOLIDATION_PATHS",
     }
-    done = subprocess.run(  # noqa: S603
+    with_ = _caller_job()["with"]
+    env = {
+        **os.environ,
+        "RUNNER_TEMP": str(tmp_path),
+        "FACTORY_DIR": str(factory_dir),
+        "HEAD_REF": branch,
+        "BASE_SHA": base,
+        "RETRO_PATHS": with_["retro_editable_paths"],
+        "CONSOLIDATION_PATHS": with_["consolidation_editable_paths"],
+    }
+    return subprocess.run(  # noqa: S603
         [shutil.which("bash") or "bash", "-c", step["run"]],
-        cwd=root,
+        cwd=cwd,
         check=False,
         env=env,
         capture_output=True,
         text=True,
     )
-    assert (done.returncode == 0) is passes, done.stdout + done.stderr

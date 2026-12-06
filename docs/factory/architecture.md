@@ -123,7 +123,8 @@ for a human merge; ADR-0030); **`task-allowlist.yml`** calls the model-free
 `agent/retro-*` or `agent/consolidation-*` diff outside its editable paths,
 and a Consolidation diff over more than one instruction file or skill
 (in agents it fetches the checker at the pull request's base commit, not at
-`job.workflow_sha`, so the pull request cannot edit its own judge);
+`job.workflow_sha`, so the pull request cannot edit its own judge; while
+that base has no checker yet, the check passes with a notice);
 **`skill-audit.yml`** runs in agents only and
 reads `scripts/` from its own checkout; Fix watches its repository's runs by
 workflow name (in agents nine, `fix-task.yml`, trigger `workflow_run`). **`scripts/`** holds the
