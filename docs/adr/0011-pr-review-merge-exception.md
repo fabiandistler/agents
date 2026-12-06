@@ -10,7 +10,10 @@ from merge, but inert until the maintainer sets `PR_AUTO_MERGE=true` at the
 end of the [rollout](../agents/pr-review-runbook.md#rollout). The interactive
 merge guard is unchanged. Partly superseded (2026-12-05) by
 [ADR-0025](0025-small-skill-edits-low-risk.md): the low set also holds small
-edits to the Markdown of an unprotected skill.
+edits to the Markdown of an unprotected skill. Partly superseded (2026-12-06)
+by [ADR-0032](0032-reach-concerns-human-release.md): on a reach path, a
+`concerns` or `block` verdict keeps `pr-review/verdict` red until the
+maintainer's `human:released`.
 
 ## Context
 
@@ -85,8 +88,8 @@ from `maintenance-gate.yml`, and the commit status `pr-review/verdict`.
   a separate decision, not taken here.
   Superseded in part by #1199: on a reach path, `concerns` and `block` keep
   the status red until the maintainer's `human:released`
-  ([review gate](../agents/pr-review-verdict-status.md#review-gate)); the
-  ADR for that decision follows in its own pull request.
+  ([review gate](../agents/pr-review-verdict-status.md#review-gate)),
+  recorded in [ADR-0032](0032-reach-concerns-human-release.md).
 - Adding the two checks to the ruleset is again a manual step
   ([runbook setup](../agents/pr-review-runbook.md#setup), step 6).
 - Note of 2026-12-06 ([ADR-0030](0030-consolidation-task.md)): the task

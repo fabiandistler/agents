@@ -2,10 +2,11 @@
 
 ## Status
 
-Proposed (2026-12-05). Decided by the maintainer in a grilling session on
-2026-12-05; becomes Accepted when #1199 is implemented. Tightens the verdict
-status of [ADR-0011](0011-pr-review-merge-exception.md) and reuses the
-bot-sender rule of [ADR-0027](0027-review-rerun-label.md).
+Accepted (2026-12-06), implemented in #1221. Decided by the maintainer in a
+grilling session on 2026-12-05 (#1199). Tightens the verdict status of
+[ADR-0011](0011-pr-review-merge-exception.md), which it partly supersedes, and
+reuses the bot-sender rule of [ADR-0027](0027-review-rerun-label.md),
+narrowed to the maintainer's own account.
 
 ## Context
 
@@ -30,19 +31,36 @@ effort by risk (summarized in #1199).
 
 ## Decision
 
-- **Reach paths.** One list in `scripts/pr_risk.py`: `.github/workflows/`,
-  `scripts/pr_review_prompt.md`, `scripts/pr_risk.py`, `install.sh`,
-  `scripts/install/`, `instructions/`, the `merge-guard` and `secret-guard`
-  plugins and their scripts, and `scripts/check_*`.
+- **Reach paths.** One list, `REACH_PATHS` in `scripts/pr_risk.py`:
+  `.github/workflows/`, `scripts/pr_review_prompt.md`, `scripts/pr_risk.py`,
+  `install.sh`, `scripts/install/`, `instructions/`, the `merge-guard` and
+  `secret-guard` plugins and their scripts (`scripts/pr_merge_guard.py`,
+  `scripts/secret_read_guard.py`, `scripts/secret_paths.py`), and
+  `scripts/check_*`. A rename counts its old path too. An empty or
+  unreadable file list, or a context that fails validation, counts as reach:
+  it hides what the change touches.
 - **Gate.** When a pull request touches a reach path and its verdict is
-  `review:concerns` or `review:block`, `pr-review/verdict` is red until the
-  label `human:released` is present. This holds for every author: factory
-  runs and interactive sessions alike.
+  `review:concerns` or `review:block`, `publish` sets `pr-review/verdict` to
+  `failure` until the maintainer releases it with the label `human:released`.
+  A `pass` stays green, an unavailable review stays `error`, and nothing else
+  sets `failure`. This holds for every author: factory runs and interactive
+  sessions alike. A fork pull request gets no model verdict, so the gate
+  never holds it; the maintainer reviews it.
 - **Only the maintainer releases.** A `human:released` label added by a sender
   of type `Bot`, or by any account other than the maintainer's, releases
-  nothing.
-- **A push revokes the release.** A new head removes `human:released`; the
-  gate applies to the new head.
+  nothing. `publish` reads the pull request's issue events
+  (`scripts/pr_release.py`): the latest `labeled` event for the label must
+  come from a `User` with the maintainer's login (`MAINTAINER_LOGIN` in
+  `scripts/pr_actions.py`), so a later label event by anyone else undoes the
+  release. The check cannot tell the maintainer from an agent session that
+  acts under the maintainer's account (see Consequences).
+- **A push revokes the release.** On a push the `hold` job removes
+  `human:released` with the `review:*` labels; the gate applies to the new
+  head. Should the hold not run or fail, the release still covers only its
+  own head: the maintainer's event counts only when it is newer than the push
+  of the head commit, read from the head branch's repository activity, and
+  newer than the latest force push. The committer date would not do: the
+  pusher sets it. A label event, `review:rerun` included, keeps the release.
 - **Basis.** The maintainer releases on judgement after reading the review
   comment. No written answer per finding is required.
 - **Unchanged.** The admin bypass of the ruleset stays as the emergency exit.
@@ -67,5 +85,10 @@ effort by risk (summarized in #1199).
   pull requests per week, the share released without any change after the
   stop (above 80 % marks a ritual: sharpen the review or remove the gate) and
   follow-up fixes on reach paths.
-- The implementer may not edit `.github/workflows/`, so the workflow part of
-  #1199 needs an interactive session or the maintainer.
+- The workflow part of #1199 is not built: no `publish` runs on the `labeled`
+  event for `human:released`, so the label alone changes no status. Until it
+  does, the maintainer adds `review:rerun` after the release, or dispatches
+  the review with `"dry_run": "false"`, which costs one more model run; the
+  new review publishes, and a gated verdict turns green with the release.
+  The implementer may not edit `.github/workflows/`, so that change needs an
+  interactive session or the maintainer.
