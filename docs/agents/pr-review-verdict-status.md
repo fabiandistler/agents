@@ -58,14 +58,18 @@ gated alike.
   reach. The assessment JSON carries `reach` and `reach_paths`.
 - **Release:** read the review comment, then add `human:released`. Only the
   maintainer's own label event counts (`scripts/pr_release.py`): `publish`
-  reads the latest `labeled` event for it and ignores one set by a bot or
-  anyone else, as [ADR-0027](../adr/0027-review-rerun-label.md) ignores bot
-  senders. An agent that sets the label releases nothing.
+  reads the latest `labeled` event for it and ignores one set by a bot, the
+  App or anyone else, as [ADR-0027](../adr/0027-review-rerun-label.md)
+  ignores bot senders. A label the App or `github-actions[bot]` sets
+  releases nothing. GitHub cannot tell the maintainer from an agent that
+  acts under the maintainer's account with their token: an interactive
+  agent never adds `human:released`.
 - **A push takes the release off:** the `hold` job removes `human:released`
   with the `review:*` labels, so the gate applies to the new head. Should
   the hold not run or fail, the release still covers one head: `publish`
-  counts the maintainer's event only when it is newer than the head
-  commit's committer date and the latest force push.
+  counts the maintainer's event only when it is newer than the push of the
+  head commit, from the head branch's repository activity, and the latest
+  force push. The committer date would not do: the pusher sets it.
 - **Emergency exit:** the ruleset's admin bypass.
 - **Setup:** create the label once, as `publish` never adds it:
   `gh api repos/fabiandistler/agents/labels -f name=human:released`.

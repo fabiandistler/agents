@@ -92,7 +92,6 @@ FILES_PATH = f"{PR_PATH}/files"
 COMMENTS_PATH = f"/repos/{REPO}/issues/{NUMBER}/comments"
 REVIEWS_PATH = f"{PR_PATH}/reviews"
 CONTENTS_PREFIX = f"/repos/{REPO}/contents/"
-COMMITS_PREFIX = f"/repos/{REPO}/commits/"
 
 
 def json_response(payload: object) -> pr_github_client.Response:
@@ -125,6 +124,7 @@ ACTIVE_AUTO_MERGE = {"merge_method": "merge", "enabled_by": {"login": WORKFLOW_B
 
 ISSUE_LABELS_PATH = f"/repos/{REPO}/issues/{NUMBER}/labels"
 EVENTS_PATH = f"/repos/{REPO}/issues/{NUMBER}/events"
+ACTIVITY_PATH = f"/repos/{REPO}/activity"
 COMMENT_PREFIX = f"/repos/{REPO}/issues/comments/"
 
 
@@ -150,14 +150,16 @@ class FakeGitHub:
         # The changed paths and the issue events (label events) it serves.
         self.changed_paths = ["docs/guide.md"]
         self.events: list[dict] = []
-        # The committer date of every head commit it serves.
-        self.head_committed_at = "2026-01-01T10:00:00Z"
+        # When the head branch's current head commit was pushed (repository activity).
+        self.head_pushed_at = "2026-01-01T10:00:00Z"
+        self.served_head_sha = ""
 
     def get(self, path: str, params: dict | None = None, accept: str | None = None):
         self.calls.append({"method": "GET", "path": path, "payload": None})
         if path == PR_PATH and accept is None:
             self.pull_fetches += 1
-            payload = pull_request(self.head_shas.pop(0), self.labels)
+            self.served_head_sha = self.head_shas.pop(0)
+            payload = pull_request(self.served_head_sha, self.labels)
             return json_response({**payload, **self.pull_overrides})
         if path == PR_PATH:
             return pr_github_client.Response(status=200, body=b"diff --git a/x b/x\n")
@@ -185,8 +187,10 @@ class FakeGitHub:
             return json_response([])
         if path == EVENTS_PATH:
             return json_response(self.events)
-        if path.startswith(COMMITS_PREFIX):
-            return json_response({"commit": {"committer": {"date": self.head_committed_at}}})
+        if path == ACTIVITY_PATH:
+            return json_response(
+                [{"after": self.served_head_sha, "timestamp": self.head_pushed_at}]
+            )
         if path.startswith(CONTENTS_PREFIX):
             raise pr_github_client.FetchError("not found", status=404)
         if "/git/trees/" in path:

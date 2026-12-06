@@ -21,19 +21,21 @@ import pytest
 from pr_context_testkit import file_entry, make_context
 from pr_labels import HUMAN_RELEASED
 from pr_publish_testkit import (
+    ACTIVITY_PATH,
     EVENTS_PATH,
     MAINTAINER,
     NUMBER,
     REPO,
     FakeGitHub,
     actions_of,
+    json_response,
     make_assessment,
     make_review,
 )
 
 HEAD_SHA = "0123456789abcdef0123456789abcdef01234567"
-# The fake's head commit time; a release after it covers the head.
-HEAD_COMMITTED_AT = "2026-01-01T10:00:00Z"
+# When the fake's head commit was pushed; a release after it covers the head.
+HEAD_PUSHED_AT = "2026-01-01T10:00:00Z"
 HEAD_TIME = datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc)
 AFTER_HEAD = "2026-01-01T11:00:00Z"
 
@@ -204,9 +206,9 @@ def test_only_the_maintainers_latest_label_event_releases(events, released):
 @pytest.mark.parametrize(
     ("events", "released"),
     [
-        # A release given before the head commit was made covers an earlier head.
+        # A release given before the head commit was pushed covers an earlier head.
         ([maintainer_release(at="2026-01-01T09:00:00Z")], False),
-        ([maintainer_release(at=HEAD_COMMITTED_AT)], False),
+        ([maintainer_release(at=HEAD_PUSHED_AT)], False),
         # A force push after the release brings an older commit onto the head.
         ([maintainer_release(), force_push("2026-01-01T12:00:00Z")], False),
         ([force_push("2026-01-01T10:30:00Z"), maintainer_release()], True),
@@ -228,8 +230,81 @@ def test_no_label_fetches_no_events():
     fake = FakeGitHub([HEAD_SHA])
     fake.events = [maintainer_release()]
 
-    assert pr_release.fetch_human_released(fake, REPO, NUMBER, [], HEAD_SHA) is False
+    head = pr_release.HeadBranch(repo=REPO, ref="fix/x", sha=HEAD_SHA)
+
+    assert pr_release.fetch_human_released(fake, REPO, NUMBER, [], head) is False
     assert not any(call["path"] == EVENTS_PATH for call in fake.calls)
+
+
+class ActivityOnly:
+    """Serves one repository activity page and the release event."""
+
+    def __init__(self, activities: list[dict]) -> None:
+        self.activities = activities
+        self.params: dict | None = None
+
+    def get(self, path: str, params: dict | None = None, accept: str | None = None):
+        if path == ACTIVITY_PATH:
+            self.params = params
+            return json_response(self.activities)
+        if path == EVENTS_PATH:
+            return json_response([maintainer_release()])
+        raise AssertionError(f"unexpected GET {path}")
+
+
+def fetch_release(activities: list[dict]) -> bool:
+    head = pr_release.HeadBranch(repo=REPO, ref="fix/x", sha=HEAD_SHA)
+    return pr_release.fetch_human_released(
+        ActivityOnly(activities), REPO, NUMBER, [HUMAN_RELEASED], head
+    )
+
+
+def test_a_release_is_bound_to_the_push_time_not_the_commit_date():
+    # A commit backdated to before the release, pushed after it: the
+    # committer date says 09:00, the push happened at 12:00.
+    assert fetch_release([{"after": HEAD_SHA, "timestamp": "2026-01-01T12:00:00Z"}]) is False
+    assert fetch_release([{"after": HEAD_SHA, "timestamp": HEAD_PUSHED_AT}]) is True
+
+
+def test_the_latest_push_of_the_head_commit_counts():
+    activities = [
+        {"after": HEAD_SHA, "timestamp": "2026-01-01T12:00:00Z"},
+        {"after": "f" * 40, "timestamp": "2026-01-01T10:30:00Z"},
+        {"after": HEAD_SHA, "timestamp": HEAD_PUSHED_AT},
+    ]
+
+    assert fetch_release(activities) is False
+
+
+def test_the_activity_query_names_the_head_branch():
+    client = ActivityOnly([{"after": HEAD_SHA, "timestamp": HEAD_PUSHED_AT}])
+    head = pr_release.HeadBranch(repo=REPO, ref="fix/x", sha=HEAD_SHA)
+
+    pr_release.fetch_human_released(client, REPO, NUMBER, [HUMAN_RELEASED], head)
+
+    assert client.params is not None
+    assert client.params["ref"] == "fix/x"
+
+
+@pytest.mark.parametrize(
+    ("activities", "cause"),
+    [
+        ([], "no push of the head commit"),
+        ([{"after": "f" * 40, "timestamp": HEAD_PUSHED_AT}], "no push of the head commit"),
+        ([{"after": HEAD_SHA}], "without 'timestamp'"),
+        ([{"after": HEAD_SHA, "timestamp": "yesterday"}], "malformed 'timestamp'"),
+    ],
+)
+def test_a_head_without_a_readable_push_fails(activities, cause):
+    with pytest.raises(pr_release.FetchError, match=cause):
+        fetch_release(activities)
+
+
+def test_a_head_without_a_repository_fails():
+    head = pr_release.HeadBranch(repo="", ref="fix/x", sha=HEAD_SHA)
+
+    with pytest.raises(pr_release.FetchError, match="no head repository"):
+        pr_release.fetch_human_released(ActivityOnly([]), REPO, NUMBER, [HUMAN_RELEASED], head)
 
 
 def test_a_malformed_release_flag_fails_the_context_check():
@@ -243,12 +318,12 @@ def test_a_malformed_release_flag_fails_the_context_check():
 
 
 def publish_gated(
-    labels: list[str], events: list[dict], *, head_committed_at: str = HEAD_COMMITTED_AT
+    labels: list[str], events: list[dict], *, head_pushed_at: str = HEAD_PUSHED_AT
 ) -> dict:
     fake = FakeGitHub([HEAD_SHA, HEAD_SHA], labels=labels)
     fake.changed_paths = ["scripts/check_secret_argv.py"]
     fake.events = events
-    fake.head_committed_at = head_committed_at
+    fake.head_pushed_at = head_pushed_at
     return pr_publish.publish_live(
         REPO,
         NUMBER,
@@ -274,7 +349,7 @@ def test_publish_ignores_a_release_for_an_earlier_head_while_the_label_stays():
     # The hold did not take the label off after the push (Actions did not
     # start, or its label write failed): the release predates the new head.
     plan = publish_gated(
-        [HUMAN_RELEASED], [maintainer_release()], head_committed_at="2026-01-01T12:00:00Z"
+        [HUMAN_RELEASED], [maintainer_release()], head_pushed_at="2026-01-01T12:00:00Z"
     )
 
     assert status_of(plan)["state"] == "failure"
