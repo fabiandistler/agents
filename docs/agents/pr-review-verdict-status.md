@@ -40,7 +40,8 @@ state as `pr-review/verdict: …`.
 - **Only this context.** `publish` holds `statuses: write`, which could set
   any status. The writer (`scripts/pr_actions.py`) refuses any other context
   and any commit but the assessed head, so the job cannot touch `checks` or
-  another required check. It sets `failure` only for the review gate.
+  another required check. It refuses `failure` unless the description
+  starts with the review gate's `Gated: `, so only the gate turns it red.
 
 ## Review gate
 
@@ -61,7 +62,10 @@ gated alike.
   anyone else, as [ADR-0027](../adr/0027-review-rerun-label.md) ignores bot
   senders. An agent that sets the label releases nothing.
 - **A push takes the release off:** the `hold` job removes `human:released`
-  with the `review:*` labels, so the gate applies to the new head.
+  with the `review:*` labels, so the gate applies to the new head. Should
+  the hold not run or fail, the release still covers one head: `publish`
+  counts the maintainer's event only when it is newer than the head
+  commit's committer date and the latest force push.
 - **Emergency exit:** the ruleset's admin bypass.
 - **Setup:** create the label once, as `publish` never adds it:
   `gh api repos/fabiandistler/agents/labels -f name=human:released`.

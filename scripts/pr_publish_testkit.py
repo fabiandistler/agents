@@ -92,6 +92,7 @@ FILES_PATH = f"{PR_PATH}/files"
 COMMENTS_PATH = f"/repos/{REPO}/issues/{NUMBER}/comments"
 REVIEWS_PATH = f"{PR_PATH}/reviews"
 CONTENTS_PREFIX = f"/repos/{REPO}/contents/"
+COMMITS_PREFIX = f"/repos/{REPO}/commits/"
 
 
 def json_response(payload: object) -> pr_github_client.Response:
@@ -149,6 +150,8 @@ class FakeGitHub:
         # The changed paths and the issue events (label events) it serves.
         self.changed_paths = ["docs/guide.md"]
         self.events: list[dict] = []
+        # The committer date of every head commit it serves.
+        self.head_committed_at = "2026-01-01T10:00:00Z"
 
     def get(self, path: str, params: dict | None = None, accept: str | None = None):
         self.calls.append({"method": "GET", "path": path, "payload": None})
@@ -182,6 +185,8 @@ class FakeGitHub:
             return json_response([])
         if path == EVENTS_PATH:
             return json_response(self.events)
+        if path.startswith(COMMITS_PREFIX):
+            return json_response({"commit": {"committer": {"date": self.head_committed_at}}})
         if path.startswith(CONTENTS_PREFIX):
             raise pr_github_client.FetchError("not found", status=404)
         if "/git/trees/" in path:

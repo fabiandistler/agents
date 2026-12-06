@@ -10,6 +10,8 @@ network.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import pr_plan
 import pr_publish
 import pr_release
@@ -30,6 +32,10 @@ from pr_publish_testkit import (
 )
 
 HEAD_SHA = "0123456789abcdef0123456789abcdef01234567"
+# The fake's head commit time; a release after it covers the head.
+HEAD_COMMITTED_AT = "2026-01-01T10:00:00Z"
+HEAD_TIME = datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc)
+AFTER_HEAD = "2026-01-01T11:00:00Z"
 
 REACH_PATHS = [
     ".github/workflows/pr-review.yml",
@@ -56,16 +62,23 @@ OFF_REACH_PATHS = [
 ]
 
 
-def label_event(login: str, *, name: str = HUMAN_RELEASED, user_type: str = "User") -> dict:
+def label_event(
+    login: str, *, name: str = HUMAN_RELEASED, user_type: str = "User", at: str = AFTER_HEAD
+) -> dict:
     return {
         "event": "labeled",
         "label": {"name": name},
         "actor": {"login": login, "type": user_type},
+        "created_at": at,
     }
 
 
-def maintainer_release() -> dict:
-    return label_event(MAINTAINER)
+def maintainer_release(at: str = AFTER_HEAD) -> dict:
+    return label_event(MAINTAINER, at=at)
+
+
+def force_push(at: str) -> dict:
+    return {"event": "head_ref_force_pushed", "actor": {"login": "someone-else"}, "created_at": at}
 
 
 def gate_plan(paths: list[str], verdict: str, *, released: bool = False) -> dict:
@@ -185,14 +198,37 @@ def test_gate_descriptions_fit_the_writer_limit(verdict, released):
     ],
 )
 def test_only_the_maintainers_latest_label_event_releases(events, released):
-    assert pr_release.released_by_maintainer(events) is released
+    assert pr_release.released_by_maintainer(events, HEAD_TIME) is released
+
+
+@pytest.mark.parametrize(
+    ("events", "released"),
+    [
+        # A release given before the head commit was made covers an earlier head.
+        ([maintainer_release(at="2026-01-01T09:00:00Z")], False),
+        ([maintainer_release(at=HEAD_COMMITTED_AT)], False),
+        # A force push after the release brings an older commit onto the head.
+        ([maintainer_release(), force_push("2026-01-01T12:00:00Z")], False),
+        ([force_push("2026-01-01T10:30:00Z"), maintainer_release()], True),
+    ],
+)
+def test_a_release_covers_only_the_head_it_was_given_for(events, released):
+    assert pr_release.released_by_maintainer(events, HEAD_TIME) is released
+
+
+def test_a_release_event_without_a_time_fails():
+    event = maintainer_release()
+    del event["created_at"]
+
+    with pytest.raises(pr_release.FetchError, match="created_at"):
+        pr_release.released_by_maintainer([event], HEAD_TIME)
 
 
 def test_no_label_fetches_no_events():
     fake = FakeGitHub([HEAD_SHA])
     fake.events = [maintainer_release()]
 
-    assert pr_release.fetch_human_released(fake, REPO, NUMBER, []) is False
+    assert pr_release.fetch_human_released(fake, REPO, NUMBER, [], HEAD_SHA) is False
     assert not any(call["path"] == EVENTS_PATH for call in fake.calls)
 
 
@@ -206,10 +242,13 @@ def test_a_malformed_release_flag_fails_the_context_check():
 # --- Live publish ------------------------------------------------------------
 
 
-def publish_gated(labels: list[str], events: list[dict]) -> dict:
+def publish_gated(
+    labels: list[str], events: list[dict], *, head_committed_at: str = HEAD_COMMITTED_AT
+) -> dict:
     fake = FakeGitHub([HEAD_SHA, HEAD_SHA], labels=labels)
     fake.changed_paths = ["scripts/check_secret_argv.py"]
     fake.events = events
+    fake.head_committed_at = head_committed_at
     return pr_publish.publish_live(
         REPO,
         NUMBER,
@@ -227,6 +266,16 @@ def test_publish_releases_on_the_maintainers_label():
 
 def test_publish_ignores_a_label_an_agent_set():
     plan = publish_gated([HUMAN_RELEASED], [label_event("claude[bot]", user_type="Bot")])
+
+    assert status_of(plan)["state"] == "failure"
+
+
+def test_publish_ignores_a_release_for_an_earlier_head_while_the_label_stays():
+    # The hold did not take the label off after the push (Actions did not
+    # start, or its label write failed): the release predates the new head.
+    plan = publish_gated(
+        [HUMAN_RELEASED], [maintainer_release()], head_committed_at="2026-01-01T12:00:00Z"
+    )
 
     assert status_of(plan)["state"] == "failure"
 

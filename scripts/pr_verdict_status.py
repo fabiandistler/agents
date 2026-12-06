@@ -21,6 +21,9 @@ CONTEXT = "pr-review/verdict"
 # The states this pipeline sets. `failure` is the gate only: every other
 # verdict is advisory and must not read as a failed check.
 STATES = ("success", "pending", "error", "failure")
+# Every `failure` description starts with this; the writer refuses `failure`
+# without it, so no other action can turn the status red.
+GATE_PREFIX = "Gated: "
 # One short line, so the merge box shows it whole.
 MAX_DESCRIPTION = 140
 
@@ -42,7 +45,7 @@ def _gate_description(review: dict, released: bool) -> str:
     if released:
         return f"Verdict: {verdict} on a reach path. Released by the maintainer ({HUMAN_RELEASED})."
     return (
-        f"Gated: verdict {verdict} on a reach path. "
+        f"{GATE_PREFIX}verdict {verdict} on a reach path. "
         f"Read the review comment; the maintainer's {HUMAN_RELEASED} label releases it."
     )
 

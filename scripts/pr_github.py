@@ -352,7 +352,7 @@ def fetch_context(
         comments=comments,
         reviews=reviews,
         protected_skills_file=protected_skills_file,
-        human_released=fetch_human_released(client, repo, number, labels),
+        human_released=fetch_human_released(client, repo, number, labels, head_sha),
         linked_issues=fetch_linked_issues(client, repo, body) if linked_issues else None,
     )
 

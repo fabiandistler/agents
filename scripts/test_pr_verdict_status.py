@@ -205,6 +205,7 @@ def test_the_run_url_becomes_the_status_link():
         ({"description": ""}, "description"),
         ({"description": "x" * 141}, "at most 140 characters"),
         ({"target_url": "http://example.test/run"}, "https URL"),
+        ({"state": "failure"}, "failure only for the review gate"),
     ],
 )
 def test_the_writer_refuses_any_other_status(override, message):
@@ -214,6 +215,16 @@ def test_the_writer_refuses_any_other_status(override, message):
     with pytest.raises(pr_actions.PlanError, match=message):
         pr_apply.apply_plan(plan, client)
     assert client.calls == [], "a refused plan must not half-apply"
+
+
+def test_the_writer_sends_a_gate_failure():
+    client = FakeClient()
+    description = f"{pr_verdict_status.GATE_PREFIX}verdict concerns on a reach path."
+    plan = make_plan([status_action(state="failure", description=description)], head_sha=HEAD_SHA)
+
+    pr_apply.apply_plan(plan, client)
+
+    assert client.calls[0]["payload"]["state"] == "failure"
 
 
 def _fail_labels(method: str, path: str, payload: dict | None):
