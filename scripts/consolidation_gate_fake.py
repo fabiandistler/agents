@@ -11,7 +11,10 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
+from pr_github_client import Response
+from pr_github_fake import json_response
 from retro_gate_fake import FLOOR, REPO, Branch, RoutedClient, after, api_pull, comment, iso
+
 
 __all__ = [
     "FLOOR",
@@ -55,6 +58,19 @@ def write_tree(root: Path, files: dict[str, str]) -> Path:
     return root
 
 
+class GateClient(RoutedClient):
+    """The routed client, with DELETEs recorded in ``deletes`` and ``events``."""
+
+    def __init__(self, routes: dict[str, object], floor: datetime | None = FLOOR) -> None:
+        super().__init__(routes, floor=floor)
+        self.deletes: list[str] = []
+
+    def delete(self, path: str, payload: dict[str, object] | None = None) -> Response:
+        self.deletes.append(path)
+        self.events.append(f"DELETE {path}")
+        return json_response({}, status=204)
+
+
 @dataclass
 class FakeRepo:
     """One repository's GitHub state for a gate run; ``client()`` routes it.
@@ -75,7 +91,7 @@ class FakeRepo:
     floor: datetime | None = FLOOR
     extra: dict[str, object] = field(default_factory=dict)
 
-    def client(self) -> RoutedClient:
+    def client(self) -> GateClient:
         routes: dict[str, object] = {
             RUNS_PATH: {"total_count": self.runs_this_week, "workflow_runs": []},
             f"/repos/{REPO}/pulls?state=open": self.open_pulls,
@@ -98,4 +114,4 @@ class FakeRepo:
             routes[f"/repos/{REPO}/issues/{number}/comments"] = self.comments.get(number, [])
             routes[f"/repos/{REPO}/pulls/{number}/commits"] = self.commits.get(number, [])
         routes.update(self.extra)
-        return RoutedClient(routes, floor=self.floor)
+        return GateClient(routes, floor=self.floor)

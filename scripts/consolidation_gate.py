@@ -23,8 +23,10 @@ only ever sees the context file it writes.
 - Watermark: the newest `consolidation:done` label event on a merged pull
   request that still carries it, never before the floor (the oldest commit
   of the caller's `consolidation.yml`). `select` puts the label on the newest
-  merged pull request before it prints, so a failed model run does not count
-  the same signals again; the label is created on first use.
+  merged pull request before it prints (taking it off first when that pull
+  request already carries it, so every run records a new label event), so a
+  failed model run does not count the same signals again; the label is
+  created on first use.
 
 The context holds only text by the repository's owner, members and
 collaborators, the review bot and the Claude GitHub App. The model treats the
@@ -43,6 +45,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
+from urllib.parse import quote
 
 from consolidation_candidates import Checkout
 from consolidation_dead_refs import DeadReference, find_dead_references, git_history
@@ -189,8 +192,14 @@ def last_consolidated(client: ReadClient, repo: str, closed: Sequence[dict]) -> 
     return newest
 
 
-def label_watermark(client: GateClient, repo: str, number: int) -> None:
-    """Create `consolidation:done` if missing, then put it on the pull request."""
+def label_watermark(client: GateClient, repo: str, pull: dict) -> None:
+    """Create `consolidation:done` if missing, then put it on the pull request afresh.
+
+    GitHub records no `labeled` event for a label the pull request already
+    carries, so the label comes off first: every selecting run moves the
+    watermark, and a failed model run does not count the same signals again.
+    """
+    number = pull_number(pull)
     color, description = CONSOLIDATION_DONE_LABEL
     send_operation(
         client,
@@ -202,6 +211,16 @@ def label_watermark(client: GateClient, repo: str, number: int) -> None:
             tolerate="already_exists",
         ),
     )
+    if CONSOLIDATION_DONE in _labels(pull):
+        send_operation(
+            client,
+            Operation(
+                kind="set_labels",
+                method="DELETE",
+                path=f"/repos/{repo}/issues/{number}/labels/{quote(CONSOLIDATION_DONE, safe='')}",
+                tolerate="missing",
+            ),
+        )
     send_operation(
         client,
         Operation(
@@ -296,7 +315,7 @@ def run_gate(
     selected = min(
         scored, key=lambda file: (-scores[file].total, consolidated.get(file, NEVER), file)
     )
-    anchor = pull_number(max(merged, key=_merge_key))
+    anchor = max(merged, key=_merge_key)
     label_watermark(client, repo, anchor)
     score = scores[selected]
     reason = (
@@ -309,7 +328,7 @@ def run_gate(
         reason=reason,
         dead_references=len(score.dead),
         signals=len(score.signals),
-        watermark_pull=anchor,
+        watermark_pull=pull_number(anchor),
     )
 
 

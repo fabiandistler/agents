@@ -72,7 +72,9 @@ auto-merges: the maintainer merges it by hand (spec #1201).
   `consolidation.yml`, so the first run does not sweep old history. If the
   floor cannot be read, the gate fails (exit 5).
 - **Watermark:** the gate puts `consolidation:done` on the newest merged pull
-  request before it prints, and creates the label on first use. Signals
+  request before it prints, and creates the label on first use. When that
+  pull request already carries the label, the gate takes it off and puts it
+  back, since GitHub records no event for a label already there. Signals
   count from the newest `labeled` event of that label on a merged pull
   request that still carries it, so a failed model run does not count the
   same signals again.

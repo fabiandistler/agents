@@ -187,6 +187,25 @@ def test_since_is_the_newest_watermark_label_after_the_floor(tmp_path):
     assert gate(FakeRepo().client(), root).since == FLOOR.isoformat()
 
 
+def test_a_newest_pull_that_already_carries_the_label_gets_a_fresh_label_event(tmp_path):
+    """Re-adding a label GitHub already shows records no event; the watermark must move."""
+    root = two_files_one_dead_reference_each(tmp_path)
+    closed = [api_pull(7, merged_at=after(9), labels=(CONSOLIDATION_DONE,))]
+    client = FakeRepo(closed_pulls=closed, label_events={7: [(CONSOLIDATION_DONE, after(30))]})
+    client = client.client()
+    selection = gate(client, root)
+    assert selection.watermark_pull == 7
+    labels = f"/repos/{REPO}/issues/7/labels"
+    assert client.events[-2:] == [f"DELETE {labels}/consolidation%3Adone", f"POST {labels}"]
+
+
+def test_a_newest_pull_without_the_label_is_not_unlabelled(tmp_path):
+    root = two_files_one_dead_reference_each(tmp_path)
+    client = FakeRepo().client()
+    gate(client, root)
+    assert client.deletes == []
+
+
 def test_no_merged_pull_to_carry_the_watermark_selects_nothing(tmp_path):
     root = two_files_one_dead_reference_each(tmp_path)
     client = FakeRepo(closed_pulls=[api_pull(8, merged_at=None)]).client()
