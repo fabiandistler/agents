@@ -63,6 +63,8 @@ PATH_CASES = [
     ("scripts/maintenance-scan.sh", "medium", "scripts"),
     ("scripts/maintenance-new-deps.py", "medium", "scripts"),
     ("scripts/maintenance-r-advisories.py", "medium", "scripts"),
+    ("scripts/maintenance-scan-update-automation.sh", "medium", "scripts"),
+    ("scripts/maintenance-scan-mutation.sh", "medium", "scripts"),
     # medium: Bats tests and test fixtures
     ("test/install.bats", "medium", "tests"),
     ("test/install_helper.bash", "medium", "tests"),

@@ -130,7 +130,7 @@ PATH_RULES = (
     (
         re.compile(
             r"^scripts/(?:vendor_mattpocock_skills\.py|skill_audit_select\.py"
-            r"|maintenance-scan\.sh|maintenance-new-deps\.py|maintenance-r-advisories\.py)$"
+            r"|maintenance-scan(?:-update-automation|-mutation)?\.sh|maintenance-new-deps\.py|maintenance-r-advisories\.py)$"
         ),
         MEDIUM,
         "scripts",

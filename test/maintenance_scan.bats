@@ -1,8 +1,10 @@
 #!/usr/bin/env bats
 # scripts/maintenance-scan.sh: job selection, exit codes, and the findings it
-# prints for a repository without R or Python tooling. The scanner is vendored
-# from fabiandistler/repo-maintenance (scripts/vendor_repo_maintenance.py), so
-# a failure here after a re-vendor means upstream changed its behaviour.
+# prints for a repository without R or Python tooling. deps-audit and
+# mutation-survivors also source their sibling maintenance-scan-*.sh scripts.
+# The scanner is vendored from fabiandistler/repo-maintenance
+# (scripts/vendor_repo_maintenance.py), so a failure here after a re-vendor
+# means upstream changed its behaviour.
 
 load test_helper
 
@@ -18,7 +20,7 @@ setup() {
 @test "--help prints the usage with the exit codes and exits 0" {
   run "$SCAN" --help
   assert_success
-  assert_line --index 0 'Usage: scripts/maintenance-scan.sh <deps-audit|dead-exports|test-flakiness>'
+  assert_line --index 0 'Usage: scripts/maintenance-scan.sh <deps-audit|dead-exports|test-flakiness|mutation-survivors>'
   assert_line 'Exit codes:'
 }
 
@@ -105,10 +107,28 @@ setup() {
   assert_line 'Neither Renovate nor Dependabot is configured. Add a recommendation to the report:'
 }
 
-@test "deps-audit defers update work to a configured Dependabot" {
+@test "deps-audit defers update work to a configured Renovate" {
+  : >renovate.json
+  run "$SCAN" deps-audit
+  assert_success
+  assert_line 'Renovate/Dependabot is configured - the update work belongs there.'
+}
+
+@test "deps-audit skips the Dependabot run check when origin is not on github.com" {
   mkdir .github
   : >.github/dependabot.yml
   run "$SCAN" deps-audit
   assert_success
-  assert_line 'Renovate/Dependabot is configured - the update work belongs there.'
+  assert_line '[skipped] Dependabot update runs: origin is not a github.com URL'
+  refute_line 'Neither Renovate nor Dependabot is configured. Add a recommendation to the report:'
+}
+
+@test "mutation-survivors loads its vendored sibling and finds nothing in a repository without source changes" {
+  # One empty commit, so the scope's git log reads a history instead of failing.
+  git -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m init
+  run "$SCAN" mutation-survivors
+  assert_success
+  refute_output --partial 'No such file or directory'
+  refute_output --partial 'fatal:'
+  assert_line '[mutation] nothing in scope: no source file changed since 30 days ago'
 }
