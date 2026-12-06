@@ -109,9 +109,11 @@ undoing the choice after the merge, most expensive first:
    skipped or loosened check goes first in this group: it can make CI green by
    removing the check. Start its criterion with `deleted or weakened test:`.
    Queue a Tests decision only for a test file or test the change adds,
-   changes or deletes. A change without tests is not a Tests decision: when
-   the issue or the conventions ask for tests, it is a Deviation; otherwise
-   leave it to the reviewer.
+   changes or deletes. A change without tests is not a Tests decision, with
+   two exceptions: when the issue asks for tests, it is a Deviation; when
+   only the conventions ask for them, queue a Tests decision with the
+   criterion `no tests, required by <file:line>`. Otherwise leave it to the
+   reviewer.
 
 When a decision fits two categories, take the earlier one. Within a category,
 put first the decision the later ones build on.
