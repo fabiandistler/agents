@@ -78,7 +78,9 @@ the label until you add it again. The PR review labels the risk and the verdict,
 one sticky comment and sets the `pr-review/verdict` status. A `concerns` or
 `block` verdict on an `agent/<name>` pull request starts up to two Rework
 rounds, each pushing a fix that is reviewed again; after the second, the issue,
-if any, goes to `ready-for-human`. You merge whatever the verdict. Two tasks run
+if any, goes to `ready-for-human`. You merge whatever the verdict, except that
+a `concerns` or `block` verdict on a reach path first waits for your
+`human:released` label (the review gate). Two tasks run
 beside this path: the Fix task turns each failed factory run into one
 `factory-failure` issue, and the Retro task may propose changes to the
 factory's own prompts and runbooks after every ten merged agent pull requests
@@ -143,12 +145,21 @@ On the pull request:
   get `needs-review` and never auto-merge. One `review:*` holds the model's
   verdict; `needs-review` means you should look.
 - **Sticky comment.** The findings, kept up to date in one bot comment.
-- **`pr-review/verdict`.** Green for every verdict: it says the review of this
-  head was published, not that it passed. `error` means the review was
-  unavailable; `pending` means a draft.
+- **`pr-review/verdict`.** Green once the review of this head is published,
+  whatever the verdict, except at the review gate below. `error` means the
+  review was unavailable; `pending` means a draft
+  ([states](../agents/pr-review-verdict-status.md#states)).
 
-The review only advises: `concerns` or `block` never blocks your merge, only
-a missing or unavailable review does. When a verdict went stale without a new
+The review advises: a missing or unavailable review blocks your merge, and
+`concerns` or `block` does not, with one exception. When the pull request
+changes a reach path, a file that reaches every installed agent or steers the
+factory (`REACH_PATHS` in `scripts/pr_risk.py`), `concerns` or `block` keeps
+`pr-review/verdict` red until you read the review comment and add
+`human:released`. A push takes the label off, and an agent never adds it
+([review gate](../agents/pr-review-verdict-status.md#review-gate),
+[ADR-0032](../adr/0032-reach-concerns-human-release.md)).
+
+When a verdict went stale without a new
 commit, say after you fixed the body, add `review:rerun`: the head is reviewed
 again and the label comes off. A review that the usage limit left
 unavailable is re-run once by the review-retry sweep after the reset
@@ -242,7 +253,7 @@ fallback, what each check line means, and the rollback.
 [Triage labels](../agents/triage-labels.md) is the source: the five issue
 states, the implementer's claim outcomes, the Rework and Fix task outcomes,
 and the pull request label families (`risk:*`, `review:*`, `needs-review`,
-`do-not-merge`, `auto-merge:bot`). The [architecture](architecture.md#label-state-machine)
+`do-not-merge`, `auto-merge:bot`, `human:released`). The [architecture](architecture.md#label-state-machine)
 draws the issue states as a state machine.
 
 ## Troubleshooting
@@ -253,6 +264,7 @@ draws the issue states as a state machine.
 | Implementer run red, issue still `ready-for-agent`, nothing happens | A failed run leaves the label; the Fix task files or comments on a `factory-failure` issue ([ADR-0016](../adr/0016-fix-task.md)); for a run the queue dispatched, the implementer's `follow-up` job starts it (#863) | Read the run summary, then [start it again](#handle-a-stopped-or-failed-run) |
 | A required check, such as `secrets`, shows *Expected — Waiting* and never started | GitHub started no `pull_request` runs for that push ([wiki](../wiki/problems/missing-pull-request-runs.md)) | *Update branch*, or merge `main` into it, so a new push starts them |
 | `pr-review/verdict` *Expected — Waiting* | No review published for this head | [Dispatch the review](../agents/pr-review-verdict-status.md#escape-a-head-without-a-verdict) with `"dry_run": "false"` |
+| `pr-review/verdict` red, its description starts `Gated:` | A `concerns` or `block` verdict on a reach path: the review gate waits for you | Read the review comment, then push a fix or release the head as the [review gate](../agents/pr-review-verdict-status.md#review-gate) says |
 | `review:unavailable` on every pull request, `pr-review/verdict` `error` | Missing or expired `CLAUDE_CODE_OAUTH_TOKEN`, an unknown `PR_REVIEW_MODEL` (both under *Settings, Secrets and variables, Actions*), a usage limit | [PR review troubleshooting](../agents/pr-review-troubleshooting.md#symptoms); after the fix, [re-run](../agents/pr-review-runbook.md#manual-re-run) each open pull request; after a usage limit, the review-retry sweep re-runs each once |
 | Several factory runs fail within minutes, some after one turn | The shared 5-hour usage limit of the one Claude subscription ([wiki](../wiki/problems/shared-usage-limit.md)); timing is the evidence | Wait for the window to reset, retry each run (Actions, the workflow, *Run workflow*), close the `factory-failure` issues it filed |
 | Red run, error says `pull_request_target` is not allowed | No event policy for the PR review caller | [Event policy](../agents/pr-review-event-policy.md) |
