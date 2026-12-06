@@ -71,7 +71,7 @@ write back with that App token or with the job's `GITHUB_TOKEN`.
 title: Container diagram — software factory
 ---
 flowchart LR
-    callers["Caller workflows<br/>[YAML in each repository]<br/>triage-label, issue-triage,<br/>pr-review, implementer,<br/>rework, fix-task, retro,<br/>review-retry"]
+    callers["Caller workflows<br/>[YAML in each repository]<br/>triage-label, issue-triage,<br/>pr-review, implementer,<br/>rework, fix-task, retro,<br/>review-retry, consolidation,<br/>task-allowlist"]
     subgraph factory ["Software factory, in fabiandistler/agents"]
         tl["factory-triage-label.yml<br/>[reusable]<br/>model-free"]
         it["factory-issue-triage.yml<br/>[reusable]<br/>assess, triage, publish"]
@@ -81,18 +81,20 @@ flowchart LR
         fx["factory-fix-task.yml<br/>[reusable]<br/>model-free"]
         rt["factory-retro.yml<br/>[reusable]<br/>gate, model"]
         rr["factory-review-retry.yml<br/>[reusable]<br/>model-free"]
+        cs["factory-consolidation.yml<br/>[reusable]<br/>gate, model"]
+        ta["factory-task-allowlist.yml<br/>[reusable]<br/>model-free"]
         sa["skill-audit.yml<br/>[agents only]<br/>model"]
         scripts[("scripts/<br/>[Python, stdlib]<br/>gates, policies, guards")]
     end
-    callers -- "uses: …@SHA" --> tl & it & prr & im & rw & fx & rt & rr
-    tl & it & prr & im & rw & fx & rt & rr -- "anonymous fetch at job.workflow_sha" --> scripts
+    callers -- "uses: …@SHA" --> tl & it & prr & im & rw & fx & rt & rr & cs & ta
+    tl & it & prr & im & rw & fx & rt & rr & cs & ta -- "anonymous fetch at job.workflow_sha" --> scripts
     prr -- "completed run [workflow_run]" --> rw
     rr -- "dispatches pr-review" --> callers
     sa -- "runs from the checkout" --> scripts
     fx -. "watches failed runs of" .-> callers
     classDef system fill:#1168bd,color:#fff
     classDef external fill:#999999,color:#fff
-    class tl,it,prr,im,rw,fx,rt,rr,sa,scripts system
+    class tl,it,prr,im,rw,fx,rt,rr,cs,ta,sa,scripts system
     class callers external
 ```
 
@@ -113,9 +115,15 @@ model and no write scope, `publish` with write scopes and no model token) and
 model-free `follow-up` job). **`rework.yml`,
 `fix-task.yml` and `retro.yml`** call the reusable `factory-rework.yml`, `factory-fix-task.yml` and
 `factory-retro.yml` (Retro since 2026-11-28); **`review-retry.yml`** calls
-`factory-review-retry.yml`, which dispatches `pr-review.yml`; **`skill-audit.yml`** runs in agents only and
+`factory-review-retry.yml`, which dispatches `pr-review.yml`;
+**`consolidation.yml`** calls `factory-consolidation.yml` (a model-free gate,
+then one model job that opens an `agent/consolidation-<date>` pull request
+for a human merge; ADR-0030); **`task-allowlist.yml`** calls the model-free
+`factory-task-allowlist.yml` on every pull request, which fails an
+`agent/retro-*` or `agent/consolidation-*` diff outside its editable paths;
+**`skill-audit.yml`** runs in agents only and
 reads `scripts/` from its own checkout; Fix watches its repository's runs by
-workflow name (in agents eight, `fix-task.yml`, trigger `workflow_run`). **`scripts/`** holds the
+workflow name (in agents nine, `fix-task.yml`, trigger `workflow_run`). **`scripts/`** holds the
 model-free logic: the claim,
 `pr_risk.py`, `pr_publish.py`, the gates and the two guards.
 `implementer_queue.py` (#847) dispatches the next waiting issue from
@@ -249,32 +257,9 @@ requests carry separate families, written only by `hold` and `publish`
 ## Data flow
 
 A runner keeps nothing, so every fact one run hands the next lives on GitHub:
-
-| Carrier | Written by | Read by |
-| --- | --- | --- |
-| Artifacts `pr-context`, `pr-assessment`, `pr-review` | PR review `assess`, `review` | `publish`; the Rework gate, by run id |
-| Artifact `rework-findings` | Rework gate | Rework model job, its only task list |
-| Artifacts `issue-context`, `issue-triage` | triage `assess`, `triage` | triage `publish` |
-| Artifact `run-summary` (90 days) | implementer | Retro gate |
-| PR comment `<!-- pr-review-bot -->` | `publish`, through the handoff protocol module (`factory_handoff.py`) | `publish`, which edits only its own, and Retro gate, both through the module's reader |
-| Issue comment `<!-- issue-triage-bot -->` | triage `publish`, through `factory_handoff.py` | triage `assess` through the module's reader: two automatic triages per issue |
-| PR comments `<!-- rework-round:<k> head:<sha> -->`, `<!-- rework-handoff head:<sha> -->` | Rework gate, through `factory_handoff.py` | Rework gate (one per head; their count is the round), Retro gate, both through the module's reader |
-| Issue body `<!-- factory-failure:<hash> -->`, issue comments `<!-- factory-failure-run:<run id>/<attempt> -->` | Fix task, through `factory_handoff.py` | Fix task (dedupe; one record per run attempt), through the module's reader |
-| Issue comment `<!-- audit-release sha256:<hash> -->` | `scripts/audit_release_pin.py`, as the workflow bot on a person's `ready-for-agent`, through `factory_handoff.py` | `implementer_contract.body_is_trusted` (implementer claim and queue, Retro, PR review linked issues), through the module's reader: an audit finding's body is the contract only while it matches the latest marker since the release |
-| Labels `retro:done`, `auto-merge:bot` | Retro gate; `publish` | Retro gate (counter); `hold`, `publish` (ownership) |
-| Status `pr-review/verdict` | `publish` | the ruleset |
-| Issue state labels (`needs-triage` … `wontfix`) | triage `publish`, Fix task, implementer claim, Rework gate, all with the names from the handoff protocol module (`factory_handoff.py`) | triage `assess`, implementer claim and queue, onboarding check, through the module's names and its `state_labels` picker |
-| Run name `implementer: issue #<n>` | the `run-name` of `implementer.yml`, as the handoff protocol module (`factory_handoff.py`) formats it; a structure test ties the two | Fix task, implementer queue, Retro gate, through the module's parser |
-| `RUN FAILED: <reason>` in the run summary | model step | `agent_run_report.py`, whose `::error::` becomes the Fix task's signature |
-| Review artifact `provider_status`; annotation `REVIEW UNAVAILABLE: provider limit (HTTP <n>)` | `pr_review.py` from the CLI's `api_error_status`; `publish` on its exit 8 for 429 or 529 | `publish`; the Fix task, which files nothing for a review red only from that annotation |
-| Review artifact `provider_limit`; sticky comment line `<!-- review-limit head:<sha> limit:<kind> resets:<time> -->`; PR comment `<!-- review-retry head:<sha> -->` | `pr_review.py` from the CLI's 429 message (`pr_review_limit.py`); `publish` and the sweep through `factory_handoff.py` | the review-retry sweep ([ADR-0029](../adr/0029-review-retry-after-usage-limit.md)) |
-
-Only markers in comments by `github-actions[bot]` count, so quoting one
-changes nothing. Events from `GITHUB_TOKEN` writes start no workflow: that is
-why Rework listens to `workflow_run` instead of the verdict label, and why the
-Fix task cannot chain into a fix. Where data is lost: artifacts expire; the
-Fix task's per-workflow group keeps one waiting run, so a third failure
-replaces the waiting one, which is never filed ([ADR-0016](../adr/0016-fix-task.md)).
+artifacts, marker comments by `github-actions[bot]`, labels, a status and run
+names. Each carrier, its writer and its readers, and where data is lost:
+[data flow](data-flow.md).
 
 ## Cross-repo specifics
 

@@ -2,7 +2,7 @@
 
 A runner keeps nothing, so one run tells the next what happened through
 comment and issue markers, run names, workflow file names and issue state
-labels on GitHub (docs/factory/architecture.md, "Data flow"). This module owns
+labels on GitHub (docs/factory/data-flow.md). This module owns
 those facts: who counts as the factory's own author, the text of each marker,
 the implementer run name, the agent branch name, the caller workflow file names
 and the issue state labels every task moves (docs/agents/triage-labels.md).

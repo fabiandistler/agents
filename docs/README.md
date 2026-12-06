@@ -24,6 +24,7 @@ product page; this page routes from a job to the page that does it.
 - [Install internals](maintainers/install-internals.md) — Claude cloud mirror, vendored skills, regeneration order
 - [Homepage](maintainers/homepage.md) — local preview and GitHub Pages deployment
 - [Factory architecture](factory/architecture.md) — how the factory's tasks, gates and reusable workflows fit together
+- [Factory data flow](factory/data-flow.md) — what one run hands the next on GitHub: artifacts, markers, labels, run names
 - [Changing a factory task](factory/changing-a-task.md) — the checklist: tests, zizmor, pins, names, a new task, rollout to the targets
 - [Factory cross-repo specifics](factory/cross-repo.md) — what holds when a target repository calls the factory's reusable workflows: pins, anonymous fetch, caller's context
 - [Weekly skill audit](agents/skill-audit.md) — the scheduled content review and its checklist
