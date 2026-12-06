@@ -99,9 +99,9 @@ provider's usage limit left `review:unavailable`, after the limit's reset
 ([ADR-0029](../adr/0029-review-retry-after-usage-limit.md)). Model-free, no
 secret. It dispatches the PR review caller, so that caller must be named
 `pr-review.yml` and take the `pr` and `dry_run` inputs of its template. A
-manual run is a dry run unless `dry_run` is unchecked. The Fix task does not
-watch this caller: a red sweep files no `factory-failure` issue, so look at its
-runs when a pull request stays `review:unavailable` past its reset.
+manual run is a dry run unless `dry_run` is unchecked. Add `review-retry` to
+the `workflow_run` list of your `fix-task.yml`, so the Fix task files a red
+sweep as a `factory-failure` issue.
 
 ```yaml
 name: review-retry

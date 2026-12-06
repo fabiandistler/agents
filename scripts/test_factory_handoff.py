@@ -20,6 +20,7 @@ from factory_handoff import (
     READY_FOR_AGENT,
     READY_FOR_HUMAN,
     RETRO_WORKFLOW,
+    REVIEW_RETRY_WORKFLOW,
     REVIEW_STICKY,
     REVIEW_WORKFLOW,
     REWORK_HANDOFF,
@@ -312,6 +313,7 @@ def test_the_caller_workflow_file_names():
         ISSUE_TRIAGE_WORKFLOW,
         SKILL_AUDIT_WORKFLOW,
         IMPLEMENTER_QUEUE_WORKFLOW,
+        REVIEW_RETRY_WORKFLOW,
     ) == (
         "implementer.yml",
         "pr-review.yml",
@@ -320,6 +322,7 @@ def test_the_caller_workflow_file_names():
         "issue-triage.yml",
         "skill-audit.yml",
         "implementer-queue.yml",
+        "review-retry.yml",
     )
     assert workflow_path(RETRO_WORKFLOW) == ".github/workflows/retro.yml"
 

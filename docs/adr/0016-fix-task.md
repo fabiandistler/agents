@@ -61,8 +61,9 @@ GitHub's `Process completed with exit code 8.`, and nothing else; any other
 error, a second failed job or exit 8 without the line is filed as before. It
 reads the annotation, not the log, through the same check-run annotations the
 signature uses, so it needs no new permission. The pull request's
-`review:unavailable` and `needs-review` are the human signal; nothing re-runs
-on its own.
+`review:unavailable` and `needs-review` are the human signal. Since
+[ADR-0029](0029-review-retry-after-usage-limit.md), a repository with the
+review-retry sweep re-runs such a review once after the limit's reset.
 
 ## Context
 
@@ -81,8 +82,8 @@ model-free job. Amended 2026-11-14 (#846): the job lives in the reusable
 names its own caller workflows in its `workflow_run` list.
 
 **Trigger.** `workflow_run`, type `completed`, for `implementer`,
-`skill-audit`, `issue-triage`, `pr-review`, `rework`, `retro` and
-`implementer-queue`, and `workflow_dispatch` with a run id, which plans only unless `dry_run` is false.
+`skill-audit`, `issue-triage`, `pr-review`, `rework`, `retro`,
+`implementer-queue` and `review-retry` (ADR-0029), and `workflow_dispatch` with a run id, which plans only unless `dry_run` is false.
 It acts on conclusion `failure` or `timed_out` only. Excluded: `cancelled` (a
 person or a newer run stopped it, nothing broke), `ci.yml` (a red check on a
 pull request is the author's to fix, and it reports itself there), and the Fix
