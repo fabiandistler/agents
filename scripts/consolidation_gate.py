@@ -96,8 +96,10 @@ EXIT_NO_FLOOR = 5
 
 HELP_EPILOG = """\
 select prints one JSON object: {"selected", "reason", "dead_references",
-"signals", "since", "floor", "week_start", "watermark_pull"}; "selected" is
-null when no run is due. Reads GITHUB_TOKEN (pull-requests and issues write,
+"signals", "since", "floor", "week_start", "watermark_pull",
+"instruction_files", "instruction_lines"}; "selected" is null when no run is
+due. The last two (the candidates and their total line count) are set on
+every run. Reads GITHUB_TOKEN (pull-requests and issues write,
 actions and contents read) and the candidate files from --root.
 
 --candidates names a file with one path per line, a trailing / naming every
@@ -247,6 +249,8 @@ class Selection:
     floor: str = ""
     week_start: str = ""
     watermark_pull: int | None = None
+    instruction_files: int = 0
+    instruction_lines: int = 0
 
 
 @dataclass
@@ -277,21 +281,27 @@ def run_gate(
 ) -> Selection:
     """Decide whether a Consolidation run is due, and set the watermark when it is."""
     monday = week_start(today)
+    root = checkout.root
+    files = checkout.files()
+    lines = sum(len((root / file).read_text(encoding="utf-8").splitlines()) for file in files)
+    skip = Selection(
+        None,
+        "",
+        week_start=monday.isoformat(),
+        instruction_files=len(files),
+        instruction_lines=lines,
+    )
     if successful_runs_since(client, repo, monday):
-        reason = "a Consolidation run already succeeded this ISO week"
-        return Selection(None, reason, week_start=monday.isoformat())
+        return replace(skip, reason="a Consolidation run already succeeded this ISO week")
     open_prefix = open_pull_with_prefix(
         client, repo, (RETRO_BRANCH_PREFIX, CONSOLIDATION_BRANCH_PREFIX)
     )
     if open_prefix is not None:
-        reason = f"an {open_prefix}* pull request is still open"
-        return Selection(None, reason, week_start=monday.isoformat())
+        return replace(skip, reason=f"an {open_prefix}* pull request is still open")
 
     floor = read_floor(client, repo, workflow_path(CONSOLIDATION_WORKFLOW))
     closed = tuple(paginate(client, f"/repos/{repo}/pulls", params={"state": "closed"}))
     since = watermark(client, repo, closed, floor)
-    root = checkout.root
-    files = checkout.files()
     labels = repo_labels(client, repo)
     scores = {file: _Score(dead=dead_references(root, file, labels)) for file in files}
     now = datetime.combine(today, time.min, tzinfo=UTC)
@@ -299,9 +309,7 @@ def run_gate(
     for signal in collect_signals(client, view, sources):
         if signal.counts and signal.file in scores:
             scores[signal.file].signals.append(signal)
-    skip = Selection(
-        None, "", since=since.isoformat(), floor=floor.isoformat(), week_start=monday.isoformat()
-    )
+    skip = replace(skip, since=since.isoformat(), floor=floor.isoformat())
     scored = [file for file in files if scores[file].total]
     if not scored:
         reason = f"no dead reference and no signal in {len(files)} candidate file(s)"

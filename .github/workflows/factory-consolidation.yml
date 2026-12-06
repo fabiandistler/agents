@@ -124,7 +124,8 @@ jobs:
 
       - name: Select an instruction file
         # Labels the watermark `consolidation:done` before it prints, so the
-        # model job never starts without it.
+        # model job never starts without it. The summary's first line is the
+        # candidates' total line count, on every run (spec #1201, story 39).
         id: select
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -134,6 +135,8 @@ jobs:
           python3 "$FACTORY_DIR/scripts/consolidation_gate.py" select --repo "$REPO" \
             --root "$GITHUB_WORKSPACE" --candidates "$RUNNER_TEMP/candidates.txt" \
             > "$RUNNER_TEMP/selection.json"
+          jq -r '"Instruction files: \(.instruction_lines) lines in \(.instruction_files) candidate file(s).\n"' \
+            "$RUNNER_TEMP/selection.json" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/selection.json" >> "$GITHUB_STEP_SUMMARY"
           jq -r '"selected=\(.selected // "")", "since=\(.since)"' \
             "$RUNNER_TEMP/selection.json" >> "$GITHUB_OUTPUT"

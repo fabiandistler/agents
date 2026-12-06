@@ -78,6 +78,10 @@ auto-merges: the maintainer merges it by hand (spec #1201).
   count from the newest `labeled` event of that label on a merged pull
   request that still carries it, so a failed model run does not count the
   same signals again.
+- **Line count:** every run, a skipped one included, reports the candidates'
+  total line count (`instruction_lines`, `instruction_files`) as the first
+  line of the gate job's summary. The weekly run summaries in the Actions tab
+  are the history of how long the instruction texts are.
 
 `python3 scripts/consolidation_gate.py context --repo OWNER/REPO --root .
 --file FILE --since TIME --output OUT` writes the context: the file's dead

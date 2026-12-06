@@ -130,6 +130,18 @@ def test_gate_is_model_free_and_labels_before_the_model_job():
     assert model["if"] == "needs.gate.outputs.selected != ''"
 
 
+def test_every_gate_run_writes_the_line_count_into_its_summary():
+    """Story 39: the weekly run summaries are the line count's history."""
+    select = _step(
+        _jobs()["gate"], lambda step: 'consolidation_gate.py" select' in step.get("run", "")
+    )
+    summary = select["run"].split('consolidation_gate.py" select', 1)[1]
+    assert ".instruction_lines" in summary
+    assert ".instruction_files" in summary
+    assert "GITHUB_STEP_SUMMARY" in summary
+    assert "if" not in select
+
+
 def test_gate_checks_out_the_full_history_for_the_dead_reference_check():
     gate = _jobs()["gate"]
     checkout = _step(gate, lambda step: "actions/checkout@" in step.get("uses", ""))

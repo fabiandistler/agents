@@ -76,6 +76,26 @@ def test_no_dead_reference_in_any_candidate_skips(tmp_path):
     assert client.posts == []
 
 
+# --- Line count --------------------------------------------------------------
+
+
+def test_every_run_reports_the_line_count_of_the_candidates(tmp_path):
+    """Story 39: the weekly run summaries form the history of the line count."""
+    root = write_tree(
+        tmp_path,
+        {
+            "AGENTS.md": "# Agents\n\nRun `scripts/gone.sh`.\n",
+            "docs/agents/a.md": "One.\nTwo.\n",
+            "docs/other.md": "Not a candidate.\n",
+            ".claude/skills/x/SKILL.md": "Never a candidate.\n",
+        },
+    )
+    entries = [*CANDIDATES, ".claude/"]
+    for repo in (FakeRepo(), FakeRepo(runs_this_week=1)):
+        selection = gate(repo.client(), root, candidates=entries)
+        assert (selection.instruction_files, selection.instruction_lines) == (2, 5)
+
+
 # --- Selection ---------------------------------------------------------------
 
 
