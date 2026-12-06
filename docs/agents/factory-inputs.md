@@ -79,6 +79,29 @@ caller's:
 | `python_version` | `"3.12"` | `"3.12"` |
 | secret `CLAUDE_CODE_OAUTH_TOKEN` | required | `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` |
 
+`factory-consolidation.yml` runs only in agents for now (ADR-0030), so it
+has no caller template and its examples are agents' `consolidation.yml`. The
+repository variable `CONSOLIDATION_MODEL` (empty means `opus`) is the
+caller's:
+
+| Name | Default | Example |
+| --- | --- | --- |
+| `check_command` | required | `scripts/check_all.sh` |
+| `editable_paths` | required | one candidate path per line, a trailing `/` for every Markdown file below it: `AGENTS.md`, `docs/agents/`, `skills/` |
+| `setup_command` | `""` | `pip install -r scripts/check_all.requirements.txt`, then `prek install` |
+| `submodules` | `false` | `true` |
+| `python_version` | `"3.12"` | `"3.12"` |
+| secret `CLAUDE_CODE_OAUTH_TOKEN` | required | `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` |
+
+`factory-task-allowlist.yml` takes no secret and runs only in agents for now
+(ADR-0030); its examples are agents' `task-allowlist.yml`:
+
+| Name | Default | Example |
+| --- | --- | --- |
+| `retro_editable_paths` | required | the Retro caller's `editable_paths`: `AGENTS.md`, `docs/agents/` |
+| `consolidation_editable_paths` | `""` | the Consolidation caller's `editable_paths`, each `dir/` written `dir/*.md` (`*` crosses `/`): `AGENTS.md`, `docs/agents/*.md`, `skills/*.md` |
+| `python_version` | `"3.12"` | `"3.12"` |
+
 `factory-fix-task.yml`:
 
 | Name | Default | Example |
