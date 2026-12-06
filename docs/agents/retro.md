@@ -74,8 +74,9 @@ outside `.github/`, `.claude/` and `.git/`. The limit is stated in the prompt,
 and `scripts/check_task_allowlist.py` checks the diff against it: on an
 `agent/retro-*` or `agent/consolidation-*` branch it fails on every changed
 path the list does not name, and on any dot-path, vendored file or protected
-skill whatever the list says. Until a workflow runs that check on the pull
-request, the review of the Retro pull request is the only second guard.
+skill whatever the list says. The caller's `task-allowlist.yml` runs it on
+every pull request through the reusable `factory-task-allowlist.yml`, with
+the same list as `retro.yml`.
 In this repository they are:
 
 - `scripts/pr_review_prompt.md` (the review prompt)
