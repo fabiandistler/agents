@@ -196,3 +196,13 @@ No issue: a Consolidation proposal from the weekly run. Consolidation of `<file>
   `opus`.
 - The schedule is the caller's cron line; the gate runs at most one
   successful run per ISO week whatever the schedule.
+- First run (#1207): `consolidation.yml` starts with manual dispatch only.
+  Once one manual run has opened a Consolidation pull request whose body
+  follows the [PR body format](#pr-body-format), or ended with a stated skip
+  reason, and that pull request did not auto-merge, enable the weekly
+  schedule: uncomment the `schedule:` lines in `consolidation.yml`
+  (`cron: "41 5 * * 1"`, `timezone: Europe/Berlin`), and add `schedule` to
+  the triggers `scripts/test_consolidation_workflow.py` expects.
+- The allowlist check (`task-allowlist.yml`) reads its own copy of the
+  editable paths; keep it in step with `consolidation.yml`'s
+  `editable_paths` (`skills/` there is `skills/*.md` in the check).

@@ -166,3 +166,9 @@ implementer (`docs/adr/0020-audit-finding-issues.md`).
 ### Retro
 
 `.github/workflows/retro.yml` runs daily: once `RETRO_EVERY` (default 10) agent PRs have merged since the last `retro:done` label, the model-free `scripts/retro_gate.py` picks the one with the most non-pass review rounds, and the model proposes changes to the review and triage prompts, `docs/agents/` runbooks and this file in one `agent/retro-<pr>` PR, never to vendored files. Runbook and PR body format: `docs/agents/retro.md`; decision: `docs/adr/0017-retro-task.md`.
+
+### Consolidation
+
+`.github/workflows/consolidation.yml` (manual dispatch until the first run looks right, then weekly) calls the reusable `factory-consolidation.yml`: the model-free `scripts/consolidation_gate.py` picks the instruction file with the most dead references and signals, and the model shortens or corrects it in one `agent/consolidation-<date>` PR, each change citing one piece of evidence. The maintainer merges it by hand. Runbook and PR body format: `docs/agents/consolidation.md`; spec #1201.
+
+`task-allowlist.yml` runs `scripts/check_task_allowlist.py` on every PR: an `agent/retro-*` or `agent/consolidation-*` PR fails when its diff leaves its caller's editable paths.
