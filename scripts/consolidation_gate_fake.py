@@ -46,7 +46,8 @@ class FakeRepo:
     """One repository's GitHub state for a gate run; ``client()`` routes it.
 
     Every closed pull request gets its label events, changed files and
-    comments, empty unless given here by number.
+    comments, empty unless given here by number, and a ``closed_at`` (its
+    merge time, else the floor) unless it has one.
     """
 
     runs_this_week: int = 0
@@ -63,7 +64,9 @@ class FakeRepo:
         routes: dict[str, object] = {
             RUNS_PATH: {"total_count": self.runs_this_week, "workflow_runs": []},
             f"/repos/{REPO}/pulls?state=open": self.open_pulls,
-            f"/repos/{REPO}/pulls?state=closed": self.closed_pulls,
+            f"/repos/{REPO}/pulls?state=closed": [
+                {"closed_at": pull["merged_at"] or iso(FLOOR), **pull} for pull in self.closed_pulls
+            ],
             f"/repos/{REPO}/labels": [{"name": name} for name in self.labels],
             # Issues updated since the watermark, for triage overrides; none by default.
             f"/repos/{REPO}/issues": [],

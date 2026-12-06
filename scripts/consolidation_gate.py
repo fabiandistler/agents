@@ -41,7 +41,7 @@ import os
 import sys
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 
 from consolidation_candidates import Checkout
@@ -275,7 +275,8 @@ def run_gate(
     files = checkout.files()
     labels = repo_labels(client, repo)
     scores = {file: _Score(dead=dead_references(root, file, labels)) for file in files}
-    view = GateView(repo, tuple(files), since, closed)
+    now = datetime.combine(today, time.min, tzinfo=UTC)
+    view = GateView(repo, tuple(files), since, closed, now=now)
     for signal in collect_signals(client, view, sources):
         if signal.counts and signal.file in scores:
             scores[signal.file].signals.append(signal)
