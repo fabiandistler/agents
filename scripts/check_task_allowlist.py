@@ -10,7 +10,11 @@ Retro (docs/agents/retro.md) and Consolidation may edit only the paths their
 caller lists in ``editable_paths``; the branch picks the task's list. The
 prompt states that limit; this check enforces it on the diff. It checks a
 pull request only when its head branch starts with ``agent/retro-`` or
-``agent/consolidation-``; every other branch passes unchecked.
+``agent/consolidation-``; every other branch passes unchecked, and before
+any argument but ``--branch`` is read. factory-task-allowlist.yml runs this
+script from the pull request's base commit with the pull request's own flags,
+so a flag added or renamed there fails only task branches; changing one takes
+two steps (docs/factory/changing-a-task.md).
 
 A changed path passes when the list names it: the exact path, a directory
 entry with a trailing ``/`` (every file below it), or an entry with ``*``
@@ -36,6 +40,7 @@ import subprocess
 import sys
 from collections.abc import Iterable
 from fnmatch import fnmatchcase
+from itertools import pairwise
 from pathlib import Path
 
 from factory_handoff import CONSOLIDATION_BRANCH_PREFIX, RETRO_BRANCH_PREFIX, TASK_BRANCH_PREFIXES
@@ -47,7 +52,8 @@ USAGE = """usage: check_task_allowlist.py --branch REF --base REV --retro-editab
 Fail when a pull request on an agent/retro-* or agent/consolidation-* branch
 changes a path outside its task's editable-path list, a dot-path, a vendored
 file or a protected skill. A Consolidation diff also fails when it changes
-more than one instruction file or skill. Other branches pass unchecked.
+more than one instruction file or skill. Other branches pass unchecked,
+whatever their other flags: only --branch is read for them.
 
   --branch REF                     the pull request's head branch name
   --base REV                       its base commit; the diff is REV...HEAD
@@ -149,15 +155,23 @@ def read_editable(file: Path) -> list[str]:
     return [line.strip() for line in lines if line.strip()]
 
 
+def _task_prefix(branch: str) -> str | None:
+    return next((p for p in TASK_BRANCH_PREFIXES if branch.startswith(p)), None)
+
+
+def _not_checked(branch: str) -> int:
+    sys.stdout.write(f"{branch} is no Retro or Consolidation branch: not checked\n")
+    return 0
+
+
 def check(root: Path, branch: str, base: str, lists: dict[str, Path]) -> int:
     """Run the check against the list for the branch's task; return the exit code.
 
     ``lists`` maps each task branch prefix to its editable-path file.
     """
-    prefix = next((p for p in TASK_BRANCH_PREFIXES if branch.startswith(p)), None)
+    prefix = _task_prefix(branch)
     if prefix is None:
-        sys.stdout.write(f"{branch} is no Retro or Consolidation branch: not checked\n")
-        return 0
+        return _not_checked(branch)
     editable_file = lists[prefix]
     try:
         editable = read_editable(editable_file)
@@ -199,6 +213,12 @@ def main(argv: list[str] | None = None) -> int:
     if "--help" in args or "-h" in args:
         sys.stdout.write(USAGE)
         return 0
+    # --branch first: a branch no task owns passes before the strict parse, so
+    # a flag the pull request's workflow added or renamed cannot fail it. Any
+    # task branch among the values keeps the strict parse.
+    branches = [value for flag, value in pairwise(args) if flag == "--branch"]
+    if branches and not any(_task_prefix(branch) for branch in branches):
+        return _not_checked(branches[-1])
     required = ("--branch", "--base", *LIST_FLAGS.values())
     options = {"--root": "."}
     it = iter(args)

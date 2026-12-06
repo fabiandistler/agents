@@ -88,6 +88,14 @@ jobs:
       # request cannot change its base; the pull request's own copy never runs
       # in its place. A pinned commit without the checker, a checker that
       # crashes and a violation still fail.
+      #
+      # In the factory's own repository the flags below are the pull
+      # request's but the script is the base commit's. A branch that is not
+      # agent/retro-* or agent/consolidation-* passes before any flag but
+      # --branch is read; a task branch fails on a flag its base does not
+      # know. So changing a flag takes two steps: first the script accepts
+      # the old and the new form, then this step switches
+      # (docs/factory/changing-a-task.md).
       - name: Check the diff against the task's allowlist
         env:
           FACTORY_DIR: ${{ steps.factory.outputs.dir }}

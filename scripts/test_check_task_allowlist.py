@@ -338,6 +338,34 @@ def test_cli_skips_other_branches_without_reading_git(tmp_path, capsys, branch):
     assert "not checked" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        # A flag a later workflow adds; the script runs from the base commit.
+        [
+            "--branch",
+            "agent/issue-9",
+            "--base",
+            "x",
+            "--retro-editable",
+            "r.txt",
+            "--consolidation-editable",
+            "c.txt",
+            "--fix-editable",
+            "f.txt",
+        ],
+        # A flag a later workflow renames, and so drops its old form.
+        ["--branch", "agent/issue-9", "--base", "x", "--retro-paths", "r.txt"],
+        # A new flag without a value, ahead of --branch.
+        ["--dry-run", "--branch", "agent/issue-9"],
+    ],
+)
+def test_other_branches_pass_whatever_their_other_flags(args, capsys):
+    """factory-task-allowlist.yml runs the base commit's script with the PR's own flags."""
+    assert check_task_allowlist.main(args) == 0
+    assert "agent/issue-9 is no Retro or Consolidation branch" in capsys.readouterr().out
+
+
 def test_an_unknown_base_is_a_git_error(repo, assert_exit_cause):
     run = check_task_allowlist.main(
         [
@@ -370,6 +398,20 @@ def test_an_empty_list_is_an_error(repo, assert_exit_cause):
         ["--bogus", "x"],
         ["--branch"],
         ["--branch", "agent/retro-1", "--base", "x", "--retro-editable", "r.txt"],
+        # A task branch keeps strict usage: an added or renamed flag fails it.
+        [
+            "--branch",
+            "agent/consolidation-1",
+            "--base",
+            "x",
+            "--retro-editable",
+            "r.txt",
+            "--consolidation-editable",
+            "c.txt",
+            "--fix-editable",
+            "f.txt",
+        ],
+        ["--retro-paths", "r.txt", "--branch", "agent/retro-1", "--base", "x"],
     ],
 )
 def test_usage_errors(args, assert_exit_cause):
