@@ -203,7 +203,7 @@ issue would become a merged change. Each brake stops one path:
 | Headless Claude Code | Writes to `.claude/` and `.pre-commit-config.yaml` | observed, cause inferred ([wiki](../wiki/problems/implementer-write-limits.md)) |
 | Credential split | A model holding a write token in the review or the triage | separate jobs joined by artifacts |
 | Risk labels | Auto-merge of anything but low-risk docs and small edits to unprotected skills | `pr_risk.PATH_RULES`, `pr_risk_skills.small_skill_edits`; the model may only raise the risk |
-| Verdict status | A merge before the head's review is published | `pr_verdict_status.CONTEXT`; green for any verdict |
+| Verdict status | A merge before the head's review is published | `pr_verdict_status.CONTEXT`; green unless the review gate holds it |
 | Ruleset | A merge on red checks, a push to `main` | ruleset `default`, agents only |
 | Rework cap | Endless fix rounds | `rework_policy.MAX_REWORK_ROUNDS` |
 | Human merge | Everything above failing at once | the maintainer |

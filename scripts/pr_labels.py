@@ -16,6 +16,10 @@ AUTO_MERGE_BOT = "auto-merge:bot"
 # A person's request for a fresh review (ADR-0027). Not in LABELS: publish never
 # adds it, and as a review:* label the verdict write and a push take it off.
 RERUN = f"{VERDICT_PREFIX}rerun"
+# The maintainer's release of a gated verdict (issue #1199). Not in LABELS:
+# publish never adds it, and only the maintainer's own label event counts
+# (pr_release.py). A push takes it off, so each head needs its own release.
+HUMAN_RELEASED = "human:released"
 
 # The ten labels with their colour and description. Creating them is
 # idempotent, so a fresh repository needs no manual setup before the first

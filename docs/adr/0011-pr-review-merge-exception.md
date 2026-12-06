@@ -83,6 +83,10 @@ from `maintenance-gate.yml`, and the commit status `pr-review/verdict`.
   ruleset reads as waiting.
 - Whether a `concerns` verdict on a `risk:high` pull request should block is
   a separate decision, not taken here.
+  Superseded in part by #1199: on a reach path, `concerns` and `block` keep
+  the status red until the maintainer's `human:released`
+  ([review gate](../agents/pr-review-verdict-status.md#review-gate)); the
+  ADR for that decision follows in its own pull request.
 - Adding the two checks to the ruleset is again a manual step
   ([runbook setup](../agents/pr-review-runbook.md#setup), step 6).
 - Note of 2026-12-06 ([ADR-0030](0030-consolidation-task.md)): the task

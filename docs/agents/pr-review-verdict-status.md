@@ -5,9 +5,10 @@ For the repository maintainer. The `publish` job of
 `.github/workflows/pr-review.yml`, sets the commit status `pr-review/verdict`
 on the head SHA it reviewed, as its last write. Once the ruleset requires it,
 every merge, a hand-armed auto-merge included, waits until the review of that
-head is published. It does not judge the verdict: the review stays advisory
+head is published. It does not judge the verdict, the review stays advisory
 ([ADR-0011](../adr/0011-pr-review-merge-exception.md), amendment of
-2026-11-11). Jobs and the security model are in the
+2026-11-11), with one exception: the [review gate](#review-gate) on reach
+paths. Jobs and the security model are in the
 [runbook](pr-review-runbook.md).
 
 ## States
@@ -15,7 +16,10 @@ head is published. It does not judge the verdict: the review stays advisory
 | Review of the head | State | Merge |
 | --- | --- | --- |
 | No run has published yet (new push, run still going) | none: GitHub shows *Expected — Waiting for status to be reported* | waits |
-| `pass`, `concerns` or `block`, partial or not | `success` | may proceed |
+| `pass`, `concerns` or `block`, partial or not, no reach path changed | `success` | may proceed |
+| `pass` on a reach path | `success` | may proceed |
+| `concerns` or `block` on a reach path, not released | `failure` | waits for the maintainer's [`human:released`](#review-gate) |
+| `concerns` or `block` on a reach path, released by the maintainer | `success` | may proceed |
 | `review:unavailable` | `error` | waits for a [re-run](#escape-a-head-without-a-verdict) |
 | Draft | `pending` | waits for the `ready_for_review` run |
 | Fork (never reviewed by the model) | `success` | may proceed; the maintainer reviews it |
@@ -34,9 +38,46 @@ state as `pr-review/verdict: …`.
   write of the same run fails, `publish` withholds `success` and goes red;
   `gh run rerun <run-id> --failed` sets it.
 - **Only this context.** `publish` holds `statuses: write`, which could set
-  any status. The writer (`scripts/pr_actions.py`) refuses any other context,
-  any commit but the assessed head and the state `failure`, so the job cannot
-  touch `checks` or another required check.
+  any status. The writer (`scripts/pr_actions.py`) refuses any other context
+  and any commit but the assessed head, so the job cannot touch `checks` or
+  another required check. It refuses `failure` unless the description
+  starts with the review gate's `Gated: `, so only the gate turns it red.
+
+## Review gate
+
+Issue #1199. A pull request that changes a **reach path** and gets a
+`concerns` or `block` verdict keeps `pr-review/verdict` red until the
+maintainer adds `human:released`. Factory and interactive pull requests are
+gated alike.
+
+- **Reach paths** are one list, `REACH_PATHS` in `scripts/pr_risk.py`:
+  `.github/workflows/`, `scripts/pr_review_prompt.md`, `scripts/pr_risk.py`,
+  `install.sh`, `scripts/install/`, `instructions/`, the guard plugins
+  `merge-guard` and `secret-guard` and their scripts, and `scripts/check_*`.
+  A rename counts its old path too, and an unreadable file list counts as
+  reach. The assessment JSON carries `reach` and `reach_paths`.
+- **Release:** read the review comment, then add `human:released`. Only the
+  maintainer's own label event counts (`scripts/pr_release.py`): `publish`
+  reads the latest `labeled` event for it and ignores one set by a bot, the
+  App or anyone else, as [ADR-0027](../adr/0027-review-rerun-label.md)
+  ignores bot senders. A label the App or `github-actions[bot]` sets
+  releases nothing. GitHub cannot tell the maintainer from an agent that
+  acts under the maintainer's account with their token: an interactive
+  agent never adds `human:released`.
+- **A push takes the release off:** the `hold` job removes `human:released`
+  with the `review:*` labels, so the gate applies to the new head. Should
+  the hold not run or fail, the release still covers one head: `publish`
+  counts the maintainer's event only when it is newer than the push of the
+  head commit, from the head branch's repository activity, and the latest
+  force push. The committer date would not do: the pusher sets it.
+- **Emergency exit:** the ruleset's admin bypass.
+- **Setup:** create the label once, as `publish` never adds it:
+  `gh api repos/fabiandistler/agents/labels -f name=human:released`.
+
+`publish` evaluates the release whenever it runs. Until the workflow also runs
+it on a `labeled` event for `human:released`, add `review:rerun` after the
+release ([manual re-run](pr-review-runbook.md#manual-re-run); or dispatch with `"dry_run": "false"`): the fresh review publishes,
+and a gated verdict on it turns green with the release.
 
 ## Escape: a head without a verdict
 

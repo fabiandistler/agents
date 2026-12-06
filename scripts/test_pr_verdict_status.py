@@ -1,10 +1,10 @@
 """Tests for the `pr-review/verdict` commit status of the PR review pipeline.
 
-The status lets a ruleset make a merge wait for the review without making the
-review a gate: any verdict is green. These tests cover the planned state
-(pr_verdict_status.py, pr_plan.py), what the writer may send (pr_actions.py,
-pr_apply.py) and the publish paths that must not write it (dry run, stale
-head, failed publish). None touches the network.
+The status lets a ruleset make a merge wait for the review: any verdict is
+green, except the review gate on reach paths (test_pr_review_gate.py). These
+tests cover the planned state (pr_verdict_status.py, pr_plan.py), what the
+writer may send (pr_actions.py, pr_apply.py) and the publish paths that must
+not write it (dry run, stale head, failed publish). None touches the network.
 """
 
 from __future__ import annotations
@@ -65,10 +65,10 @@ def status_action(**overrides: object) -> dict:
 
 
 @pytest.mark.parametrize("verdict", ["pass", "concerns", "block"])
-def test_any_verdict_turns_the_status_green(verdict):
+def test_any_verdict_off_reach_paths_turns_the_status_green(verdict):
     action = status_of(plan_for(make_review(verdict=verdict, risk="high")))
 
-    assert action["state"] == "success", "the review is advisory: no verdict may hold a merge"
+    assert action["state"] == "success", "off reach paths the review is advisory"
     assert action["description"].startswith(f"Verdict: {verdict}")
     assert action["context"] == "pr-review/verdict"
 
@@ -201,11 +201,11 @@ def test_the_run_url_becomes_the_status_link():
         ({"context": "checks"}, "may only set the context pr-review/verdict"),
         ({"sha": "fedcba9876543210fedcba9876543210fedcba98"}, "head commit the plan assessed"),
         ({"sha": "../../pulls/42"}, "commit SHA"),
-        ({"state": "failure"}, "accepts only the states"),
         ({"state": "bogus"}, "accepts only the states"),
         ({"description": ""}, "description"),
         ({"description": "x" * 141}, "at most 140 characters"),
         ({"target_url": "http://example.test/run"}, "https URL"),
+        ({"state": "failure"}, "failure only for the review gate"),
     ],
 )
 def test_the_writer_refuses_any_other_status(override, message):
@@ -215,6 +215,16 @@ def test_the_writer_refuses_any_other_status(override, message):
     with pytest.raises(pr_actions.PlanError, match=message):
         pr_apply.apply_plan(plan, client)
     assert client.calls == [], "a refused plan must not half-apply"
+
+
+def test_the_writer_sends_a_gate_failure():
+    client = FakeClient()
+    description = f"{pr_verdict_status.GATE_PREFIX}verdict concerns on a reach path."
+    plan = make_plan([status_action(state="failure", description=description)], head_sha=HEAD_SHA)
+
+    pr_apply.apply_plan(plan, client)
+
+    assert client.calls[0]["payload"]["state"] == "failure"
 
 
 def _fail_labels(method: str, path: str, payload: dict | None):

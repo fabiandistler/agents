@@ -19,7 +19,7 @@ import pr_risk
 import pr_skip
 import pr_verdict_status
 from pr_actions import MAINTAINER_LOGIN
-from pr_labels import AUTO_MERGE_BOT, NEEDS_REVIEW, RISK_PREFIX, VERDICT_PREFIX
+from pr_labels import AUTO_MERGE_BOT, HUMAN_RELEASED, NEEDS_REVIEW, RISK_PREFIX, VERDICT_PREFIX
 from pr_review_response import REVIEW_STATUSES, VERDICTS
 
 SCHEMA_VERSION = 1
@@ -304,6 +304,8 @@ def plan_publish(
     comment that publish the verdict, and after the auto-merge decision. A head
     branch that starts with one of ``skip_prefixes`` aborts with
     ``head_skipped``: another process reviews it (``pr_skip.py``).
+    A context whose ``human_released`` is true carries the maintainer's
+    release (``pr_release.py``); it turns a gated verdict status green.
     """
     context = _validate_context_identity(context)
     assessment = validate_assessment(assessment)
@@ -345,7 +347,9 @@ def plan_publish(
     bot_label_removal = _bot_label_removal(context, auto_merge_state)
     if bot_label_removal is not None:
         actions.append(bot_label_removal)
-    status = pr_verdict_status.status_action(context, review, status_url)
+    status = pr_verdict_status.status_action(
+        context, review, policy["reach"], context.get("human_released") is True, status_url
+    )
     actions.append(status)
     return _plan(
         context,
@@ -362,7 +366,9 @@ def plan_hold(context: dict, event: str, skip_prefixes: tuple[str, ...] = ()) ->
     ``event`` is the pull request event action that started the hold, one of
     ``HOLD_EVENTS``. On a push (``synchronize``) the plan also takes every
     ``review:*`` label off: the verdict describes an older head until publish
-    labels the new one. ``skip_prefixes`` aborts it as in ``plan_publish``.
+    labels the new one. It takes ``human:released`` off too: a release covers
+    the head the maintainer read, not the next one (issue #1199).
+    ``skip_prefixes`` aborts it as in ``plan_publish``.
     """
     if event not in HOLD_EVENTS:
         raise ValueError(f"event must be one of {', '.join(HOLD_EVENTS)}")
@@ -387,7 +393,11 @@ def plan_hold(context: dict, event: str, skip_prefixes: tuple[str, ...] = ()) ->
 
 
 def _stale_verdict_removal(context: dict) -> dict | None:
-    stale = [label for label in context["labels"] if label.startswith(VERDICT_PREFIX)]
+    stale = [
+        label
+        for label in context["labels"]
+        if label.startswith(VERDICT_PREFIX) or label == HUMAN_RELEASED
+    ]
     if not stale:
         return None
     return {"kind": "set_labels", "add": [], "remove": stale}

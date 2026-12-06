@@ -1,21 +1,29 @@
 """Plan the `pr-review/verdict` commit status for one reviewed head.
 
-The status lets the ruleset make a merge wait for the review without making
-the review a gate: any verdict turns it green, whatever it says (ADR-0011
-decision A, amended 2026-11-11). It is set on the head SHA the plan assessed,
-so a new push starts with no status on the new head, which a required check
-reads as "Waiting for status to be reported". The planner is model-free and
-never writes; ``pr_actions.py`` resolves the action and ``pr_apply.py`` sends it.
+The status lets the ruleset make a merge wait for the review. Any verdict turns
+it green (ADR-0011 decision A, amended 2026-11-11), with one exception, the
+review gate (issue #1199): a `concerns` or `block` verdict on a pull request
+that changes a reach path (``pr_risk.REACH_PATHS``) is red until the
+maintainer adds ``human:released`` (``pr_release.py``). It is set on the head
+SHA the plan assessed, so a new push starts with no status on the new head,
+which a required check reads as "Waiting for status to be reported". The
+planner is model-free and never writes; ``pr_actions.py`` resolves the action
+and ``pr_apply.py`` sends it.
 """
 
 from __future__ import annotations
 
+from pr_labels import HUMAN_RELEASED
+
 # The context the ruleset requires; the writer refuses any other, so the
 # publish job's statuses scope can never touch `checks` or another check.
 CONTEXT = "pr-review/verdict"
-# The states this pipeline sets. `failure` is never used: the review is
-# advisory, so no verdict may read as a failed check.
-STATES = ("success", "pending", "error")
+# The states this pipeline sets. `failure` is the gate only: every other
+# verdict is advisory and must not read as a failed check.
+STATES = ("success", "pending", "error", "failure")
+# Every `failure` description starts with this; the writer refuses `failure`
+# without it, so no other action can turn the status red.
+GATE_PREFIX = "Gated: "
 # One short line, so the merge box shows it whole.
 MAX_DESCRIPTION = 140
 
@@ -23,22 +31,39 @@ UNAVAILABLE = "No verdict: the review was unavailable. Re-run pr-review for this
 DRAFT = "Draft: the review runs when the pull request is marked ready."
 FORK = "Fork: never reviewed by the model; the maintainer reviews it."
 
+# The verdicts that stop a pull request which changes a reach path.
+GATED_VERDICTS = ("concerns", "block")
+
 
 def _verdict_description(review: dict) -> str:
     partial = " (partial review)" if review.get("partial") is True else ""
     return f"Verdict: {review['verdict']}{partial}. Advisory; read the review comment."
 
 
-def status_for(context: dict, review: dict) -> tuple[str, str]:
+def _gate_description(review: dict, released: bool) -> str:
+    verdict = review["verdict"]
+    if released:
+        return f"Verdict: {verdict} on a reach path. Released by the maintainer ({HUMAN_RELEASED})."
+    return (
+        f"{GATE_PREFIX}verdict {verdict} on a reach path. "
+        f"Read the review comment; the maintainer's {HUMAN_RELEASED} label releases it."
+    )
+
+
+def status_for(context: dict, review: dict, reach: bool, released: bool) -> tuple[str, str]:
     """Return the state and description for the head the review covered.
 
-    Any verdict is green. An unavailable review is an error: nothing will
+    A ``concerns`` or ``block`` verdict on a change with ``reach`` fails
+    unless ``released`` (the maintainer's ``human:released``); any other
+    verdict is green. An unavailable review is an error: nothing will
     follow on its own, so it waits for a re-run. A draft stays pending until
     the ``ready_for_review`` run reviews it. A fork is never reviewed by the
     model, so its skipped review is final and green; a push to it starts a
     new head without a status.
     """
     if review["status"] == "ok":
+        if reach and review["verdict"] in GATED_VERDICTS:
+            return ("success" if released else "failure"), _gate_description(review, released)
         return "success", _verdict_description(review)
     if review["status"] == "unavailable":
         return "error", UNAVAILABLE
@@ -47,9 +72,15 @@ def status_for(context: dict, review: dict) -> tuple[str, str]:
     return "pending", DRAFT
 
 
-def status_action(context: dict, review: dict, target_url: str | None = None) -> dict:
+def status_action(
+    context: dict,
+    review: dict,
+    reach: bool,
+    released: bool,
+    target_url: str | None = None,
+) -> dict:
     """Return the ``set_status`` action pinned to the context's head SHA."""
-    state, description = status_for(context, review)
+    state, description = status_for(context, review, reach, released)
     return {
         "kind": "set_status",
         "sha": context["head_sha"],
