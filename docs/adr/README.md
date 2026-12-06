@@ -20,7 +20,7 @@ governs; the replacement ADR or current record is named).
 | [0008](0008-fork-improve-codebase.md) | Accepted (2026-10-13); A/B gate passed | Fork `improve-codebase` into the catalogue instead of patching the vendored command. |
 | [0009](0009-fork-pr-description.md) | Superseded (2026-10-20); amended same day | Fork `pr-description` instead of patching `pr`. The skill was removed; Pocock's `pr` is vendored again. |
 | [0010](0010-claude-marketplace-hybrid.md) | Accepted (2026-10-22); amended for `secret-guard`; supersedes [0004](0004-distribution-channels-per-surface.md) in part | `claude` gets plugins from the marketplace only; `codex` and `opencode` keep `install.sh`. |
-| [0011](0011-pr-review-merge-exception.md) | Accepted (2026-10-28); amended 2026-11-07 (decisions A–D), 2026-11-11 (five required checks) and 2026-11-15 (low set, label write order); inert until `PR_AUTO_MERGE=true`; low set superseded in part (2026-12-05) by [0025](0025-small-skill-edits-low-risk.md) | One model-free CI publisher may enable native auto-merge for gated low-risk PRs; interactive agents still never merge. |
+| [0011](0011-pr-review-merge-exception.md) | Accepted (2026-10-28); amended 2026-11-07 (decisions A–D), 2026-11-11 (five required checks) and 2026-11-15 (low set, label write order); inert until `PR_AUTO_MERGE=true`; low set superseded in part (2026-12-05) by [0025](0025-small-skill-edits-low-risk.md), verdict status on reach paths (2026-12-06) by [0032](0032-reach-concerns-human-release.md) | One model-free CI publisher may enable native auto-merge for gated low-risk PRs; interactive agents still never merge. |
 | [0012](0012-pr-review-on-claude-subscription.md) | Accepted (2026-11-09); superseded in part (2026-11-26) by [0023](0023-pr-review-reads-the-base-tree.md) and (2026-12-05, the default model) by [0024](0024-review-rework-retro-on-opus.md) | The PR review runs `claude -p` on the maintainer's Claude subscription instead of OpenCode Zen. The tool-less call in an empty directory no longer stands. |
 | [0013](0013-automated-issue-triage.md) | Accepted (2026-11-10) | New issues by collaborators get an automated triage comment; the bot sets only `needs-info`, the maintainer every other state. |
 | [0014](0014-agent-runs-in-github-actions.md) | Accepted (2026-11-10); reason for keeping `repo-maintenance` out verified 2026-11-20 | The implementer and the skill audit run in GitHub Actions through `claude-code-action` with the Claude GitHub App token, not as Claude Code scheduled tasks. |
@@ -41,6 +41,7 @@ governs; the replacement ADR or current record is named).
 | [0029](0029-review-retry-after-usage-limit.md) | Accepted (2026-12-05) | A review that a usage limit (HTTP 429) left unavailable names the limit and its reset; an hourly sweep re-runs it once per head after the reset by `workflow_dispatch`, at most 3 per sweep. Rework does not follow the retry. |
 | [0030](0030-consolidation-task.md) | Accepted (2026-12-05) | A weekly Consolidation run shortens and corrects one instruction file per run, each change citing one piece of evidence; its pull request never auto-merges. Narrows 0025. |
 | [0031](0031-rework-queue.md) | Accepted (2026-12-06) | A review the Rework lock stopped is queued on its pull request; the next rework run's model-free `next` job dispatches it once no rework run works. Partly supersedes 0015 and 0026. |
+| [0032](0032-reach-concerns-human-release.md) | Accepted (2026-12-06) | A pull request that touches a reach path and is at `review:concerns` or `review:block` keeps `pr-review/verdict` red until the maintainer adds `human:released`; a push revokes it. Partly supersedes 0011. |
 
 ## Supersession
 
@@ -53,6 +54,11 @@ governs; the replacement ADR or current record is named).
 - **0011 ↔ 0025:** 0025 widens 0011's low set: a small edit to the Markdown of
   a skill that `.github/protected-skills.txt` does not name is low risk too.
   The gates, the publisher and the rest of 0011 stand.
+- **0011 ↔ 0032:** 0032 supersedes 0011's "green for any verdict"
+  (amendment of 2026-11-11) on reach paths: a `concerns` or `block` verdict
+  there keeps `pr-review/verdict` red until the maintainer's
+  `human:released`. The status elsewhere, the publisher and the rest of 0011
+  stand.
 - **0025 ↔ 0030:** 0030 excludes Consolidation pull requests
   (`agent/consolidation-*`) from auto-merge, whatever their risk. The rest of
   0025 stands.
