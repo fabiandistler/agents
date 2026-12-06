@@ -123,9 +123,12 @@ setup() {
   refute_line 'Neither Renovate nor Dependabot is configured. Add a recommendation to the report:'
 }
 
-@test "mutation-survivors loads its vendored sibling and finds nothing in an empty repository" {
+@test "mutation-survivors loads its vendored sibling and finds nothing in a repository without source changes" {
+  # One empty commit, so the scope's git log reads a history instead of failing.
+  git -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m init
   run "$SCAN" mutation-survivors
   assert_success
   refute_output --partial 'No such file or directory'
+  refute_output --partial 'fatal:'
   assert_line '[mutation] nothing in scope: no source file changed since 30 days ago'
 }

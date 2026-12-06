@@ -69,8 +69,9 @@ repos:
         # Python >=3.13 rejects the Zscaler proxy root (no critical Basic Constraints) when the installer downloads.
         language_version: "3.12"
         # Vendored upstream code: re-vendoring overwrites any local fix. The
-        # scanner and the token hook come from scripts/vendor_repo_maintenance.py,
-        # whose --check (the vendor-lock check) fails on any byte shfmt would change.
+        # scanner, its sourced maintenance-scan-*.sh scripts and the token hook
+        # come from scripts/vendor_repo_maintenance.py, whose --check (the
+        # vendor-lock check) fails on any byte shfmt would change.
         exclude: ^(\.claude/skills/|scripts/maintenance-scan(-update-automation|-mutation)?\.sh$|scripts/hooks/check-file-tokens\.sh$|scripts/factory-repo-setup\.sh$)
       # scripts/factory-repo-setup.sh carries the wizard skill's library
       # (.claude/skills/wizard/template.sh) verbatim above its STAGES marker.

@@ -168,8 +168,9 @@ Never run `update` or `copy` on them from `asset-drift`. Keep this job report-on
 and leave `maintenance/assets.lock` absent.
 
 These hooks skip the vendored files: `ruff-check`, `ruff-format` and `ty` skip the vendored
-Python files (`ruff.toml`, `ty.toml`), and `shellcheck` and `shfmt` skip the scanner and
-the token hook (`.pre-commit-config.yaml`). `trailing-whitespace` and `end-of-file-fixer`
+Python files (`ruff.toml`, `ty.toml`), and `shellcheck` and `shfmt` skip the scanner, the
+two scripts it sources (`scripts/maintenance-scan-update-automation.sh`,
+`scripts/maintenance-scan-mutation.sh`) and the token hook (`.pre-commit-config.yaml`). `trailing-whitespace` and `end-of-file-fixer`
 still run on all of them, as they do upstream.
 
 The scanner keys off `DESCRIPTION` (R) and `pyproject.toml` / `requirements.txt` (Python)
