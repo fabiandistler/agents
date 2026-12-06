@@ -105,6 +105,15 @@ def test_an_open_retro_pull_selects_nothing():
     assert client.posts == []
 
 
+def test_an_open_consolidation_pull_selects_nothing():
+    open_pulls = [api_pull(31, merged_at=None, head=Branch("agent/consolidation-2026-12-07"))]
+    client = RoutedClient(gate_routes(ten_after_floor(), open_pulls=open_pulls))
+    selection = retro_gate.run_gate(client, REPO, 10)
+    assert selection.selected is None
+    assert "agent/consolidation-*" in selection.reason
+    assert client.posts == []
+
+
 def test_every_override_lowers_the_threshold():
     client = RoutedClient(gate_routes(ten_after_floor()[:3]))
     assert retro_gate.run_gate(client, REPO, 3).selected == 3
