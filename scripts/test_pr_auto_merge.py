@@ -36,6 +36,8 @@ AUTO_MERGE_BLOCKERS = [
     ("wrong base branch", {}, {"base_ref": "release"}, {}),
     ("human change request", {}, {"reviews": {"changes_requested": True}}, {}),
     ("do-not-merge label", {}, {"labels": ["do-not-merge"]}, {}),
+    # A Consolidation run deletes rules, so a human always merges its PR.
+    ("consolidation branch", {}, {"head_ref": "agent/consolidation-2026-12-07"}, {}),
     (
         "review unavailable",
         {},
@@ -114,6 +116,17 @@ def test_low_risk_pass_enables_native_auto_merge():
         "expected_head_oid": "abc1234",
     }
     assert label_action(plan)["add"] == ["risk:low", "review:pass", "auto-merge:bot"]
+    assert plan["decision"]["auto_merge"] == "enabled"
+
+
+@pytest.mark.parametrize(
+    "head_ref", ["agent/issue-1203", "agent/retro-2026-12-07", "agent/consolidation"]
+)
+def test_other_agent_branches_still_enable_auto_merge(head_ref):
+    plan = pr_plan.plan_publish(
+        make_context(head_ref=head_ref), make_assessment(), make_review(), auto_merge=True
+    )
+
     assert plan["decision"]["auto_merge"] == "enabled"
 
 
