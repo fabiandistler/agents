@@ -58,6 +58,9 @@ request. Procedure and PR body format: [`docs/agents/retro.md`](../agents/retro.
   overwrites them (`scripts/vendor_mattpocock_skills.py`), so a local edit
   would vanish silently. A change wanted there, or in a workflow file the App
   token cannot write, goes into the PR body as proposed text.
+  Retro's scope stays additive: removing and correcting rules is the
+  Consolidation task's ([ADR-0030](0030-consolidation-task.md)), which also
+  adds a check of Retro's diff against this list.
 - **`No issue: <reason>. Refs #<pr>`.** A Retro pull request closes no issue.
   The PR issue-link check requires a closing declaration or an explicit "no
   issue"; the first line gives the latter. No closing keyword may stand before

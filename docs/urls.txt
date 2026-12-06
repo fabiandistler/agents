@@ -23,6 +23,7 @@ GLOSSARY.md#behavior-diff
 GLOSSARY.md#candidate
 GLOSSARY.md#check--ci-gate
 GLOSSARY.md#command-skill
+GLOSSARY.md#consolidation
 GLOSSARY.md#distribution-channel
 GLOSSARY.md#forge
 GLOSSARY.md#glossary
@@ -40,12 +41,15 @@ GLOSSARY.md#plugin
 GLOSSARY.md#plugin-namespace
 GLOSSARY.md#pr-context
 GLOSSARY.md#refresh
+GLOSSARY.md#retro
 GLOSSARY.md#review-decision
 GLOSSARY.md#router
 GLOSSARY.md#rule-inventory
+GLOSSARY.md#run
 GLOSSARY.md#skill
 GLOSSARY.md#slop-signal
 GLOSSARY.md#subagent
+GLOSSARY.md#task
 GLOSSARY.md#top-level-skill
 GLOSSARY.md#triage-recommendation
 MAINTENANCE.md
