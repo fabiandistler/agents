@@ -197,6 +197,14 @@ def test_exactly_300_lines_across_exactly_20_files_stays_low():
         ("scripts/secret_read_guard.py", "critical-deletion: scripts/secret_read_guard.py"),
         ("scripts/secret_paths.py", "critical-deletion: scripts/secret_paths.py"),
         (
+            "scripts/opencode/pr-merge-guard.js",
+            "critical-deletion: scripts/opencode/pr-merge-guard.js",
+        ),
+        (
+            "scripts/opencode/secret-read-guard.js",
+            "critical-deletion: scripts/opencode/secret-read-guard.js",
+        ),
+        (
             "plugins/merge-guard/hooks/hooks.json",
             "critical-deletion: plugins/merge-guard/hooks/hooks.json",
         ),

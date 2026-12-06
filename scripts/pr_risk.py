@@ -160,7 +160,7 @@ REACH_PATHS = (
     re.compile(r"^scripts/(?:pr_merge_guard|secret_read_guard|secret_paths)\.py$"),
     # The opencode adapters run those guards; one that no longer calls its
     # guard turns the guard off. A new guard adapter in scripts/opencode/
-    # must be added here.
+    # must be added here and to _is_critical_deletion.
     re.compile(r"^scripts/opencode/(?:pr-merge-guard|secret-read-guard)\.js$"),
     re.compile(r"^scripts/check_[^/]*$"),
 )
@@ -250,12 +250,16 @@ def _is_critical_deletion(path: str) -> bool:
         "plugins/merge-guard/",
         "plugins/secret-guard/",
     )
-    return (
-        path.startswith(guarded_prefixes)
-        or path == "install.sh"
-        or path
-        in {"scripts/pr_merge_guard.py", "scripts/secret_read_guard.py", "scripts/secret_paths.py"}
-    )
+    guarded_files = {
+        "install.sh",
+        "scripts/pr_merge_guard.py",
+        "scripts/secret_read_guard.py",
+        "scripts/secret_paths.py",
+        # The guards' opencode adapters, as in REACH_PATHS.
+        "scripts/opencode/pr-merge-guard.js",
+        "scripts/opencode/secret-read-guard.js",
+    }
+    return path.startswith(guarded_prefixes) or path in guarded_files
 
 
 # Each escalation is a reason and the lowest risk it forces; LOW only notes.
