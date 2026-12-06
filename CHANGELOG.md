@@ -9,9 +9,11 @@ can hold changes that no release lists yet.
 
 ### Changed
 
-- review-decisions: the classifier no longer files a Tests card for a change
-  without tests, compares Deviation only with the issue's text, and writes one
-  card per choice. Fewer cards to dismiss, same expected cards in the eval
+- review-decisions: the classifier files a Tests card for a change without
+  tests only when a convention requires tests for the files it touches
+  (`no tests, required by <file:line>`); a missing test the issue asks for is
+  a Deviation. It compares Deviation only with the issue's text, and writes
+  one card per choice. Fewer cards to dismiss, same expected cards in the eval
   (`docs/evals/review-decisions-classifier/README.md`).
 
 ## [0.1.0] - 2026-12-06

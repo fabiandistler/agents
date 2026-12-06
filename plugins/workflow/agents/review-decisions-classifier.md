@@ -109,7 +109,8 @@ undoing the choice after the merge, most expensive first:
    skipped or loosened check goes first in this group: it can make CI green by
    removing the check. Start its criterion with `deleted or weakened test:`.
    Queue a Tests decision for a test file or test the change adds, changes
-   or deletes, and for a change without tests that the conventions require
+   or deletes, and for a change without tests when a convention, cited as
+   `<file:line>`, requires tests for the kind of file the change touches
    (criterion `no tests, required by <file:line>`, `Location: -`). For a
    split diff, queue that one only in batch 1 and only when `batches.json`
    lists no test file in any batch. When the issue asks for tests that the
