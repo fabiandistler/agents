@@ -28,7 +28,8 @@ auto-merges: the maintainer merges it by hand (spec #1201).
   `agent/retro-*` or `agent/consolidation-*` branch is open. Retro's gate
   ends on the same open pull requests, so the two tasks never edit one file
   against each other.
-- **Candidates:** the caller's editable paths, less the paths no task may
+- **Candidates** (Consolidation candidates in GLOSSARY.md, not
+  `improve-skill`'s): the caller's editable paths, less the paths no task may
   edit (`scripts/task_paths.py`, the same rule as the allowlist check):
   dot-paths, paths git marks `linguist-vendored`, and skills listed in
   `.github/protected-skills.txt` (every skill when the list is missing or

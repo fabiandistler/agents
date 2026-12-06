@@ -1,4 +1,4 @@
-"""The Consolidation gate's candidates: the instruction files one run may consider.
+"""Consolidation candidates (GLOSSARY.md): the instruction files one run may select.
 
 The caller names paths, one per line, a trailing / naming every Markdown file
 below that directory (spec #1201, "Editable paths"). A path `task_paths.py`

@@ -257,7 +257,8 @@ and a proposed action. The author records each as accepted, rejected or
 load-bearing before the rewrite.
 
 Not a synonym for a finding: a finding is a defect an audit reports, a
-candidate is a proposal awaiting the author's decision.
+candidate is a proposal awaiting the author's decision. Not a Consolidation
+candidate either.
 
 ## Rule inventory
 
@@ -331,3 +332,14 @@ pull request is always merged by hand, never auto-merged
 [runbook](docs/agents/consolidation.md)).
 
 _Avoid_: dream, dreaming (GitHub's name for the Copilot feature it copies).
+
+## Consolidation candidate
+
+An instruction file one Consolidation run may select: a Markdown file the
+caller's editable paths name that is no dot-path, vendored file or protected
+skill. The gate's `--candidates` list, `GateView.candidates` and
+`consolidation_candidates.py` use the word in this sense only
+([runbook](docs/agents/consolidation.md#selection)).
+
+Not a synonym for a candidate of `improve-skill`: that is a proposed change
+to one place in a skill, this is a whole file the gate may pick.
