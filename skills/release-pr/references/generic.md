@@ -4,7 +4,8 @@ A repository that is neither an R nor a Python package: scripts, skills,
 workflows or configuration that people install or other repositories pin.
 `release_state.py` reads its version from a root `VERSION` file holding
 exactly `X.Y.Z`, its changelog from `CHANGELOG.md`, and its name from the
-remote's repository name (the directory name without a remote).
+remote's repository name (the directory name without a remote or without a
+path in its URL; credentials in the URL never become the name).
 
 ## Release cadence
 
@@ -20,6 +21,7 @@ packages keep the per-PR bump of the version model.
 - Its evidence is everything since the last tag: the script's commit counts
   and the PRs merged since then (`git log --merges --oneline <tag>..HEAD`).
   The section has one bullet per user-visible change, not one per PR.
+- Its commit subject follows SKILL.md step 6.
 - After it merges, the `tag` procedure runs as for any release.
 
 ## Set the version
