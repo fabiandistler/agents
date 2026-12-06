@@ -143,9 +143,16 @@ All settings live under the repository's **Settings** tab.
    `pr-review/verdict` from GitHub Actions; add the last
    [in this order](pr-review-verdict-status.md#adding-it-to-the-ruleset).
    Then make `allowlist / allowlist` (`task-allowlist.yml`, ADR-0030) a
-   required status check too, once it has reported on a pull request after
-   its merge. As of 2026-12-06 it is not required: it reports, but a red
-   result does not stop native auto-merge of a `risk:low` Retro pull request.
+   required status check too; it is required since 2026-12-06.
+   **Make a check required only after its workflow is on `main` and has run
+   on the open pull requests.** A head without a required check cannot merge
+   until a push starts the check. A newly merged workflow runs on an open
+   pull request only after its next event, so check each open head with
+   `gh api repos/fabiandistler/agents/commits/<head-sha>/check-runs --jq '.check_runs[].name'`;
+   where the check is missing, push to the pull request, or close and reopen
+   it, before you change the ruleset. On 2026-12-06 `allowlist` was required by
+   07:44Z, but #1219 brought its workflow to `main` only at 08:22Z, so every
+   open pull request waited for a push.
 7. **Actions policy.** *Actions → General*: Actions enabled, and the
    allowed-actions policy permits `actions/checkout`, `actions/setup-python`,
    `actions/upload-artifact` and `actions/download-artifact` (all pinned to
