@@ -141,6 +141,10 @@ All settings live under the repository's **Settings** tab.
    status checks to pass*: require `checks`, `bats`, `mermaid`, `secrets` and
    `pr-review/verdict` from GitHub Actions; add the last
    [in this order](pr-review-verdict-status.md#adding-it-to-the-ruleset).
+   Then make `allowlist / allowlist` (`task-allowlist.yml`, ADR-0030) a
+   required status check too, once it has reported on a pull request after
+   its merge. As of 2026-12-06 it is not required: it reports, but a red
+   result does not stop native auto-merge of a `risk:low` Retro pull request.
 7. **Actions policy.** *Actions → General*: Actions enabled, and the
    allowed-actions policy permits `actions/checkout`, `actions/setup-python`,
    `actions/upload-artifact` and `actions/download-artifact` (all pinned to

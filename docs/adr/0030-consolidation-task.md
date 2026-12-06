@@ -87,6 +87,12 @@ from signals aggregated over many runs.
   both have merged.
 - Auto-merge is excluded for Consolidation pull requests, so each one costs
   the maintainer a review, even a one-line removal.
+- The allowlist check enforces only once it is required. The maintainer adds
+  `allowlist / allowlist` to the `default` ruleset's required checks after
+  the merge ([runbook setup](../agents/pr-review-runbook.md#setup), step 6).
+  Until then it only reports, and native auto-merge, which waits only for
+  required checks, can merge a `risk:low` Retro pull request whose
+  allowlist check is red.
 - Consolidation runs only in this repository at first. Rollout to other
   repositories waits until four Consolidation pull requests in a row merged
   without the maintainer's own rework.

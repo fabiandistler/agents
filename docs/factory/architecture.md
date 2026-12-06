@@ -214,7 +214,9 @@ start no workflow, so CI, the required checks and the review would never run
 ([runbook setup step 6](../agents/pr-review-runbook.md#setup)), and a pull
 request for `main`; that is what keeps `rework.yml`, `retro.yml` and
 `skill-audit.yml` off `main`, since they load the merge guard from
-`.claude/settings.json` but no push guard.
+`.claude/settings.json` but no push guard. The task allowlist check
+(`allowlist / allowlist`, ADR-0030) only reports until the maintainer makes
+it required in the same step.
 
 ## Label state machine
 
