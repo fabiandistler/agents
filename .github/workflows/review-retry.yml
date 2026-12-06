@@ -1,7 +1,16 @@
-# review-retry - this repository's hourly caller of factory-review-retry.yml (ADR-0029).
+# review-retry - this repository's caller of factory-review-retry.yml (ADR-0029).
+#
+# Triggers: a completed pr-review run, so a review that just hit the limit
+# starts a waiter for its reset and a retry already due runs at once; the
+# clock, a fallback, as GitHub drops scheduled runs under load (this file got
+# none in its first 7 hours, 2026-12-06); a manual run, dry by default. A
+# review the sweep dispatched itself starts no workflow_run (#858).
 name: review-retry
 
 on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] model-free; it reads no payload of the run, only the API, and checks out no code of it
+    workflows: [pr-review]
+    types: [completed]
   schedule:
     # Hourly, off the full hour, when most scheduled runs start.
     - cron: "23 * * * *"
@@ -22,5 +31,5 @@ jobs:
       pull-requests: write
     uses: ./.github/workflows/factory-review-retry.yml
     with:
-      # The clock writes; a manual run writes only with dry_run false.
+      # The clock and a completed review write; a manual run only with dry_run false.
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}

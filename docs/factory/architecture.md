@@ -88,7 +88,7 @@ flowchart LR
     end
     callers -- "uses: …@SHA" --> tl & it & prr & im & rw & fx & rt & rr & cs & ta
     tl & it & prr & im & rw & fx & rt & rr & cs & ta -- "anonymous fetch at job.workflow_sha" --> scripts
-    prr -- "completed run [workflow_run]" --> rw
+    prr -- "completed run [workflow_run]" --> rw & rr
     rr -- "dispatches pr-review" --> callers
     sa -- "runs from the checkout" --> scripts
     fx -. "watches failed runs of" .-> callers

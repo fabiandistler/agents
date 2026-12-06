@@ -9,6 +9,11 @@ Accepted (2026-12-05) by the maintainer. Adds a trigger to the PR review of
 [ADR-0026](0026-rework-serves-all-agent-branches.md) and ADR-0027 stand
 unchanged.
 
+Amended (2026-12-06) by the maintainer: the hourly schedule got no run in its
+first 7 hours, as GitHub drops scheduled runs under load, so the sweep also
+starts when a `pr-review` run completes, and a waiter sweeps at a reset due
+within 5h40m (*A completed review starts the sweep*).
+
 ## Context
 
 From 2026-11-21 to 2026-12-05, 53 of the factory's 522 model jobs got HTTP 429
@@ -32,8 +37,9 @@ said that the provider was at its limit.
   as a 529, a 429 without that message, a turn limit or a missing token, gets
   no marker.
 - **A clock re-runs the review.** A model-free reusable workflow,
-  `factory-review-retry.yml`, runs hourly at a fixed minute and on a manual
-  run, which is a dry run by default. It holds only `GITHUB_TOKEN`. It looks at
+  `factory-review-retry.yml`, runs hourly at a fixed minute, when a
+  `pr-review` run completes, and on a manual run, which is a dry run by
+  default. It holds only `GITHUB_TOKEN`. It looks at
   each open, ready, same-repository pull request labelled `review:unavailable`.
   It re-runs the review when the sticky comment's marker names the live head
   and a reset at least a minute past, and no `<!-- review-retry head:<sha> -->` names
@@ -45,6 +51,15 @@ said that the provider was at its limit.
   A dispatched review that is not a dry run publishes the verdict status, the
   labels and the comment as a push review does: `pr_publish.py --live` reads
   no event.
+- **A completed review starts the sweep.** A `workflow_run` start writes, as
+  the clock does, and reads nothing of the run but its completion. When a
+  reset still lies ahead and is due within 5h40m, a waiter job sleeps until
+  it and the sweep runs again: GitHub-hosted runners end a job after 6 hours
+  ([limits](https://docs.github.com/en/actions/reference/limits)). Writing
+  sweeps queue in one concurrency group and are never cancelled; the waiter
+  has its own group with `cancel-in-progress`, so the waiter of the newest
+  run replaces an older one, which cancels only a sleep. A later reset is
+  left to the clock and the next completed review.
 - **One retry per head, three per sweep.** The retry marker is written before
   the dispatch, so a failed write never doubles a run; a failed dispatch spends
   the head's retry, and the red run says why (see Consequences for who sees
@@ -71,6 +86,8 @@ said that the provider was at its limit.
   and a dry run also uploads a review artifact.
 - **Wait for the reset inside the review job.** Rejected: a weekly reset can
   be days away, longer than a job may run.
+- **A claude.ai scheduled task or an external cron service** (2026-12-06).
+  Rejected: it needs a token outside the repository; the waiter needs none.
 
 ## Consequences
 
@@ -83,6 +100,13 @@ said that the provider was at its limit.
   `workflow_run` workflow (#858, [ADR-0016](0016-fix-task.md)).
 - A retry that hits the limit again stays unavailable until a person adds
   `review:rerun`.
+- **Accepted gap: a retry starts no sweep.** A review the sweep dispatched
+  with `GITHUB_TOKEN` starts no `workflow_run` (#858). So a pull request over
+  the cap of 3, or with a later reset than the waiter's, waits for the clock
+  or for the next review that a push or a person starts.
+- A waiter holds one runner for up to 5h40m. Each completed review starts a
+  new one while a reset lies ahead, so the replaced runs show as cancelled;
+  the Fix task files only failed and timed-out runs.
 - A dispatched run shares the push's concurrency group: a push during a retry
   cancels the retry, and a retry dispatched right after a push cancels that
   push's review and reviews the new head itself.

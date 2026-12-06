@@ -233,7 +233,7 @@ fresh data and plans exactly what a write run would, then writes nothing.
   add it again to repeat ([ADR-0027](../adr/0027-review-rerun-label.md)).
 - **Fresh review after a model or prompt change:** dispatch as above with
   `"dry_run": "false"`. It writes exactly what a pull request event would.
-- **Usage limit:** an hourly sweep re-runs it once
+- **Usage limit:** the review-retry sweep re-runs it once after the reset
   ([ADR-0029](../adr/0029-review-retry-after-usage-limit.md)).
 - **Same run again** (a red job after a transient failure):
   `gh run rerun <run-id>` on the same commit; `--failed` only for a red
