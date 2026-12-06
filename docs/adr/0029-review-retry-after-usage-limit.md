@@ -24,7 +24,8 @@ said that the provider was at its limit.
 - **The comment names the reason.** On a 429, `pr_review.py` reads the limit,
   5-hour or weekly, and its reset from the CLI message into the artifact's
   `provider_limit`, and the summary names both. An unread 5-hour reset counts
-  as five hours after the failure; an unread weekly reset stays unknown. A
+  as five hours after the failure, rounded up to the next whole minute; an
+  unread weekly reset stays unknown. A
   reset further away than the limit's window (5 hours, 7 days) counts as
   unread. `publish` adds `<!-- review-limit head:<sha> limit:<kind>
   resets:<UTC minute|unknown> -->` to the sticky comment. Any other cause, such
@@ -35,7 +36,7 @@ said that the provider was at its limit.
   run, which is a dry run by default. It holds only `GITHUB_TOKEN`. It looks at
   each open, ready, same-repository pull request labelled `review:unavailable`.
   It re-runs the review when the sticky comment's marker names the live head
-  and a reset that has passed, and no `<!-- review-retry head:<sha> -->` names
+  and a reset at least a minute past, and no `<!-- review-retry head:<sha> -->` names
   that head. It posts that marker first, then dispatches `pr-review.yml` with
   `pr=<n>` and `dry_run=false`. A label set with `GITHUB_TOKEN` starts no run,
   but "`workflow_dispatch` and `repository_dispatch` events always create
@@ -46,7 +47,8 @@ said that the provider was at its limit.
   no event.
 - **One retry per head, three per sweep.** The retry marker is written before
   the dispatch, so a failed write never doubles a run; a failed dispatch spends
-  the head's retry, and the red run says why. Each sweep re-runs at most 3 pull
+  the head's retry, and the red run says why (see Consequences for who sees
+  it). Each sweep re-runs at most 3 pull
   requests, the earliest reset first. In this repository the largest backlog
   was 12 pull requests waiting for one reset. The retries spend the window
   that interactive sessions share, and each head gets one retry: 12 reviews at
@@ -81,5 +83,11 @@ said that the provider was at its limit.
 - A dispatched run shares the push's concurrency group: a push during a retry
   cancels the retry, and a retry dispatched right after a push cancels that
   push's review and reviews the new head itself.
+- **Accepted gap: a red sweep files no issue.** The Fix task does not watch
+  `review-retry.yml`, so a failed dispatch, which has spent that head's retry,
+  files no `factory-failure` issue. GitHub mails a failed scheduled run to the
+  person who last changed its `cron:` line; besides that mail, the signal is a
+  pull request that stays `review:unavailable` past its reset, and the person
+  who sees it reads the `review-retry` runs and adds `review:rerun`.
 - repo-maintenance, dotfiles and home get the caller with their next pin bump.
   Until then their comments carry the marker and nothing reads it.

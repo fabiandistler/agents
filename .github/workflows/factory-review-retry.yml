@@ -1,0 +1,55 @@
+# factory-review-retry - the review-retry sweep of ADR-0029 as a reusable workflow;
+# scripts/review_retry.py holds the rules. Model-free, with only GITHUB_TOKEN: a
+# label set with it starts no run, so the sweep dispatches pr-review.yml.
+name: factory-review-retry
+
+on:
+  workflow_call:
+    inputs:
+      dry_run:
+        description: Print the planned retries instead of posting markers and dispatching
+        required: false
+        type: boolean
+        default: true
+
+permissions: {}
+
+# One sweep at a time, so two cannot both re-run a head.
+concurrency:
+  group: review-retry
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # actions: write dispatches pr-review.yml; pull-requests: write posts the retry marker.
+    permissions:
+      actions: write
+      pull-requests: write
+    steps:
+      - name: Fetch the factory scripts
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          FACTORY_REPOSITORY: ${{ job.workflow_repository }}
+          FACTORY_SHA: ${{ job.workflow_sha }}
+        run: |
+          set -euo pipefail
+          git init --quiet "$RUNNER_TEMP/factory"
+          git -C "$RUNNER_TEMP/factory" fetch --quiet --depth 1 --no-tags \
+            "$SERVER_URL/$FACTORY_REPOSITORY" "$FACTORY_SHA"
+          git -C "$RUNNER_TEMP/factory" checkout --quiet --detach FETCH_HEAD
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Re-run the reviews whose usage limit has reset
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          write=()
+          if [ "$DRY_RUN" = "false" ]; then write=(--write); fi
+          python3 "$RUNNER_TEMP/factory/scripts/review_retry.py" --repo "$GITHUB_REPOSITORY" "${write[@]}"

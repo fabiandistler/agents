@@ -208,13 +208,17 @@ def limit_markers(body: str) -> list[dict]:
 
 
 @pytest.mark.parametrize(
-    ("kind", "resets_at", "resets"),
-    [("5-hour", "2026-12-05T14:50Z", "2026-12-05T14:50Z"), ("weekly", None, "unknown")],
+    ("kind", "resets_at", "resets", "says"),
+    [
+        ("5-hour", "2026-12-05T14:50Z", "2026-12-05T14:50Z", "otherwise add `review:rerun`"),
+        ("weekly", None, "unknown", "> No automatic re-run: add `review:rerun` after the reset."),
+    ],
 )
-def test_a_usage_limit_comment_carries_the_marker_the_sweep_reads(kind, resets_at, resets):
+def test_a_usage_limit_comment_carries_the_marker_the_sweep_reads(kind, resets_at, resets, says):
     body = limited_body(kind, resets_at)
 
     assert limit_markers(body) == [{"head": HEAD, "limit": kind, "resets": resets}]
+    assert says in body
 
 
 @pytest.mark.parametrize(
@@ -228,7 +232,8 @@ def test_a_usage_limit_comment_carries_the_marker_the_sweep_reads(kind, resets_a
     ids=["overload", "unknown-kind", "malformed-reset", "unknown-as-text"],
 )
 def test_no_marker_without_a_well_formed_usage_limit(kind, resets_at, status):
-    assert "review-limit" not in limited_body(kind, resets_at, status)
+    body = limited_body(kind, resets_at, status)
+    assert "review-limit" not in body and "re-run" not in body
 
 
 def test_comment_reports_a_skipped_draft_review():

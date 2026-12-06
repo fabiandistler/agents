@@ -165,6 +165,14 @@ REVIEW_LIMIT = MarkerKind(
     },
     parsers={"head": str, "limit": str, "resets": str},
 )
+# `<!-- review-retry head:<head> -->`: the review-retry sweep re-ran this head's review (ADR-0029).
+REVIEW_RETRY = MarkerKind(
+    name="review retry",
+    template="<!-- review-retry head:{head} -->",
+    pattern=re.compile(rf"<!-- review-retry head:(?P<head>{_HEAD}) -->"),
+    fields={"head": _head},
+    parsers={"head": str},
+)
 # `<!-- issue-triage-bot -->`: one issue triage comment; their count caps automatic triages.
 ISSUE_TRIAGE = MarkerKind(
     name="issue triage comment",
