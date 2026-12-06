@@ -42,6 +42,17 @@ without the changes of this pull request.
 - A change that loosens a check, gate or allow-list so that other code passes:
   whether the exemption is scoped to the one case it was made for (a named
   variable, a path), or lets a real violation of the same shape through.
+- Destructive shell commands: in a shell diff, for every command that deletes
+  or overwrites (`rm`, `mv`, `>` on an existing file, `git clean`,
+  `git reset --hard`, `kubectl delete`), name the variables and the `cd` its
+  target depends on and whether each can be empty or wrong at that point.
+  ShellCheck checks quoting, not this. A command whose target widens when a
+  variable is empty or a `cd` failed (`"$dir/"*`, a relative path after an
+  unchecked `cd`) is a `blocker`. For a command on data the script did not
+  create in this run, also ask whether a rerun after an abort halfway is safe
+  and whether a destructive run offers `--dry-run`; a missing `--dry-run` there
+  is a `warning`. A file the script created in this run (`mktemp`, its own
+  output) needs neither.
 - A finding about a config or hook file: read the hunk and report only what it
   shows. Do not write "confirm that ..."; if the diff does not settle the
   question, leave the finding out.
