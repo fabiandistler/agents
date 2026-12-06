@@ -61,7 +61,12 @@ from consolidation_signals import (
     pull_number,
     timestamp,
 )
-from factory_handoff import CONSOLIDATION_BRANCH_PREFIX, TASK_BRANCH_PREFIXES, workflow_path
+from factory_handoff import (
+    CONSOLIDATION_BRANCH_PREFIX,
+    CONSOLIDATION_WORKFLOW,
+    TASK_BRANCH_PREFIXES,
+    workflow_path,
+)
 from pr_actions import Operation
 from pr_apply import send_operation
 from pr_cli import repo_argument
@@ -77,7 +82,6 @@ from retro_counter import FloorError, json_object, read_floor
 from retro_gate import GateClient, open_pull_with_prefix
 from task_paths import TaskPathsError
 
-CONSOLIDATION_WORKFLOW = "consolidation.yml"
 CONSOLIDATION_DONE = "consolidation:done"
 CONSOLIDATION_DONE_LABEL = (
     "0e8a16",

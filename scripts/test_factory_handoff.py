@@ -9,6 +9,7 @@ from factory_handoff import (
     AGENT_BRANCH_PREFIX,
     AGENT_NAMESPACE,
     APP_LOGIN,
+    CONSOLIDATION_WORKFLOW,
     FIX_ISSUE,
     FIX_RUN,
     IMPLEMENTER_QUEUE_WORKFLOW,
@@ -314,6 +315,7 @@ def test_the_caller_workflow_file_names():
         SKILL_AUDIT_WORKFLOW,
         IMPLEMENTER_QUEUE_WORKFLOW,
         REVIEW_RETRY_WORKFLOW,
+        CONSOLIDATION_WORKFLOW,
     ) == (
         "implementer.yml",
         "pr-review.yml",
@@ -323,6 +325,7 @@ def test_the_caller_workflow_file_names():
         "skill-audit.yml",
         "implementer-queue.yml",
         "review-retry.yml",
+        "consolidation.yml",
     )
     assert workflow_path(RETRO_WORKFLOW) == ".github/workflows/retro.yml"
 
