@@ -6,6 +6,7 @@ by exact path, POSTs recorded in order, `events` holding both.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -21,6 +22,7 @@ __all__ = [
     "after",
     "api_pull",
     "comment",
+    "commit",
     "iso",
     "write_tree",
 ]
@@ -30,6 +32,18 @@ TODAY = date(2026, 12, 9)
 WEEK_START = "2026-12-07"
 RUNS_PATH = f"/repos/{REPO}/actions/workflows/consolidation.yml/runs"
 DEFAULT_LABELS = ("ready-for-agent", "review:pass", "retro:done")
+
+
+def commit(message: str, login: str | None = "fabiandistler", parents: int = 1) -> dict:
+    """A pull request commit as GitHub lists it; ``login`` None for an unlinked author."""
+    sha = hashlib.sha1(f"{message}\0{login}".encode(), usedforsecurity=False).hexdigest()
+    return {
+        "sha": sha,
+        "html_url": f"https://github.com/{REPO}/commit/{sha}",
+        "author": None if login is None else {"login": login},
+        "commit": {"message": message, "author": {"date": iso(after(1))}},
+        "parents": [{"sha": f"{n:040x}"} for n in range(parents)],
+    }
 
 
 def write_tree(root: Path, files: dict[str, str]) -> Path:
@@ -45,8 +59,8 @@ def write_tree(root: Path, files: dict[str, str]) -> Path:
 class FakeRepo:
     """One repository's GitHub state for a gate run; ``client()`` routes it.
 
-    Every closed pull request gets its label events, changed files and
-    comments, empty unless given here by number, and a ``closed_at`` (its
+    Every closed pull request gets its label events, changed files, comments
+    and commits, empty unless given here by number, and a ``closed_at`` (its
     merge time, else the floor) unless it has one.
     """
 
@@ -57,6 +71,7 @@ class FakeRepo:
     label_events: dict[int, list[tuple[str, datetime]]] = field(default_factory=dict)
     pull_files: dict[int, list[str]] = field(default_factory=dict)
     comments: dict[int, list[dict]] = field(default_factory=dict)
+    commits: dict[int, list[dict]] = field(default_factory=dict)
     floor: datetime | None = FLOOR
     extra: dict[str, object] = field(default_factory=dict)
 
@@ -81,5 +96,6 @@ class FakeRepo:
                 {"filename": name} for name in self.pull_files.get(number, [])
             ]
             routes[f"/repos/{REPO}/issues/{number}/comments"] = self.comments.get(number, [])
+            routes[f"/repos/{REPO}/pulls/{number}/commits"] = self.commits.get(number, [])
         routes.update(self.extra)
         return RoutedClient(routes, floor=self.floor)

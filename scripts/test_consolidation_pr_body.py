@@ -63,18 +63,33 @@ def test_template_has_one_row_per_change_with_file_evidence_type_and_link():
     assert "## Proposed upstream changes to vendored guidance" in body
 
 
-def test_the_evidence_types_are_a_closed_list():
+def evidence_types() -> dict[str, str]:
+    """Each evidence type's name and its entry's text."""
     match = EVIDENCE_TYPES.search(RUNBOOK.read_text(encoding="utf-8"))
     assert match, "docs/agents/consolidation.md lost its evidence-type list"
-    names = re.findall(r"^- \*\*([a-z ]+)\*\*", match.group(1), re.MULTILINE)
-    assert names == ["dead reference", "override pattern"]
+    entries = re.split(r"^(?=- \*\*)", match.group(1), flags=re.MULTILINE)
+    named = (re.match(r"- \*\*([a-z ]+)\*\*(.*)", entry, re.DOTALL) for entry in entries)
+    return {m.group(1): " ".join(m.group(2).split()) for m in named if m}
+
+
+def test_the_evidence_types_are_a_closed_list():
+    assert list(evidence_types()) == [
+        "dead reference",
+        "duplicate",
+        "contradiction",
+        "override pattern",
+    ]
+
+
+def test_a_duplicate_cites_the_other_location_and_a_contradiction_the_newer_decision():
+    types = evidence_types()
+    assert "the other location" in types["duplicate"]
+    assert "the newer ADR or rule" in types["contradiction"]
+    assert "only when the change cites a superseding ADR" in types["contradiction"]
 
 
 def test_override_pattern_needs_three_linked_overrides():
-    match = EVIDENCE_TYPES.search(RUNBOOK.read_text(encoding="utf-8"))
-    assert match
-    entry = match.group(1).split("- **override pattern**", 1)[1]
-    assert "at least three" in " ".join(entry.split())
+    assert "at least three triage overrides" in evidence_types()["override pattern"]
 
 
 def test_filled_body_passes_the_issue_link_check():

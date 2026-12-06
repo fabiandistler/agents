@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 
 from factory_handoff import ISSUE_TRIAGE, STATE_LABELS, WORKFLOW_BOT_LOGIN
 from issue_triage_policy import BOT_STATES
+from pr_github_client import FetchError, ReadClient, paginate
 
 # How long after its marked comment the triage's own label event may come.
 TRIAGE_WINDOW = timedelta(minutes=1)
@@ -37,6 +38,10 @@ class Override:
     triage_label: str
     label: str
     set_at: datetime
+
+    def describe(self) -> str:
+        by = f"{self.login} replaced it with `{self.label}`"
+        return f"The triage set `{self.triage_label}`; {by}."
 
 
 def _login(item: dict, key: str) -> str:
@@ -113,3 +118,38 @@ def explaining_comments(
         if _login(comment, "user") == override.login
         and override.set_at <= parse(comment.get("created_at")) <= override.at + COMMENT_WINDOW
     ]
+
+
+@dataclass(frozen=True)
+class IssueOverride:
+    """An override with its issue, the link to its label event and the overrider's comments."""
+
+    url: str
+    override: Override
+    comments: list[dict]
+
+
+def issue_overrides(
+    client: ReadClient, repo: str, since: datetime, parse: Callable[[object], datetime]
+) -> list[IssueOverride]:
+    """The overrides after ``since`` in the issues (not pull requests) updated since then."""
+    found = []
+    params: dict[str, object] = {"state": "all", "since": since.isoformat()}
+    for issue in paginate(client, f"/repos/{repo}/issues", params):
+        number = issue.get("number")
+        if "pull_request" in issue:
+            continue
+        if isinstance(number, bool) or not isinstance(number, int):
+            raise FetchError("GitHub API returned an issue without a number")
+        events = paginate(client, f"/repos/{repo}/issues/{number}/events")
+        comments = paginate(client, f"/repos/{repo}/issues/{number}/comments")
+        found.extend(
+            IssueOverride(
+                f"https://github.com/{repo}/issues/{number}#event-{override.event_id}",
+                override,
+                explaining_comments(override, comments, parse),
+            )
+            for override in find_overrides(events, comments, parse)
+            if override.at > since
+        )
+    return found
