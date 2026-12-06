@@ -289,3 +289,45 @@ as `context.json`.
 
 Not a synonym for the issue-triage context: `issue_triage.py` writes its own
 `context.json` with a separate `schema_version`.
+
+## Task
+
+A kind of work the factory performs, defined once and run many times: review,
+triage, implement, Rework, Retro, Consolidation. A task may work on a ticket,
+a pull request, or the repository as a whole.
+
+_Avoid_: job, workflow, action, as names for the task. A workflow file and its
+jobs are where a task is wired up, not the task.
+
+## Run
+
+One execution of a task on one runner, from its trigger to its finish,
+treated as a black box. A run
+triggers further runs directly, through the orchestrator, or by changing the
+ticket tracker or the git host. A run never waits for a human: it ends, and
+the human's later change to the ticket tracker or the git host triggers a new
+run. Here the ticket tracker and the git host are both GitHub.
+
+_Avoid_: session
+
+## Retro
+
+The task that reads one merged agent pull request in about ten and proposes
+rules to add to the factory's instruction texts, as one pull request. It is
+additive and works from one incident
+([ADR-0017](docs/adr/0017-retro-task.md),
+[runbook](docs/agents/retro.md)).
+
+Not a synonym for Consolidation: Retro adds rules from one incident,
+Consolidation shortens and corrects one file from signals across many runs.
+
+## Consolidation
+
+The weekly task that shortens and corrects one instruction file or one skill
+per run: it removes or changes rules, each change citing exactly one piece of
+evidence (dead reference, duplicate, contradiction, override pattern). Its
+pull request is always merged by hand, never auto-merged
+([ADR-0030](docs/adr/0030-consolidation-task.md),
+[runbook](docs/agents/consolidation.md)).
+
+_Avoid_: dream, dreaming (GitHub's name for the Copilot feature it copies).
