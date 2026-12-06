@@ -2,6 +2,7 @@
 AGENTS.md
 AGENTS.md#agent-skills
 AGENTS.md#agents
+AGENTS.md#consolidation
 AGENTS.md#conventions-for-skill-authors
 AGENTS.md#domain-docs
 AGENTS.md#how-to-use-this-repo
