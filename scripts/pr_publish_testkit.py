@@ -69,6 +69,19 @@ def make_review(**overrides: object) -> dict:
     return review
 
 
+def omissions(**overrides: object) -> dict:
+    """An omissions record of a review, complete unless overridden."""
+    record = {
+        "diff_cut": False,
+        "diff_markup_removed": False,
+        "diff_last_full_file": None,
+        "diff_files_not_in_full": [],
+        "base_content_missing": [],
+    }
+    record.update(overrides)
+    return record
+
+
 def actions_of(plan: dict, kind: str) -> list[dict]:
     return [action for action in plan["actions"] if action["kind"] == kind]
 
@@ -123,6 +136,8 @@ ACTIVE_AUTO_MERGE = {"merge_method": "merge", "enabled_by": {"login": WORKFLOW_B
 
 
 ISSUE_LABELS_PATH = f"/repos/{REPO}/issues/{NUMBER}/labels"
+EVENTS_PATH = f"/repos/{REPO}/issues/{NUMBER}/events"
+ACTIVITY_PATH = f"/repos/{REPO}/activity"
 COMMENT_PREFIX = f"/repos/{REPO}/issues/comments/"
 
 
@@ -145,12 +160,19 @@ class FakeGitHub:
         self.comments: list[dict] = []
         # The `errors` list every GraphQL mutation answers with; empty succeeds.
         self.graphql_errors: list[dict] = []
+        # The changed paths and the issue events (label events) it serves.
+        self.changed_paths = ["docs/guide.md"]
+        self.events: list[dict] = []
+        # When the head branch's current head commit was pushed (repository activity).
+        self.head_pushed_at = "2026-01-01T10:00:00Z"
+        self.served_head_sha = ""
 
     def get(self, path: str, params: dict | None = None, accept: str | None = None):
         self.calls.append({"method": "GET", "path": path, "payload": None})
         if path == PR_PATH and accept is None:
             self.pull_fetches += 1
-            payload = pull_request(self.head_shas.pop(0), self.labels)
+            self.served_head_sha = self.head_shas.pop(0)
+            payload = pull_request(self.served_head_sha, self.labels)
             return json_response({**payload, **self.pull_overrides})
         if path == PR_PATH:
             return pr_github_client.Response(status=200, body=b"diff --git a/x b/x\n")
@@ -158,12 +180,13 @@ class FakeGitHub:
             return json_response(
                 [
                     {
-                        "filename": "docs/guide.md",
+                        "filename": path,
                         "status": "modified",
                         "additions": 1,
                         "deletions": 0,
                         "patch": "@@",
                     }
+                    for path in self.changed_paths
                 ]
             )
         if path == COMMENTS_PATH:
@@ -175,6 +198,12 @@ class FakeGitHub:
             )
         if path == REVIEWS_PATH:
             return json_response([])
+        if path == EVENTS_PATH:
+            return json_response(self.events)
+        if path == ACTIVITY_PATH:
+            return json_response(
+                [{"after": self.served_head_sha, "timestamp": self.head_pushed_at}]
+            )
         if path.startswith(CONTENTS_PREFIX):
             raise pr_github_client.FetchError("not found", status=404)
         if "/git/trees/" in path:

@@ -12,6 +12,8 @@
 # Vendored by scripts/vendor_repo_maintenance.py (vendor/repo-maintenance/lock.json).
 vendor/** linguist-vendored
 scripts/maintenance-scan.sh linguist-vendored
+scripts/maintenance-scan-update-automation.sh linguist-vendored
+scripts/maintenance-scan-mutation.sh linguist-vendored
 scripts/maintenance-r-advisories.py linguist-vendored
 scripts/maintenance-new-deps.py linguist-vendored
 scripts/maintenance-instruction-unicode.py linguist-vendored

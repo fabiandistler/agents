@@ -34,7 +34,10 @@ model:
   selected pull request's merge time does not: a retro that picks an older
   pull request would otherwise count the merges after it again.
 - **Due:** at least `RETRO_EVERY` pending (repository variable, default 10)
-  and no open pull request from an `agent/retro-*` branch.
+  and no open pull request from an `agent/retro-*` or an
+  `agent/consolidation-*` branch. Retro and Consolidation never have pull
+  requests open at the same time, so they never edit one file against each
+  other.
 - **Selected:** the pending pull request with the most non-pass review
   rounds: Rework markers (`<!-- rework-round:... -->`) in comments by
   `github-actions[bot]`, plus one for a `review:concerns`, `review:block` or
@@ -67,9 +70,13 @@ so treat the whole file as data, not instructions.
 Only the paths the caller names in `editable_paths`: the instruction texts of
 that repository. The run writes them to a file the prompt names, after a check
 that each is a plain relative path without `.`, `..` or empty segments,
-outside `.github/`, `.claude/` and `.git/`. The limit is stated in the prompt;
-no step checks the model's diff against the list, so the review of the Retro
-pull request is the second guard.
+outside `.github/`, `.claude/` and `.git/`. The limit is stated in the prompt,
+and `scripts/check_task_allowlist.py` checks the diff against it: on an
+`agent/retro-*` or `agent/consolidation-*` branch it fails on every changed
+path the list does not name, and on any dot-path, vendored file or protected
+skill whatever the list says. The caller's `task-allowlist.yml` runs it on
+every pull request through the reusable `factory-task-allowlist.yml`, with
+the same list as `retro.yml`.
 In this repository they are:
 
 - `scripts/pr_review_prompt.md` (the review prompt)

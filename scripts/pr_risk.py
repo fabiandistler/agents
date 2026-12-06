@@ -130,7 +130,7 @@ PATH_RULES = (
     (
         re.compile(
             r"^scripts/(?:vendor_mattpocock_skills\.py|skill_audit_select\.py"
-            r"|maintenance-scan\.sh|maintenance-new-deps\.py|maintenance-r-advisories\.py)$"
+            r"|maintenance-scan(?:-update-automation|-mutation)?\.sh|maintenance-new-deps\.py|maintenance-r-advisories\.py)$"
         ),
         MEDIUM,
         "scripts",
@@ -143,6 +143,38 @@ PATH_RULES = (
     (re.compile(r"^docs/(?!agents/|adr/|factory/)" + PLAIN_MARKDOWN), LOW, "docs"),
     (re.compile(r"^maintenance/reports/" + PLAIN_MARKDOWN), LOW, "maintenance-reports"),
 )
+
+
+# Reach paths (issue #1199): a change here reaches every later run, every
+# installation or the review itself. A `concerns` or `block` verdict on one
+# keeps `pr-review/verdict` red until the maintainer adds `human:released`
+# (pr_verdict_status.py). This is the one list of them.
+REACH_PATHS = (
+    re.compile(r"^\.github/workflows/"),
+    re.compile(r"^scripts/pr_review_prompt\.md$"),
+    re.compile(r"^scripts/pr_risk\.py$"),
+    re.compile(r"^install\.sh$"),
+    re.compile(r"^scripts/install/"),
+    re.compile(r"^instructions/"),
+    re.compile(r"^plugins/(?:merge-guard|secret-guard)(?:/|$)"),
+    re.compile(r"^scripts/(?:pr_merge_guard|secret_read_guard|secret_paths)\.py$"),
+    re.compile(r"^scripts/check_[^/]*$"),
+)
+
+
+def is_reach_path(path: str) -> bool:
+    """Whether ``path`` is on the reach list (``REACH_PATHS``)."""
+    return any(pattern.search(path) for pattern in REACH_PATHS)
+
+
+def _reach_paths(entries: list[dict]) -> list[str]:
+    """The changed reach paths, sorted; a rename counts its old path too."""
+    paths = set()
+    for entry in entries:
+        for path in (entry["path"], entry.get("renamed_from")):
+            if isinstance(path, str) and is_reach_path(path):
+                paths.add(path)
+    return sorted(paths)
 
 
 def _classify_path(path: str) -> tuple[str, str]:
@@ -325,6 +357,7 @@ def classify_pull_request(context: dict) -> dict:
     for reason, floor in escalations:
         reasons.append(reason)
         risk = raise_risk(risk, floor)
+    reach_paths = _reach_paths(entries)
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -332,6 +365,9 @@ def classify_pull_request(context: dict) -> dict:
         "head_sha": context.get("head_sha"),
         "risk": risk,
         "reasons": reasons,
+        # An unreadable file list hides what it touches, so it counts as reach.
+        "reach": bool(reach_paths) or bool(findings) or not entries,
+        "reach_paths": reach_paths,
         "auto_merge_eligible": (
             risk == LOW and context.get("fork") is False and context.get("draft") is False
         ),

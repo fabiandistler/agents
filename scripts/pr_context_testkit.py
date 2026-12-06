@@ -89,4 +89,5 @@ def _default_fields() -> dict[str, Any]:
         "reviews": {"changes_requested": False},
         # No list: every skill is protected, as in a repository without one.
         "protected_skills_file": None,
+        "human_released": False,
     }

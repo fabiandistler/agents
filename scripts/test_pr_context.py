@@ -103,6 +103,7 @@ def _valid(**overrides: object) -> dict:
         "comments": [{"id": 1, "body": "hi", "author": "a", "author_association": "OWNER"}],
         "reviews": {"changes_requested": False},
         "protected_skills_file": "tldr\n",
+        "human_released": False,
         "linked_issues": [{"number": 7, "status": "ok", "title": "t", "body": "b", "brief": ""}],
     }
     context.update(overrides)

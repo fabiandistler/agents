@@ -271,6 +271,10 @@ def _status_operations(plan: dict, action: dict) -> list[Operation]:
             "set_status needs a description of at most "
             f"{pr_verdict_status.MAX_DESCRIPTION} characters"
         )
+    if state == "failure" and not description.startswith(pr_verdict_status.GATE_PREFIX):
+        raise PlanError(
+            f"set_status sets failure only for the review gate ({pr_verdict_status.GATE_PREFIX!r})"
+        )
     payload: dict[str, object] = {
         "state": state,
         "context": pr_verdict_status.CONTEXT,

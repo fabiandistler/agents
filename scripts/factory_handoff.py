@@ -2,7 +2,7 @@
 
 A runner keeps nothing, so one run tells the next what happened through
 comment and issue markers, run names, workflow file names and issue state
-labels on GitHub (docs/factory/architecture.md, "Data flow"). This module owns
+labels on GitHub (docs/factory/data-flow.md). This module owns
 those facts: who counts as the factory's own author, the text of each marker,
 the implementer run name, the agent branch name, the caller workflow file names
 and the issue state labels every task moves (docs/agents/triage-labels.md).
@@ -35,6 +35,13 @@ _AGENT_BRANCH = re.compile(rf"{AGENT_NAMESPACE}[A-Za-z0-9][A-Za-z0-9._/-]*")
 # implementer may be called with another prefix; Retro, and Rework for the
 # issue, read this one.
 AGENT_BRANCH_PREFIX = "agent/issue-"
+# The branches of the Retro and Consolidation tasks. Their pull requests are
+# never open at the same time (so they never edit one file against each
+# other), stay within their editable paths (check_task_allowlist.py), and a
+# Consolidation pull request is never auto-merged (spec #1201).
+RETRO_BRANCH_PREFIX = "agent/retro-"
+CONSOLIDATION_BRANCH_PREFIX = "agent/consolidation-"
+TASK_BRANCH_PREFIXES = (RETRO_BRANCH_PREFIX, CONSOLIDATION_BRANCH_PREFIX)
 
 # The caller workflows other runs look up, by file name under .github/workflows/.
 WORKFLOWS_DIR = ".github/workflows"
@@ -45,6 +52,8 @@ REWORK_WORKFLOW = "rework.yml"
 RETRO_WORKFLOW = "retro.yml"
 ISSUE_TRIAGE_WORKFLOW = "issue-triage.yml"
 SKILL_AUDIT_WORKFLOW = "skill-audit.yml"
+REVIEW_RETRY_WORKFLOW = "review-retry.yml"
+CONSOLIDATION_WORKFLOW = "consolidation.yml"
 
 # The issue state labels, in vocabulary order. An issue carries at most one.
 NEEDS_TRIAGE = "needs-triage"
@@ -86,6 +95,10 @@ def _positive(value: object) -> bool:
 
 def _head(value: object) -> bool:
     return isinstance(value, str) and re.fullmatch(_HEAD, value) is not None
+
+
+def _matches(pattern: str, value: object) -> bool:
+    return isinstance(value, str) and re.fullmatch(pattern, value) is not None
 
 
 def _failure_hash(value: object) -> bool:
@@ -135,6 +148,15 @@ REWORK_HANDOFF = MarkerKind(
     fields={"head": _head},
     parsers={"head": str},
 )
+# `<!-- rework-queued head:<head> -->`: a capacity stop queued this head's review (ADR-0031);
+# Rework's next job edits the marker away when it dispatches the run.
+REWORK_QUEUED = MarkerKind(
+    name="rework queued",
+    template="<!-- rework-queued head:{head} -->",
+    pattern=re.compile(rf"<!-- rework-queued head:(?P<head>{_HEAD}) -->"),
+    fields={"head": _head},
+    parsers={"head": str},
+)
 # `<!-- pr-review-bot -->`: the review's sticky comment, edited in place by `publish`.
 REVIEW_STICKY = MarkerKind(
     name="review sticky comment",
@@ -142,6 +164,32 @@ REVIEW_STICKY = MarkerKind(
     pattern=re.compile(re.escape("<!-- pr-review-bot -->")),
     fields={},
     parsers={},
+)
+_LIMIT_KIND = r"5-hour|weekly"
+_RESETS = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z|unknown"
+# `<!-- review-limit head:<head> limit:<5-hour|weekly> resets:<time|unknown> -->`: in the
+# sticky comment when a usage limit left this head's review unavailable (ADR-0029).
+REVIEW_LIMIT = MarkerKind(
+    name="review usage limit",
+    template="<!-- review-limit head:{head} limit:{limit} resets:{resets} -->",
+    pattern=re.compile(
+        rf"<!-- review-limit head:(?P<head>{_HEAD}) limit:(?P<limit>{_LIMIT_KIND})"
+        rf" resets:(?P<resets>{_RESETS}) -->"
+    ),
+    fields={
+        "head": _head,
+        "limit": lambda value: _matches(_LIMIT_KIND, value),
+        "resets": lambda value: _matches(_RESETS, value),
+    },
+    parsers={"head": str, "limit": str, "resets": str},
+)
+# `<!-- review-retry head:<head> -->`: the review-retry sweep re-ran this head's review (ADR-0029).
+REVIEW_RETRY = MarkerKind(
+    name="review retry",
+    template="<!-- review-retry head:{head} -->",
+    pattern=re.compile(rf"<!-- review-retry head:(?P<head>{_HEAD}) -->"),
+    fields={"head": _head},
+    parsers={"head": str},
 )
 # `<!-- issue-triage-bot -->`: one issue triage comment; their count caps automatic triages.
 ISSUE_TRIAGE = MarkerKind(

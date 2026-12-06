@@ -139,8 +139,10 @@ the Bats suites), so most of their work was by hand. Data:
 
 ## Notes on the pre-stages in this repository
 
-`scripts/maintenance-scan.sh` and the two helpers it calls
-(`scripts/maintenance-r-advisories.py`, `scripts/maintenance-new-deps.py`) are vendored
+`scripts/maintenance-scan.sh`, the two helpers it calls
+(`scripts/maintenance-r-advisories.py`, `scripts/maintenance-new-deps.py`) and the two
+detection scripts it sources (`scripts/maintenance-scan-update-automation.sh`,
+`scripts/maintenance-scan-mutation.sh`) are vendored
 from [fabiandistler/repo-maintenance](https://github.com/fabiandistler/repo-maintenance)
 (`plugins/repo-maintenance/assets/`), and so are the invisible-character check
 `scripts/maintenance-instruction-unicode.py` (same directory; `scripts/check_all.sh` runs it
@@ -166,8 +168,9 @@ Never run `update` or `copy` on them from `asset-drift`. Keep this job report-on
 and leave `maintenance/assets.lock` absent.
 
 These hooks skip the vendored files: `ruff-check`, `ruff-format` and `ty` skip the vendored
-Python files (`ruff.toml`, `ty.toml`), and `shellcheck` and `shfmt` skip the scanner and
-the token hook (`.pre-commit-config.yaml`). `trailing-whitespace` and `end-of-file-fixer`
+Python files (`ruff.toml`, `ty.toml`), and `shellcheck` and `shfmt` skip the scanner, the
+two scripts it sources (`scripts/maintenance-scan-update-automation.sh`,
+`scripts/maintenance-scan-mutation.sh`) and the token hook (`.pre-commit-config.yaml`). `trailing-whitespace` and `end-of-file-fixer`
 still run on all of them, as they do upstream.
 
 The scanner keys off `DESCRIPTION` (R) and `pyproject.toml` / `requirements.txt` (Python)

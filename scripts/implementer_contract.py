@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
-from datetime import datetime
 
 from agent_brief import is_agent_brief, is_trusted
 from factory_handoff import (
@@ -33,6 +32,7 @@ from factory_handoff import (
     format_marker,
     read_markers,
 )
+from github_events import adds_label, parse_timestamp
 from pr_github_client import HTTP_NOT_FOUND, FetchError, ReadClient, get_json, paginate
 
 NO_CONTRACT_COMMENT = """\
@@ -139,7 +139,7 @@ def person_release(client: ReadClient, repo: str, number: int) -> dict | None:
     association, so the adder's permission is asked for separately.
     """
     path = f"/repos/{repo}/issues/{number}/events"
-    releases = [event for event in paginate(client, path) if _adds_ready_label(event)]
+    releases = [event for event in paginate(client, path) if adds_label(event, READY_FOR_AGENT)]
     if not releases:
         return None
     actor = releases[-1].get("actor")
@@ -206,27 +206,11 @@ def is_pinned_since(pin: tuple[str, str] | None, issue: dict, release: dict) -> 
     if not isinstance(released_at, str) or not released_at or not pinned_at:
         return False
     try:
-        pinned_time = _parse_timestamp(pinned_at)
-        released_time = _parse_timestamp(released_at)
+        pinned_time = parse_timestamp(pinned_at)
+        released_time = parse_timestamp(released_at)
     except ValueError:
         return False
     return pinned_time >= released_time and pinned_hash == body_hash(issue)
-
-
-def _parse_timestamp(text: str) -> datetime:
-    parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    if parsed.tzinfo is None:
-        raise ValueError("timestamp has no UTC offset")
-    return parsed
-
-
-def _adds_ready_label(event: dict) -> bool:
-    label = event.get("label")
-    return (
-        event.get("event") == "labeled"
-        and isinstance(label, dict)
-        and label.get("name") == READY_FOR_AGENT
-    )
 
 
 def _has_write_access(client: ReadClient, repo: str, login: str) -> bool:

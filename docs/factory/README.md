@@ -59,6 +59,8 @@ flowchart TD
     fix --> decide
     clock["Daily clock"] --> retro["Retro: at most one agent/retro-n PR<br/>per 10 merged agent PRs"]
     retro --> review
+    weekly["Weekly clock"] --> consolidation["Consolidation: at most one<br/>agent/consolidation-date PR per week"]
+    consolidation --> review
 ```
 
 Text equivalent: a new issue gets `needs-triage` from the triage label task.
@@ -80,7 +82,11 @@ if any, goes to `ready-for-human`. You merge whatever the verdict. Two tasks run
 beside this path: the Fix task turns each failed factory run into one
 `factory-failure` issue, and the Retro task may propose changes to the
 factory's own prompts and runbooks after every ten merged agent pull requests
-(`RETRO_EVERY`, [retro runbook](../agents/retro.md)).
+(`RETRO_EVERY`, [retro runbook](../agents/retro.md)). Once a week the
+Consolidation task may shorten or correct one instruction file in an
+`agent/consolidation-<date>` pull request, each change citing evidence; it is
+reviewed like any other but never auto-merges, so you always merge it by hand
+([consolidation runbook](../agents/consolidation.md)).
 
 ## Everyday tasks
 
@@ -144,7 +150,9 @@ On the pull request:
 The review only advises: `concerns` or `block` never blocks your merge, only
 a missing or unavailable review does. When a verdict went stale without a new
 commit, say after you fixed the body, add `review:rerun`: the head is reviewed
-again and the label comes off. On a same-repository
+again and the label comes off. A review that the usage limit left
+unavailable is re-run once by the hourly review-retry sweep after the reset
+([ADR-0029](../adr/0029-review-retry-after-usage-limit.md)); Rework does not follow that re-run. On a same-repository
 `agent/<name>` pull request with `review:concerns` or `review:block`,
 Rework starts by itself. Each round posts one comment that lists every finding
 as fixed or declined, and its push is reviewed again. Rework is over at a
@@ -245,7 +253,7 @@ draws the issue states as a state machine.
 | Implementer run red, issue still `ready-for-agent`, nothing happens | A failed run leaves the label; the Fix task files or comments on a `factory-failure` issue ([ADR-0016](../adr/0016-fix-task.md)); for a run the queue dispatched, the implementer's `follow-up` job starts it (#863) | Read the run summary, then [start it again](#handle-a-stopped-or-failed-run) |
 | A required check, such as `secrets`, shows *Expected — Waiting* and never started | GitHub started no `pull_request` runs for that push ([wiki](../wiki/problems/missing-pull-request-runs.md)) | *Update branch*, or merge `main` into it, so a new push starts them |
 | `pr-review/verdict` *Expected — Waiting* | No review published for this head | [Dispatch the review](../agents/pr-review-verdict-status.md#escape-a-head-without-a-verdict) with `"dry_run": "false"` |
-| `review:unavailable` on every pull request, `pr-review/verdict` `error` | Missing or expired `CLAUDE_CODE_OAUTH_TOKEN`, an unknown `PR_REVIEW_MODEL` (both under *Settings, Secrets and variables, Actions*), a usage limit | [PR review troubleshooting](../agents/pr-review-troubleshooting.md#symptoms); after the fix, [re-run](../agents/pr-review-runbook.md#manual-re-run) each open pull request |
+| `review:unavailable` on every pull request, `pr-review/verdict` `error` | Missing or expired `CLAUDE_CODE_OAUTH_TOKEN`, an unknown `PR_REVIEW_MODEL` (both under *Settings, Secrets and variables, Actions*), a usage limit | [PR review troubleshooting](../agents/pr-review-troubleshooting.md#symptoms); after the fix, [re-run](../agents/pr-review-runbook.md#manual-re-run) each open pull request; after a usage limit, the review-retry sweep re-runs each once |
 | Several factory runs fail within minutes, some after one turn | The shared 5-hour usage limit of the one Claude subscription ([wiki](../wiki/problems/shared-usage-limit.md)); timing is the evidence | Wait for the window to reset, retry each run (Actions, the workflow, *Run workflow*), close the `factory-failure` issues it filed |
 | Red run, error says `pull_request_target` is not allowed | No event policy for the PR review caller | [Event policy](../agents/pr-review-event-policy.md) |
 | No Rework round after a `concerns` review | The gate stopped: see its outcome table | [Rework outcomes](../agents/triage-labels.md#rework); Actions, rework, Run workflow |

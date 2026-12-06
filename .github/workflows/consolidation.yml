@@ -1,0 +1,68 @@
+# consolidation - this repository's caller of the factory's Consolidation
+# task, .github/workflows/factory-consolidation.yml (spec #1201): once a week
+# one instruction file gets shorter or more correct, in one pull request the
+# maintainer merges by hand.
+#
+# A local `./` call runs the called workflow from the same commit as this file.
+# The called jobs hold the gate, the model step and the timeouts; this file
+# sets the trigger, the concurrency, the check and the editable paths.
+#
+# The commit that added this file is the gate's eligibility floor: signals
+# before it never count. A later edit of the file moves nothing.
+name: consolidation
+
+on:
+  # Manual runs only until the first one looks right (#1207). Then add the
+  # weekly schedule (docs/agents/consolidation.md, "Tuning"):
+  #   schedule:
+  #     - cron: "41 5 * * 1"
+  #       timezone: Europe/Berlin
+  # The gate also ends when a run's model job already succeeded this ISO week,
+  # so a late or repeated start does not double up.
+  workflow_dispatch:
+
+# One run at a time, the queued one waits: two gates could pick twice.
+concurrency:
+  group: consolidation
+  cancel-in-progress: false
+
+# No scope by default; the calling job opts in to the cap below.
+permissions: {}
+
+jobs:
+  consolidation:
+    # The union of the called jobs' scopes: the gate reads the checkout and the
+    # floor commit (contents), the run list (actions) and labels the watermark
+    # (pull-requests, issues); the model job exchanges the App token
+    # (id-token: write).
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      actions: read
+      id-token: write
+    uses: ./.github/workflows/factory-consolidation.yml
+    with:
+      # The bats check needs the pinned submodules under test/bats/.
+      submodules: true
+      # The same pins as ci.yml, so scripts/check_all.sh gives CI's answer.
+      setup_command: |
+        pip install -r scripts/check_all.requirements.txt
+        prek install
+      check_command: scripts/check_all.sh
+      # Keep in step with task-allowlist.yml's consolidation_editable_paths,
+      # which writes each `dir/` here as `dir/*.md`
+      # (scripts/test_task_allowlist_workflow.py). A trailing / names every
+      # Markdown file below it; protected skills and vendored paths are never
+      # candidates. CLAUDE.md is for a target
+      # repository that copies this caller and has one; agents has none, and
+      # the gate skips a missing path.
+      editable_paths: |
+        AGENTS.md
+        CLAUDE.md
+        scripts/pr_review_prompt.md
+        scripts/issue_triage_prompt.md
+        docs/agents/
+        skills/
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

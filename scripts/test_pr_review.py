@@ -75,6 +75,24 @@ def test_system_prompt_greps_the_workspace_for_an_existing_helper_a_new_function
     assert "the existing one's path and line in the message and a call to it as the fix" in rule
 
 
+def test_system_prompt_traces_where_a_destructive_shell_path_comes_from() -> None:
+    assess = PROMPT.read_text(encoding="utf-8").split("## What to assess", 1)[1]
+    items = assess.lstrip("\n").split("\n\n", 1)[0]
+    rule = " ".join(items.split("- Destructive shell commands", 1)[1].split("\n- ", 1)[0].split())
+    for command in ("`rm`", "`mv`", "`>`", "`git clean`", "`git reset --hard`", "`kubectl delete`"):
+        assert command in rule
+    assert "name the variables and the `cd` its target depends on" in rule
+    assert "whether each can be empty or wrong at that point" in rule
+    assert "ShellCheck checks quoting, not this" in rule
+    assert "A command whose target widens when a variable is empty or a `cd` failed" in rule
+    assert '(`"$dir/"*`, a relative path after an unchecked `cd`) is a `blocker`' in rule
+    assert "For a command on data the script did not create in this run" in rule
+    assert "whether a rerun after an abort halfway is safe" in rule
+    assert "whether a destructive run offers `--dry-run`" in rule
+    assert "a missing `--dry-run` there is a `warning`" in rule
+    assert "A file the script created in this run (`mktemp`, its own output) needs neither" in rule
+
+
 def test_system_prompt_names_both_payload_sections_it_receives() -> None:
     untrusted = PROMPT.read_text(encoding="utf-8").split("## Untrusted input", 1)[1]
     rules = " ".join(untrusted.split("\n\n", 3)[2].split())
@@ -366,6 +384,18 @@ def test_a_provider_limit_is_unavailable_with_its_status(status: int) -> None:
     artifact = pr_review.review(make_context(), transport=limited, token=FAKE_TOKEN)
     assert (artifact["status"], artifact["provider_status"]) == ("unavailable", status)
     assert artifact["summary"] == pr_review.LIMIT_SUMMARY.format(status=status)
+
+
+def test_a_usage_limit_names_its_kind_and_reset() -> None:
+    def limited(request: dict) -> str:
+        message = "api_error_status=429 You've hit your 5-hour limit · resets 2:50pm (UTC)"
+        raise pr_review_claude.ProviderError(message, api_status=429)
+
+    artifact = pr_review.review(make_context(), transport=limited, token=FAKE_TOKEN)
+    kind, resets = artifact["provider_limit"]["kind"], artifact["provider_limit"]["resets_at"]
+    assert (kind, artifact["provider_status"]) == ("5-hour", 429)
+    assert "5-hour usage limit was hit (HTTP 429)" in artifact["summary"]
+    assert f"it resets at {resets[:10]} {resets[11:16]} UTC." in artifact["summary"]
 
 
 def test_another_provider_status_keeps_the_plain_summary() -> None:

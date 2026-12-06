@@ -124,6 +124,8 @@ output. That file is their only home. This repository adds:
 
 ## Agent skills
 
+Before you change a factory workflow, gate or guard (the tasks below), work through the checklist in `docs/factory/changing-a-task.md`.
+
 ### Issue tracker
 
 Issues live as GitHub issues on fabiandistler/agents. GitHub reads and writes (issues, pull requests, search) go through `gh api` REST: `docs/agents/issue-tracker.md`.
@@ -144,7 +146,7 @@ A `concerns` or `block` review of a same-repository pull request from an `agent/
 
 ### PR review
 
-Pull requests are assessed, reviewed and labeled by `.github/workflows/pr-review.yml`. Its model-free `publish` job may enable native auto-merge on a `risk:low` pull request (docs, or a small edit to a skill not listed in `.github/protected-skills.txt`) with `review:pass` while `PR_AUTO_MERGE` is `true`; GitHub merges after the required checks pass (`docs/adr/0011-pr-review-merge-exception.md`, `docs/adr/0025-small-skill-edits-low-risk.md`). This is the only merge exception. You, an interactive agent, never merge and never enable auto-merge, even on a pull request that qualifies. Setup, rollout, labels and troubleshooting: `docs/agents/pr-review-runbook.md`.
+Pull requests are assessed, reviewed and labeled by `.github/workflows/pr-review.yml`. Its model-free `publish` job may enable native auto-merge on a `risk:low` pull request (docs, or a small edit to a skill not listed in `.github/protected-skills.txt`) with `review:pass` while `PR_AUTO_MERGE` is `true`, except a pull request from an `agent/consolidation-*` branch, which always waits for a human merge (`docs/adr/0030-consolidation-task.md`); GitHub merges after the required checks pass (`docs/adr/0011-pr-review-merge-exception.md`, `docs/adr/0025-small-skill-edits-low-risk.md`). This is the only merge exception. You, an interactive agent, never merge and never enable auto-merge, even on a pull request that qualifies. An hourly `.github/workflows/review-retry.yml` re-runs a review that the usage limit left unavailable, once per head, after the reset (`docs/adr/0029-review-retry-after-usage-limit.md`). Setup, rollout, labels and troubleshooting: `docs/agents/pr-review-runbook.md`.
 
 ### Domain docs
 
@@ -166,3 +168,9 @@ implementer (`docs/adr/0020-audit-finding-issues.md`).
 ### Retro
 
 `.github/workflows/retro.yml` runs daily: once `RETRO_EVERY` (default 10) agent PRs have merged since the last `retro:done` label, the model-free `scripts/retro_gate.py` picks the one with the most non-pass review rounds, and the model proposes changes to the review and triage prompts, `docs/agents/` runbooks and this file in one `agent/retro-<pr>` PR, never to vendored files. Runbook and PR body format: `docs/agents/retro.md`; decision: `docs/adr/0017-retro-task.md`.
+
+### Consolidation
+
+`.github/workflows/consolidation.yml` (manual dispatch until the first run looks right, then weekly) calls the reusable `factory-consolidation.yml`: the model-free `scripts/consolidation_gate.py` picks the instruction file with the most dead references and signals, and the model shortens or corrects it in one `agent/consolidation-<date>` PR, each change citing one piece of evidence. The maintainer merges it by hand. Runbook and PR body format: `docs/agents/consolidation.md`; spec #1201.
+
+`task-allowlist.yml` runs `scripts/check_task_allowlist.py` on every PR: an `agent/retro-*` or `agent/consolidation-*` PR fails when its diff leaves its caller's editable paths, and an `agent/consolidation-*` PR also when it changes more than one instruction file or skill.

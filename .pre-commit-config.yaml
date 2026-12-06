@@ -33,7 +33,7 @@ repos:
   # existing repo reports many findings. Keep the default (extend-select,
   # never select); clear them with ruff check --fix, then --add-noqa.
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.3
+    rev: v0.17.6
     hooks:
       - id: ruff-check
         args: [--fix]
@@ -46,7 +46,7 @@ repos:
   # mypy needs additional_dependencies for project dependencies,
   # ty resolves them via uv from pyproject.toml.
   - repo: https://github.com/astral-sh/ty-pre-commit
-    rev: v0.0.95
+    rev: v0.0.112
     hooks:
       - id: ty
         # pytest is imported directly by the test modules, so ty must resolve
@@ -69,9 +69,10 @@ repos:
         # Python >=3.13 rejects the Zscaler proxy root (no critical Basic Constraints) when the installer downloads.
         language_version: "3.12"
         # Vendored upstream code: re-vendoring overwrites any local fix. The
-        # scanner and the token hook come from scripts/vendor_repo_maintenance.py,
-        # whose --check (the vendor-lock check) fails on any byte shfmt would change.
-        exclude: ^(\.claude/skills/|scripts/maintenance-scan\.sh$|scripts/hooks/check-file-tokens\.sh$|scripts/factory-repo-setup\.sh$)
+        # scanner, its sourced maintenance-scan-*.sh scripts and the token hook
+        # come from scripts/vendor_repo_maintenance.py, whose --check (the
+        # vendor-lock check) fails on any byte shfmt would change.
+        exclude: ^(\.claude/skills/|scripts/maintenance-scan(-update-automation|-mutation)?\.sh$|scripts/hooks/check-file-tokens\.sh$|scripts/factory-repo-setup\.sh$)
       # scripts/factory-repo-setup.sh carries the wizard skill's library
       # (.claude/skills/wizard/template.sh) verbatim above its STAGES marker.
       # The library trips SC1087 on `$e[Enter` (a prompt string, not an
@@ -90,7 +91,7 @@ repos:
         args: [-i, '2', '-ci', --write]
         # Python >=3.13 rejects the Zscaler proxy root (no critical Basic Constraints) when the installer downloads.
         language_version: "3.12"
-        exclude: ^(\.claude/skills/|scripts/maintenance-scan\.sh$|scripts/hooks/check-file-tokens\.sh$|scripts/factory-repo-setup\.sh$)
+        exclude: ^(\.claude/skills/|scripts/maintenance-scan(-update-automation|-mutation)?\.sh$|scripts/hooks/check-file-tokens\.sh$|scripts/factory-repo-setup\.sh$)
 
   # Secret scanning, included for every project type: the commit hook is the
   # last point before a secret lands in history. Mirrors the gitleaks job of

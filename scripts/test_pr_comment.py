@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pr_plan
 import pytest
+from factory_handoff import REVIEW_LIMIT, read_markers
 from pr_context_testkit import make_context
 from pr_publish_testkit import (
     BOT_AUTHOR,
@@ -15,6 +16,7 @@ from pr_publish_testkit import (
     comment_action,
     make_assessment,
     make_review,
+    omissions,
 )
 
 # --- Sticky comment ----------------------------------------------------------
@@ -104,18 +106,6 @@ def test_comment_warns_about_a_partial_review():
     assert actions_of(plan, "enable_auto_merge") == []
 
 
-def omissions(**overrides: object) -> dict:
-    record = {
-        "diff_cut": False,
-        "diff_markup_removed": False,
-        "diff_last_full_file": None,
-        "diff_files_not_in_full": [],
-        "base_content_missing": [],
-    }
-    record.update(overrides)
-    return record
-
-
 def test_comment_names_the_files_sent_without_base_content_on_a_complete_review():
     missing = ["scripts/implementer_claim.py", "scripts/test_implementer_claim.py"]
     review = make_review(omissions=omissions(base_content_missing=missing))
@@ -181,6 +171,58 @@ def test_comment_reports_an_unavailable_review():
     assert "Review unavailable: the provider is not configured." in body
     assert "Auto-merge stays off until a review succeeds." in body
     assert "**Findings**" not in body
+
+
+HEAD = "a" * 40
+
+
+def limited_body(kind: str, resets_at: str | None, status: int = 429) -> str:
+    review = make_review(
+        head_sha=HEAD,
+        status="unavailable",
+        risk="high",
+        verdict=None,
+        findings=[],
+        summary="Review unavailable: a usage limit was hit (HTTP 429).",
+        provider_status=status,
+        provider_limit={"kind": kind, "resets_at": resets_at},
+    )
+    context, assessment = make_context(head_sha=HEAD), make_assessment(head_sha=HEAD)
+    return comment_body(pr_plan.plan_publish(context, assessment, review))
+
+
+def limit_markers(body: str) -> list[dict]:
+    reads = read_markers(REVIEW_LIMIT, [{"author": BOT_AUTHOR, "body": body}])
+    return [marker for read in reads for marker in read.markers]
+
+
+@pytest.mark.parametrize(
+    ("kind", "resets_at", "resets", "says"),
+    [
+        ("5-hour", "2026-12-05T14:50Z", "2026-12-05T14:50Z", "otherwise add `review:rerun`"),
+        ("weekly", None, "unknown", "> No automatic re-run: add `review:rerun` after the reset."),
+    ],
+)
+def test_a_usage_limit_comment_carries_the_marker_the_sweep_reads(kind, resets_at, resets, says):
+    body = limited_body(kind, resets_at)
+
+    assert limit_markers(body) == [{"head": HEAD, "limit": kind, "resets": resets}]
+    assert says in body
+
+
+@pytest.mark.parametrize(
+    ("kind", "resets_at", "status"),
+    [
+        ("5-hour", "2026-12-05T14:50Z", 529),
+        ("monthly", None, 429),
+        ("5-hour", "14:50", 429),
+        ("weekly", "unknown", 429),
+    ],
+    ids=["overload", "unknown-kind", "malformed-reset", "unknown-as-text"],
+)
+def test_no_marker_without_a_well_formed_usage_limit(kind, resets_at, status):
+    body = limited_body(kind, resets_at, status)
+    assert "review-limit" not in body and "re-run" not in body
 
 
 def test_comment_reports_a_skipped_draft_review():

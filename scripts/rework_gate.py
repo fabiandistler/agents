@@ -8,9 +8,11 @@ successful review run of the pull request's live head that uploaded a review.
 pull request, its linked issue and its comments, and applies
 ``rework_policy.decide``. On `proceed` it
 also checks that no other rework run is working, then writes the findings file
-the model job receives and posts the round marker. On `handoff` it swaps the
-issue, if any (ADR-0026), to `ready-for-human`, then comments on the pull
-request. A stop writes nothing, and neither does a run without `--write`.
+the model job receives and posts the round marker; if another run is working,
+it stops and queues the review (ADR-0031). On `handoff` it swaps the issue, if
+any (ADR-0026), to `ready-for-human`, then comments on the pull request. Any
+other stop writes nothing, and neither does a run without `--write`. `next`
+starts the oldest queued review once no other rework run is working.
 
 Runs with the workflow's GITHUB_TOKEN. Standard library only. Prints one JSON
 object; errors name the API call and status, never pull request or issue text.
@@ -25,7 +27,7 @@ import sys
 from pathlib import Path
 
 import rework_policy
-from agent_run_capacity import runs_working_ahead
+from agent_run_capacity import runs_working_ahead, working_runs
 from factory_handoff import REVIEW_WORKFLOW, REWORK_WORKFLOW
 from implementer_claim import swap_to_human
 from pr_cli import positive_int_argument, repo_argument
@@ -43,6 +45,7 @@ from pr_github_client import (
 # in the called factory-rework.yml and match by their composed names, `rework / gate`.
 GATE_JOB = "gate"
 REWORK_JOB = "rework"
+NEXT_JOB = "next"  # runs after every gate; the capacity check does not count it
 MAX_WORKING_REWORK_RUNS = 1
 REVIEW_ARTIFACT = "pr-review"
 
@@ -53,19 +56,23 @@ EXIT_FAILED = 1
 EXIT_USAGE = 2
 
 HELP_EPILOG = """\
-stdout: locate {"run_id"}; decide {"action", "reason", "pull_request", "issue", "branch", "round"}.
+stdout: locate {"run_id"}; decide {"action", "reason", "pull_request", "issue", "branch", "round"};
+  next {"action", "pull_request"}.
 decide actions: proceed (with --write: findings file written, marker posted),
-  handoff (with --write: ready-for-human on any issue, then the comment), stop (no write).
-Without --write decide plans only and writes nothing, not even the findings file.
+  handoff (with --write: ready-for-human on any issue, then the comment), stop (with
+  --write: a queue comment only if another rework run works).
+next actions: start (with --write: queue comment edited, caller dispatched), busy, empty.
+Without --write decide and next plan only and write nothing, not even the findings file.
 A missing --review file is a stop: pr-review uploads none when it skips the review.
 --outputs FILE appends the same fields as key=value lines (numbers, words, branch names).
 exit codes: 0 decided; 1 GitHub API or artifact error; 2 usage error.
-env: GITHUB_TOKEN; GITHUB_RUN_ID (decide: the capacity check).
+env: GITHUB_TOKEN; GITHUB_RUN_ID (decide and next: the capacity check).
 
 examples:
   rework_gate.py locate --repo owner/repo --pr 42
   rework_gate.py decide --repo owner/repo --run-id 123 --review review.json \\
       --context context.json --findings "$RUNNER_TEMP/rework/findings.json" --write
+  rework_gate.py next --repo owner/repo --ref main --write
 """
 
 
@@ -175,6 +182,12 @@ def decide_rework(
         return decision
     working = runs_working_ahead(client, repo, own_run_id, REWORK_WORKFLOW, (GATE_JOB, REWORK_JOB))
     if working >= MAX_WORKING_REWORK_RUNS:
+        head_sha = decision.head_sha or ""
+        if write and rework_policy.waiting(facts["comments"], head_sha) is None:
+            client.post(
+                f"/repos/{repo}/issues/{pr}/comments",
+                {"body": rework_policy.queued_comment(head_sha)},
+            )
         return rework_policy.Decision(rework_policy.STOP, "another rework run is working")
     if not write:
         return decision
@@ -207,6 +220,54 @@ def decide_rework(
         {"body": rework_policy.round_comment(round_number, head_sha)},
     )
     return decision
+
+
+def _queued_review(client: ReadClient, repo: str, pull: dict) -> tuple[int, int, str] | None:
+    """(queue comment id, number, head) of a pull request whose live head waits, or None."""
+    number, head_sha = pull.get("number"), rework_policy.queue_head(pull, repo)
+    if head_sha is None or not isinstance(number, int):
+        return None
+    path = f"/repos/{repo}/issues/{number}/comments"
+    entry = rework_policy.waiting(
+        [comment_entry(item) for item in paginate(client, path)], head_sha
+    )
+    if entry is not None and not isinstance(entry["id"], int):
+        raise FetchError(f"GitHub API returned a malformed comment for {path}")
+    return None if entry is None else (entry["id"], number, head_sha)
+
+
+def start_next(client: GitHubClient, repo: str, own_run_id: int, ref: str, *, write: bool) -> dict:
+    """Dispatch the caller for the oldest queued review once no other rework run works.
+
+    Every run whose gate ran ends in the next job, after its working jobs. One
+    that finds another run working leaves the queue to that run's next job, so
+    of two runs ending together the later one dispatches. Two next jobs that
+    both find no run working may both dispatch the same pull request; the round
+    marker stops the second gate, so the duplicate is harmless. The queue
+    comment is edited before the dispatch and restored if the dispatch fails.
+    """
+    if working_runs(client, repo, REWORK_WORKFLOW, (GATE_JOB, REWORK_JOB), skip=own_run_id):
+        return {"action": "busy", "pull_request": None}
+    queued = [
+        found
+        for pull in paginate(client, f"/repos/{repo}/pulls", {"state": "open"})
+        if (found := _queued_review(client, repo, pull)) is not None
+    ]
+    if not queued:
+        return {"action": "empty", "pull_request": None}
+    comment_id, number, head_sha = min(queued)
+    if write:
+        comment = f"/repos/{repo}/issues/comments/{comment_id}"
+        client.patch(comment, {"body": rework_policy.started_comment(head_sha)})
+        try:
+            client.post(
+                f"/repos/{repo}/actions/workflows/{REWORK_WORKFLOW}/dispatches",
+                {"ref": ref, "inputs": {"pr": str(number)}},
+            )
+        except FetchError:
+            client.patch(comment, {"body": rework_policy.queued_comment(head_sha)})
+            raise
+    return {"action": "start", "pull_request": number}
 
 
 def _report(decision: rework_policy.Decision, pr: int | None) -> dict:
@@ -249,7 +310,10 @@ def _parser() -> argparse.ArgumentParser:
     decide.add_argument("--context", required=True, type=Path, help="context.json artifact")
     decide.add_argument("--findings", required=True, type=Path, help="findings file to write")
     decide.add_argument("--write", action="store_true", help="make the writes (default: plan)")
-    for command in (locate, decide):
+    start = commands.add_parser("next", help="dispatch the oldest queued review")
+    start.add_argument("--ref", required=True, help="the branch to dispatch the caller on")
+    start.add_argument("--write", action="store_true", help="make the writes (default: plan)")
+    for command in (locate, decide, start):
         command.add_argument("--repo", required=True, type=repo_argument, help="OWNER/REPO")
         command.add_argument("--outputs", type=Path, help="append key=value lines to FILE")
     return parser
@@ -262,13 +326,15 @@ def main(argv: list[str] | None = None) -> int:
         if not token:
             raise MissingTokenError("GITHUB_TOKEN is not set")
         client = GitHubClient(token)
+        own_run_id = os.environ.get("GITHUB_RUN_ID", "")
         if args.command == "locate":
             run_id = args.run_id or locate_run(client, args.repo, args.pr)
             fields: dict = {"run_id": run_id}
+        elif not own_run_id.isdecimal():
+            raise FetchError("GITHUB_RUN_ID is not a positive integer")
+        elif args.command == "next":
+            fields = start_next(client, args.repo, int(own_run_id), args.ref, write=args.write)
         else:
-            own_run_id = os.environ.get("GITHUB_RUN_ID", "")
-            if not own_run_id.isdecimal():
-                raise FetchError("GITHUB_RUN_ID is not a positive integer")
             if not args.review.exists():
                 # pr-review skips its review job for a draft or a fork and then
                 # uploads no review artifact: there is nothing to rework.

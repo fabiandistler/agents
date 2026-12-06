@@ -29,8 +29,14 @@ OPTIONAL_FACTORY_FILES = (
     "factory-retro.yml",
     "factory-pr-issue-links.yml",
     "factory-hand-part-follow-up.yml",
+    "factory-review-retry.yml",
 )
 TEMPLATE_FILES = FACTORY_FILES + OPTIONAL_FACTORY_FILES
+# Run only in agents for now (ADR-0030): on the inputs page, without a caller template.
+AGENTS_ONLY_FACTORY_FILES = (
+    "factory-consolidation.yml",
+    "factory-task-allowlist.yml",
+)
 
 
 def workflow_call(name: str) -> dict:
@@ -44,7 +50,7 @@ def required(block: dict | None) -> tuple[str, ...]:
     return tuple(name for name, spec in (block or {}).items() if (spec or {}).get("required"))
 
 
-@pytest.mark.parametrize("name", TEMPLATE_FILES)
+@pytest.mark.parametrize("name", TEMPLATE_FILES + AGENTS_ONLY_FACTORY_FILES)
 def test_inputs_page_names_every_input_and_secret(name):
     call = workflow_call(name)
     names = [*(call.get("inputs") or {}), *(call.get("secrets") or {})]
@@ -179,6 +185,7 @@ def local_caller(name: str) -> dict:
         ("factory-issue-triage.yml", "issue-triage.yml"),
         ("factory-rework.yml", "rework.yml"),
         ("factory-fix-task.yml", "fix-task.yml"),
+        ("factory-review-retry.yml", "review-retry.yml"),
     ],
 )
 def test_template_matches_this_repositorys_caller(factory_file, caller_file):

@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
 # maintenance-scan.sh - deterministic scanner for the catalog jobs that have tool support.
 #
-# Purpose: produce raw findings so the agent answers ONLY the open question
-# (breaking-change risk, export really dead, nondeterminism intentional?).
-#
 # Not included: secrets, injection, unused local variables and imports.
 # Those belong in the CI gate (gitleaks, ruff, bandit, lintr) because a machine
 # can decide them conclusively. See assets/ci/.
@@ -20,32 +17,23 @@ set -uo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: scripts/maintenance-scan.sh <deps-audit|dead-exports|test-flakiness>
-Deterministic scanner for the catalog jobs that have tool support. Produces
-raw findings so the agent answers only the open question (breaking-change
-risk, export really dead, nondeterminism intentional?). Works in any
-directory inside the target repo.
-  deps-audit      vulnerable or outdated dependencies (renv::vulns, OSV CRAN, uv, pip-audit),
-                  Dependabot update runs that never ran (gh)
-  dead-exports    exports with no reference outside the package (NAMESPACE, __all__)
-  test-flakiness  time, randomness, network candidates in tests/ or test/
-  -h, --help      this text
+Usage: scripts/maintenance-scan.sh <deps-audit|dead-exports|test-flakiness|mutation-survivors>
+Run from anywhere inside the target repository.
+  deps-audit          dependency vulnerabilities, outdated packages, stalled Dependabot
+  dead-exports        unused NAMESPACE and __all__ exports
+  test-flakiness      timing, randomness and network use in tests/ or test/
+  mutation-survivors  mutants the test suites do not detect, one backend per language
+  -h, --help          show help
 Examples:
   scripts/maintenance-scan.sh deps-audit
   scripts/maintenance-scan.sh test-flakiness
 Exit codes:
-  0  scan ran; test-flakiness without tests/ or test/ notes the skip on stderr, and
-     deps-audit without DESCRIPTION, pyproject.toml or requirements.txt notes the
-     skipped package audit on stdout; a check that failed with an error of its own
-     prints a [not checked] line on stdout, and stderr lists them
-  2  usage error: no or unknown job
-  3  environment: not a Git repo, or dead-exports without DESCRIPTION, pyproject.toml
-     or requirements.txt
-  6  blocked: a required tool is missing or a data source is unreachable (HTTP 403/5xx,
-     DNS, proxy); the other checks ran, each blocked one is a [blocked] line on stdout,
-     and stderr lists them
-Plugin-wide exit code table: "## Exit codes" in plugins/repo-maintenance/README.md
-(repo fabiandistler/repo-maintenance).
+  0  completed, including skips and failed individual checks marked [not checked]
+  2  missing or unknown job
+  3  outside Git, or dead-exports has no package manifest
+  6  blocked: a required tool is missing or a data source is unreachable
+     Other checks still run. See [blocked] in stdout and the summary in stderr.
+Plugin-wide exit code table: "## Exit codes" in plugins/repo-maintenance/README.md.
 EOF
 }
 
@@ -59,7 +47,7 @@ case "$JOB" in
     echo "No job given. Run with --help." >&2
     exit 2
     ;;
-  deps-audit | dead-exports | test-flakiness)
+  deps-audit | dead-exports | test-flakiness | mutation-survivors)
     ;;
   *)
     echo "Unknown job: $JOB (see --help)" >&2
@@ -68,7 +56,7 @@ case "$JOB" in
     ;;
 esac
 
-# Sibling scripts (maintenance-r-advisories.py), resolved before the cd below.
+# Sibling scripts (maintenance-r-advisories.py, maintenance-mutation-<lang>), resolved before the cd below.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
@@ -78,25 +66,14 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 cd "$ROOT" || exit 3
 
 has() { command -v "$1" >/dev/null 2>&1; }
-# Both Dependabot file extensions (#102).
-has_dependabot_config() { [ -f .github/dependabot.yml ] || [ -f .github/dependabot.yaml ]; }
-# has_update_automation - true if Renovate or Dependabot is configured: every
-# repository config location Renovate reads (docs.renovatebot.com,
-# configuration-options; checked 2026-11-06), the "renovate" key in
-# package.json, and Dependabot's config.
-has_update_automation() {
-  has_dependabot_config && return 0
-  local f
-  for f in renovate.json renovate.jsonc renovate.json5 \
-    .github/renovate.json .github/renovate.jsonc .github/renovate.json5 \
-    .gitlab/renovate.json .gitlab/renovate.jsonc .gitlab/renovate.json5 \
-    .renovaterc .renovaterc.json .renovaterc.jsonc .renovaterc.json5; do
-    [ -f "$f" ] && return 0
-  done
-  # Bash-only match: deps-audit's Automation check needs no tools (see bare_path in the tests).
-  local re='"renovate"[[:space:]]*:'
-  [ -f package.json ] && [[ $(<package.json) =~ $re ]]
-}
+# Job code in sibling files (token limit of check-file-tokens). They call blocked(), skip()
+# and not_checked() below, which exist by the time a job runs. A missing file is an
+# environment error.
+# shellcheck source=/dev/null
+case "$JOB" in
+  deps-audit) source "$SCRIPT_DIR/maintenance-scan-update-automation.sh" || exit 3 ;;
+  mutation-survivors) source "$SCRIPT_DIR/maintenance-scan-mutation.sh" || exit 3 ;;
+esac
 
 is_r_pkg() { [ -f DESCRIPTION ]; }
 is_python() { [ -f pyproject.toml ] || [ -f requirements.txt ]; }
@@ -128,39 +105,48 @@ github_origin() {
 }
 
 # dependabot_check OWNER/REPO - a config does not prove Dependabot runs: its jobs can wait
-# for a runner label nothing serves and end cancelled, silently (#146). Returns 0 after a
-# [finding]: the newest DEPENDABOT_RUNS runs all cancelled, or the newest run's job got no
-# runner for a label that is not GitHub-hosted. The runner list (admin rights) only adds
-# detail, so it is [not checked] when unreadable.
+# for a runner label nothing serves and end cancelled, silently (#146). Returns 0 after
+# a check with no finding, 1 after a finding, or 2 when the check could not judge a run.
+# The runner list (admin rights) only adds detail, so it is [not checked] when unreadable.
 DEPENDABOT_RUNS=3
 dependabot_check() {
-  local repo="$1" out id conclusion ids=() cancelled=0 found=1 labels runners runners_read=1 label detail
+  local repo="$1" out id conclusion ids=() cancelled=0 found=0 labels runners runners_read=1 label detail
   if ! has gh; then
     blocked "Dependabot update runs" "tool missing - gh"
-    return 1
+    return 2
   fi
-  if ! out="$(gh api "repos/$repo/actions/runs?event=dynamic&status=completed&per_page=100" --jq \
+  if ! out="$(gh api --paginate "repos/$repo/actions/runs?event=dynamic&status=completed&per_page=100" --jq \
     '[.workflow_runs[] | select(.status == "completed" and (.path | startswith("dynamic/dependabot/")))][:'"$DEPENDABOT_RUNS"'][] | "\(.id) \(.conclusion)"' 2>&1)"; then
     printf '%s\n' "$out"
     blocked "Dependabot update runs" "unreachable - GitHub Actions API via gh (gh error above)"
-    return 1
+    return 2
   fi
+  # gh applies --jq to each page; keep only the newest runs across all pages.
   while read -r id conclusion; do
     [ -n "$id" ] || continue
     ids+=("$id")
     [ "$conclusion" = cancelled ] && cancelled=$((cancelled + 1))
+    if [ "${#ids[@]}" -eq "$DEPENDABOT_RUNS" ]; then break; fi
   done <<<"$out"
-  [ "${#ids[@]}" -gt 0 ] || return 1
-  if [ "$cancelled" -ge "$DEPENDABOT_RUNS" ]; then
-    printf '[finding] Dependabot: the newest %s update runs all ended cancelled (runs %s)\n' \
-      "$DEPENDABOT_RUNS" "${ids[*]}"
-    found=0
+  if [ "${#ids[@]}" -eq 0 ]; then
+    not_checked "Dependabot update runs" "no completed Dependabot update run found"
+    return 2
+  fi
+  if [ "$cancelled" -eq "${#ids[@]}" ]; then
+    if [ "$cancelled" -eq 1 ]; then
+      printf '[finding] Dependabot: the newest update run ended cancelled (run %s)\n' "${ids[0]}"
+    else
+      printf '[finding] Dependabot: the newest %s update runs all ended cancelled (runs %s)\n' \
+        "$cancelled" "${ids[*]}"
+    fi
+    found=1
   fi
   if ! labels="$(gh api "repos/$repo/actions/runs/${ids[0]}/jobs" --jq \
     '[.jobs[] | select(.runner_id == 0) | .labels[] | select(test("^(ubuntu|windows|macos)-") | not)] | unique[]' 2>&1)"; then
     printf '%s\n' "$labels"
     blocked "Dependabot runner label" "unreachable - GitHub Actions API via gh (gh error above)"
-    return "$found"
+    if [ "$found" -eq 1 ]; then return 1; fi
+    return 2
   fi
   [ -n "$labels" ] || return "$found"
   if ! runners="$(gh api --paginate "repos/$repo/actions/runners" --jq '.runners[].labels[].name' 2>&1)"; then
@@ -179,7 +165,7 @@ dependabot_check() {
     printf "[finding] Dependabot: run %s requested the runner label '%s', which is not GitHub-hosted, and no runner took it (runner_id 0)%s\n" \
       "${ids[0]}" "$label" "$detail"
   done <<<"$labels"
-  return 0
+  return 1
 }
 
 case "$JOB" in
@@ -286,8 +272,16 @@ case "$JOB" in
     echo "Find call sites in the repo: git grep -n <package-name>"
 
     hdr "Automation"
-    if has_dependabot_config && repo="$(github_origin)" && dependabot_check "$repo"; then
-      echo "Dependabot is configured but not working ([finding] above): the update work it should do is not covered."
+    if has_dependabot_config; then
+      if repo="$(github_origin)"; then
+        dependabot_check "$repo"
+        case $? in
+          0) echo "Renovate/Dependabot is configured - the update work belongs there." ;;
+          1) echo "Dependabot is configured but not working ([finding] above): the update work it should do is not covered." ;;
+        esac
+      else
+        skip "Dependabot update runs: origin is not a github.com URL"
+      fi
     elif has_update_automation; then
       echo "Renovate/Dependabot is configured - the update work belongs there."
     else
@@ -331,7 +325,7 @@ from pathlib import Path
 
 warnings.simplefilter("ignore", SyntaxWarning)
 ls = subprocess.run(["git", "ls-files", "-z", "--", "*.py"], capture_output=True, check=True)
-found, unparsed, candidates = False, [], []
+found, unparsed, unread, candidates = False, [], [], []
 for name in map(os.fsdecode, filter(None, ls.stdout.split(b"\0"))):
     try:
         tree = ast.parse(Path(name).read_bytes(), filename=name)
@@ -343,11 +337,13 @@ for name in map(os.fsdecode, filter(None, ls.stdout.split(b"\0"))):
         package = package.parent
     for node in tree.body:
         target = node.targets[0] if isinstance(node, ast.Assign) else getattr(node, "target", None)
-        if not (isinstance(target, ast.Name) and target.id == "__all__"):
+        if not (isinstance(target, ast.Name) and target.id == "__all__") or node.value is None:
             continue
         found = True
-        for item in getattr(node.value, "elts", []):
+        value = node.value  # read only a list/tuple of str (#223)
+        for item in value.elts if isinstance(value, (ast.List, ast.Tuple)) else [value]:
             if not (isinstance(item, ast.Constant) and isinstance(item.value, str)):
+                unread.append(f"{name}:{node.lineno}")
                 continue
             grep = ["git", "grep", "-q", "-w", "-F", "-e", item.value, "--", ".", f":(exclude){package}"]
             hit = subprocess.run(grep)
@@ -358,11 +354,13 @@ for name in map(os.fsdecode, filter(None, ls.stdout.split(b"\0"))):
 print("\n".join(candidates) or ("none" if found else "no __all__ in any tracked *.py file"))
 for name in unparsed:
     print(f"cannot parse as Python 3: {name}")
-raise SystemExit(3 if unparsed else 0)
+for where in dict.fromkeys(unread):
+    print(f"cannot read __all__ (not a literal): {where}")
+raise SystemExit(3 if unparsed or unread else 0)
 PY
       case $? in
         0) ;;
-        3) not_checked "Python __all__ exports" "files Python cannot parse (listed above)" ;;
+        3) not_checked "Python __all__ exports" "files Python cannot parse or a non-literal __all__ (listed above)" ;;
         *) not_checked "Python __all__ exports" "the check failed (traceback above)" ;;
       esac
     elif is_python; then
@@ -411,6 +409,10 @@ NOTE
     hdr "Rule for the fix"
     echo "Replace only the source of nondeterminism (withr::local_seed, fixtures, mocks)."
     echo "Assertions stay unchanged. A test that checks something different afterwards is not a fix."
+    ;;
+
+  mutation-survivors)
+    mutation_survivors
     ;;
 esac
 
