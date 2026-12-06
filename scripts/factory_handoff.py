@@ -45,6 +45,7 @@ REWORK_WORKFLOW = "rework.yml"
 RETRO_WORKFLOW = "retro.yml"
 ISSUE_TRIAGE_WORKFLOW = "issue-triage.yml"
 SKILL_AUDIT_WORKFLOW = "skill-audit.yml"
+REVIEW_RETRY_WORKFLOW = "review-retry.yml"
 
 # The issue state labels, in vocabulary order. An issue carries at most one.
 NEEDS_TRIAGE = "needs-triage"

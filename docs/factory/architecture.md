@@ -113,9 +113,9 @@ model and no write scope, `publish` with write scopes and no model token) and
 model-free `follow-up` job). **`rework.yml`,
 `fix-task.yml` and `retro.yml`** call the reusable `factory-rework.yml`, `factory-fix-task.yml` and
 `factory-retro.yml` (Retro since 2026-11-28); **`review-retry.yml`** calls
-`factory-review-retry.yml`, which dispatches `pr-review.yml`, unwatched by Fix; **`skill-audit.yml`** runs in agents only and
+`factory-review-retry.yml`, which dispatches `pr-review.yml`; **`skill-audit.yml`** runs in agents only and
 reads `scripts/` from its own checkout; Fix watches its repository's runs by
-workflow name (in agents seven, `fix-task.yml`, trigger `workflow_run`). **`scripts/`** holds the
+workflow name (in agents eight, `fix-task.yml`, trigger `workflow_run`). **`scripts/`** holds the
 model-free logic: the claim,
 `pr_risk.py`, `pr_publish.py`, the gates and the two guards.
 `implementer_queue.py` (#847) dispatches the next waiting issue from

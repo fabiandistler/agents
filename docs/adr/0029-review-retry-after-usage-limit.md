@@ -78,16 +78,23 @@ said that the provider was at its limit.
   `pull_request_target` reviews, so a retried review that ends in `concerns`
   or `block` waits for a person, with a real verdict instead of
   `unavailable`. Of the 45 reviews that got a 429, 2 were on `agent/` branches.
+  Lifting that filter would not be enough: the sweep dispatches with
+  `GITHUB_TOKEN`, and the completion of a run so dispatched starts no
+  `workflow_run` workflow (#858, [ADR-0016](0016-fix-task.md)).
 - A retry that hits the limit again stays unavailable until a person adds
   `review:rerun`.
 - A dispatched run shares the push's concurrency group: a push during a retry
   cancels the retry, and a retry dispatched right after a push cancels that
   push's review and reviews the new head itself.
-- **Accepted gap: a red sweep files no issue.** The Fix task does not watch
-  `review-retry.yml`, so a failed dispatch, which has spent that head's retry,
-  files no `factory-failure` issue. GitHub mails a failed scheduled run to the
-  person who last changed its `cron:` line; besides that mail, the signal is a
-  pull request that stays `review:unavailable` past its reset, and the person
-  who sees it reads the `review-retry` runs and adds `review:rerun`.
+- The Fix task watches the sweep: a red `review-retry` run, such as a failed
+  dispatch that has spent that head's retry, is filed as a `factory-failure`
+  issue. Another repository gets this once its `fix-task.yml` lists
+  `review-retry`.
+- **Accepted gap: a red retried review files no issue.** For the same reason
+  as Rework, the Fix task never sees a dispatched review finish. A second 429
+  would file nothing anyway; any other failure leaves the pull request with
+  `needs-review` and a red `pr-review` run of event `workflow_dispatch`, and
+  the sweep does not retry that head again. The person who sees it adds
+  `review:rerun`.
 - repo-maintenance, dotfiles and home get the caller with their next pin bump.
   Until then their comments carry the marker and nothing reads it.
