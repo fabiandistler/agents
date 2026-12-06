@@ -15,6 +15,11 @@ and by [ADR-0026](0026-rework-serves-all-agent-branches.md): the scope is every
 same-repository `agent/` branch, with no author check; and (2026-12-06) by
 [ADR-0031](0031-rework-queue.md): a capacity stop queues the review.
 
+Amended 2026-12-06 by [ADR-0031](0031-rework-queue.md): the calling job grants
+`actions: write`, which the `next` job needs to dispatch a queued review, and
+`allowed_bots: claude,github-actions` also admits `github-actions`, the actor
+of that dispatch. The Security posture section below predates both.
+
 Amended 2026-11-14: the gate holds `pull-requests: write`, not `read`. The
 first live run (rework run 43613599819, pull request #835) failed with 403 on
 `/issues/835/comments`. pr-review's `assess` job had listed those comments a

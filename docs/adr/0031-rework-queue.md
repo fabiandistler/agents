@@ -51,4 +51,8 @@ event started Rework for #1222.
 - Any workflow of the repository with `actions: write` can start Rework by
   dispatch; the gate re-checks the number it names.
 - **Accepted gap:** a dispatched run starts no `workflow_run` (#858), so the Fix
-  task does not file it when it fails. Its `next` job still runs.
+  task does not file it when it fails. Its `next` job still runs. The queue
+  marker is gone once the dispatch succeeds, so a dispatched run that fails
+  before its gate decides (no review artifact, a failed download), or a failed
+  restore after a failed dispatch, drops the item. The started comment says so
+  and asks for a manual run when no round comment follows.
