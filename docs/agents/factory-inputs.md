@@ -114,6 +114,7 @@ caller's:
 | Name | Default | Example |
 | --- | --- | --- |
 | `dry_run` | `true` | `${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}` |
+| `wait_for_reset` | `true` | `false` in a private repository ([optional callers](factory-onboarding-optional.md#review-retry)) |
 
 `factory-pr-issue-links.yml` and `factory-hand-part-follow-up.yml` take no secret:
 

@@ -111,6 +111,13 @@ manual run is a dry run unless `dry_run` is unchecked. Add `review-retry` to
 the `workflow_run` list of your `fix-task.yml`, so the Fix task files a red
 sweep as a `factory-failure` issue.
 
+In a private repository every run draws runner minutes from the owner's
+included compute, and GitHub rounds each job up to a whole minute, so the
+hourly clock and the waiter's sleep add up (the numbers are in
+[ADR-0029](../adr/0029-review-retry-after-usage-limit.md), *A caller may turn
+the waiter off*). There, pass `wait_for_reset: false` and pick a sparser
+cron, such as every 6 hours.
+
 ```yaml
 name: review-retry
 on:
