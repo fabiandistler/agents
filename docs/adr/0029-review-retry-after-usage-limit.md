@@ -57,7 +57,9 @@ said that the provider was at its limit.
   it and the sweep runs again: GitHub-hosted runners end a job after 6 hours
   ([limits](https://docs.github.com/en/actions/reference/limits)). Writing
   sweeps share one concurrency group: at most one runs at a time, and a newer
-  one replaces a sweep still pending, which then does the same work. The waiter
+  one replaces a sweep still pending. A newer `sweep` does the same work and
+  computes the wait again; a `sweep-at-reset` retries but starts no waiter
+  (see Consequences). The waiter
   has its own group with `cancel-in-progress`, so the waiter of the newest
   run replaces an older one, which cancels only a sleep. A later reset is
   left to the clock and the next completed review.
@@ -105,6 +107,10 @@ said that the provider was at its limit.
   with `GITHUB_TOKEN` starts no `workflow_run` (#858). So a pull request over
   the cap of 3, or with a later reset than the waiter's, waits for the clock
   or for the next review that a push or a person starts.
+- **Accepted gap: a sweep at the reset starts no waiter.** `sweep-at-reset`
+  computes no wait, so a reset still ahead after its retries waits for the
+  clock or the next completed review. When it replaces a pending `sweep` in
+  the shared concurrency group, that sweep's waiter is lost the same way.
 - A waiter holds one runner for up to 5h40m. Each completed review starts a
   new one while a reset lies ahead, so the replaced runs show as cancelled;
   the Fix task files only failed and timed-out runs.
