@@ -5,6 +5,15 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Releases are periodic, so `main`
 can hold changes that no release lists yet.
 
+## [Unreleased]
+
+### Changed
+
+- review-decisions: the classifier no longer files a Tests card for a change
+  without tests, compares Deviation only with the issue's text, and writes one
+  card per choice. Fewer cards to dismiss, same expected cards in the eval
+  (`docs/evals/review-decisions-classifier/README.md`).
+
 ## [0.1.0] - 2026-12-06
 
 The first release. Its entries describe agents as it stands at this version,

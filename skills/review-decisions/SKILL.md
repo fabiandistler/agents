@@ -25,6 +25,9 @@ to see first which choices need a human. On GitHub and Azure DevOps it reads
 the PR text, the linked issue and the CI status itself; elsewhere it works on
 a local diff and the text the reviewer supplies.
 
+When the reviewer passes a protocol file instead of a base ref, the review is
+resumed: read `references/resume.md` instead of the steps below up to Cards.
+
 ## Gather inputs
 
 You gather the inputs; the classifier never does. Write each one to its own
@@ -52,36 +55,9 @@ Never pass a token, password or other credential on a command line, in a
 file you write, or in a message; the forge CLI uses its own login. If the
 reviewer pastes one, do not repeat it.
 
-### Fallback
-
-When the manifest lists inputs under `unchecked` and a forge tool can read
-the GitHub PR, issues or checks, save the data without editing its text.
-Follow the GitHub REST JSON envelope in `gather_inputs.py --help`. Use a
-separate output directory so evidence gathered by the CLI remains available:
-
-```bash
-python3 scripts/gather_inputs.py --repo <repo-root> --out <scratch-dir>/forge --from-json <forge.json>
-```
-
-Use the new manifest if it keeps every input the CLI gathered and adds
-evidence for at least one unchecked input. Otherwise keep the CLI manifest.
-For any input still unchecked:
-
-- **pr** or **issue**: ask the reviewer once for the text and write it to
-  `pr.md` or `issue.md`. If they have none, write no file.
-- **ci**: nothing replaces it. A missing CI status is never green.
-
-Before the first card, list each input that stays unchecked, the reason and
-what the review could not check. Record the same lines in the protocol header.
-Use the no-issue rule under Queue. Without CI, no change is marked as proven
-by green CI.
-
-When the manifest's `merge_status` is `conflicts` or `unknown`, say so in the
-same place before the first card: the PR conflicts with its target branch, or
-the forge has not said whether it merges cleanly, so a card may judge code the
-target has already changed. Record it as the header line `merge status:
-<value>`. Say nothing for `clean`. Neither status makes an input unchecked or
-stops the review.
+When the manifest lists inputs under `unchecked`, or its `merge_status` is
+`conflicts` or `unknown`, read `references/missing-inputs.md` before the first
+card: it says how to fill the gap and what to tell the reviewer.
 
 ## Split the diff
 
@@ -229,23 +205,14 @@ each card exactly as shown, followed by the answers. The script keeps the
 classifier notes, anchors, file labels and input lines in HTML comments, which
 a Markdown viewer hides. Each time you show a card, run `python3
 scripts/protocol.py show FILE --card N --text <card>` with the card's Markdown
-as one argument; showing it again after a question replaces the text. A
-protocol written before this command existed rejects it with exit 3; go on
-without it.
+as one argument; showing it again after a question replaces the text.
+On exit 3, see `references/resume.md`.
 
 Record each answer as it is given with `python3 scripts/protocol.py answer
 FILE --card N ok|change|later`. Supply the draft as one `--draft` argument
 for a `change`, preserving newlines. Record a question you answered with
 `answer FILE --card N --question TEXT --reply TEXT`, leaving the card's answer
 open. A question for the author is a `change` (see Cards).
-
-To resume, the reviewer passes a protocol file instead of a base ref. Run
-`python3 scripts/protocol.py resume <protocol-file>`: its JSON names the first
-card without an answer (`next`) and the cards set aside (`later`). Skip
-gathering and classifying. If `closed` is true, use the preview and publication
-steps under Close with a fresh preview in this session. Otherwise continue at
-`next` with the cards as the protocol holds them.
-Exit 3 means the file is not a protocol this skill wrote; say so and stop.
 
 ## Cards
 
@@ -377,10 +344,8 @@ remaining cards and wait for the reviewer to confirm closure. Then use
 resuming.
 
 Run `python3 scripts/protocol.py comment FILE` and offer its combined output
-for copy and paste. Exit 5 means there is no comment to post. If an older
-protocol has a `change` without a draft, use `answer FILE --card N change
---draft TEXT` to record the missing draft, then preview again. For other exit
-3 errors, report the malformed protocol and stop publication.
+for copy and paste. Exit 5 means there is no comment to post. On exit 3, read
+`references/resume.md`.
 
 ### Publish on request
 

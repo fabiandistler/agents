@@ -105,6 +105,7 @@ docs/evals/improve-codebase-ab.md#setup
 docs/evals/improve-codebase-ab.md#the-r-lcom-heuristic
 docs/evals/review-decisions-classifier/README.md
 docs/evals/review-decisions-classifier/README.md#2026-11-27-baseline
+docs/evals/review-decisions-classifier/README.md#2026-12-06-tighter-tests-deviation-and-one-choice-rules
 docs/evals/review-decisions-classifier/README.md#behaviour-eval-review-decisions-classifier
 docs/evals/review-decisions-classifier/README.md#cases
 docs/evals/review-decisions-classifier/README.md#contents
