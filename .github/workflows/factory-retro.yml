@@ -167,7 +167,8 @@ jobs:
         # A path is plain characters, relative, free of `..`, `.` and empty
         # segments, and outside the directories no run may write (.github/,
         # .claude/, .git/, in any letter case). The prompt states the limit;
-        # nothing checks the model's diff against the list.
+        # the caller's task-allowlist.yml checks the pull request's diff
+        # against the same list (factory-task-allowlist.yml).
         env:
           CHECK_COMMAND: ${{ inputs.check_command }}
           EDITABLE_PATHS: ${{ inputs.editable_paths }}

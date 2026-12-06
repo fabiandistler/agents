@@ -1,0 +1,121 @@
+# factory-task-allowlist - fail a Retro or Consolidation pull request whose
+# diff touches a path outside its caller's editable-path list, a dot-path, a
+# vendored file or a protected skill (scripts/check_task_allowlist.py, spec
+# #1201). Model-free, read-only. Other branches pass unchecked, so the caller
+# can run it on every pull request and make it a required check.
+# This repository's task-allowlist.yml calls it with `./`; another repository
+# calls it pinned to a full commit SHA and needs no secret.
+#
+# The `github` context, the event included, is the caller's. The pull
+# request's head is checked out as data only: the script runs from a factory
+# commit the pull request cannot change (step "Fetch the factory scripts"),
+# and it reads the vendored marks and the protected skills from the checkout
+# (a pull request that changes either file fails on the dot-path rule anyway).
+# The checker, its modules and these workflows are on no task's editable list,
+# so a Retro or Consolidation pull request that touches them fails as well.
+# That covers the checker script only: the workflow files run from the pull
+# request's own commit, so they rely on a task pull request being unable to
+# edit .github/ (the App token cannot write .github/workflows/).
+name: factory-task-allowlist
+
+on:
+  workflow_call:
+    inputs:
+      retro_editable_paths:
+        description: The Retro caller's editable_paths, one per line
+        type: string
+        required: true
+      consolidation_editable_paths:
+        description: The Consolidation caller's editable_paths, one per line; * matches across /
+        type: string
+        default: ""
+      python_version:
+        description: Python for the factory script
+        type: string
+        default: "3.12"
+
+# No scope by default; the job below opts in to exactly what it needs. The
+# calling job's permissions cap these.
+permissions: {}
+
+jobs:
+  allowlist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # The factory's scripts, fetched anonymously as in
+      # factory-pr-issue-links.yml, from a commit the pull request cannot
+      # change. Another repository pins this workflow, so its commit is the
+      # pinned one. In the factory's own repository the `./` call makes
+      # job.workflow_sha the pull request's merge commit, whose checker the
+      # pull request could have edited; there the base commit's runs.
+      - name: Fetch the factory scripts
+        id: factory
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          FACTORY_REPOSITORY: ${{ job.workflow_repository }}
+          FACTORY_SHA: ${{ job.workflow_sha }}
+          CALLER_REPOSITORY: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          sha="$FACTORY_SHA"
+          if [ "${FACTORY_REPOSITORY,,}" = "${CALLER_REPOSITORY,,}" ]; then
+            sha="$BASE_SHA"
+          fi
+          dir="$RUNNER_TEMP/factory"
+          git init --quiet "$dir"
+          git -C "$dir" fetch --quiet --depth 1 --no-tags \
+            "$SERVER_URL/$FACTORY_REPOSITORY" "$sha"
+          git -C "$dir" checkout --quiet --detach FETCH_HEAD
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      # The full history, so the diff from the merge base with the base
+      # commit can be computed.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      # Bootstrap: when the fetched commit is the pull request's base and has
+      # no checker yet (the pull request that adds it, or one based on an older
+      # commit), there is nothing to enforce and the check passes with a
+      # notice. That is safe because only the base decides it, and a pull
+      # request cannot change its base; the pull request's own copy never runs
+      # in its place. A pinned commit without the checker, a checker that
+      # crashes and a violation still fail.
+      #
+      # In the factory's own repository the flags below are the pull
+      # request's but the script is the base commit's. A branch that is not
+      # agent/retro-* or agent/consolidation-* passes before any flag but
+      # --branch is read; a task branch fails on a flag its base does not
+      # know. So changing a flag takes two steps: first the script accepts
+      # the old and the new form, then this step switches
+      # (docs/factory/changing-a-task.md).
+      - name: Check the diff against the task's allowlist
+        env:
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          RETRO_PATHS: ${{ inputs.retro_editable_paths }}
+          CONSOLIDATION_PATHS: ${{ inputs.consolidation_editable_paths }}
+        run: |
+          set -euo pipefail
+          if [ ! -e "$FACTORY_DIR/scripts/check_task_allowlist.py" ] &&
+            [ "$(git -C "$FACTORY_DIR" rev-parse HEAD)" = "$BASE_SHA" ]; then
+            echo "::notice title=No allowlist check at the base::The base commit has no scripts/check_task_allowlist.py yet, so there is nothing to enforce; the check passes."
+            exit 0
+          fi
+          printf '%s\n' "$RETRO_PATHS" > "$RUNNER_TEMP/retro-paths.txt"
+          printf '%s\n' "$CONSOLIDATION_PATHS" > "$RUNNER_TEMP/consolidation-paths.txt"
+          python3 "$FACTORY_DIR/scripts/check_task_allowlist.py" \
+            --branch "$HEAD_REF" --base "$BASE_SHA" \
+            --retro-editable "$RUNNER_TEMP/retro-paths.txt" \
+            --consolidation-editable "$RUNNER_TEMP/consolidation-paths.txt"

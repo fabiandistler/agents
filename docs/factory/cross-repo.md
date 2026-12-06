@@ -18,7 +18,10 @@ is in the [architecture](architecture.md); the rollout checklist is in
   without a credential (`factory-implementer.yml`, step *Fetch the factory
   scripts*), even when agents
   calls with `./`. agents must stay public: private, all those fetches fail,
-  and on the owner's plan agents would lose its ruleset too.
+  and on the owner's plan agents would lose its ruleset too. One exception:
+  `factory-task-allowlist.yml` called with `./` fetches at the pull request's
+  base commit, since there `job.workflow_sha` is the commit it checks, and
+  passes with a notice while that base has no checker yet.
 - **Caller's context.** `github` and `vars` are the caller's, so
   `PR_AUTO_MERGE` and the model variables are set per repository
   (`factory-pr-review.yml`, header note *Contexts*).

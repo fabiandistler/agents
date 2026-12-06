@@ -8,12 +8,14 @@ repository variable, for a low-risk pull request whose review passed. The
 from __future__ import annotations
 
 import pr_risk
+from factory_handoff import CONSOLIDATION_BRANCH_PREFIX
 from pr_labels import AUTO_MERGE_BOT, DO_NOT_MERGE
 
 # Branch deletion after the merge comes from the repository setting
 # `delete_branch_on_merge`: the enablePullRequestAutoMerge mutation has no
 # field for it.
 AUTO_MERGE_METHOD = "merge"
+
 
 GATES_HOLD = "hold"
 GATES_UNKNOWN = "unknown"
@@ -54,6 +56,11 @@ def _gates(context: dict, risk: str, review: dict, enabled: bool) -> str:
     if context["reviews"]["changes_requested"]:
         return GATES_FAIL
     if DO_NOT_MERGE in context["labels"]:
+        return GATES_FAIL
+    head_ref = context.get("head_ref")
+    # A Consolidation run deletes rules, so its pull request always waits for a
+    # human merge, whatever its risk (spec #1201).
+    if not isinstance(head_ref, str) or head_ref.startswith(CONSOLIDATION_BRANCH_PREFIX):
         return GATES_FAIL
     mergeable = context.get("mergeable")
     if mergeable is None:

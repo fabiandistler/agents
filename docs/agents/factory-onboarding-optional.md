@@ -5,6 +5,12 @@ Callers a target may add after the stages of the
 the hand-applied follow-up and the review retry. The onboarding check does not require them. Their
 inputs are in [factory workflow inputs](factory-inputs.md).
 
+Consolidation and the task allowlist check are not among them: they run only
+in agents for now ([ADR-0030](../adr/0030-consolidation-task.md)), so this
+page has no caller template for `consolidation.yml` or `task-allowlist.yml`.
+Rollout to other repositories waits until four Consolidation pull requests in
+a row merged without the maintainer's own rework (spec #1201, story 38).
+
 ## Retro
 
 `.github/workflows/retro.yml`: about one merged agent

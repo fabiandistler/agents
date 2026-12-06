@@ -30,6 +30,8 @@ SKILL_AUDIT = WORKFLOWS / "skill-audit.yml"
 REWORK = WORKFLOWS / "factory-rework.yml"
 # Likewise: factory-retro.yml holds the Retro jobs, retro.yml is its thin caller.
 RETRO = WORKFLOWS / "factory-retro.yml"
+# And factory-consolidation.yml holds the Consolidation jobs for consolidation.yml.
+CONSOLIDATION = WORKFLOWS / "factory-consolidation.yml"
 
 ACTION = "anthropics/claude-code-action@"
 SHA_PIN = re.compile(r"^anthropics/claude-code-action@[0-9a-f]{40}$")
