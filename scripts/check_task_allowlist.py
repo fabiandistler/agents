@@ -76,16 +76,13 @@ def _allowed(path: str, editable: Iterable[str]) -> bool:
 
 
 def allowlist_violations(
-    branch: str,
     changed: Iterable[str],
     editable: Iterable[str],
     *,
     vendored: frozenset[str],
     protected_skills: frozenset[str],
-) -> list[str] | None:
-    """The changed paths a task branch may not touch; None for a branch this check skips."""
-    if not branch.startswith(TASK_BRANCH_PREFIXES):
-        return None
+) -> list[str]:
+    """The changed paths a task branch may not touch: outside the list, or never editable."""
     editable = tuple(editable)
     return [
         path
@@ -143,7 +140,6 @@ def check(root: Path, branch: str, base: str, lists: dict[str, Path]) -> int:
             raise CheckError(f"{editable_file} names no path")
         changed = changed_paths(root, base)
         found = allowlist_violations(
-            branch,
             changed,
             editable,
             vendored=vendored_paths(root, changed),

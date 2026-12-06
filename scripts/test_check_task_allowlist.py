@@ -101,20 +101,14 @@ CASES = [
         ["skills/tdd/scripts/run.py", "skills/tdd/SKILL.md.bak"],
     ),
     ("agent/retro-12", ["skills/tdd/SKILL.md"], RETRO, (), (), ["skills/tdd/SKILL.md"]),
-    # Other branches are not checked at all: None, not an empty list.
-    ("agent/issue-7", ["scripts/pr_risk.py"], RETRO, (), (), None),
-    ("main", [".github/workflows/ci.yml"], RETRO, (), (), None),
-    ("agent/retro", ["scripts/pr_risk.py"], RETRO, (), (), None),
-    ("feature/agent/retro-1", ["scripts/pr_risk.py"], RETRO, (), (), None),
 ]
 
 
 @pytest.mark.parametrize("case", CASES)
 def test_violations(case):
-    branch, changed, editable, vendored, protected, expected = case
+    _branch, changed, editable, vendored, protected, expected = case
 
     found = check_task_allowlist.allowlist_violations(
-        branch,
         changed,
         editable,
         vendored=frozenset(vendored),
@@ -241,13 +235,16 @@ def test_a_rename_counts_its_old_path(repo, assert_exit_cause):
     assert "skills/tldr/SKILL.md" in err
 
 
-def test_cli_skips_other_branches_without_reading_git(tmp_path, capsys):
+@pytest.mark.parametrize(
+    "branch", ["agent/issue-9", "main", "agent/retro", "feature/agent/retro-1"]
+)
+def test_cli_skips_other_branches_without_reading_git(tmp_path, capsys, branch):
     code = check_task_allowlist.main(
         [
             "--root",
             str(tmp_path / "missing"),
             "--branch",
-            "agent/issue-9",
+            branch,
             "--base",
             "x",
             *lists(tmp_path / "missing.txt"),
