@@ -12,12 +12,16 @@ A runner keeps nothing, so every fact one run hands the next lives on GitHub:
 | Artifact `rework-findings` | Rework gate | Rework model job, its only task list |
 | Artifacts `issue-context`, `issue-triage` | triage `assess`, `triage` | triage `publish` |
 | Artifact `run-summary` (90 days) | implementer | Retro gate |
+| Artifacts `retro-context`, `consolidation-context` | Retro gate; Consolidation gate | the Retro model job; the Consolidation model job: the context file each follows |
 | PR comment `<!-- pr-review-bot -->` | `publish`, through the handoff protocol module (`factory_handoff.py`) | `publish`, which edits only its own, and Retro gate, both through the module's reader |
 | Issue comment `<!-- issue-triage-bot -->` | triage `publish`, through `factory_handoff.py` | triage `assess` through the module's reader: two automatic triages per issue |
 | PR comments `<!-- rework-round:<k> head:<sha> -->`, `<!-- rework-handoff head:<sha> -->`, `<!-- rework-queued head:<sha> -->` | Rework gate, through `factory_handoff.py`; Rework's `next` job edits a queue marker away | Rework gate (one per head; their count is the round), Retro gate, Rework's `next` job (the queue), all through the module's reader |
 | Issue body `<!-- factory-failure:<hash> -->`, issue comments `<!-- factory-failure-run:<run id>/<attempt> -->` | Fix task, through `factory_handoff.py` | Fix task (dedupe; one record per run attempt), through the module's reader |
 | Issue comment `<!-- audit-release sha256:<hash> -->` | `scripts/audit_release_pin.py`, as the workflow bot on a person's `ready-for-agent`, through `factory_handoff.py` | `implementer_contract.body_is_trusted` (implementer claim and queue, Retro, PR review linked issues), through the module's reader: an audit finding's body is the contract only while it matches the latest marker since the release |
+| Issue body and issue comment `<!-- hand-part:<pr>/<section> -->` | hand-applied follow-up (`hand_part_follow_up.py`), through `factory_handoff.py`: one issue per section to add by hand, and its link comment on the source issue | the same script on a later run (dedupe: an issue or a link already written is not written again), through the module's reader |
 | Labels `retro:done`, `auto-merge:bot`, `consolidation:done` | Retro gate; `publish`; Consolidation gate | Retro gate (counter); `hold`, `publish` (ownership); Consolidation gate (watermark: signals before it are spent) |
+| Label `review:rerun` | a person | the PR review, which reviews the head again unless a bot added the label; `publish` takes it off ([ADR-0027](../adr/0027-review-rerun-label.md)) |
+| Label `human:released` | the maintainer; `hold` takes it off on a push | `pr_release.py`, which counts only the maintainer's own label event after the head's push, for the review gate ([ADR-0032](../adr/0032-reach-concerns-human-release.md)) |
 | Status `pr-review/verdict` | `publish` | the ruleset |
 | Issue state labels (`needs-triage` … `wontfix`) | triage `publish`, Fix task, implementer claim, Rework gate, all with the names from the handoff protocol module (`factory_handoff.py`) | triage `assess`, implementer claim and queue, onboarding check, through the module's names and its `state_labels` picker |
 | Run name `implementer: issue #<n>` | the `run-name` of `implementer.yml`, as the handoff protocol module (`factory_handoff.py`) formats it; a structure test ties the two | Fix task, implementer queue, Retro gate, through the module's parser |
@@ -31,3 +35,7 @@ why Rework listens to `workflow_run` instead of the verdict label, and why the
 Fix task cannot chain into a fix. Where data is lost: artifacts expire; the
 Fix task's per-workflow group keeps one waiting run, so a third failure
 replaces the waiting one, which is never filed ([ADR-0016](../adr/0016-fix-task.md)).
+
+`scripts/test_factory_data_flow_doc.py` fails when a marker of
+`factory_handoff.py`, or an artifact that a `factory-*.yml` workflow uploads,
+has no row here. It does not check labels, statuses or run names.
