@@ -1,4 +1,4 @@
-# ADR-0029: An hourly sweep re-runs a review that a usage limit left unavailable
+# ADR-0029: A sweep re-runs a review that a usage limit left unavailable
 
 ## Status
 
@@ -56,7 +56,8 @@ said that the provider was at its limit.
   reset still lies ahead and is due within 5h40m, a waiter job sleeps until
   it and the sweep runs again: GitHub-hosted runners end a job after 6 hours
   ([limits](https://docs.github.com/en/actions/reference/limits)). Writing
-  sweeps queue in one concurrency group and are never cancelled; the waiter
+  sweeps share one concurrency group: at most one runs at a time, and a newer
+  one replaces a sweep still pending, which then does the same work. The waiter
   has its own group with `cancel-in-progress`, so the waiter of the newest
   run replaces an older one, which cancels only a sleep. A later reset is
   left to the clock and the next completed review.
