@@ -75,6 +75,21 @@ def test_system_prompt_greps_the_workspace_for_an_existing_helper_a_new_function
     assert "the existing one's path and line in the message and a call to it as the fix" in rule
 
 
+def test_system_prompt_traces_where_a_destructive_shell_path_comes_from() -> None:
+    assess = PROMPT.read_text(encoding="utf-8").split("## What to assess", 1)[1]
+    items = assess.lstrip("\n").split("\n\n", 1)[0]
+    rule = " ".join(items.split("- Destructive shell commands", 1)[1].split("\n- ", 1)[0].split())
+    for command in ("`rm`", "`mv`", "`>`", "`git clean`", "`git reset --hard`", "`kubectl delete`"):
+        assert command in rule
+    assert "name the variables and the `cd` its target depends on" in rule
+    assert "whether each can be empty or wrong at that point" in rule
+    assert "whether a rerun after an abort halfway is safe" in rule
+    assert "whether a destructive run offers `--dry-run`" in rule
+    assert "ShellCheck checks quoting, not this" in rule
+    assert "A destructive command on a path that can be empty is a `blocker`" in rule
+    assert "a missing `--dry-run` is a `warning`" in rule
+
+
 def test_system_prompt_names_both_payload_sections_it_receives() -> None:
     untrusted = PROMPT.read_text(encoding="utf-8").split("## Untrusted input", 1)[1]
     rules = " ".join(untrusted.split("\n\n", 3)[2].split())
