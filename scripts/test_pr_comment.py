@@ -16,6 +16,7 @@ from pr_publish_testkit import (
     comment_action,
     make_assessment,
     make_review,
+    omissions,
 )
 
 # --- Sticky comment ----------------------------------------------------------
@@ -103,18 +104,6 @@ def test_comment_warns_about_a_partial_review():
     # Partial covers both causes: cut to the limits, or hidden markup removed.
     assert "hidden markup" in comment_body(plan)
     assert actions_of(plan, "enable_auto_merge") == []
-
-
-def omissions(**overrides: object) -> dict:
-    record = {
-        "diff_cut": False,
-        "diff_markup_removed": False,
-        "diff_last_full_file": None,
-        "diff_files_not_in_full": [],
-        "base_content_missing": [],
-    }
-    record.update(overrides)
-    return record
 
 
 def test_comment_names_the_files_sent_without_base_content_on_a_complete_review():

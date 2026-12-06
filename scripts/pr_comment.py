@@ -1,7 +1,10 @@
 """Render the review bot's sticky pull request comment.
 
 One comment per pull request carries the risk, the verdict, the summary, the
-risk reasons and the findings. It is found again through the handoff protocol
+risk reasons and the findings. At risk medium or high a human reviews before
+merge, so the comment opens with questions for that human and collapses the
+bot's verdict, summary and findings below them; status notices, risk reasons
+and the footer stay visible. It is found again through the handoff protocol
 reader (``factory_handoff``), which counts its marker only in a comment by the
 workflow bot, and updated in place; an unchanged body plans no action.
 """
@@ -90,32 +93,81 @@ def _status_consequence(context: dict, status: str) -> str:
     return "Auto-merge stays off until a review succeeds."
 
 
-def _render_comment(
-    context: dict, risk: str, policy: dict, review: dict, auto_merge_state: str
-) -> str:
-    status = review["status"]
-    lines = [COMMENT_MARKER]
-    if status == "ok":
-        lines.append(f"## Automated PR review: risk **{risk}**, verdict **{review['verdict']}**")
-    else:
-        lines.append(f"## Automated PR review: risk **{risk}**, review {status}")
-    lines += ["", f"Reviewed commit `{context['head_sha'][:7]}`."]
+HUMAN_REVIEW_RISKS = ("medium", "high")
 
-    summary = _single_line(review.get("summary"))
+HUMAN_QUESTIONS = (
+    "Does the diff do what the issue asked, and nothing more?",
+    "Does it break a constraint or boundary of the system that tests cannot see?",
+    "Is there complexity the issue did not ask for: extra validation, options, layers?",
+    "Did existing tests get weaker: deleted assertions, new skips, rewritten snapshots?",
+)
+
+
+def _question_lines(risk: str) -> list[str]:
+    """Questions a human answers before reading the bot's view, against anchoring (#1197)."""
+    lines = ["", f"**Before you open the bot's findings** (risk: {risk})"]
+    lines += [f"{number}. {question}" for number, question in enumerate(HUMAN_QUESTIONS, 1)]
+    return lines
+
+
+def _summary_lines(review: dict, summary: str) -> list[str]:
+    """The bot's summary of a successful review, or its unparsed response."""
+    if summary:
+        return ["", summary]
     raw = review.get("raw")
-    if status in ("unavailable", "skipped"):
-        lines += ["", f"> {summary or f'Review {status}.'}", ">"]
-        lines.append(f"> {_status_consequence(context, status)}")
-        lines += pr_review_limit.comment_lines(review, context["head_sha"])
-    elif summary:
-        lines += ["", summary]
-    if status == "ok" and not summary and isinstance(raw, str) and raw.strip():
-        lines += [
+    if isinstance(raw, str) and raw.strip():
+        return [
             "",
             "The model response could not be parsed, so it is shown verbatim:",
             "",
             *fenced_block(raw),
         ]
+    return []
+
+
+def _finding_lines(findings: list) -> list[str]:
+    if not findings:
+        return []
+    return ["", "**Findings**", "", *(_render_finding(finding) for finding in findings)]
+
+
+def _status_lines(context: dict, review: dict, status: str, summary: str) -> list[str]:
+    """The notice of a review that did not run: why, and what that means for auto-merge."""
+    lines = ["", f"> {summary or f'Review {status}.'}", ">"]
+    lines.append(f"> {_status_consequence(context, status)}")
+    return lines + pr_review_limit.comment_lines(review, context["head_sha"])
+
+
+def _heading(risk: str, review: dict, human_first: bool) -> str:
+    status = review["status"]
+    if status != "ok":
+        return f"## Automated PR review: risk **{risk}**, review {status}"
+    if human_first:
+        return f"## Automated PR review: risk **{risk}**"
+    return f"## Automated PR review: risk **{risk}**, verdict **{review['verdict']}**"
+
+
+def _human_first_lines(risk: str, review: dict, summary: str) -> list[str]:
+    """The questions, then the bot's view of a successful review collapsed below them."""
+    lines = _question_lines(risk)
+    if review["status"] != "ok":
+        return lines
+    findings = review.get("findings") or []
+    return lines + [
+        "",
+        f"<details><summary>Bot verdict and findings ({len(findings)})</summary>",
+        "",
+        f"Verdict: **{review['verdict']}**",
+        *_summary_lines(review, summary),
+        *_finding_lines(findings),
+        "",
+        "</details>",
+    ]
+
+
+def _input_notices(review: dict, auto_merge_state: str) -> list[str]:
+    """Notices on what the review could not see and on a refused auto-merge."""
+    lines = []
     omissions = review.get("omissions") or {}
     partial = review.get("partial") is True
     if partial:
@@ -123,7 +175,6 @@ def _render_comment(
     missing = omissions.get("base_content_missing") or []
     if missing:
         lines += ["", _base_missing_notice(missing, partial)]
-
     if auto_merge_state == "refused":
         lines += [
             "",
@@ -132,16 +183,34 @@ def _render_comment(
                 "already mergeable, so it waits for a human merge."
             ),
         ]
+    return lines
+
+
+def _render_comment(
+    context: dict, risk: str, policy: dict, review: dict, auto_merge_state: str
+) -> str:
+    status = review["status"]
+    summary = _single_line(review.get("summary"))
+    human_first = risk in HUMAN_REVIEW_RISKS
+    lines = [COMMENT_MARKER, _heading(risk, review, human_first)]
+    lines += ["", f"Reviewed commit `{context['head_sha'][:7]}`."]
+
+    if status in ("unavailable", "skipped"):
+        lines += _status_lines(context, review, status, summary)
+    elif not human_first:
+        lines += _summary_lines(review, summary)
+    if human_first:
+        lines += _human_first_lines(risk, review, summary)
+
+    lines += _input_notices(review, auto_merge_state)
 
     lines += ["", "**Risk reasons**", ""]
     lines += [f"- {_single_line(reason)}" for reason in policy["reasons"]]
     if risk != policy["risk"]:
         lines.append(f"- review: raised the risk from {policy['risk']} to {risk}")
 
-    findings = review.get("findings") or []
-    if status == "ok" and findings:
-        lines += ["", "**Findings**", ""]
-        lines += [_render_finding(finding) for finding in findings]
+    if status == "ok" and not human_first:
+        lines += _finding_lines(review.get("findings") or [])
 
     lines += [
         "",
