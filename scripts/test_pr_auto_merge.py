@@ -73,7 +73,7 @@ def test_every_auto_merge_gate_blocks(auto_merge, context_overrides, review_over
         make_context(**context_overrides),
         make_assessment(),
         make_review(**review_overrides),
-        auto_merge=auto_merge,
+        auto_merge=auto_merge.get("auto_merge", True),
     )
 
     assert actions_of(plan, "enable_auto_merge") == []
@@ -161,7 +161,7 @@ def test_every_failed_gate_disables_the_bots_auto_merge(
         bot_auto_merge_context(**context_overrides),
         make_assessment(),
         make_review(**review_overrides),
-        auto_merge=auto_merge,
+        auto_merge=auto_merge.get("auto_merge", True),
     )
 
     disable = {"kind": "disable_auto_merge", "pull_request_id": NODE_ID}
