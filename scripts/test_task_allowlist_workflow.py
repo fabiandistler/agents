@@ -76,6 +76,67 @@ def test_the_script_runs_from_the_factory_not_from_the_pull_request():
     assert "${{" not in run, "event text reaches the step through env only"
 
 
+def _fetch_step() -> dict:
+    (step,) = [s for s in _called_job()["steps"] if s.get("id") == "factory"]
+    return step
+
+
+def _run_fetch(tmp_path: Path, *, caller_repository: str) -> Path:
+    """Run the fetch step against a local "server" holding agents/agents.
+
+    The pull request's head changes the checker; the base commit holds the original.
+    """
+    server = tmp_path / "server"
+    repo = server / "agents" / "agents"
+    (repo / "scripts").mkdir(parents=True)
+    (repo / "scripts" / "check_task_allowlist.py").write_text("base\n")
+    _git(repo, "init", "--quiet")
+    _git(repo, "add", ".")
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    (repo / "scripts" / "check_task_allowlist.py").write_text("raise SystemExit(0)\n")
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-am", "head")
+    head = _git(repo, "rev-parse", "HEAD")
+    step = _fetch_step()
+    assert step["env"]["FACTORY_SHA"] == "${{ job.workflow_sha }}"
+    assert step["env"]["BASE_SHA"] == "${{ github.event.pull_request.base.sha }}"
+    assert step["env"]["CALLER_REPOSITORY"] == "${{ github.repository }}"
+    assert "${{" not in step["run"], "event text reaches the step through env only"
+    output = tmp_path / "output"
+    env = {
+        **os.environ,
+        "RUNNER_TEMP": str(tmp_path / "runner"),
+        "GITHUB_OUTPUT": str(output),
+        "SERVER_URL": server.as_uri(),
+        "FACTORY_REPOSITORY": "agents/agents",
+        "FACTORY_SHA": head,  # a local call: job.workflow_sha is the pull request's commit
+        "BASE_SHA": base,
+        "CALLER_REPOSITORY": caller_repository,
+    }
+    (tmp_path / "runner").mkdir()
+    subprocess.run(  # noqa: S603
+        [shutil.which("bash") or "bash", "-c", step["run"]],
+        check=True,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    (line,) = output.read_text().splitlines()
+    return Path(line.removeprefix("dir="))
+
+
+def test_a_local_call_runs_the_checker_from_the_base_not_from_the_pull_request(tmp_path):
+    # In the factory's own repository the pull request could edit the checker it is judged by.
+    factory = _run_fetch(tmp_path, caller_repository="agents/agents")
+    assert (factory / "scripts" / "check_task_allowlist.py").read_text() == "base\n"
+
+
+def test_a_pinned_call_runs_the_checker_from_the_pinned_factory_commit(tmp_path):
+    # In another repository the pull request cannot change the factory commit its caller pins.
+    factory = _run_fetch(tmp_path, caller_repository="someone/target")
+    assert (factory / "scripts" / "check_task_allowlist.py").read_text() == "raise SystemExit(0)\n"
+
+
 def test_the_retro_list_is_the_retro_callers():
     assert _caller_job()["with"]["retro_editable_paths"].split() == _editable(RETRO_CALLER)
 
@@ -124,6 +185,18 @@ def _pull_request(tmp_path: Path, changed: str) -> tuple[Path, str]:
         ("agent/retro-12", "docs/agents/retro.md", True),
         ("agent/retro-12", "skills/tdd/SKILL.md", False),
         ("agent/issue-12", "scripts/anything.py", True),
+        # The checker and its workflows are never editable by the tasks it checks.
+        *[
+            (branch, path, False)
+            for branch in ("agent/retro-12", "agent/consolidation-2026-12-07")
+            for path in (
+                "scripts/check_task_allowlist.py",
+                "scripts/task_paths.py",
+                "scripts/factory_handoff.py",
+                ".github/workflows/factory-task-allowlist.yml",
+                ".github/workflows/task-allowlist.yml",
+            )
+        ],
     ],
 )
 def test_the_step_checks_each_task_against_its_own_list(tmp_path, branch, changed, passes):
