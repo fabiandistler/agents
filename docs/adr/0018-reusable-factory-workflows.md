@@ -59,6 +59,8 @@ callers:
 | Rework | `factory-rework.yml` | `workflow_run` on `pr-review`, `workflow_dispatch` | `contents: read`, `actions: read`, `pull-requests: write`, `issues: write`, `id-token: write` |
 | Fix | `factory-fix-task.yml` | `workflow_run` on the repository's callers, `workflow_dispatch` | `issues: write`, `actions: read`, `checks: read` |
 | Retro | `factory-retro.yml` | `schedule`, `workflow_dispatch` | `contents: read`, `actions: read`, `pull-requests: write`, `issues: write`, `id-token: write` |
+| Consolidation | `factory-consolidation.yml` | `workflow_dispatch`; `schedule` once the first run looks right | `contents: read`, `actions: read`, `pull-requests: write`, `issues: write`, `id-token: write` |
+| task allowlist | `factory-task-allowlist.yml` | `pull_request` | `contents: read` |
 
 The permissions are each task's minimum from #786. Amended 2026-11-14 (#846):
 the Rework and Fix rows were added when both tasks were extracted for the
@@ -70,6 +72,11 @@ the PR review's calling job also needs `statuses: write`, because `publish`
 sets the `pr-review/verdict` status (#764), which #786 predates. Because the calling job
 caps the called workflow, a caller that grants less breaks the task, and one
 that grants more gives the called workflow nothing it does not ask for.
+
+Amended 2026-12-06 ([ADR-0030](0030-consolidation-task.md), spec #1201): the
+Consolidation and task allowlist rows were added. Both run only in this
+repository for now, called with `./`. The allowlist check holds no secret and
+runs on every pull request.
 
 - **Callers** pin the reusable workflow to a full commit SHA and pass
   `CLAUDE_CODE_OAUTH_TOKEN` by name under `secrets:`, not with
