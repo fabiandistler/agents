@@ -151,7 +151,7 @@ The review only advises: `concerns` or `block` never blocks your merge, only
 a missing or unavailable review does. When a verdict went stale without a new
 commit, say after you fixed the body, add `review:rerun`: the head is reviewed
 again and the label comes off. A review that the usage limit left
-unavailable is re-run once by the hourly review-retry sweep after the reset
+unavailable is re-run once by the review-retry sweep after the reset
 ([ADR-0029](../adr/0029-review-retry-after-usage-limit.md)); Rework does not follow that re-run. On a same-repository
 `agent/<name>` pull request with `review:concerns` or `review:block`,
 Rework starts by itself. Each round posts one comment that lists every finding

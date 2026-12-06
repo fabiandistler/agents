@@ -90,13 +90,36 @@ def test_a_sweep_retries_at_most_three_earliest_reset_first():
     assert over == [(pr, "over the cap of 3 retries per sweep") for pr in (3, 1)]
 
 
+def waits(*resets: str) -> int | None:
+    choices = [choose(pull(n), [sticky(resets=r)]) for n, r in enumerate(resets, start=1)]
+    return review_retry.wait_seconds(choices, NOW)
+
+
+def test_the_wait_runs_until_the_earliest_reset_ahead_is_a_minute_past():
+    # 16:00 is due at 16:01, 61 minutes after NOW; a due retry is no wait.
+    assert waits(FUTURE, "2026-12-05T16:00Z", PAST) == 61 * 60
+
+
+@pytest.mark.parametrize(
+    ("resets", "seconds"),
+    [
+        pytest.param(["2026-12-05T20:39Z"], 340 * 60, id="due-in-5h40m-fits-the-job"),
+        pytest.param(["2026-12-05T20:40Z"], None, id="later-is-left-to-the-clock"),
+        pytest.param([PAST], None, id="nothing-ahead"),
+        pytest.param([], None, id="nothing-unavailable"),
+    ],
+)
+def test_a_wait_must_fit_one_job_on_a_github_hosted_runner(resets, seconds):
+    assert waits(*resets) == seconds
+
+
 class FakeGitHub:
     """Serves one unavailable and one passed pull request, records writes, fails ``failing``."""
 
-    def __init__(self, failing: str = "") -> None:
+    def __init__(self, failing: str = "", resets: str = PAST) -> None:
         self.routes = {
             f"/repos/{REPO}/pulls": [pull(1), pull(2, label="review:pass")],
-            COMMENTS: [{**sticky(), "user": {"login": WORKFLOW_BOT_LOGIN}}],
+            COMMENTS: [{**sticky(resets=resets), "user": {"login": WORKFLOW_BOT_LOGIN}}],
             f"/repos/{REPO}": {"default_branch": "main"},
         }
         self.failing = failing
@@ -128,8 +151,19 @@ def test_a_dry_run_only_plans(capsys):
 
     assert review_retry.main(["--repo", REPO], client=fake, now=NOW) == 0
 
-    output = json.loads(capsys.readouterr().out)["pull_requests"]
-    assert [(entry["pr"], entry["action"]) for entry in output] == [(1, "retry")]
+    output = json.loads(capsys.readouterr().out)
+    assert [(entry["pr"], entry["action"]) for entry in output["pull_requests"]] == [(1, "retry")]
+    assert output["wait_seconds"] is None
+    assert fake.writes == []
+
+
+def test_a_sweep_names_the_wait_for_a_reset_ahead(capsys):
+    fake = FakeGitHub(resets=FUTURE)
+
+    assert review_retry.main(["--repo", REPO, "--write"], client=fake, now=NOW) == 0
+
+    output = json.loads(capsys.readouterr().out)
+    assert output["wait_seconds"] == (4 * 60 + 51) * 60
     assert fake.writes == []
 
 

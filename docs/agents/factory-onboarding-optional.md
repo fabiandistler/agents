@@ -103,8 +103,10 @@ jobs:
 `.github/workflows/review-retry.yml` re-runs, once per head, a review that the
 provider's usage limit left `review:unavailable`, after the limit's reset
 ([ADR-0029](../adr/0029-review-retry-after-usage-limit.md)). Model-free, no
-secret. It dispatches the PR review caller, so that caller must be named
-`pr-review.yml` and take the `pr` and `dry_run` inputs of its template. A
+secret. It sweeps when a PR review run completes and hourly; a reset due
+within 5h40m gets a waiter that sweeps then. It dispatches the PR review
+caller, so that caller must be named `pr-review.yml` (`name: pr-review`) and
+take the `pr` and `dry_run` inputs of its template. A
 manual run is a dry run unless `dry_run` is unchecked. Add `review-retry` to
 the `workflow_run` list of your `fix-task.yml`, so the Fix task files a red
 sweep as a `factory-failure` issue.
@@ -112,6 +114,9 @@ sweep as a `factory-failure` issue.
 ```yaml
 name: review-retry
 on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] model-free; it reads no payload of the run, only the API, and checks out no code of it
+    workflows: [pr-review]
+    types: [completed]
   schedule:
     - cron: "23 * * * *" # pick another minute; scheduled runs start on the default branch only
   workflow_dispatch:

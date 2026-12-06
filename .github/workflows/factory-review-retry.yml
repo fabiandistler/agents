@@ -1,6 +1,12 @@
 # factory-review-retry - the review-retry sweep of ADR-0029 as a reusable workflow;
 # scripts/review_retry.py holds the rules. Model-free, with only GITHUB_TOKEN: a
 # label set with it starts no run, so the sweep dispatches pr-review.yml.
+#
+# `sweep` runs at once. When it names a reset ahead that is due within 5h40m,
+# `wait` sleeps until then and `sweep-at-reset` sweeps again; a later reset is
+# left to the next start. Each writing sweep waits for the one before it, so
+# two cannot both re-run a head; a newer waiter replaces an older one, which
+# cancels only a sleep. No run-wide group: it would hold every sweep for a wait.
 name: factory-review-retry
 
 on:
@@ -14,16 +20,76 @@ on:
 
 permissions: {}
 
-# One sweep at a time, so two cannot both re-run a head.
-concurrency:
-  group: review-retry
-  cancel-in-progress: false
-
 jobs:
   sweep:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # A dry run writes nothing, so it never takes a writing sweep's place.
+    concurrency:
+      group: ${{ inputs.dry_run && 'review-retry-dry-run' || 'review-retry' }}
+      cancel-in-progress: false
     # actions: write dispatches pr-review.yml; pull-requests: write posts the retry marker.
+    permissions:
+      actions: write
+      pull-requests: write
+    outputs:
+      wait_seconds: ${{ steps.sweep.outputs.wait_seconds }}
+    steps:
+      - name: Fetch the factory scripts
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          FACTORY_REPOSITORY: ${{ job.workflow_repository }}
+          FACTORY_SHA: ${{ job.workflow_sha }}
+        run: |
+          set -euo pipefail
+          git init --quiet "$RUNNER_TEMP/factory"
+          git -C "$RUNNER_TEMP/factory" fetch --quiet --depth 1 --no-tags \
+            "$SERVER_URL/$FACTORY_REPOSITORY" "$FACTORY_SHA"
+          git -C "$RUNNER_TEMP/factory" checkout --quiet --detach FETCH_HEAD
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Re-run the reviews whose usage limit has reset
+        id: sweep
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          write=()
+          if [ "$DRY_RUN" = "false" ]; then write=(--write); fi
+          python3 "$RUNNER_TEMP/factory/scripts/review_retry.py" --repo "$GITHUB_REPOSITORY" "${write[@]}" \
+            | tee "$RUNNER_TEMP/sweep.json"
+          jq -r '"wait_seconds=\(.wait_seconds // "")"' "$RUNNER_TEMP/sweep.json" >> "$GITHUB_OUTPUT"
+
+  wait:
+    needs: sweep
+    if: needs.sweep.outputs.wait_seconds != '' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    # review_retry.py's MAX_WAIT (5h40m) plus setup, under the 6-hour job limit.
+    timeout-minutes: 350
+    concurrency:
+      group: review-retry-wait
+      cancel-in-progress: true
+    permissions: {}
+    steps:
+      - name: Sleep until the earliest reset ahead is due
+        env:
+          WAIT_SECONDS: ${{ needs.sweep.outputs.wait_seconds }}
+        run: |
+          set -euo pipefail
+          [[ "$WAIT_SECONDS" =~ ^[0-9]+$ ]] || { echo "::error::not a wait: $WAIT_SECONDS"; exit 1; }
+          sleep "$WAIT_SECONDS"
+
+  sweep-at-reset:
+    needs: wait
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: review-retry
+      cancel-in-progress: false
     permissions:
       actions: write
       pull-requests: write
@@ -44,12 +110,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Re-run the reviews whose usage limit has reset
+      - name: Re-run the reviews whose usage limit has now reset
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
-          write=()
-          if [ "$DRY_RUN" = "false" ]; then write=(--write); fi
-          python3 "$RUNNER_TEMP/factory/scripts/review_retry.py" --repo "$GITHUB_REPOSITORY" "${write[@]}"
+          python3 "$RUNNER_TEMP/factory/scripts/review_retry.py" --repo "$GITHUB_REPOSITORY" --write

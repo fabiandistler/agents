@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """The review-retry sweep: re-run a review that a usage limit left unavailable (ADR-0029).
 
-Model-free, hourly, with the workflow's GITHUB_TOKEN. An open pull request
+Model-free, with the workflow's GITHUB_TOKEN. An open pull request
 labelled review:unavailable is re-run only when its sticky comment's
 review-limit marker names the live head and a reset at least a minute past,
 and no review-retry marker names that head; at most MAX_RETRIES per sweep,
-the earliest reset first. Anything unclear is skipped with its reason.
+the earliest reset first. Anything unclear is skipped with its reason. The
+output names how long a waiter sleeps until the earliest reset ahead is due.
 """
 
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
@@ -30,6 +32,8 @@ from pr_labels import VERDICT_PREFIX
 from pr_review_limit import TIME_FORMAT, UNKNOWN
 
 MAX_RETRIES = 3
+# A waiter sleeps in one job, and GitHub-hosted runners end a job after 6 hours.
+MAX_WAIT = timedelta(hours=5, minutes=40)
 UNAVAILABLE = f"{VERDICT_PREFIX}unavailable"
 RETRY = "retry"
 SKIP = "skip"
@@ -39,9 +43,11 @@ EXIT_FAILED = 1
 EXIT_USAGE = 2
 
 HELP_EPILOG = """\
-stdout: {"repo", "write", "pull_requests": [{"pr", "action", "reason"}]} for each open
-  pull request labelled review:unavailable; action is retry or skip. Without --write
-  it only plans; with it, each retry posts its marker, then dispatches pr-review.yml.
+stdout: {"repo", "write", "wait_seconds", "pull_requests": [{"pr", "action", "reason"}]}
+  for each open pull request labelled review:unavailable; action is retry or skip.
+  Without --write it only plans; with it, each retry posts its marker, then dispatches
+  pr-review.yml. wait_seconds: until the earliest reset ahead is due, or null when none
+  is due within 5h40m.
 exit codes: 0 swept; 1 a GitHub call failed (cause on stderr); 2 usage error.
 env: GITHUB_TOKEN. example: review_retry.py --repo owner/repo --write
 """
@@ -56,6 +62,8 @@ class Choice:
     reason: str
     head: str = ""
     resets: str = ""
+    # When a skipped review may re-run; set only while its reset lies ahead.
+    due: datetime | None = None
 
 
 def _limit_marker(comments: list[dict]) -> dict:
@@ -74,19 +82,18 @@ def _limit_marker(comments: list[dict]) -> dict:
     raise ValueError("the review names no usage limit")
 
 
-def _skip_reason(pull: dict, marker: dict, comments: list[dict], now: datetime) -> str:
-    """Why the sweep leaves this pull request alone; empty when it re-runs the review."""
+def _due(pull: dict, marker: dict, comments: list[dict]) -> datetime:
+    """When the review may re-run; ``ValueError`` names why it never may."""
     if marker["head"] != pull["head"].get("sha"):
-        return "the review was for another head"
+        raise ValueError("the review was for another head")
     retried = read_markers(REVIEW_RETRY, comments)
     if any(found["head"] == marker["head"] for read in retried for found in read.markers):
-        return "this head was already re-run once"
+        raise ValueError("this head was already re-run once")
     if marker["resets"] == UNKNOWN:
-        return "the reset time is unknown"
+        raise ValueError("the reset time is unknown")
     resets = datetime.strptime(str(marker["resets"]), TIME_FORMAT).replace(tzinfo=timezone.utc)
     # The CLI names whole minutes, so the reset may fall late in the named one.
-    due = resets + timedelta(minutes=1)
-    return "" if now >= due else f"the retry waits until {due.strftime(TIME_FORMAT)}"
+    return resets + timedelta(minutes=1)
 
 
 def choose(pull: dict, comments: list[dict], repo: str, now: datetime) -> Choice:
@@ -99,11 +106,11 @@ def choose(pull: dict, comments: list[dict], repo: str, now: datetime) -> Choice
         return Choice(number, SKIP, "the head branch is in another repository")
     try:
         marker = _limit_marker(comments)
-        reason = _skip_reason(pull, marker, comments, now)
+        due = _due(pull, marker, comments)
     except ValueError as error:
         return Choice(number, SKIP, str(error))
-    if reason:
-        return Choice(number, SKIP, reason)
+    if now < due:
+        return Choice(number, SKIP, f"the retry waits until {due.strftime(TIME_FORMAT)}", due=due)
     resets = str(marker["resets"])
     reason = f"the {marker['limit']} limit reset at {resets}"
     return Choice(number, RETRY, reason, str(marker["head"]), resets)
@@ -117,6 +124,14 @@ def cap(choices: list[Choice], limit: int = MAX_RETRIES) -> list[Choice]:
         for choice in retries[limit:]
     ]
     return retries[:limit] + over + [c for c in choices if c.action == SKIP]
+
+
+def wait_seconds(choices: list[Choice], now: datetime, limit: timedelta = MAX_WAIT) -> int | None:
+    """Seconds until the earliest reset ahead is due; ``None`` when no job could sleep that long."""
+    dues = [choice.due for choice in choices if choice.due]
+    if not dues or min(dues) - now > limit:
+        return None
+    return math.ceil((min(dues) - now).total_seconds())
 
 
 def _retry(client, repo: str, ref: str, choice: Choice) -> None:
@@ -161,15 +176,22 @@ def main(argv: list[str] | None = None, client=None, now: datetime | None = None
     parser.add_argument("--repo", required=True, type=repo_argument, help="OWNER/REPO")
     parser.add_argument("--write", action="store_true", help="post markers and dispatch")
     options = parser.parse_args(argv)
+    now = now or datetime.now(timezone.utc)
     try:
-        choices, errors = sweep(
-            client_from_env(client), options.repo, now or datetime.now(timezone.utc), options.write
-        )
+        choices, errors = sweep(client_from_env(client), options.repo, now, options.write)
     except FetchError as error:
         print(f"review_retry.py: {error}", file=sys.stderr)
         return EXIT_FAILED
     entries = [{"pr": c.pr, "action": c.action, "reason": c.reason} for c in choices]
-    print_json({"repo": options.repo, "write": options.write, "pull_requests": entries})
+    wait = wait_seconds(choices, now)
+    print_json(
+        {
+            "repo": options.repo,
+            "write": options.write,
+            "wait_seconds": wait,
+            "pull_requests": entries,
+        }
+    )
     for error in errors:
         print(error, file=sys.stderr)
     return EXIT_FAILED if errors else EXIT_OK
