@@ -59,8 +59,8 @@ from signals aggregated over many runs.
   `agent/consolidation-*` pull request is open, so the two never edit the same
   file against each other.
 - **Reusable workflow, `opus` by default.** Like Retro: a `workflow_call`
-  workflow with a thin caller pinned by SHA, the model overridable by a
-  repository variable.
+  workflow with a thin caller (`./` here, pinned to a commit SHA in other
+  repositories), the model overridable by a repository variable.
 
 ## Considered options
 
