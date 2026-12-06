@@ -99,6 +99,34 @@ def test_only_a_trusted_comment_at_or_before_the_close_is_the_closing_comment(tm
     assert selection.selected is None
 
 
+def test_a_bot_comment_before_the_close_is_no_closing_comment(tmp_path):
+    """Only a person with write access speaks for the maintainer (story 23)."""
+    closed = START_OF_TODAY - timedelta(days=10)
+    comments = [
+        closing("Review: concerns.", closed, "github-actions[bot]", "NONE"),
+        closing("Rework done.", closed, "claude[bot]", "MEMBER"),
+    ]
+    selection = select(tmp_path, [rejected_pull(40, closed)], {40: comments})
+    assert selection.selected is None
+
+
+def test_the_closing_comment_is_the_maintainers_even_when_a_bot_spoke_last(tmp_path):
+    closed = START_OF_TODAY - timedelta(days=10)
+    comments = {
+        40: [
+            closing("No: forks still need this.", closed - timedelta(minutes=5)),
+            closing("Review: pass.", closed, "github-actions[bot]", "NONE"),
+        ]
+    }
+    repo = fake([rejected_pull(40, closed)], comments)
+    text = consolidation_gate.build_context(
+        repo.client(), REPO, root=tree(tmp_path), file=FILE, since=OLD_FLOOR
+    )
+    assert "Closing comment by @fabiandistler:\n\nNo: forks still need this." in text
+    selection = select(tmp_path, [rejected_pull(40, closed)], comments)
+    assert selection.selected == FILE
+
+
 def test_a_rejection_before_the_watermark_does_not_count_again(tmp_path):
     closed = START_OF_TODAY - timedelta(days=10)
     pull = rejected_pull(40, closed)

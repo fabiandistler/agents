@@ -63,8 +63,9 @@ auto-merges: the maintainer merges it by hand (spec #1201).
   by path. No candidate with any ends the run.
 - **Rejected proposals:** a closed, unmerged `agent/consolidation-*` pull
   request that changed a candidate and closed in the last 90 days. Its
-  closing comment, the last comment by a trusted author (below) at or before
-  the close, is an override signal for that file when the pull request closed
+  closing comment, the last comment by a person with write access (owner,
+  member or collaborator; never a bot) at or before the close, is an
+  override signal for that file when the pull request closed
   after the watermark. One closed without such a comment is still listed in
   the context, as rejected without a comment.
 - **Floor:** signals count only after the commit that added the caller's

@@ -78,6 +78,13 @@ def trusted(item: dict) -> bool:
     return is_trusted(item) or author_login(item) in TRUSTED_BOTS
 
 
+def human_trusted(item: dict) -> bool:
+    """A person with write access: owner, member or collaborator, never a bot account."""
+    user = json_object(item.get("user"))
+    bot = user.get("type") == "Bot" or author_login(item).endswith("[bot]")
+    return is_trusted(item) and not bot
+
+
 def _text(item: dict) -> str:
     body = item.get("body")
     return body if isinstance(body, str) else ""
@@ -287,11 +294,14 @@ def maintainer_commits(client: ReadClient, view: GateView) -> list[Signal]:
 
 
 def _closing_comment(client: ReadClient, repo: str, number: int, closed: datetime) -> dict | None:
-    """The last trusted comment at or before the close, None when there is none."""
+    """The last comment by a person with write access at or before the close, else None.
+
+    Bots (the review bot, the Claude App) never speak for the maintainer here.
+    """
     before = [
         item
         for item in paginate(client, f"/repos/{repo}/issues/{number}/comments")
-        if trusted(item)
+        if human_trusted(item)
         and _text(item).strip()
         and timestamp(item.get("created_at"), "comment time") <= closed
     ]
@@ -310,9 +320,10 @@ def rejected_proposals(client: ReadClient, view: GateView) -> list[Signal]:
     """Closed, unmerged Consolidation pull requests of the last 90 days, per file they changed.
 
     Every one reaches the context, so a rejected change is not proposed again
-    without new evidence. The maintainer's closing comment (the last trusted
-    comment at or before the close) is an override signal: it counts for the
-    file when the pull request closed after the watermark.
+    without new evidence. The maintainer's closing comment (the last comment by
+    a person with write access, not a bot, at or before the close) is an
+    override signal: it counts for the file when the pull request closed after
+    the watermark.
     """
     cutoff = (view.now or datetime.now(UTC)) - REJECTION_MEMORY
     signals = []
