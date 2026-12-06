@@ -15,13 +15,16 @@ Standard library only. Errors name the API call, never issue or comment text.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
 from agent_brief import is_trusted
-from factory_handoff import APP_LOGIN, WORKFLOW_BOT_LOGIN
-from pr_github import author_login
+from consolidation_attribution import IMPLEMENTER_FILES, REVIEW_PROMPT, attribute
+from factory_handoff import APP_LOGIN, REWORK_ROUND, WORKFLOW_BOT_LOGIN, read_markers
+from pr_comment import is_sticky_comment
+from pr_github import author_login, comment_entry
 from pr_github_client import FetchError, ReadClient, paginate
 from retro_counter import json_object
 from retro_gate import RETRO_BRANCH_PREFIX
@@ -69,6 +72,16 @@ def trusted(item: dict) -> bool:
 def _text(item: dict) -> str:
     body = item.get("body")
     return body if isinstance(body, str) else ""
+
+
+def _labels(item: dict) -> frozenset[str]:
+    labels = item.get("labels")
+    names = (
+        (label.get("name") for label in labels if isinstance(label, dict))
+        if isinstance(labels, list)
+        else ()
+    )
+    return frozenset(name for name in names if isinstance(name, str))
 
 
 def timestamp(value: object, what: str) -> datetime:
@@ -136,10 +149,143 @@ def merged_retro_pulls(client: ReadClient, view: GateView) -> list[Signal]:
     return signals
 
 
-# The sources the gate asks for signals. Later ones (spec #1201: review
-# findings, Rework markers, maintainer commits, triage overrides, rejected
-# proposals) are appended here; see the module docstring for how they count.
-SIGNAL_SOURCES: tuple[SignalSource, ...] = (merged_retro_pulls,)
+# A review that ended with one of these verdicts, or listed findings, is a signal.
+FINDING_VERDICTS = frozenset({"review:concerns", "review:block"})
+_RISK_REASONS = re.compile(r"\*\*Risk reasons\*\*.*?(?=^\*\*|^---|\Z)", re.DOTALL | re.MULTILINE)
+
+
+def _merged_since(view: GateView) -> list[tuple[dict, datetime]]:
+    """The closed pull requests merged after the watermark, with their merge time."""
+    merged = ((pull, merged_at(pull)) for pull in view.closed_pulls)
+    return [(pull, at) for pull, at in merged if at is not None and at > view.since]
+
+
+def _pull_url(view: GateView, pull: dict) -> str:
+    return f"https://github.com/{view.repo}/pull/{pull_number(pull)}"
+
+
+def _comments(client: ReadClient, view: GateView, pull: dict) -> list[dict]:
+    return paginate(client, f"/repos/{view.repo}/issues/{pull_number(pull)}/comments")
+
+
+def _placed(
+    kind: str, item: dict, at: datetime, text: str, files: list[str | None]
+) -> list[Signal]:
+    return [
+        Signal(
+            kind=kind,
+            url=str(item["url"]),
+            author=str(item["author"]),
+            at=at,
+            text=text,
+            file=file,
+            counts=file is not None,
+        )
+        for file in files
+    ]
+
+
+def review_findings(client: ReadClient, view: GateView) -> list[Signal]:
+    """The review bot's comment on each pull request merged since the watermark.
+
+    Only a review that listed findings or ended `concerns` or `block`. A cited
+    instruction file wins (its risk reasons, which name the changed paths, do
+    not cite); else it counts for the review prompt.
+    """
+    signals = []
+    for pull, merged in _merged_since(view):
+        flagged = bool(_labels(pull) & FINDING_VERDICTS)
+        for item in _comments(client, view, pull):
+            body = _text(item)
+            if not is_sticky_comment(comment_entry(item)):
+                continue
+            if not (flagged or "**Findings**" in body):
+                continue
+            files = attribute(_RISK_REASONS.sub("", body), view.candidates, (REVIEW_PROMPT,))
+            source = {
+                "url": item.get("html_url") or _pull_url(view, pull),
+                "author": author_login(item),
+            }
+            signals.extend(_placed("review finding", source, merged, body, files))
+    return signals
+
+
+def rework_markers(client: ReadClient, view: GateView) -> list[Signal]:
+    """Each Rework round on a pull request merged since the watermark.
+
+    One signal per well-formed round marker by the workflow bot (a round
+    posted twice counts once). A cited instruction file wins; else it counts
+    for the review prompt, whose findings the round had to fix.
+    """
+    signals = []
+    for pull, merged in _merged_since(view):
+        seen: set[tuple[object, object]] = set()
+        for item in _comments(client, view, pull):
+            reads = read_markers(REWORK_ROUND, [comment_entry(item)])
+            rounds = {(m["round"], m["head"]) for read in reads for m in read.markers} - seen
+            if not rounds:
+                continue
+            seen |= rounds
+            body = _text(item)
+            files = attribute(body, view.candidates, (REVIEW_PROMPT,))
+            source = {
+                "url": item.get("html_url") or _pull_url(view, pull),
+                "author": author_login(item),
+            }
+            signals.extend(_placed("Rework round", source, merged, body, files))
+    return signals
+
+
+AGENT_BRANCH_PREFIX = "agent/"
+ISSUE_BRANCH_PREFIX = "agent/issue-"
+
+
+def _maintainer_commit(entry: dict, maintainer: str) -> bool:
+    """A commit GitHub links to the maintainer's account, not a merge of another branch."""
+    login = json_object(entry.get("author")).get("login")
+    parents = entry.get("parents")
+    return (
+        isinstance(login, str)
+        and login.lower() == maintainer.lower()
+        and isinstance(parents, list)
+        and len(parents) == 1
+    )
+
+
+def maintainer_commits(client: ReadClient, view: GateView) -> list[Signal]:
+    """The maintainer's own commits on `agent/*` pull requests merged since the watermark.
+
+    The maintainer is the repository's owner. A cited instruction file wins;
+    else a commit on `agent/issue-*` counts for AGENTS.md and the
+    implementer's runbook, one on any other agent branch is context only.
+    """
+    maintainer = view.repo.split("/", 1)[0]
+    signals = []
+    for pull, merged in _merged_since(view):
+        if not own_branch(pull, view.repo, AGENT_BRANCH_PREFIX):
+            continue
+        by_task = IMPLEMENTER_FILES if own_branch(pull, view.repo, ISSUE_BRANCH_PREFIX) else ()
+        path = f"/repos/{view.repo}/pulls/{pull_number(pull)}/commits"
+        for entry in paginate(client, path):
+            if not _maintainer_commit(entry, maintainer):
+                continue
+            message = json_object(entry.get("commit")).get("message")
+            text = message if isinstance(message, str) else ""
+            files = attribute(text, view.candidates, by_task)
+            source = {"url": entry.get("html_url") or _pull_url(view, pull), "author": maintainer}
+            signals.extend(_placed("maintainer commit", source, merged, text, files))
+    return signals
+
+
+# The sources the gate asks for signals. Later ones (spec #1201: triage
+# overrides, rejected proposals) are appended here; see the module docstring
+# for how they count.
+SIGNAL_SOURCES: tuple[SignalSource, ...] = (
+    merged_retro_pulls,
+    review_findings,
+    rework_markers,
+    maintainer_commits,
+)
 
 
 def collect_signals(
