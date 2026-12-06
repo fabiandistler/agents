@@ -155,6 +155,8 @@ List the checks you could not run, such as the CI-only OS matrix.
 Commit the version bump and the changelog together, separate from the
 feature commits, as `Increment version number to X.Y.Z` (usethis's own
 message; used for Python and generic repos too so all read the same in `git log`).
+Where a commit-msg hook or a CI check enforces Conventional Commits, in any
+language, use `chore(release): X.Y.Z` instead: the hook rejects the default.
 
 Get explicit confirmation, push the branch, and find its open PR. Prepare
 the body to update it or open a new PR titled `<package> X.Y.Z`. Get separate

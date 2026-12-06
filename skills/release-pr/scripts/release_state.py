@@ -58,6 +58,9 @@ PEP440 = re.compile(
     r"^v?(?P<release>\d+(?:\.\d+)*)(?P<pre>(?:a|b|rc)\d+)?(?P<post>\.post\d+)?(?P<dev>\.dev\d+)?(?:\+.+)?$",
     re.IGNORECASE,
 )
+# A remote URL's scheme and authority (userinfo, host, port), or scp-style
+# `[user@]host:`, which Git recognizes only with no slash before the first colon.
+REMOTE_HOST = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/]*|^[^/:]*:")
 
 
 def pep440_release(version: str | None) -> str | None:
@@ -234,10 +237,15 @@ def remote_url(repo: Path, remote: str) -> str:
 
 
 def remote_name(repo: Path, remote: str) -> str:
-    """The URL's last path segment without `.git`, else the directory name."""
-    url = remote_url(repo, remote).rstrip("/")
-    name = re.split(r"[/:]", url)[-1].removesuffix(".git") if url else ""
-    return name or repo.name
+    """The URL's last path segment without `.git`, else the directory name.
+
+    `scheme://user:token@host:port` and scp-style `user@host:` go first, so no
+    part of a userinfo section becomes the name, and a URL without a path after
+    the host (or a segment still holding `@`) names the directory instead.
+    """
+    path = REMOTE_HOST.sub("", remote_url(repo, remote)).rstrip("/")
+    name = path.rsplit("/", 1)[-1].removesuffix(".git")
+    return name if name and "@" not in name else repo.name
 
 
 def forge(repo: Path, remote: str) -> str:
