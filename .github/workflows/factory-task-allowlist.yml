@@ -13,6 +13,9 @@
 # (a pull request that changes either file fails on the dot-path rule anyway).
 # The checker, its modules and these workflows are on no task's editable list,
 # so a Retro or Consolidation pull request that touches them fails as well.
+# That covers the checker script only: the workflow files run from the pull
+# request's own commit, so they rely on a task pull request being unable to
+# edit .github/ (the App token cannot write .github/workflows/).
 name: factory-task-allowlist
 
 on:
