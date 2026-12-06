@@ -69,6 +69,19 @@ def make_review(**overrides: object) -> dict:
     return review
 
 
+def omissions(**overrides: object) -> dict:
+    """An omissions record of a review, complete unless overridden."""
+    record = {
+        "diff_cut": False,
+        "diff_markup_removed": False,
+        "diff_last_full_file": None,
+        "diff_files_not_in_full": [],
+        "base_content_missing": [],
+    }
+    record.update(overrides)
+    return record
+
+
 def actions_of(plan: dict, kind: str) -> list[dict]:
     return [action for action in plan["actions"] if action["kind"] == kind]
 
