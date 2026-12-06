@@ -1,4 +1,4 @@
-# ADR-0029: Reach-path concerns wait for the maintainer's `human:released`
+# ADR-0032: Reach-path concerns wait for the maintainer's `human:released`
 
 ## Status
 

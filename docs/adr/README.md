@@ -41,7 +41,7 @@ governs; the replacement ADR or current record is named).
 | [0029](0029-review-retry-after-usage-limit.md) | Accepted (2026-12-05) | A review that a usage limit (HTTP 429) left unavailable names the limit and its reset; an hourly sweep re-runs it once per head after the reset by `workflow_dispatch`, at most 3 per sweep. Rework does not follow the retry. |
 | [0030](0030-consolidation-task.md) | Accepted (2026-12-05) | A weekly Consolidation run shortens and corrects one instruction file per run, each change citing one piece of evidence; its pull request never auto-merges. Narrows 0025. |
 | [0031](0031-rework-queue.md) | Accepted (2026-12-06) | A review the Rework lock stopped is queued on its pull request; the next rework run's model-free `next` job dispatches it once no rework run works. Partly supersedes 0015 and 0026. |
-| [0029](0029-reach-concerns-human-release.md) | Proposed (2026-12-05) | A pull request that touches a reach path and is at `review:concerns` or `review:block` keeps `pr-review/verdict` red until the maintainer adds `human:released`; a push revokes it. |
+| [0032](0032-reach-concerns-human-release.md) | Proposed (2026-12-05) | A pull request that touches a reach path and is at `review:concerns` or `review:block` keeps `pr-review/verdict` red until the maintainer adds `human:released`; a push revokes it. |
 
 ## Supersession
 
