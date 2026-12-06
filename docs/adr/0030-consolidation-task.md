@@ -35,7 +35,7 @@ from signals aggregated over many runs.
 - **One file per run.** A model-free gate picks the instruction file or skill
   with the most signals since the watermark; the least recently consolidated
   file wins a tie. It ends without a model run when that file has neither
-  signals nor dead references, when a run already succeeded this ISO week, or
+  signals nor dead references, when a model run already succeeded this ISO week, or
   when an `agent/retro-*` or `agent/consolidation-*` pull request is open.
 - **One piece of evidence per change**, from a closed list: dead reference
   (found by a deterministic check before the model runs), duplicate with the

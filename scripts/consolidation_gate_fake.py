@@ -34,6 +34,7 @@ __all__ = [
 TODAY = date(2026, 12, 9)
 WEEK_START = "2026-12-07"
 RUNS_PATH = f"/repos/{REPO}/actions/workflows/consolidation.yml/runs"
+RUN_ID = 7000
 DEFAULT_LABELS = ("ready-for-agent", "review:pass", "retro:done")
 
 
@@ -87,7 +88,9 @@ class FakeRepo:
     merge time, else the floor) unless it has one.
     """
 
-    runs_this_week: int = 0
+    # The week's successful caller runs, oldest first, by the conclusion of
+    # each run's model job; None for a run that lists no model job.
+    runs_this_week: tuple[str | None, ...] = ()
     open_pulls: list[dict] = field(default_factory=list)
     closed_pulls: list[dict] = field(default_factory=lambda: [api_pull(1, merged_at=after(1))])
     labels: tuple[str, ...] = DEFAULT_LABELS
@@ -100,7 +103,13 @@ class FakeRepo:
 
     def client(self) -> GateClient:
         routes: dict[str, object] = {
-            RUNS_PATH: {"total_count": self.runs_this_week, "workflow_runs": []},
+            RUNS_PATH: {
+                "total_count": len(self.runs_this_week),
+                "workflow_runs": [
+                    {"id": RUN_ID + n, "conclusion": "success"}
+                    for n in range(len(self.runs_this_week))
+                ],
+            },
             f"/repos/{REPO}/pulls?state=open": self.open_pulls,
             f"/repos/{REPO}/pulls?state=closed": [
                 {"closed_at": pull["merged_at"] or iso(FLOOR), **pull} for pull in self.closed_pulls
@@ -109,6 +118,14 @@ class FakeRepo:
             # Issues updated since the watermark, for triage overrides; none by default.
             f"/repos/{REPO}/issues": [],
         }
+        for n, model_job in enumerate(self.runs_this_week):
+            jobs = [{"name": "consolidation / gate", "conclusion": "success"}]
+            if model_job is not None:
+                jobs.append({"name": "consolidation / consolidation", "conclusion": model_job})
+            routes[f"/repos/{REPO}/actions/runs/{RUN_ID + n}/jobs"] = {
+                "total_count": len(jobs),
+                "jobs": jobs,
+            }
         for pull in self.closed_pulls:
             number = pull["number"]
             routes[f"/repos/{REPO}/issues/{number}/events"] = [

@@ -35,11 +35,28 @@ def gate(client, root, candidates=CANDIDATES):
 
 def test_a_successful_run_this_week_skips(tmp_path):
     root = write_tree(tmp_path, {"AGENTS.md": "Run `scripts/gone.sh`.\n"})
-    client = FakeRepo(runs_this_week=1).client()
+    client = FakeRepo(runs_this_week=("success",)).client()
     selection = gate(client, root)
     assert selection.selected is None
     assert "already" in selection.reason
     assert client.posts == []
+
+
+@pytest.mark.parametrize("model_job", ["skipped", None])
+def test_a_run_that_ended_at_the_gate_does_not_count(tmp_path, model_job):
+    """A gate skip ends the run green; only a run whose model job ran blocks the week."""
+    root = write_tree(tmp_path, {"AGENTS.md": "Run `scripts/gone.sh`.\n", "scripts/check.sh": ""})
+    client = FakeRepo(runs_this_week=(model_job,)).client()
+    selection = gate(client, root)
+    assert selection.selected == "AGENTS.md"
+
+
+def test_a_model_run_after_a_gate_skip_still_skips(tmp_path):
+    root = write_tree(tmp_path, {"AGENTS.md": "Run `scripts/gone.sh`.\n", "scripts/check.sh": ""})
+    client = FakeRepo(runs_this_week=("skipped", "success")).client()
+    selection = gate(client, root)
+    assert selection.selected is None
+    assert "already" in selection.reason
 
 
 @pytest.mark.parametrize(
@@ -91,7 +108,7 @@ def test_every_run_reports_the_line_count_of_the_candidates(tmp_path):
         },
     )
     entries = [*CANDIDATES, ".claude/"]
-    for repo in (FakeRepo(), FakeRepo(runs_this_week=1)):
+    for repo in (FakeRepo(), FakeRepo(runs_this_week=("success",))):
         selection = gate(repo.client(), root, candidates=entries)
         assert (selection.instruction_files, selection.instruction_lines) == (2, 5)
 

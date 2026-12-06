@@ -9,7 +9,7 @@
 # concurrency group.
 #
 # Two jobs. The gate is model-free: scripts/consolidation_gate.py ends when a
-# run succeeded this ISO week or a Retro or Consolidation pull request is
+# model job succeeded this ISO week or a Retro or Consolidation pull request is
 # open, picks the candidate file with the most dead references, labels the
 # newest merged pull request `consolidation:done`, and writes a context file
 # of trusted text only. The model job runs claude-code-action with the Claude

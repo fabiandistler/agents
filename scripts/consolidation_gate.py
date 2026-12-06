@@ -6,8 +6,9 @@ change citing one piece of evidence (spec #1201, docs/agents/consolidation.md).
 This script decides whether a run is due and which file it looks at; the model
 only ever sees the context file it writes.
 
-- Skips: a successful run of the caller's `consolidation.yml` this ISO week
-  (any event, so catch-up and manual re-runs do not double up); an open pull
+- Skips: a run of the caller's `consolidation.yml` this ISO week whose model
+  job ran and succeeded (any event, so catch-up and manual re-runs do not
+  double up; a run that ended at the gate does not count); an open pull
   request from an `agent/retro-*` or `agent/consolidation-*` branch.
 - Candidates: the caller's paths less the ones no run may edit
   (`consolidation_candidates.py`).
@@ -47,6 +48,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from urllib.parse import quote
 
+from agent_run_capacity import is_job
 from consolidation_candidates import Checkout
 from consolidation_dead_refs import DeadReference, find_dead_references, git_history
 from consolidation_signals import (
@@ -71,6 +73,7 @@ from pr_actions import Operation
 from pr_apply import send_operation
 from pr_cli import repo_argument
 from pr_github_client import (
+    PER_PAGE,
     FetchError,
     GitHubClient,
     MissingTokenError,
@@ -131,19 +134,61 @@ def week_start(today: date) -> date:
     return today - timedelta(days=today.isoweekday() - 1)
 
 
-def successful_runs_since(client: ReadClient, repo: str, since: date) -> int:
-    """Successful runs of the caller workflow, any event, created on or after ``since``."""
+# The called workflow's model job; a run whose gate skipped lists it as skipped.
+MODEL_JOB = "consolidation"
+
+
+def _runs_page(client: ReadClient, repo: str, since: date, page: int) -> list[dict]:
+    path = f"/repos/{repo}/actions/workflows/{CONSOLIDATION_WORKFLOW}/runs"
     payload = get_json(
         client,
-        f"/repos/{repo}/actions/workflows/{CONSOLIDATION_WORKFLOW}/runs",
-        params={"status": "success", "created": f">={since.isoformat()}", "per_page": 1},
+        path,
+        params={
+            "status": "success",
+            "created": f">={since.isoformat()}",
+            "per_page": PER_PAGE,
+            "page": page,
+        },
     )
-    count = payload.get("total_count") if isinstance(payload, dict) else None
-    if isinstance(count, bool) or not isinstance(count, int):
+    runs = payload.get("workflow_runs") if isinstance(payload, dict) else None
+    if not isinstance(runs, list) or not all(isinstance(run, dict) for run in runs):
         raise FetchError(
             f"GitHub API returned an unexpected payload for {CONSOLIDATION_WORKFLOW} runs"
         )
-    return count
+    return runs
+
+
+def _model_job_ran(client: ReadClient, repo: str, run: dict) -> bool:
+    run_id = run.get("id")
+    if isinstance(run_id, bool) or not isinstance(run_id, int):
+        raise FetchError(f"GitHub API returned a run without an id for {CONSOLIDATION_WORKFLOW}")
+    path = f"/repos/{repo}/actions/runs/{run_id}/jobs"
+    payload = get_json(client, path, params={"per_page": PER_PAGE})
+    jobs = payload.get("jobs") if isinstance(payload, dict) else None
+    if not isinstance(jobs, list):
+        raise FetchError(f"GitHub API returned an unexpected payload for {path}")
+    return any(
+        isinstance(job, dict)
+        and is_job(job.get("name"), MODEL_JOB)
+        and job.get("conclusion") == "success"
+        for job in jobs
+    )
+
+
+def successful_runs_since(client: ReadClient, repo: str, since: date) -> int:
+    """Runs of the caller workflow since ``since`` whose model job ran and succeeded.
+
+    Any event counts. A run whose gate skipped also ends green, with the model
+    job skipped: it does not count, so a skip never blocks a later run that week.
+    """
+    count = 0
+    page = 1
+    while True:
+        runs = _runs_page(client, repo, since, page)
+        count += sum(_model_job_ran(client, repo, run) for run in runs)
+        if len(runs) < PER_PAGE:
+            return count
+        page += 1
 
 
 def repo_labels(client: ReadClient, repo: str) -> frozenset[str]:

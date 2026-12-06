@@ -17,8 +17,8 @@ on:
   #   schedule:
   #     - cron: "41 5 * * 1"
   #       timezone: Europe/Berlin
-  # The gate also ends when a run already succeeded this ISO week, so a late
-  # or repeated start does not double up.
+  # The gate also ends when a run's model job already succeeded this ISO week,
+  # so a late or repeated start does not double up.
   workflow_dispatch:
 
 # One run at a time, the queued one waits: two gates could pick twice.

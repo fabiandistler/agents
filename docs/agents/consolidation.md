@@ -23,11 +23,14 @@ auto-merges: the maintainer merges it by hand (spec #1201).
 `python3 scripts/consolidation_gate.py select --repo OWNER/REPO --root .
 --candidates FILE` decides, without a model:
 
-- **Not due:** a run of the caller's `consolidation.yml` already succeeded
-  this ISO week (Monday, UTC), whatever started it; or a pull request from an
-  `agent/retro-*` or `agent/consolidation-*` branch is open. Retro's gate
-  ends on the same open pull requests, so the two tasks never edit one file
-  against each other.
+- **Not due:** a Consolidation run already succeeded this ISO week (Monday,
+  UTC), whatever started it: a run of the caller's `consolidation.yml` whose
+  model job (`consolidation`) ran and succeeded. A run that ended at the gate
+  also ends green, with the model job skipped; it does not count, so a skip
+  (an open pull request, no signal) never blocks a later run that week. Or a
+  pull request from an `agent/retro-*` or `agent/consolidation-*` branch is
+  open. Retro's gate ends on the same open pull requests, so the two tasks
+  never edit one file against each other.
 - **Candidates** (Consolidation candidates in GLOSSARY.md, not
   `improve-skill`'s): the caller's editable paths, less the paths no task may
   edit (`scripts/task_paths.py`, the same rule as the allowlist check):
@@ -230,8 +233,8 @@ No issue: a Consolidation proposal from the weekly run. Consolidation of `<file>
 
 - `CONSOLIDATION_MODEL` (repository variable): the model alias. Empty means
   `opus`.
-- The schedule is the caller's cron line; the gate runs at most one
-  successful run per ISO week whatever the schedule.
+- The schedule is the caller's cron line; the gate lets at most one model
+  run succeed per ISO week whatever the schedule.
 - First run (#1207): `consolidation.yml` starts with manual dispatch only.
   Once one manual run has opened a Consolidation pull request whose body
   follows the [PR body format](#pr-body-format), or ended with a stated skip
