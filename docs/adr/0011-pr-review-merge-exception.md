@@ -85,6 +85,10 @@ from `maintenance-gate.yml`, and the commit status `pr-review/verdict`.
   a separate decision, not taken here.
 - Adding the two checks to the ruleset is again a manual step
   ([runbook setup](../agents/pr-review-runbook.md#setup), step 6).
+- Note of 2026-12-06 ([ADR-0030](0030-consolidation-task.md)): the task
+  allowlist check `allowlist / allowlist` is to become a sixth required
+  check, added by hand after its merge (setup step 6). Until then it only
+  reports and does not hold back native auto-merge.
 
 The bot marks its own auto-merge with `auto-merge:bot`. It disables only that
 one when a later push, a worse verdict or a failed gate revokes eligibility,

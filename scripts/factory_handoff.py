@@ -2,7 +2,7 @@
 
 A runner keeps nothing, so one run tells the next what happened through
 comment and issue markers, run names, workflow file names and issue state
-labels on GitHub (docs/factory/architecture.md, "Data flow"). This module owns
+labels on GitHub (docs/factory/data-flow.md). This module owns
 those facts: who counts as the factory's own author, the text of each marker,
 the implementer run name, the agent branch name, the caller workflow file names
 and the issue state labels every task moves (docs/agents/triage-labels.md).
@@ -35,6 +35,13 @@ _AGENT_BRANCH = re.compile(rf"{AGENT_NAMESPACE}[A-Za-z0-9][A-Za-z0-9._/-]*")
 # implementer may be called with another prefix; Retro, and Rework for the
 # issue, read this one.
 AGENT_BRANCH_PREFIX = "agent/issue-"
+# The branches of the Retro and Consolidation tasks. Their pull requests are
+# never open at the same time (so they never edit one file against each
+# other), stay within their editable paths (check_task_allowlist.py), and a
+# Consolidation pull request is never auto-merged (spec #1201).
+RETRO_BRANCH_PREFIX = "agent/retro-"
+CONSOLIDATION_BRANCH_PREFIX = "agent/consolidation-"
+TASK_BRANCH_PREFIXES = (RETRO_BRANCH_PREFIX, CONSOLIDATION_BRANCH_PREFIX)
 
 # The caller workflows other runs look up, by file name under .github/workflows/.
 WORKFLOWS_DIR = ".github/workflows"
@@ -46,6 +53,7 @@ RETRO_WORKFLOW = "retro.yml"
 ISSUE_TRIAGE_WORKFLOW = "issue-triage.yml"
 SKILL_AUDIT_WORKFLOW = "skill-audit.yml"
 REVIEW_RETRY_WORKFLOW = "review-retry.yml"
+CONSOLIDATION_WORKFLOW = "consolidation.yml"
 
 # The issue state labels, in vocabulary order. An issue carries at most one.
 NEEDS_TRIAGE = "needs-triage"

@@ -61,38 +61,9 @@ are the fallback. The factory's day-to-day use is in the
 
 ## Setup wizard
 
-The first step for a new repository. `scripts/factory-repo-setup.sh` does
-everything outside the caller files with the maintainer's own `gh` login, in
-six stages:
-
-1. Preconditions: `gh auth status`, the repository is reachable, and what its
-   visibility means (a private repository on GitHub Free gets no ruleset).
-2. Labels: the five state labels, `bug`, `enhancement` and `review:rerun`,
-   created if missing; an existing label keeps its colour and description.
-3. Secret: `CLAUDE_CODE_OAUTH_TOKEN` from hidden entry or `--token-file`,
-   created with `claude setup-token`. The value is never printed or logged; an
-   existing secret is replaced only after a confirmation. The token must be
-   one word on one line (surrounding whitespace is dropped); one that does not
-   start with `sk-ant-oat` is set only after a confirmation.
-4. Actions allow-list: if the repository allows only selected actions, adds
-   `fabiandistler/agents/.github/workflows/*` and the actions the factory
-   workflows use. An unrestricted policy is left unchanged. GitHub's REST docs
-   say `patterns_allowed` applies only to public repositories, so on a private
-   one the wizard asks you to check the list in the repository's Actions
-   settings.
-5. Clicks without an API: opens the page for the Claude GitHub App and for the
-   Dependabot runner type, with the path to click.
-6. Verify: runs `scripts/factory_onboarding_check.py` with the `gh` login's
-   token.
-
-```bash
-scripts/factory-repo-setup.sh --repo OWNER/NAME          # dry run: prints every planned write
-scripts/factory-repo-setup.sh --repo OWNER/NAME --apply  # performs them, asks for the token and the clicks
-```
-
-Every stage is safe to re-run. The wizard writes no file: the caller workflows
-come from the template repository or from [Caller templates](#caller-templates),
-and the callers still need merging to the default branch (step 6 below).
+The first step for a new repository: `scripts/factory-repo-setup.sh` does
+everything outside the caller files with the maintainer's own `gh` login. Its
+six stages and how to run it: [factory setup wizard](factory-setup-wizard.md).
 
 ## Caller templates
 
@@ -322,7 +293,11 @@ jobs:
 `retro.yml`, `pr-issue-links.yml` and `hand-part-follow-up.yml` are optional
 last stages, with their own page: [Optional callers](factory-onboarding-optional.md).
 Add `retro` to the Fix caller's `workflow_run` list below only when the target
-has it.
+has it. [Consolidation](consolidation.md) and the task allowlist check run
+only in agents for now ([ADR-0030](../adr/0030-consolidation-task.md)), so
+they have no caller template: rollout waits until four Consolidation pull
+requests in a row merged without the maintainer's own rework (spec #1201,
+story 38). Add `consolidation` to the list only after that rollout.
 
 `.github/workflows/fix-task.yml`. The `workflow_run` list names this
 repository's own caller workflows by their `name:`, never `fix-task` itself
@@ -330,8 +305,9 @@ and never a `factory-*.yml` file: a called workflow fails inside its caller's
 run. List only callers the target has. Each caller's path must be in
 `WATCHED_WORKFLOWS` of `scripts/factory_failure_policy.py`
 (`implementer.yml`, `implementer-queue.yml`, `issue-triage.yml`,
-`pr-review.yml`, `rework.yml`, `retro.yml`, `review-retry.yml`, and this
-repository's `skill-audit.yml`); a run of any other path
+`pr-review.yml`, `rework.yml`, `retro.yml`, `review-retry.yml`,
+`consolidation.yml`, and this repository's `skill-audit.yml`); a run of any
+other path
 is not filed. The triage label caller is not watched. Fix is model-free and
 needs no secret.
 

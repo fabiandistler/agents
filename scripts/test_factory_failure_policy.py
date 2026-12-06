@@ -221,6 +221,7 @@ def test_a_timed_out_run_is_filed():
         (".github/workflows/rework.yml", "rework"),
         (".github/workflows/retro.yml", "retro"),
         (".github/workflows/implementer-queue.yml", "implementer-queue"),
+        (".github/workflows/consolidation.yml", "consolidation"),
     ],
 )
 def test_a_failed_run_of_each_factory_task_is_filed(path, name):
