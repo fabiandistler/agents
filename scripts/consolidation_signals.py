@@ -24,12 +24,20 @@ from functools import partial
 from agent_brief import is_trusted
 from consolidation_attribution import IMPLEMENTER_FILES, REVIEW_PROMPT, TRIAGE_PROMPT, attribute
 from consolidation_overrides import issue_overrides
-from factory_handoff import APP_LOGIN, REWORK_ROUND, WORKFLOW_BOT_LOGIN, read_markers
+from factory_handoff import (
+    AGENT_BRANCH_PREFIX,
+    AGENT_NAMESPACE,
+    APP_LOGIN,
+    CONSOLIDATION_BRANCH_PREFIX,
+    RETRO_BRANCH_PREFIX,
+    REWORK_ROUND,
+    WORKFLOW_BOT_LOGIN,
+    read_markers,
+)
 from pr_comment import is_sticky_comment
 from pr_github import author_login, comment_entry
 from pr_github_client import FetchError, ReadClient, paginate
 from retro_counter import json_object
-from retro_gate import CONSOLIDATION_BRANCH_PREFIX, RETRO_BRANCH_PREFIX
 
 # How long a rejected Consolidation proposal stays in view (spec #1201, story 22).
 REJECTION_MEMORY = timedelta(days=90)
@@ -252,10 +260,6 @@ def rework_markers(client: ReadClient, view: GateView) -> list[Signal]:
     return signals
 
 
-AGENT_BRANCH_PREFIX = "agent/"
-ISSUE_BRANCH_PREFIX = "agent/issue-"
-
-
 def _maintainer_commit(entry: dict, maintainer: str) -> bool:
     """A commit GitHub links to the maintainer's account, not a merge of another branch."""
     login = json_object(entry.get("author")).get("login")
@@ -278,9 +282,9 @@ def maintainer_commits(client: ReadClient, view: GateView) -> list[Signal]:
     maintainer = view.repo.split("/", 1)[0]
     signals = []
     for pull, merged in _merged_since(view):
-        if not own_branch(pull, view.repo, AGENT_BRANCH_PREFIX):
+        if not own_branch(pull, view.repo, AGENT_NAMESPACE):
             continue
-        by_task = IMPLEMENTER_FILES if own_branch(pull, view.repo, ISSUE_BRANCH_PREFIX) else ()
+        by_task = IMPLEMENTER_FILES if own_branch(pull, view.repo, AGENT_BRANCH_PREFIX) else ()
         path = f"/repos/{view.repo}/pulls/{pull_number(pull)}/commits"
         for entry in paginate(client, path):
             if not _maintainer_commit(entry, maintainer):

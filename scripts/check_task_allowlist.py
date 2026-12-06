@@ -32,9 +32,8 @@ from collections.abc import Iterable
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+from factory_handoff import TASK_BRANCH_PREFIXES
 from task_paths import TaskPathsError, is_never_editable, protected_skills, vendored_paths
-
-TASK_PREFIXES = ("agent/retro-", "agent/consolidation-")
 
 USAGE = """usage: check_task_allowlist.py --branch REF --base REV --editable FILE [--root DIR]
 
@@ -78,7 +77,7 @@ def allowlist_violations(
     protected_skills: frozenset[str],
 ) -> list[str] | None:
     """The changed paths a task branch may not touch; None for a branch this check skips."""
-    if not branch.startswith(TASK_PREFIXES):
+    if not branch.startswith(TASK_BRANCH_PREFIXES):
         return None
     editable = tuple(editable)
     return [
@@ -123,7 +122,7 @@ def read_editable(file: Path) -> list[str]:
 
 def check(root: Path, branch: str, base: str, editable_file: Path) -> int:
     """Run the check; write the outcome and return the exit code."""
-    if not branch.startswith(TASK_PREFIXES):
+    if not branch.startswith(TASK_BRANCH_PREFIXES):
         sys.stdout.write(f"{branch} is no Retro or Consolidation branch: not checked\n")
         return 0
     try:

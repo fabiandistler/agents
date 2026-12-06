@@ -38,6 +38,7 @@ from factory_handoff import (
     IMPLEMENTER_WORKFLOW,
     REVIEW_STICKY,
     REWORK_ROUND,
+    TASK_BRANCH_PREFIXES,
     implementer_run_name,
     read_markers,
 )
@@ -69,10 +70,6 @@ from retro_counter import (
     read_floor,
 )
 
-RETRO_BRANCH_PREFIX = "agent/retro-"
-# Retro and Consolidation never have pull requests open at the same time, so
-# they never edit the same file against each other (spec #1201).
-CONSOLIDATION_BRANCH_PREFIX = "agent/consolidation-"
 RETRO_DONE_LABEL = ("5319e7", "The Retro task has looked at this merged agent pull request")
 NON_PASS_VERDICTS = frozenset(
     f"{VERDICT_PREFIX}{verdict}" for verdict in ("concerns", "block", "unavailable")
@@ -233,9 +230,7 @@ def run_gate(client: GateClient, repo: str, every: int) -> Selection:
             f"{len(pending)} merged agent pull request(s) since the last retro, fewer than {every}"
         )
         return Selection(None, None, reason, len(pending), every, floor_text)
-    open_prefix = open_pull_with_prefix(
-        client, repo, (RETRO_BRANCH_PREFIX, CONSOLIDATION_BRANCH_PREFIX)
-    )
+    open_prefix = open_pull_with_prefix(client, repo, TASK_BRANCH_PREFIXES)
     if open_prefix is not None:
         reason = f"an {open_prefix}* pull request is still open"
         return Selection(None, None, reason, len(pending), every, floor_text)

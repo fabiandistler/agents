@@ -60,7 +60,7 @@ from consolidation_signals import (
     pull_number,
     timestamp,
 )
-from factory_handoff import workflow_path
+from factory_handoff import CONSOLIDATION_BRANCH_PREFIX, TASK_BRANCH_PREFIXES, workflow_path
 from pr_actions import Operation
 from pr_apply import send_operation
 from pr_cli import repo_argument
@@ -73,12 +73,7 @@ from pr_github_client import (
     paginate,
 )
 from retro_counter import FloorError, json_object, read_floor
-from retro_gate import (
-    CONSOLIDATION_BRANCH_PREFIX,
-    RETRO_BRANCH_PREFIX,
-    GateClient,
-    open_pull_with_prefix,
-)
+from retro_gate import GateClient, open_pull_with_prefix
 from task_paths import TaskPathsError
 
 CONSOLIDATION_WORKFLOW = "consolidation.yml"
@@ -296,9 +291,7 @@ def run_gate(
     )
     if successful_runs_since(client, repo, monday):
         return replace(skip, reason="a Consolidation run already succeeded this ISO week")
-    open_prefix = open_pull_with_prefix(
-        client, repo, (RETRO_BRANCH_PREFIX, CONSOLIDATION_BRANCH_PREFIX)
-    )
+    open_prefix = open_pull_with_prefix(client, repo, TASK_BRANCH_PREFIXES)
     if open_prefix is not None:
         return replace(skip, reason=f"an {open_prefix}* pull request is still open")
 
