@@ -5,10 +5,11 @@
 Accepted (2026-10-28) by the maintainer on #621, for the gated cases below
 only. Amended 2026-11-07 with decisions A–D, 2026-11-11 with the five
 required checks of decision A (#764), and 2026-11-15 with the low set and
-the write order of `auto-merge:bot` (#765). Implemented in #635 and in force
-from merge, but inert until the maintainer sets `PR_AUTO_MERGE=true` at the
-end of the [rollout](../agents/pr-review-runbook.md#rollout). The interactive
-merge guard is unchanged. Partly superseded (2026-12-05) by
+the write order of `auto-merge:bot` (#765). Noted 2026-12-06 that
+`allowlist / allowlist` is the sixth required check. Implemented in #635 and
+in force from merge, but inert until the maintainer sets `PR_AUTO_MERGE=true`
+at the end of the [rollout](../agents/pr-review-runbook.md#rollout). The
+interactive merge guard is unchanged. Partly superseded (2026-12-05) by
 [ADR-0025](0025-small-skill-edits-low-risk.md): the low set also holds small
 edits to the Markdown of an unprotected skill. Partly superseded (2026-12-06)
 by [ADR-0032](0032-reach-concerns-human-release.md): on a reach path, a

@@ -9,8 +9,9 @@ allow-list must hold. Standard library only.
     factory_repo_setup.py missing-patterns   # stdin: selected-actions JSON
     factory_repo_setup.py allowlist-body     # stdin: selected-actions JSON
 
-``missing-patterns`` prints the factory patterns the list lacks, one per line;
-``allowlist-body`` prints the JSON for
+``labels`` follows a name with its colour and description, tab-separated,
+where the factory defines them. ``missing-patterns`` prints the factory
+patterns the list lacks, one per line; ``allowlist-body`` prints the JSON for
 ``PUT repos/{owner}/{repo}/actions/permissions/selected-actions`` that adds
 them. That PUT sets the list as a whole, so the body carries the current
 patterns and flags too. Exit 0 ok, 2 usage error.
@@ -24,7 +25,7 @@ from typing import TextIO
 
 from factory_handoff import STATE_LABELS
 from issue_triage_policy import CATEGORIES
-from pr_labels import RERUN
+from pr_labels import DO_NOT_MERGE, HUMAN_RELEASED, LABELS, PERSON_LABELS, RERUN
 
 # The factory's reusable workflows and the actions they run
 # (docs/agents/factory-onboarding.md, "Manual steps"; pr-review-runbook.md,
@@ -38,12 +39,24 @@ FACTORY_PATTERNS = (
     "anthropics/claude-code-action@*",
 )
 
+# The pull request labels a person adds. A review run never creates them, and
+# GitHub offers only existing labels to pick, so a target gets them at
+# onboarding, with the colour and description agents uses (ADR-0027, ADR-0032).
+PULL_REQUEST_LABELS = (DO_NOT_MERGE, HUMAN_RELEASED, RERUN)
+_LABEL_FIELDS = {**LABELS, **PERSON_LABELS}
+
 USAGE = "usage: factory_repo_setup.py {labels|missing-patterns|allowlist-body}\n"
 
 
 def required_labels() -> tuple[str, ...]:
-    """The triage's state labels, the issue categories, then `review:rerun` (ADR-0027)."""
-    return STATE_LABELS + CATEGORIES + (RERUN,)
+    """The triage's state labels, the issue categories, then the pull request labels."""
+    return STATE_LABELS + CATEGORIES + PULL_REQUEST_LABELS
+
+
+def label_spec(name: str) -> str:
+    """A `labels` line: the name, then its colour and description if it has them."""
+    fields = _LABEL_FIELDS.get(name)
+    return "\t".join((name, *fields)) if fields else name
 
 
 def missing_patterns(selected: dict) -> list[str]:
@@ -65,7 +78,7 @@ def allowlist_body(selected: dict) -> dict:
 def main(argv: list[str] | None = None, stdin: TextIO | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if args == ["labels"]:
-        print("\n".join(required_labels()))
+        print("\n".join(label_spec(name) for name in required_labels()))
         return 0
     if args in (["missing-patterns"], ["allowlist-body"]):
         selected = json.load(stdin or sys.stdin)

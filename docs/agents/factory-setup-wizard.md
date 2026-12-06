@@ -9,8 +9,10 @@ the maintainer's own `gh` login, in six stages:
 
 1. Preconditions: `gh auth status`, the repository is reachable, and what its
    visibility means (a private repository on GitHub Free gets no ruleset).
-2. Labels: the five state labels, `bug`, `enhancement` and `review:rerun`,
-   created if missing; an existing label keeps its colour and description.
+2. Labels: the five state labels, `bug`, `enhancement`, and the pull request
+   labels `do-not-merge`, `human:released` and `review:rerun` with the colour
+   and description agents uses, created if missing; an existing label keeps
+   its colour and description.
 3. Secret: `CLAUDE_CODE_OAUTH_TOKEN` from hidden entry or `--token-file`,
    created with `claude setup-token`. The value is never printed or logged; an
    existing secret is replaced only after a confirmation. The token must be

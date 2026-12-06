@@ -390,13 +390,19 @@ The fallback for the [setup wizard](#setup-wizard), and the order it follows.
    `anthropics/claude-code-action`) must be on the caller's list too is
    unverified: that page does not say. Allow them as well, or record the
    first run's result.
-4. Create the five state labels and `review:rerun` if missing
+4. Create the five state labels and the pull request labels
+   `do-not-merge`, `human:released` and `review:rerun` if missing
    (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`,
    `wontfix`; their meaning: [triage labels](triage-labels.md)), one call
-   per label:
+   per label. A review run never creates the pull request labels, and the
+   review gate needs `human:released` in every target. Give them the colour
+   and description that `python3 scripts/factory_repo_setup.py labels`
+   prints after the name:
 
    ```bash
    gh api repos/OWNER/NAME/labels -f name=needs-triage
+   gh api repos/OWNER/NAME/labels -f name=do-not-merge -f color=000000 \
+     -f description='Hard stop: never merge this pull request'
    ```
 
 5. Public repositories only: a ruleset requiring the repository's checks,

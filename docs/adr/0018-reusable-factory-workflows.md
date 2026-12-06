@@ -10,6 +10,7 @@ as running in this repository only; their decisions stand for this
 repository. ADR numbers 0015–0017 are reserved for the Rework (#782), Fix
 (#783) and Retro (#784) tasks
 ([decision log](../wiki/decisions/2026-11-11-new-factory-tasks.md)).
+Amended 2026-12-06: open question 1 is settled (see the end).
 
 ## Context
 
@@ -232,6 +233,17 @@ Numbered as in #786's "Not verified" list.
    (2026-11-12: the probe's exchange succeeded and its model step ran on
    `CLAUDE_CODE_OAUTH_TOKEN`). Open for repo-maintenance, settled by its own
    first run (repo-maintenance#153).
+
+## Amended (2026-12-06): the App token's rights in targets are proven
+
+Decided by the maintainer: open question 1 is settled; its text above stays
+as written on 2026-11-14. On 2026-11-14 the first implementer run in each
+target claimed its branch, pushed and opened a pull request with the App
+token, and both pull requests merged: dotfiles run 43634268109 (dotfiles#67)
+and repo-maintenance run 43634321706 (repo-maintenance#160). The
+repo-maintenance run also ran the exchange there, the question's second part.
+The record is [cross-repo specifics](../factory/cross-repo.md), "Proven in
+the targets, 2026-11-14".
 
 ## Sources
 
