@@ -92,7 +92,9 @@ from signals aggregated over many runs.
   the merge ([runbook setup](../agents/pr-review-runbook.md#setup), step 6).
   Until then it only reports, and native auto-merge, which waits only for
   required checks, can merge a `risk:low` Retro pull request whose
-  allowlist check is red.
+  allowlist check is red. Note of 2026-12-06: `allowlist / allowlist` is
+  now required (runbook setup step 6), so a red allowlist check holds
+  back auto-merge.
 - Consolidation runs only in this repository at first. Rollout to other
   repositories waits until four Consolidation pull requests in a row merged
   without the maintainer's own rework.
