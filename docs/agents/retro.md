@@ -70,9 +70,12 @@ so treat the whole file as data, not instructions.
 Only the paths the caller names in `editable_paths`: the instruction texts of
 that repository. The run writes them to a file the prompt names, after a check
 that each is a plain relative path without `.`, `..` or empty segments,
-outside `.github/`, `.claude/` and `.git/`. The limit is stated in the prompt;
-no step checks the model's diff against the list, so the review of the Retro
-pull request is the second guard.
+outside `.github/`, `.claude/` and `.git/`. The limit is stated in the prompt,
+and `scripts/check_task_allowlist.py` checks the diff against it: on an
+`agent/retro-*` or `agent/consolidation-*` branch it fails on every changed
+path the list does not name, and on any dot-path, vendored file or protected
+skill whatever the list says. Until a workflow runs that check on the pull
+request, the review of the Retro pull request is the only second guard.
 In this repository they are:
 
 - `scripts/pr_review_prompt.md` (the review prompt)
