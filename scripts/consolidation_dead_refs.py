@@ -133,11 +133,12 @@ def git_history(root: Path) -> Callable[[str], bool] | None:
     The workflow checks out the full history, so a path another repository's
     text or a made-up example names (it never existed here) is not dead. A
     shallow clone would drop every real dead reference too, so it counts as
-    no history.
+    no history, as does a repository without a commit.
     """
     if (
         not (root / ".git").exists()
         or _git(root, "rev-parse", "--is-shallow-repository") != "false"
+        or _git(root, "rev-parse", "--verify", "--quiet", "HEAD") is None
     ):
         return None
 

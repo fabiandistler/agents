@@ -278,6 +278,23 @@ def test_cli_fetch_failure_exits_four(monkeypatch, tmp_path, assert_exit_cause):
     assert client.posts == []
 
 
+def test_cli_outside_a_git_checkout_exits_six(monkeypatch, tmp_path, assert_exit_cause):
+    """Without git's vendored marks no candidate is safe to consider."""
+    root = tmp_path / "plain"
+    root.mkdir()
+    (root / "AGENTS.md").write_text("Run `scripts/gone.sh`.\n", encoding="utf-8")
+    entries = tmp_path / "candidates.txt"
+    entries.write_text("AGENTS.md\n", encoding="utf-8")
+    monkeypatch.setenv("GITHUB_TOKEN", "test-token")
+    client = FakeRepo().client()
+    monkeypatch.setattr(consolidation_gate, "GitHubClient", lambda token: client)
+    args = ["select", "--repo", REPO, "--root", str(root), "--candidates", str(entries)]
+    code = consolidation_gate.main(args, today=TODAY)
+    _, stderr = assert_exit_cause(code, consolidation_gate.EXIT_NO_ATTRIBUTES)
+    assert "git check-attr failed" in stderr
+    assert client.posts == []
+
+
 def test_cli_without_a_token_exits_three(monkeypatch, tmp_path, assert_exit_cause):
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     args = ["select", "--repo", REPO, "--root", str(tmp_path), "--candidates", "x"]
@@ -312,6 +329,36 @@ def test_protected_skills_vendored_and_dot_directories_are_never_candidates(tmp_
     selection = gate(FakeRepo().client(), root, candidates=entries)
     assert selection.selected == "skills/open/references/notes.md"
     assert "1 file(s)" in selection.reason
+
+
+def test_candidates_follow_the_allowlist_checks_never_editable_rule(tmp_path):
+    """One rule for the gate and check_task_allowlist.py: git's vendored marks, any dot-path."""
+    dead = "Read [the old notes](gone.md).\n"
+    root = write_tree(
+        tmp_path,
+        {
+            # Git matches a pattern without a slash at any depth; fnmatch does not.
+            ".gitattributes": "upstream.md linguist-vendored\n",
+            ".github/protected-skills.txt": "guarded\n",
+            "docs/agents/upstream.md": dead,
+            "docs/agents/.drafts/notes.md": dead,
+            "docs/agents/kept.md": dead,
+        },
+    )
+    selection = gate(FakeRepo().client(), root, candidates=["docs/agents/"])
+    assert selection.selected == "docs/agents/kept.md"
+    assert selection.instruction_files == 1
+
+
+@pytest.mark.parametrize("listed", [None, "", "not a skill name!\n"])
+def test_an_unreadable_protected_list_protects_every_skill(tmp_path, listed):
+    files = {"skills/open/SKILL.md": "Read [the old notes](gone.md).\n"}
+    if listed is not None:
+        files[".github/protected-skills.txt"] = listed
+    root = write_tree(tmp_path, files)
+    selection = gate(FakeRepo().client(), root, candidates=["skills/"])
+    assert selection.selected is None
+    assert selection.instruction_files == 0
 
 
 # --- Signals and context -----------------------------------------------------

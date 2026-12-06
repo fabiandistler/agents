@@ -79,6 +79,7 @@ from retro_gate import (
     GateClient,
     open_pull_with_prefix,
 )
+from task_paths import TaskPathsError
 
 CONSOLIDATION_WORKFLOW = "consolidation.yml"
 CONSOLIDATION_DONE = "consolidation:done"
@@ -93,6 +94,7 @@ EXIT_USAGE = 2
 EXIT_MISSING_TOKEN = 3
 EXIT_FETCH_FAILED = 4
 EXIT_NO_FLOOR = 5
+EXIT_NO_ATTRIBUTES = 6
 
 HELP_EPILOG = """\
 select prints one JSON object: {"selected", "reason", "dead_references",
@@ -103,13 +105,14 @@ every run. Reads GITHUB_TOKEN (pull-requests and issues write,
 actions and contents read) and the candidate files from --root.
 
 --candidates names a file with one path per line, a trailing / naming every
-Markdown file below that directory. Paths under .github/, .claude/ or .git/,
-vendored paths (linguist-vendored in .gitattributes) and skills listed in
-.github/protected-skills.txt are never candidates.
+Markdown file below that directory. Dot-paths, vendored paths (git's
+linguist-vendored) and protected skills (all of them when
+.github/protected-skills.txt is unreadable) are never candidates.
 
 exit codes: 0 ok (also when nothing is selected); 2 usage error; 3 no
             GITHUB_TOKEN; 4 a GitHub request failed; 5 the floor commit of
-            .github/workflows/consolidation.yml cannot be read.
+            .github/workflows/consolidation.yml cannot be read; 6 git cannot
+            read the vendored marks of --root (not a git checkout).
 
 examples:
   consolidation_gate.py select --repo fabiandistler/agents --root . \\
@@ -447,6 +450,9 @@ def main(argv: list[str] | None = None, today: date | None = None) -> int:
     except FloorError as error:
         print(f"consolidation_gate.py: {error}", file=sys.stderr)
         return EXIT_NO_FLOOR
+    except TaskPathsError as error:
+        print(f"consolidation_gate.py: {error}", file=sys.stderr)
+        return EXIT_NO_ATTRIBUTES
     except (MissingTokenError, FetchError) as error:
         print(f"consolidation_gate.py: {error}", file=sys.stderr)
         return EXIT_FETCH_FAILED

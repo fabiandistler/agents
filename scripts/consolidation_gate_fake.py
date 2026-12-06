@@ -7,6 +7,7 @@ by exact path, POSTs recorded in order, `events` holding both.
 from __future__ import annotations
 
 import hashlib
+import subprocess
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
@@ -14,7 +15,6 @@ from pathlib import Path
 from pr_github_client import Response
 from pr_github_fake import json_response
 from retro_gate_fake import FLOOR, REPO, Branch, RoutedClient, after, api_pull, comment, iso
-
 
 __all__ = [
     "FLOOR",
@@ -50,7 +50,14 @@ def commit(message: str, login: str | None = "fabiandistler", parents: int = 1) 
 
 
 def write_tree(root: Path, files: dict[str, str]) -> Path:
-    """Write ``files`` (path to text) below ``root`` and return it."""
+    """Write ``files`` (path to text) below ``root``, a git repository without commits.
+
+    Git reads the vendored marks (`git check-attr`); without a commit the
+    checkout has no history, so every missing path a text names is dead.
+    """
+    root.mkdir(parents=True, exist_ok=True)
+    if not (root / ".git").exists():
+        subprocess.run(["git", "init", "--quiet", str(root)], check=True)  # noqa: S603, S607
     for name, text in files.items():
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)

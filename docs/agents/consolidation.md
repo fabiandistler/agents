@@ -28,9 +28,12 @@ auto-merges: the maintainer merges it by hand (spec #1201).
   `agent/retro-*` or `agent/consolidation-*` branch is open. Retro's gate
   ends on the same open pull requests, so the two tasks never edit one file
   against each other.
-- **Candidates:** the caller's editable paths, less paths under `.github/`,
-  `.claude/` and `.git/`, vendored paths and skills listed in
-  `.github/protected-skills.txt`.
+- **Candidates:** the caller's editable paths, less the paths no task may
+  edit (`scripts/task_paths.py`, the same rule as the allowlist check):
+  dot-paths, paths git marks `linguist-vendored`, and skills listed in
+  `.github/protected-skills.txt` (every skill when the list is missing or
+  unreadable). Without git's marks (`--root` is no git checkout) the gate
+  fails (exit 6).
 - **Dead references:** a path, script or command's script, or label named in
   a candidate's text that no longer exists. The check is deterministic and
   narrow (`scripts/consolidation_dead_refs.py`): it skips fenced code blocks,

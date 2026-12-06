@@ -14,13 +14,9 @@ passes unchecked.
 A changed path passes when the list names it: the exact path, a directory
 entry with a trailing ``/`` (every file below it), or an entry with ``*``
 matched by fnmatch, where ``*`` also crosses ``/`` (``skills/*.md`` is every
-skill's Markdown). Whatever the list says, a path never passes when:
-
-- one of its components starts with ``.`` (``.github/``, ``.claude/``,
-  ``.git/``, ``.gitattributes``, ``..``);
-- ``.gitattributes`` marks it ``linguist-vendored``;
-- it lies below ``skills/<name>/`` for a name in ``.github/protected-skills.txt``
-  (an unreadable list protects every skill, as the PR risk policy does).
+skill's Markdown). Whatever the list says, a path never passes when
+``task_paths.py`` calls it never editable: a dot-path, a vendored file or a
+protected skill (an unreadable protected list protects every skill).
 
 Changed paths come from ``git diff --no-renames BASE...HEAD``, so a rename
 counts as its old and its new path. The vendored marks and the protected list
@@ -36,8 +32,7 @@ from collections.abc import Iterable
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from pr_context import PROTECTED_SKILLS_PATH
-from pr_risk_skills import parse_protected_skills
+from task_paths import TaskPathsError, is_never_editable, protected_skills, vendored_paths
 
 TASK_PREFIXES = ("agent/retro-", "agent/consolidation-")
 
@@ -74,15 +69,6 @@ def _allowed(path: str, editable: Iterable[str]) -> bool:
     )
 
 
-def _never_editable(path: str, vendored: frozenset[str], protected_skills: frozenset[str]) -> bool:
-    parts = path.split("/")
-    if any(part.startswith(".") for part in parts):
-        return True
-    if path in vendored:
-        return True
-    return len(parts) > 2 and parts[0] == "skills" and parts[1] in protected_skills
-
-
 def allowlist_violations(
     branch: str,
     changed: Iterable[str],
@@ -98,7 +84,7 @@ def allowlist_violations(
     return [
         path
         for path in changed
-        if _never_editable(path, vendored, protected_skills) or not _allowed(path, editable)
+        if is_never_editable(path, vendored, protected_skills) or not _allowed(path, editable)
     ]
 
 
@@ -106,11 +92,10 @@ class CheckError(Exception):
     """git or an input file failed; the message names the cause."""
 
 
-def _git(root: Path, *args: str, stdin: str | None = None) -> str:
+def _git(root: Path, *args: str) -> str:
     try:
         done = subprocess.run(  # noqa: S603 -- fixed argv from this module, no shell.
             ["git", "-C", str(root), *args],  # noqa: S607 -- Git resolves from PATH.
-            input=stdin,
             capture_output=True,
             text=True,
             check=False,
@@ -126,35 +111,6 @@ def changed_paths(root: Path, base: str) -> list[str]:
     """Every path the diff from the merge base to HEAD adds, changes or removes."""
     out = _git(root, "diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD", "--")
     return [path for path in out.split("\0") if path]
-
-
-def vendored_paths(root: Path, paths: list[str]) -> frozenset[str]:
-    """The paths .gitattributes marks linguist-vendored."""
-    if not paths:
-        return frozenset()
-    fields = _git(
-        root, "check-attr", "-z", "--stdin", "linguist-vendored", stdin="\0".join(paths) + "\0"
-    )
-    fields = fields.split("\0")
-    return frozenset(
-        fields[i]
-        for i in range(0, len(fields) - 2, 3)
-        if fields[i + 2] not in ("unspecified", "unset", "false")
-    )
-
-
-def protected_skills(root: Path, paths: list[str]) -> frozenset[str]:
-    """The protected skill names; every changed skill when the list is unreadable."""
-    try:
-        text = (root / PROTECTED_SKILLS_PATH).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        text = None
-    names = parse_protected_skills(text)
-    if names is not None:
-        return names
-    return frozenset(
-        p.split("/")[1] for p in paths if p.startswith("skills/") and p.count("/") >= 2
-    )
 
 
 def read_editable(file: Path) -> list[str]:
@@ -182,7 +138,7 @@ def check(root: Path, branch: str, base: str, editable_file: Path) -> int:
             vendored=vendored_paths(root, changed),
             protected_skills=protected_skills(root, changed),
         )
-    except CheckError as exc:
+    except (CheckError, TaskPathsError) as exc:
         sys.stderr.write(f"{exc}\n")
         return 3
     if found:

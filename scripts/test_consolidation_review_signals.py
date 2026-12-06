@@ -201,7 +201,8 @@ def test_other_commits_are_ignored(tmp_path):
 
 
 def test_a_signal_naming_a_skill_counts_for_its_skill_file(tmp_path):
-    root = write_tree(tmp_path, {**CLEAN, "skills/tdd/SKILL.md": "Red, then green.\n"})
+    files = {**CLEAN, "skills/tdd/SKILL.md": "Red, then green.\n"}
+    root = write_tree(tmp_path, {**files, ".github/protected-skills.txt": "tldr\n"})
     finding = "- **concerns**: the tdd skill and the `tdd` skill say it twice."
     client = FakeRepo(closed_pulls=[reviewed_pull(5, 3)], comments={5: [sticky(finding)]}).client()
     checkout = Checkout(root, (*CANDIDATES, "skills/"))
