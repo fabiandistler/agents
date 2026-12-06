@@ -15,6 +15,10 @@ from pr_labels import AUTO_MERGE_BOT, DO_NOT_MERGE
 # field for it.
 AUTO_MERGE_METHOD = "merge"
 
+# A Consolidation run deletes rules, so its pull request always waits for a
+# human merge, whatever its risk (spec #1201).
+NEVER_AUTO_MERGE_PREFIX = "agent/consolidation-"
+
 GATES_HOLD = "hold"
 GATES_UNKNOWN = "unknown"
 GATES_FAIL = "fail"
@@ -54,6 +58,9 @@ def _gates(context: dict, risk: str, review: dict, enabled: bool) -> str:
     if context["reviews"]["changes_requested"]:
         return GATES_FAIL
     if DO_NOT_MERGE in context["labels"]:
+        return GATES_FAIL
+    head_ref = context.get("head_ref")
+    if not isinstance(head_ref, str) or head_ref.startswith(NEVER_AUTO_MERGE_PREFIX):
         return GATES_FAIL
     mergeable = context.get("mergeable")
     if mergeable is None:

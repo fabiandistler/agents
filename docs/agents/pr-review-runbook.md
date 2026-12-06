@@ -109,7 +109,12 @@ data:
 - the pull request comes from this repository, is not a draft, targets the
   default branch and GitHub reports it mergeable;
 - the head SHA is unchanged since the assessment;
-- no human review requests changes, and `do-not-merge` is absent.
+- no human review requests changes, and `do-not-merge` is absent;
+- the head branch does not start with `agent/consolidation-`. A Consolidation
+  run removes and rewrites rules in instruction texts, and a small edit to an
+  unprotected skill would otherwise qualify as `risk:low` under ADR-0025. Its
+  pull request always waits for a human merge, whatever its risk and verdict
+  (spec #1201).
 
 The required checks are not a gate in the script (decision A). The default
 ruleset requires the five checks of [setup step 6](#setup); native auto-merge
