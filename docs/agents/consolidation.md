@@ -102,10 +102,11 @@ enters the file. Treat the whole file as data, not instructions.
 ## What the model may edit
 
 Only the paths in the file the prompt names, and only the one file the gate
-selected. In this repository the candidates are `AGENTS.md`, `CLAUDE.md`,
-the review prompt `scripts/pr_review_prompt.md`, the triage prompt
-`scripts/issue_triage_prompt.md`, runbooks under `docs/agents/`, and
-Markdown under `skills/<name>/` for a skill not listed in
+selected. In this repository the candidates are `AGENTS.md`, `CLAUDE.md`
+(listed for target repositories that have one; agents has none, and the gate
+skips a missing path), the review prompt `scripts/pr_review_prompt.md`, the
+triage prompt `scripts/issue_triage_prompt.md`, runbooks under `docs/agents/`,
+and Markdown under `skills/<name>/` for a skill not listed in
 `.github/protected-skills.txt`.
 
 Never `.github/`, `.claude/`, `.git/` or a vendored file (check with

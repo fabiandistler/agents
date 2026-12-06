@@ -52,7 +52,9 @@ jobs:
       check_command: scripts/check_all.sh
       # Keep in step with task-allowlist.yml's consolidation_editable_paths.
       # A trailing / names every Markdown file below it; protected skills and
-      # vendored paths are never candidates.
+      # vendored paths are never candidates. CLAUDE.md is for a target
+      # repository that copies this caller and has one; agents has none, and
+      # the gate skips a missing path.
       editable_paths: |
         AGENTS.md
         CLAUDE.md

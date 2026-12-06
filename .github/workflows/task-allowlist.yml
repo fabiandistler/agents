@@ -28,7 +28,7 @@ jobs:
         AGENTS.md
       # consolidation.yml's editable_paths, its `skills/` (every Markdown file
       # below) written as `skills/*.md`; the check refuses protected skills on
-      # its own.
+      # its own. CLAUDE.md, as there, is for a target repository that has one.
       consolidation_editable_paths: |
         AGENTS.md
         CLAUDE.md
