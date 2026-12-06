@@ -7,6 +7,9 @@ Accepted (2026-12-05) by the maintainer. Partly supersedes
 opened by `claude[bot]`, becomes every same-repository `agent/` branch. Its
 round cap, markers, capacity check and hand-off stand.
 
+Superseded in part (2026-12-06) by [ADR-0031](0031-rework-queue.md): a
+capacity stop queues the review, and no manual run is needed to retry it.
+
 ## Context
 
 Pull requests that other agents open, such as a chief of staff's chat-session
@@ -56,7 +59,8 @@ The implementer's `branch_prefix`: a prefix under `agent/` other than
   after a Rework push, and it must not force-push. Such an agent leaves the
   findings to Rework.
 - More pull requests share one working rework run, so more reviews stop at
-  capacity; a manual run retries.
+  capacity; a manual run retries (superseded by ADR-0031: the review is
+  queued).
 - CodeQL flags the model job's checkout of the gate's branch, which it checks
   again first (`untrusted-checkout`). Only writers push same-repository
   branches, and their `pull_request` runs hold the secrets already: the risk

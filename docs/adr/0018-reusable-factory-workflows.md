@@ -56,7 +56,7 @@ callers:
 | PR review | `factory-pr-review.yml` | `pull_request_target`, `workflow_dispatch` | `contents: write`, `pull-requests: write`, `issues: write` |
 | issue triage | `factory-issue-triage.yml` | `issues: opened, labeled`, `issue_comment`, `workflow_dispatch` | `contents: read`, `issues: write` |
 | triage label | `factory-triage-label.yml` | `issues: opened` | `issues: write` |
-| Rework | `factory-rework.yml` | `workflow_run` on `pr-review`, `workflow_dispatch` | `contents: read`, `actions: read`, `pull-requests: write`, `issues: write`, `id-token: write` |
+| Rework | `factory-rework.yml` | `workflow_run` on `pr-review`, `workflow_dispatch` | `contents: read`, `actions: write`, `pull-requests: write`, `issues: write`, `id-token: write` |
 | Fix | `factory-fix-task.yml` | `workflow_run` on the repository's callers, `workflow_dispatch` | `issues: write`, `actions: read`, `checks: read` |
 | Retro | `factory-retro.yml` | `schedule`, `workflow_dispatch` | `contents: read`, `actions: read`, `pull-requests: write`, `issues: write`, `id-token: write` |
 | Consolidation | `factory-consolidation.yml` | `workflow_dispatch`; `schedule` once the first run looks right | `contents: read`, `actions: read`, `pull-requests: write`, `issues: write`, `id-token: write` |
@@ -77,6 +77,10 @@ Amended 2026-12-06 ([ADR-0030](0030-consolidation-task.md), spec #1201): the
 Consolidation and task allowlist rows were added. Both run only in this
 repository for now, called with `./`. The allowlist check holds no secret and
 runs on every pull request.
+
+Amended 2026-12-06 ([ADR-0031](0031-rework-queue.md)): the Rework calling job
+grants `actions: write`, not `read`, because its `next` job dispatches the
+caller for a queued review. A caller that still grants `read` fails to start.
 
 - **Callers** pin the reusable workflow to a full commit SHA and pass
   `CLAUDE_CODE_OAUTH_TOKEN` by name under `secrets:`, not with
