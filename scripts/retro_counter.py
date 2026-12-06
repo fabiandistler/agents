@@ -49,7 +49,8 @@ def json_object(value: object) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def _timestamp(value: object, what: str) -> datetime:
+def timestamp(value: object, what: str) -> datetime:
+    """An ISO 8601 time from the GitHub API; FetchError names ``what`` when absent or malformed."""
     if not isinstance(value, str):
         raise FetchError(f"GitHub API returned no {what}")
     try:
@@ -86,7 +87,7 @@ def merged_agent_pull(pull: dict, repo: str) -> MergedPull | None:
     return MergedPull(
         number,
         issue,
-        _timestamp(pull["merged_at"], "merge time"),
+        timestamp(pull["merged_at"], "merge time"),
         names,
     )
 
@@ -109,27 +110,30 @@ def pending_pulls(
     return [pull for pull in eligible if pull.merged_at > since]
 
 
-def read_floor(client: ReadClient, repo: str) -> datetime:
-    """The committer time of the oldest default-branch commit touching the Retro workflow."""
+def read_floor(client: ReadClient, repo: str, workflow: str = RETRO_WORKFLOW) -> datetime:
+    """The committer time of the oldest default-branch commit touching ``workflow``.
+
+    The Retro workflow by default; the Consolidation gate passes its own caller.
+    """
     try:
         repository = get_json(client, f"/repos/{repo}")
         branch = repository.get("default_branch") if isinstance(repository, dict) else None
         if not isinstance(branch, str) or not branch:
             raise FloorError(f"GitHub API returned no default branch for /repos/{repo}")
         commits = paginate(
-            client, f"/repos/{repo}/commits", params={"path": RETRO_WORKFLOW, "sha": branch}
+            client, f"/repos/{repo}/commits", params={"path": workflow, "sha": branch}
         )
     except FetchError as error:
-        raise FloorError(f"cannot list the commits of {RETRO_WORKFLOW}: {error}") from error
+        raise FloorError(f"cannot list the commits of {workflow}: {error}") from error
     if not commits:
-        raise FloorError(f"no commit on the default branch adds {RETRO_WORKFLOW}")
+        raise FloorError(f"no commit on the default branch adds {workflow}")
     commit = commits[-1].get("commit")
     committer = commit.get("committer") if isinstance(commit, dict) else None
     date = committer.get("date") if isinstance(committer, dict) else None
     try:
-        return _timestamp(date, "commit time")
+        return timestamp(date, "commit time")
     except FetchError as error:
-        raise FloorError(f"the floor commit of {RETRO_WORKFLOW} has no usable time") from error
+        raise FloorError(f"the floor commit of {workflow} has no usable time") from error
 
 
 def merged_pulls(client: ReadClient, repo: str) -> list[MergedPull]:
@@ -147,7 +151,7 @@ def _retro_done_labelled_at(client: ReadClient, repo: str, pull: MergedPull) -> 
     number = pull.number
     path = f"/repos/{repo}/issues/{number}/events"
     times = [
-        _timestamp(event.get("created_at"), "label event time")
+        timestamp(event.get("created_at"), "label event time")
         for event in paginate(client, path)
         if event.get("event") == "labeled"
         and json_object(event.get("label")).get("name") == RETRO_DONE

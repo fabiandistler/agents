@@ -246,6 +246,9 @@ _CONTEXT = _Object(
             "a string or null", lambda value: value is None or _is_string(value)
         ),
         "linked_issues": _ListOf(_LINKED_ISSUE_ENTRY),
+        # Whether the maintainer's own label event added the `human:released`
+        # the pull request carries (pr_release.py, issue #1199).
+        "human_released": _BOOLEAN,
     },
     optional=frozenset({"linked_issues"}),
 )
@@ -283,6 +286,7 @@ def build_context(
     comments: list[dict],
     reviews: dict,
     protected_skills_file: str | None,
+    human_released: bool,
     linked_issues: list[dict] | None = None,
 ) -> dict:
     """The PR context for these values; ``linked_issues`` is left out when ``None``.
@@ -318,6 +322,7 @@ def build_context(
         "comments": comments,
         "reviews": reviews,
         "protected_skills_file": protected_skills_file,
+        "human_released": human_released,
     }
     if linked_issues is not None:
         context["linked_issues"] = linked_issues

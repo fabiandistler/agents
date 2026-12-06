@@ -48,6 +48,9 @@ and if it does, `github.actor` would file it twice. If it does not, that
 attempt is filed by a manual run. The job's dispatch runs in the group
 `fix-task-dispatch`, as the `follow-up` job's does (see Consequences).
 
+Amended 2026-12-06: the Fix task also watches `consolidation` (ADR-0030),
+the weekly Consolidation task; `WATCHED_WORKFLOWS` names it too.
+
 Amended 2026-12-05: a `pr-review` run red only because the provider was at
 its limit files nothing. With `fail_on_unavailable: true`, `publish` exits 8
 after it has published `review:unavailable`, so every usage-limit window
@@ -83,7 +86,8 @@ names its own caller workflows in its `workflow_run` list.
 
 **Trigger.** `workflow_run`, type `completed`, for `implementer`,
 `skill-audit`, `issue-triage`, `pr-review`, `rework`, `retro`,
-`implementer-queue` and `review-retry` (ADR-0029), and `workflow_dispatch` with a run id, which plans only unless `dry_run` is false.
+`implementer-queue`, `review-retry` (ADR-0029) and `consolidation` (ADR-0030,
+amended 2026-12-06), and `workflow_dispatch` with a run id, which plans only unless `dry_run` is false.
 It acts on conclusion `failure` or `timed_out` only. Excluded: `cancelled` (a
 person or a newer run stopped it, nothing broke), `ci.yml` (a red check on a
 pull request is the author's to fix, and it reports itself there), and the Fix

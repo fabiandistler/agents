@@ -31,7 +31,13 @@ is watching. So check each layer before you push:
    read the `run-name`; a renamed job or step files a new Fix issue. The
    handoff protocol module (`factory_handoff.py`) is the one place to change a
    run name, marker, agent branch name, caller workflow file name or issue
-   state label; every task imports it from there.
+   state label; every task imports it from there. The allowlist check's
+   flags are names too: in agents, `factory-task-allowlist.yml` passes its
+   own flags to the base commit's `check_task_allowlist.py`. Other branches
+   pass before any flag but `--branch` is read, but an `agent/retro-*` or
+   `agent/consolidation-*` branch fails on a flag its base does not know. So
+   changing such a flag takes two steps: first the script accepts the old
+   and the new form, then the workflow switches.
 6. **A new task** gets `permissions: {}`, the narrowest job scopes, a
    structure test, and its workflow name in `fix-task.yml` plus its path in
    `factory_failure_policy.WATCHED_WORKFLOWS`. A model step that

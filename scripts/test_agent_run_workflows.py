@@ -7,7 +7,8 @@ safe and what keeps it working: an empty top-level permission set, the job's
 narrow scopes and timeout, a SHA-pinned action, no `github_token` override (its
 pushes would start no checks), prompts that interpolate no event text, and a
 report step that fails the job on a failed run. The foreground rule is pinned
-here for every model prompt, factory-rework.yml's and factory-retro.yml's included.
+here for every model prompt, factory-rework.yml's, factory-retro.yml's and
+factory-consolidation.yml's included.
 """
 
 import json
@@ -21,6 +22,7 @@ import implementer_setup
 import pytest
 from agent_run_workflow_testkit import (
     ACTION,
+    CONSOLIDATION,
     EXPRESSION,
     FACTORY_IMPLEMENTER,
     IMPLEMENTER,
@@ -133,8 +135,9 @@ def test_prompt_keeps_the_hard_limits(path):
         (SKILL_AUDIT, "audit", "`scripts/check_all.sh`"),
         (REWORK, "rework", '`bash "$RUNNER_TEMP/check-command.sh"`'),
         (RETRO, "retro", '`bash "$RUNNER_TEMP/check-command.sh"`'),
+        (CONSOLIDATION, "consolidation", '`bash "$RUNNER_TEMP/check-command.sh"`'),
     ],
-    ids=["factory-implementer", "skill-audit", "rework", "retro"],
+    ids=["factory-implementer", "skill-audit", "rework", "retro", "consolidation"],
 )
 def test_prompt_runs_every_command_in_the_foreground(path, job_name, check_command):
     prompt = model_step(workflow(path)["jobs"][job_name])["with"]["prompt"]

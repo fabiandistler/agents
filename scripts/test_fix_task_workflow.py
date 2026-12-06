@@ -71,6 +71,13 @@ def test_it_watches_the_review_retry_sweep():
     assert sweep in _workflow()[True]["workflow_run"]["workflows"]
 
 
+def test_it_watches_the_consolidation_task():
+    # A Consolidation run that fails or times out must file a Fix issue
+    # (docs/factory/changing-a-task.md).
+    task = _workflow(WORKFLOWS / "consolidation.yml")["name"]
+    assert task in _workflow()[True]["workflow_run"]["workflows"]
+
+
 def test_every_watched_workflow_starts_runs_of_its_own():
     # A called (workflow_call) workflow runs inside its caller's run: its
     # failure is the caller's failed run, under the caller's name and path. So

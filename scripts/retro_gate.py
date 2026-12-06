@@ -7,7 +7,8 @@ script decides whether a run is due and which pull request it looks at; the
 model only ever sees the context file it writes.
 
 - Eligible and pending: `retro_counter.py`. Fewer pending than `--every` ends
-  the run, as does an open pull request from an `agent/retro-*` branch.
+  the run, as does an open pull request from an `agent/retro-*` or an
+  `agent/consolidation-*` branch.
 - Selected: the pending one with the most non-pass review rounds (Rework
   markers by the review bot, plus one for a non-pass verdict label), the newest
   on a tie. `select` labels it `retro:done` before it prints, so the model job
@@ -37,6 +38,7 @@ from factory_handoff import (
     IMPLEMENTER_WORKFLOW,
     REVIEW_STICKY,
     REWORK_ROUND,
+    TASK_BRANCH_PREFIXES,
     implementer_run_name,
     read_markers,
 )
@@ -68,7 +70,6 @@ from retro_counter import (
     read_floor,
 )
 
-RETRO_BRANCH_PREFIX = "agent/retro-"
 RETRO_DONE_LABEL = ("5319e7", "The Retro task has looked at this merged agent pull request")
 NON_PASS_VERDICTS = frozenset(
     f"{VERDICT_PREFIX}{verdict}" for verdict in ("concerns", "block", "unavailable")
@@ -142,12 +143,15 @@ def _body(item: dict) -> str:
     return body if isinstance(body, str) else ""
 
 
-def _open_retro_pull(client: ReadClient, repo: str) -> bool:
+def open_pull_with_prefix(client: ReadClient, repo: str, prefixes: tuple[str, ...]) -> str | None:
+    """The first prefix that an open pull request's head branch starts with, or None."""
     for pull in paginate(client, f"/repos/{repo}/pulls", params={"state": "open"}):
         ref = json_object(pull.get("head")).get("ref")
-        if isinstance(ref, str) and ref.startswith(RETRO_BRANCH_PREFIX):
-            return True
-    return False
+        if isinstance(ref, str):
+            for prefix in prefixes:
+                if ref.startswith(prefix):
+                    return prefix
+    return None
 
 
 def _issue_comments(client: ReadClient, repo: str, number: int) -> list[dict]:
@@ -226,8 +230,9 @@ def run_gate(client: GateClient, repo: str, every: int) -> Selection:
             f"{len(pending)} merged agent pull request(s) since the last retro, fewer than {every}"
         )
         return Selection(None, None, reason, len(pending), every, floor_text)
-    if _open_retro_pull(client, repo):
-        reason = "an agent/retro-* pull request is still open"
+    open_prefix = open_pull_with_prefix(client, repo, TASK_BRANCH_PREFIXES)
+    if open_prefix is not None:
+        reason = f"an {open_prefix}* pull request is still open"
         return Selection(None, None, reason, len(pending), every, floor_text)
     rounds = {
         pull.number: non_pass_rounds(pull, _issue_comments(client, repo, pull.number))
