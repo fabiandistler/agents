@@ -25,6 +25,7 @@ GLOSSARY.md#candidate
 GLOSSARY.md#check--ci-gate
 GLOSSARY.md#command-skill
 GLOSSARY.md#consolidation
+GLOSSARY.md#consolidation-candidate
 GLOSSARY.md#distribution-channel
 GLOSSARY.md#forge
 GLOSSARY.md#glossary
