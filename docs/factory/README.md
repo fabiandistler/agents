@@ -59,6 +59,8 @@ flowchart TD
     fix --> decide
     clock["Daily clock"] --> retro["Retro: at most one agent/retro-n PR<br/>per 10 merged agent PRs"]
     retro --> review
+    weekly["Weekly clock"] --> consolidation["Consolidation: at most one<br/>agent/consolidation-date PR per week"]
+    consolidation --> review
 ```
 
 Text equivalent: a new issue gets `needs-triage` from the triage label task.
@@ -80,7 +82,11 @@ if any, goes to `ready-for-human`. You merge whatever the verdict. Two tasks run
 beside this path: the Fix task turns each failed factory run into one
 `factory-failure` issue, and the Retro task may propose changes to the
 factory's own prompts and runbooks after every ten merged agent pull requests
-(`RETRO_EVERY`, [retro runbook](../agents/retro.md)).
+(`RETRO_EVERY`, [retro runbook](../agents/retro.md)). Once a week the
+Consolidation task may shorten or correct one instruction file in an
+`agent/consolidation-<date>` pull request, each change citing evidence; it is
+reviewed like any other but never auto-merges, so you always merge it by hand
+([consolidation runbook](../agents/consolidation.md)).
 
 ## Everyday tasks
 
