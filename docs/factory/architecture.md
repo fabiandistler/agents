@@ -110,7 +110,8 @@ with `./`, a target pins a SHA. Among the reusable workflows they call are
 `needs-triage`, no model), **`factory-issue-triage.yml`** (`assess` reads
 issues, `triage` holds the model token and no GitHub token, `publish` writes
 issues), **`factory-pr-review.yml`** (`hold`, `assess`, `review` with the
-model and no write scope, `publish` with write scopes and no model token) and
+model and no write scope, `publish` with write scopes and no model token,
+`release`, model-free, which only sets the verdict status) and
 **`factory-implementer.yml`** (one model step with the App token, then a
 model-free `follow-up` job). **`rework.yml`,
 `fix-task.yml` and `retro.yml`** call the reusable `factory-rework.yml`, `factory-fix-task.yml` and

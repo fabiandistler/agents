@@ -37,15 +37,16 @@ state as `pr-review/verdict: …`.
   (`head_sha_changed`, `pull_request_closed`) writes nothing. When an earlier
   write of the same run fails, `publish` withholds `success` and goes red;
   `gh run rerun <run-id> --failed` sets it.
-- **Only this context.** `publish` holds `statuses: write`, which could set
-  any status. The writer (`scripts/pr_actions.py`) refuses any other context
-  and any commit but the assessed head, so the job cannot touch `checks` or
-  another required check. It refuses `failure` unless the description
+- **Only this context.** `publish` and `release` hold `statuses: write`,
+  which could set any status. The writer (`scripts/pr_actions.py`) refuses
+  any other context and any commit but the assessed head, so neither job can
+  touch `checks` or another required check. It refuses `failure` unless the description
   starts with the review gate's `Gated: `, so only the gate turns it red.
 
 ## Review gate
 
-Issue #1199. A pull request that changes a **reach path** and gets a
+Issue #1199, [ADR-0032](../adr/0032-reach-concerns-human-release.md). A
+pull request that changes a **reach path** and gets a
 `concerns` or `block` verdict keeps `pr-review/verdict` red until the
 maintainer adds `human:released`. Factory and interactive pull requests are
 gated alike.
@@ -76,10 +77,15 @@ gated alike.
 - **Setup:** create the label once, as `publish` never adds it:
   `gh api repos/fabiandistler/agents/labels -f name=human:released`.
 
-`publish` evaluates the release whenever it runs. Until the workflow also runs
-it on a `labeled` event for `human:released`, add `review:rerun` after the
-release ([manual re-run](pr-review-runbook.md#manual-re-run); or dispatch with `"dry_run": "false"`): the fresh review publishes,
-and a gated verdict on it turns green with the release.
+`publish` evaluates the release whenever it runs, and adding
+`human:released` runs the model-free `release` job, so the label alone turns
+a gated head green, without a new review. `release` reads the verdict from
+the head's gated status, which `publish` set on that commit, and writes the
+status `publish` would write. It writes nothing for a head whose review still
+runs (that `publish` reads the release), for any other status, or for anyone
+else's label. A `publish` that writes at the same moment can overwrite it;
+add the label again, or add `review:rerun`
+([manual re-run](pr-review-runbook.md#manual-re-run)).
 
 ## Escape: a head without a verdict
 
