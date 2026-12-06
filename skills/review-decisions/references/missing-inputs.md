@@ -3,8 +3,8 @@
 Read this right after gathering, before you split the diff, when
 `inputs.json` lists inputs under `unchecked` or its `merge_status` is
 `conflicts` or `unknown`. The fallback must finish before the classifier
-runs, so it sees an issue the reviewer supplies. With every input read and a
-`clean` merge status, nothing here applies.
+runs, so the classifier sees an issue the reviewer supplies. With every input
+read and a `clean` merge status, nothing here applies.
 
 ## Fallback
 

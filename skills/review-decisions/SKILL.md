@@ -26,8 +26,9 @@ the PR text, the linked issue and the CI status itself; elsewhere it works on
 a local diff and the text the reviewer supplies.
 
 When the reviewer passes a protocol file instead of a base ref, the review is
-resumed: read `references/resume.md` and skip Gather inputs through Not
-queued. Protocol, Cards and Close still apply.
+resumed: read `references/resume.md`. Skip Gather inputs through Not queued
+and the `init` step under Protocol, and use the protocol file as `FILE`.
+Record `show` and `answer` as in Protocol, and use Cards and Close as written.
 
 ## Gather inputs
 
