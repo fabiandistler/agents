@@ -37,7 +37,7 @@ from factory_handoff import (
 from pr_comment import is_sticky_comment
 from pr_github import author_login, comment_entry
 from pr_github_client import FetchError, ReadClient, paginate
-from retro_counter import json_object
+from retro_counter import json_object, timestamp
 
 # How long a rejected Consolidation proposal stays in view (spec #1201, story 22).
 REJECTION_MEMORY = timedelta(days=90)
@@ -98,7 +98,8 @@ def _text(item: dict) -> str:
     return body if isinstance(body, str) else ""
 
 
-def _labels(item: dict) -> frozenset[str]:
+def label_names(item: dict) -> frozenset[str]:
+    """The label names of an issue or pull request as the REST API lists it."""
     labels = item.get("labels")
     names = (
         (label.get("name") for label in labels if isinstance(label, dict))
@@ -106,15 +107,6 @@ def _labels(item: dict) -> frozenset[str]:
         else ()
     )
     return frozenset(name for name in names if isinstance(name, str))
-
-
-def timestamp(value: object, what: str) -> datetime:
-    if not isinstance(value, str):
-        raise FetchError(f"GitHub API returned no {what}")
-    try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError as error:
-        raise FetchError(f"GitHub API returned a malformed {what}") from error
 
 
 def own_branch(pull: dict, repo: str, prefix: str) -> bool:
@@ -218,7 +210,7 @@ def review_findings(client: ReadClient, view: GateView) -> list[Signal]:
     """
     signals = []
     for pull, merged in _merged_since(view):
-        flagged = bool(_labels(pull) & FINDING_VERDICTS)
+        flagged = bool(label_names(pull) & FINDING_VERDICTS)
         for item in _comments(client, view, pull):
             body = _text(item)
             if not is_sticky_comment(comment_entry(item)):

@@ -197,6 +197,24 @@ def test_gate_validates_the_inputs_first_and_through_env_only():
     assert set(step["env"]) == {"CHECK_COMMAND", "EDITABLE_PATHS"}
 
 
+def _path_loop(run: str) -> str:
+    """The validation loop over the editable paths, without the file it writes to."""
+    loop = run[run.index("while IFS= read -r path") : run.index('done <<< "$EDITABLE_PATHS"')]
+    return re.sub(r'"\$RUNNER_TEMP/[a-z-]+\.txt"', "OUT", loop)
+
+
+def test_the_path_check_is_the_same_as_retros():
+    """Both gates repeat one inline check: it runs before any factory script is fetched."""
+    retro = _workflow(CONSOLIDATION.with_name("factory-retro.yml"))["jobs"]
+    (step,) = (
+        step
+        for job in retro.values()
+        for step in job["steps"]
+        if step.get("name") == "Validate the caller's inputs"
+    )
+    assert _path_loop(_inputs_step()["run"]) == _path_loop(step["run"])
+
+
 def test_candidates_are_written_one_per_line(tmp_path):
     done = _validate_inputs(tmp_path, "AGENTS.md\n\ndocs/agents/\nskills/\n")
     assert done.returncode == 0, done.stderr

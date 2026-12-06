@@ -65,7 +65,9 @@ jobs:
       - name: Validate the caller's inputs
         # A path is plain characters, relative, free of `..`, `.` and empty
         # segments, and outside the directories no run may write (.github/,
-        # .claude/, .git/, in any letter case).
+        # .claude/, .git/, in any letter case). factory-retro.yml repeats this
+        # loop inline, since it runs before any factory script is fetched; a
+        # test keeps the two the same.
         env:
           CHECK_COMMAND: ${{ inputs.check_command }}
           EDITABLE_PATHS: ${{ inputs.editable_paths }}

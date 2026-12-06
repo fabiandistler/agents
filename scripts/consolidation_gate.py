@@ -55,6 +55,7 @@ from consolidation_signals import (
     Signal,
     SignalSource,
     collect_signals,
+    label_names,
     merged_at,
     own_branch,
     pull_number,
@@ -151,22 +152,11 @@ def repo_labels(client: ReadClient, repo: str) -> frozenset[str]:
     return frozenset(names | {CONSOLIDATION_DONE})
 
 
-def _labels(pull: dict) -> frozenset[str]:
-    labels = pull.get("labels")
-    if not isinstance(labels, list):
-        return frozenset()
-    return frozenset(
-        label["name"]
-        for label in labels
-        if isinstance(label, dict) and isinstance(label.get("name"), str)
-    )
-
-
 def watermark(client: ReadClient, repo: str, closed: Sequence[dict], floor: datetime) -> datetime:
     """The newest `consolidation:done` label time on a merged pull request that carries it."""
     times = [floor]
     for pull in closed:
-        if pull.get("merged_at") is None or CONSOLIDATION_DONE not in _labels(pull):
+        if pull.get("merged_at") is None or CONSOLIDATION_DONE not in label_names(pull):
             continue
         events = paginate(client, f"/repos/{repo}/issues/{pull_number(pull)}/events")
         times.extend(
@@ -211,7 +201,7 @@ def label_watermark(client: GateClient, repo: str, pull: dict) -> None:
             tolerate="already_exists",
         ),
     )
-    if CONSOLIDATION_DONE in _labels(pull):
+    if CONSOLIDATION_DONE in label_names(pull):
         send_operation(
             client,
             Operation(

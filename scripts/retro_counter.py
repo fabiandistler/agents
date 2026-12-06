@@ -49,7 +49,8 @@ def json_object(value: object) -> dict:
     return value if isinstance(value, dict) else {}
 
 
-def _timestamp(value: object, what: str) -> datetime:
+def timestamp(value: object, what: str) -> datetime:
+    """An ISO 8601 time from the GitHub API; FetchError names ``what`` when absent or malformed."""
     if not isinstance(value, str):
         raise FetchError(f"GitHub API returned no {what}")
     try:
@@ -86,7 +87,7 @@ def merged_agent_pull(pull: dict, repo: str) -> MergedPull | None:
     return MergedPull(
         number,
         issue,
-        _timestamp(pull["merged_at"], "merge time"),
+        timestamp(pull["merged_at"], "merge time"),
         names,
     )
 
@@ -130,7 +131,7 @@ def read_floor(client: ReadClient, repo: str, workflow: str = RETRO_WORKFLOW) ->
     committer = commit.get("committer") if isinstance(commit, dict) else None
     date = committer.get("date") if isinstance(committer, dict) else None
     try:
-        return _timestamp(date, "commit time")
+        return timestamp(date, "commit time")
     except FetchError as error:
         raise FloorError(f"the floor commit of {workflow} has no usable time") from error
 
@@ -150,7 +151,7 @@ def _retro_done_labelled_at(client: ReadClient, repo: str, pull: MergedPull) -> 
     number = pull.number
     path = f"/repos/{repo}/issues/{number}/events"
     times = [
-        _timestamp(event.get("created_at"), "label event time")
+        timestamp(event.get("created_at"), "label event time")
         for event in paginate(client, path)
         if event.get("event") == "labeled"
         and json_object(event.get("label")).get("name") == RETRO_DONE
