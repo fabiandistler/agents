@@ -26,13 +26,16 @@ jobs:
         scripts/issue_triage_prompt.md
         docs/agents/
         AGENTS.md
-      # consolidation.yml's editable_paths, its `skills/` (every Markdown file
-      # below) written as `skills/*.md`; the check refuses protected skills on
-      # its own. CLAUDE.md, as there, is for a target repository that has one.
+      # consolidation.yml's editable_paths, each `dir/` there (every Markdown
+      # file below it, as the gate reads it) written as `dir/*.md`: here a
+      # trailing / would pass every file below it, and `*` crosses `/`. The
+      # check refuses protected skills on its own, and fails a Consolidation
+      # diff over more than one instruction file or skill. CLAUDE.md, as
+      # there, is for a target repository that has one.
       consolidation_editable_paths: |
         AGENTS.md
         CLAUDE.md
         scripts/pr_review_prompt.md
         scripts/issue_triage_prompt.md
-        docs/agents/
+        docs/agents/*.md
         skills/*.md

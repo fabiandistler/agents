@@ -19,6 +19,11 @@ skill's Markdown). Whatever the list says, a path never passes when
 ``task_paths.py`` calls it never editable: a dot-path, a vendored file or a
 protected skill (an unreadable protected list protects every skill).
 
+A Consolidation diff also fails when its paths inside the list span more than
+one instruction file or skill: a run edits one (spec #1201, story 2). Every
+path below ``skills/<name>/`` counts as that skill; a rename inside
+``docs/agents/`` is two files.
+
 Changed paths come from ``git diff --no-renames BASE...HEAD``, so a rename
 counts as its old and its new path. The vendored marks and the protected list
 are read from the checkout; a pull request that changes either file fails on
@@ -41,7 +46,8 @@ USAGE = """usage: check_task_allowlist.py --branch REF --base REV --retro-editab
 
 Fail when a pull request on an agent/retro-* or agent/consolidation-* branch
 changes a path outside its task's editable-path list, a dot-path, a vendored
-file or a protected skill. Other branches pass unchecked.
+file or a protected skill. A Consolidation diff also fails when it changes
+more than one instruction file or skill. Other branches pass unchecked.
 
   --branch REF                     the pull request's head branch name
   --base REV                       its base commit; the diff is REV...HEAD
@@ -50,7 +56,8 @@ file or a protected skill. Other branches pass unchecked.
                                    (a trailing / names a directory, * matches across /)
   --root DIR                       the checkout to diff (default: .)
 
-exit: 0 within the list or not checked | 1 a path outside the list
+exit: 0 within the list or not checked | 1 a path outside the list, or a
+      Consolidation diff over more than one instruction file or skill
       | 2 usage error | 3 git or the list file failed
 
 examples:
@@ -89,6 +96,24 @@ def allowlist_violations(
         for path in changed
         if is_never_editable(path, vendored, protected_skills) or not _allowed(path, editable)
     ]
+
+
+def spread_violation(branch: str, within: Iterable[str]) -> list[str]:
+    """The instruction files and skills a Consolidation diff touches, sorted, when more than one.
+
+    A Consolidation run edits one instruction file or one skill (spec #1201,
+    story 2). ``within`` holds the changed paths inside the allowlist; a path
+    below ``skills/<name>/`` counts as that skill, any other path as itself.
+    Empty for one, and for every branch but a Consolidation branch.
+    """
+    if not branch.startswith(CONSOLIDATION_BRANCH_PREFIX):
+        return []
+    units = {
+        f"skills/{parts[1]}/" if parts[0] == "skills" and len(parts) > 2 else path
+        for path in within
+        for parts in [path.split("/")]
+    }
+    return sorted(units) if len(units) > 1 else []
 
 
 class CheckError(Exception):
@@ -155,6 +180,15 @@ def check(root: Path, branch: str, base: str, lists: dict[str, Path]) -> int:
             + "".join(f"  {path}\n" for path in found)
             + "Revert them; put a change wanted there into the PR body as proposed text.\n"
         )
+    spread = spread_violation(branch, [path for path in changed if path not in found])
+    if spread:
+        sys.stderr.write(
+            f"{branch} changes {len(spread)} instruction files or skills; a Consolidation "
+            "run changes one instruction file or one skill:\n"
+            + "".join(f"  {unit}\n" for unit in spread)
+            + "Keep the selected one; put a change wanted elsewhere into the PR body.\n"
+        )
+    if found or spread:
         return 1
     sys.stdout.write(f"{branch}: {len(changed)} changed paths, all within the allowlist\n")
     return 0

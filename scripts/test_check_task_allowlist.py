@@ -101,6 +101,24 @@ CASES = [
         ["skills/tdd/scripts/run.py", "skills/tdd/SKILL.md.bak"],
     ),
     ("agent/retro-12", ["skills/tdd/SKILL.md"], RETRO, (), (), ["skills/tdd/SKILL.md"]),
+    # `dir/*.md` is every Markdown file below dir/, at any depth, as the gate reads
+    # `dir/`: `*` crosses `/`. Nothing else below dir/ passes.
+    (
+        "agent/consolidation-2026-12-06",
+        ["docs/agents/retro.md", "docs/agents/sub/notes.md"],
+        ("docs/agents/*.md",),
+        (),
+        (),
+        [],
+    ),
+    (
+        "agent/consolidation-2026-12-06",
+        ["docs/agents/diagram.svg", "docs/agents/retro.md.orig", "docs/agentsx.md"],
+        ("docs/agents/*.md",),
+        (),
+        (),
+        ["docs/agents/diagram.svg", "docs/agents/retro.md.orig", "docs/agentsx.md"],
+    ),
 ]
 
 
@@ -116,6 +134,55 @@ def test_violations(case):
     )
 
     assert found == expected
+
+
+SPREAD_CASES = [
+    # (branch, paths within the list, expected: the files or skills when more than one)
+    ("agent/consolidation-2026-12-06", ["AGENTS.md"], []),
+    ("agent/consolidation-2026-12-06", [], []),
+    (
+        "agent/consolidation-2026-12-06",
+        ["docs/agents/retro.md", "AGENTS.md"],
+        ["AGENTS.md", "docs/agents/retro.md"],
+    ),
+    # One skill is one unit, whichever of its files change.
+    (
+        "agent/consolidation-2026-12-06",
+        ["skills/tdd/SKILL.md", "skills/tdd/references/mocking.md"],
+        [],
+    ),
+    (
+        "agent/consolidation-2026-12-06",
+        ["skills/tdd/SKILL.md", "skills/tldr/SKILL.md"],
+        ["skills/tdd/", "skills/tldr/"],
+    ),
+    (
+        "agent/consolidation-2026-12-06",
+        ["skills/tdd/SKILL.md", "AGENTS.md"],
+        ["AGENTS.md", "skills/tdd/"],
+    ),
+    # A Markdown file directly in skills/ is no skill: it counts as itself.
+    (
+        "agent/consolidation-2026-12-06",
+        ["skills/README.md", "skills/tdd/SKILL.md"],
+        ["skills/README.md", "skills/tdd/"],
+    ),
+    # A rename inside docs/agents/ is two files.
+    (
+        "agent/consolidation-2026-12-06",
+        ["docs/agents/a.md", "docs/agents/b.md"],
+        ["docs/agents/a.md", "docs/agents/b.md"],
+    ),
+    # Retro may change several files; the rule is Consolidation's.
+    ("agent/retro-12", ["AGENTS.md", "docs/agents/retro.md"], []),
+]
+
+
+@pytest.mark.parametrize("case", SPREAD_CASES)
+def test_a_consolidation_diff_touches_one_instruction_file_or_one_skill(case):
+    branch, within, expected = case
+
+    assert check_task_allowlist.spread_violation(branch, within) == expected
 
 
 def git(root, *args):
@@ -191,9 +258,25 @@ def test_cli_names_each_path_outside_the_list(repo, assert_exit_cause):
 
 
 def test_cli_passes_a_diff_within_the_list(repo, capsys):
-    commit(repo, "AGENTS.md", "docs/agents/retro.md", "skills/tdd/SKILL.md")
+    commit(repo, "skills/tdd/SKILL.md", "skills/tdd/references/a.md")
 
     assert run_check(repo) == 0
+    assert "2 changed paths" in capsys.readouterr().out
+
+
+def test_cli_fails_a_consolidation_diff_over_two_instruction_files(repo, assert_exit_cause):
+    commit(repo, "AGENTS.md", "docs/agents/retro.md", "skills/tdd/SKILL.md")
+
+    _, err = assert_exit_cause(run_check(repo), 1)
+
+    assert "one instruction file or one skill" in err
+    assert "  AGENTS.md\n  docs/agents/retro.md\n  skills/tdd/\n" in err
+
+
+def test_cli_lets_a_retro_diff_change_several_files(repo, capsys):
+    commit(repo, "AGENTS.md", "docs/agents/retro.md", "skills/tdd/SKILL.md")
+
+    assert run_check(repo, "agent/retro-3") == 0
     assert "3 changed paths" in capsys.readouterr().out
 
 

@@ -109,6 +109,10 @@ triage prompt `scripts/issue_triage_prompt.md`, runbooks under `docs/agents/`,
 and Markdown under `skills/<name>/` for a skill not listed in
 `.github/protected-skills.txt`.
 
+The allowlist check fails the pull request when its diff leaves those paths,
+or changes more than one instruction file or skill (all files below one
+`skills/<name>/` count as one).
+
 Never `.github/`, `.claude/`, `.git/` or a vendored file (check with
 `git check-attr linguist-vendored -- <path>`). A change wanted there goes into
 the PR body as proposed text: for a workflow, for the maintainer; for a
@@ -245,4 +249,7 @@ No issue: a Consolidation proposal from the weekly run. Consolidation of `<file>
   the triggers `scripts/test_consolidation_workflow.py` expects.
 - The allowlist check (`task-allowlist.yml`) reads its own copy of the
   editable paths; keep it in step with `consolidation.yml`'s
-  `editable_paths` (`skills/` there is `skills/*.md` in the check).
+  `editable_paths`. Each `dir/` there is `dir/*.md` in the check, whose
+  `*` crosses `/`: a trailing `/` would let every file below pass, not only
+  Markdown. The check also fails a Consolidation diff that changes more than
+  one instruction file or skill.

@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 import yaml
+from check_task_allowlist import allowlist_violations
+from consolidation_candidates import candidate_files
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
@@ -141,10 +143,50 @@ def test_the_retro_list_is_the_retro_callers():
     assert _caller_job()["with"]["retro_editable_paths"].split() == _editable(RETRO_CALLER)
 
 
-def test_the_consolidation_list_is_the_consolidation_callers_with_skills_markdown_only():
-    # The gate reads `skills/` as every Markdown file below it; the check's `*` crosses `/`.
-    expected = ["skills/*.md" if p == "skills/" else p for p in _editable(CONSOLIDATION_CALLER)]
+def test_the_consolidation_list_is_the_consolidation_callers_with_markdown_only():
+    # The gate reads `dir/` as every Markdown file below it, the check as every
+    # file below it; the check's `dir/*.md` means the gate's `dir/` (`*` crosses `/`).
+    expected = [f"{p}*.md" if p.endswith("/") else p for p in _editable(CONSOLIDATION_CALLER)]
     assert _caller_job()["with"]["consolidation_editable_paths"].split() == expected
+
+
+def test_the_check_lets_through_exactly_the_files_the_gate_may_select(tmp_path):
+    """The two lists mean one set of files: a gate candidate passes the check, nothing else does."""
+    files = [
+        "AGENTS.md",
+        "scripts/pr_review_prompt.md",
+        "scripts/issue_triage_prompt.md",
+        "scripts/consolidation_gate.py",
+        "docs/agents/retro.md",
+        "docs/agents/deep/notes.md",
+        "docs/agents/diagram.svg",
+        "docs/README.md",
+        "skills/README.md",
+        "skills/tdd/SKILL.md",
+        "skills/tdd/references/mocking.md",
+        "skills/tdd/scripts/run.py",
+        "skills/tldr/SKILL.md",
+    ]
+    root = tmp_path / "checkout"
+    for path in files:
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text("x\n")
+    (root / ".github").mkdir()
+    (root / ".github" / "protected-skills.txt").write_text("tldr\n")
+    _git(root, "init", "--quiet")
+
+    candidates = candidate_files(root, _editable(CONSOLIDATION_CALLER))
+    check_list = _caller_job()["with"]["consolidation_editable_paths"].split()
+    passing = [
+        path
+        for path in files
+        if not allowlist_violations(
+            [path], check_list, vendored=frozenset(), protected_skills=frozenset({"tldr"})
+        )
+    ]
+
+    assert candidates == sorted(passing)
+    assert "docs/agents/diagram.svg" not in passing
 
 
 def _git(root: Path, *args: str) -> str:

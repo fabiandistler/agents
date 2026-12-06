@@ -53,7 +53,8 @@ from signals aggregated over many runs.
   that deletes rules always passes a human.
 - **Allowlist enforced by a check.** A deterministic check fails a
   Consolidation or Retro pull request whose diff touches a path outside the
-  caller's editable paths. Never `.github/`, `.claude/`, `.git/` or a vendored
+  caller's editable paths, and a Consolidation pull request that changes more
+  than one instruction file or skill. Never `.github/`, `.claude/`, `.git/` or a vendored
   file; a change wanted there goes into the PR body as proposed text.
 - **Retro and Consolidation never overlap.** Retro's gate also ends while an
   `agent/consolidation-*` pull request is open, so the two never edit the same

@@ -120,7 +120,8 @@ model-free `follow-up` job). **`rework.yml`,
 then one model job that opens an `agent/consolidation-<date>` pull request
 for a human merge; ADR-0030); **`task-allowlist.yml`** calls the model-free
 `factory-task-allowlist.yml` on every pull request, which fails an
-`agent/retro-*` or `agent/consolidation-*` diff outside its editable paths
+`agent/retro-*` or `agent/consolidation-*` diff outside its editable paths,
+and a Consolidation diff over more than one instruction file or skill
 (in agents it fetches the checker at the pull request's base commit, not at
 `job.workflow_sha`, so the pull request cannot edit its own judge);
 **`skill-audit.yml`** runs in agents only and
