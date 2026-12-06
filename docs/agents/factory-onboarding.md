@@ -431,17 +431,20 @@ callers present.
 ## First implementer run probes the token's rights
 
 The token exchange from a private caller is proven (ADR-0018, "Token
-exchange"). What the App token may do inside a target is not. Make the first
-`ready-for-agent` ticket in a target a trivial one. Its run shows whether the
-App token can create the claimed branch, comment, set labels, push and open
-a ready-for-review pull request there, and whether that pull request starts
+exchange"), and so are the App token's rights in a target: on 2026-11-14 the
+first implementer run in dotfiles and in repo-maintenance claimed its branch,
+pushed and opened a pull request that the target's PR review reviewed, and
+both merged ([cross-repo specifics](../factory/cross-repo.md)). A new target
+can still differ, in the App installation or its Actions policy, so make its
+first `ready-for-agent` ticket a trivial one. Its run shows whether the App
+token can create the claimed branch, comment, set labels, push and open a
+ready-for-review pull request there, and whether that pull request starts
 the target's checks and PR review.
 
 If one of these fails, disable the implementer caller ([Rollback](#rollback))
-and record the run and the failed operation on
-[#786](https://github.com/fabiandistler/agents/issues/786). No fallback is
-decided for missing rights. A target that never ran the exchange
-(repo-maintenance) proves the exchange in the same run.
+and record the run and the failed operation in a new agents issue; #786,
+where the first targets recorded theirs, is closed. No fallback is decided
+for missing rights.
 
 ## Rollback
 
