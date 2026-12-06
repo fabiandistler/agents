@@ -85,6 +85,19 @@ effort by risk (summarized in #1199).
   pull requests per week, the share released without any change after the
   stop (above 80 % marks a ritual: sharpen the review or remove the gate) and
   follow-up fixes on reach paths.
+- **Open gap: agent sessions under the maintainer's account.** The actor
+  check tells the maintainer apart from bots, the App and other accounts, not
+  from an interactive agent session that acts with the maintainer's own
+  token, as 153 of 214 agent pull requests did (#946 among them). Such a
+  session can add `human:released` (`gh pr edit --add-label`, `gh api`, a
+  GitHub MCP tool) and release its own reach-path pull request. As of
+  2026-12-06 nothing stops it: the merge guard `scripts/pr_merge_guard.py`,
+  which the `merge-guard` plugin and `scripts/opencode/pr-merge-guard.js`
+  run, blocks only merges and enabling auto-merge, and the rule that an
+  interactive agent never adds the label stands only in the
+  [review gate runbook](../agents/pr-review-verdict-status.md#review-gate),
+  not in `AGENTS.md` or `instructions/`. Out of scope here; a possible
+  follow-up extends the merge guard to block adding `human:released`.
 - The workflow part of #1199 is not built: no `publish` runs on the `labeled`
   event for `human:released`, so the label alone changes no status. Until it
   does, the maintainer adds `review:rerun` after the release, or dispatches
