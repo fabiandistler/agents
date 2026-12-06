@@ -327,6 +327,35 @@ def test_unversioned_reports_bootstrap_and_evidence(tmp_path):
     assert any("references/generic.md" in p for p in data["problems"])
 
 
+TOKEN = "tok3n-s3cret"  # noqa: S105 -- a fake value to trace.
+
+
+@pytest.mark.parametrize(
+    ("url", "package"),
+    [
+        ("https://github.com/owner/tools.git", "tools"),
+        ("https://github.com/owner/tools/", "tools"),
+        ("git@github.com:owner/tools.git", "tools"),
+        ("git@example.com:tools.git", "tools"),
+        ("ssh://git@example.com:2222/owner/tools.git", "tools"),
+        (f"https://x-access-token:{TOKEN}@github.com/owner/tools.git", "tools"),
+        ("https://dev.azure.com/org/project/_git/tools", "tools"),
+        ("https://example.com", "checkout"),
+        (f"https://user:{TOKEN}@example.com", "checkout"),
+        (f"https://{TOKEN}@example.com/", "checkout"),
+        (f"https://user:{TOKEN}@example.com:8443", "checkout"),
+        (f"https://user:{TOKEN}/{TOKEN}@example.com", "checkout"),
+    ],
+)
+def test_package_from_remote_never_shows_credentials(tmp_path, url, package):
+    repo = make_repo(tmp_path / "checkout", generic_files("1.4.0", "1.4.0", BULLET))
+    git(repo, "remote", "add", "origin", url)
+    proc, data = report(repo)
+    assert proc.returncode == 0
+    assert data["package"] == package
+    assert TOKEN not in proc.stdout + proc.stderr
+
+
 def test_unversioned_after_tag_bumps_from_tag(tmp_path):
     repo = make_repo(tmp_path / "repo", {"README.md": "# tools\n"}, tag="v0.2.0")
     commit(repo, "feat: add a tool")
