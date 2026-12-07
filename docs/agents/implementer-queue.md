@@ -152,8 +152,9 @@ latest implementer run (by the run name `implementer: issue #<n>`) has not
 completed or ended other than success or skipped (`run-active`, `run-failed`:
 a failed run waits for a person, so a failing issue is not dispatched again
 and again; the Fix task files it), when
-its branch exists (`branch`: a run claimed it
-and ended without a pull request), and by the claim's own checks when a pull
+its branch has commits ahead of the default branch (`branch`: a run worked on
+it and ended without a pull request; a branch with none counts as absent, since
+the claim reclaims it as `reclaimed`), and by the claim's own checks when a pull
 request holds it, it has no contract or a blocker is not done (`pull-request`,
 `no-contract`, `blocked`; a blocker closed as not planned still blocks).
 

@@ -67,7 +67,8 @@ class QueueFake:
     ``issues`` maps a number to its issue payload; ``labelled`` lists the
     numbers carrying `ready-for-agent` (open or not: the fake filters by state).
     ``working`` maps an in-progress run id to its jobs; ``runs`` is the run
-    listing, newest first. ``branches`` names the issues whose branch exists.
+    listing, newest first. ``branches`` names the issues whose branch exists;
+    ``ahead`` maps one to its commits ahead of the default branch (default 1).
     ``listed_total``, when set, is the ``total_count`` the working-run and job listings report.
     ``events`` maps a number to its issue events; ``collaborators`` maps a login
     to the base role the permission endpoint reports.
@@ -78,6 +79,7 @@ class QueueFake:
     pull_requests_in_listing: list[int] = field(default_factory=list)
     pulls: list[dict] = field(default_factory=list)
     branches: set[int] = field(default_factory=set)
+    ahead: dict[int, int] = field(default_factory=dict)
     runs: list[dict] = field(default_factory=list)
     working: dict[int, list[dict]] = field(default_factory=dict)
     errors: dict[tuple[str, str], Exception] = field(default_factory=dict)
@@ -107,6 +109,7 @@ class QueueFake:
             return json_response({"default_branch": "trunk"})
         routes = (
             (rf"/repos/{REPO}/git/ref/heads/agent/issue-(\d+)", self._get_branch),
+            (rf"/repos/{REPO}/compare/trunk\.\.\.(\d+)", self._get_compare),
             (rf"/repos/{REPO}/issues/(\d+)(/.*)?", self._get_issue),
             (rf"/repos/{REPO}/collaborators/([^/]+)/permission", self._get_permission),
         )
@@ -119,7 +122,11 @@ class QueueFake:
         """The agent branch of an issue in ``branches``; 404 for any other."""
         if int(found[1]) not in self.branches:
             raise http_error(404, found[0])
-        return json_response({"object": {"sha": "b" * 40}})
+        return json_response({"object": {"sha": found[1].zfill(40)}})
+
+    def _get_compare(self, found: re.Match, later_page: bool) -> pr_github_client.Response:
+        """The default branch against an issue's branch, whose sha is its zero-padded number."""
+        return json_response({"ahead_by": self.ahead.get(int(found[1]), 1)})
 
     def _get_permission(self, found: re.Match, later_page: bool) -> pr_github_client.Response:
         """A login's repository permission; 404 for a login the fake does not know."""
