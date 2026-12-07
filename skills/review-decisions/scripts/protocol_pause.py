@@ -8,15 +8,12 @@ these from its `pause` and `resume` commands.
 
 from __future__ import annotations
 
-from batches import CATEGORIES
+from batches import CATEGORIES, category_kind
 from cli import ScriptError
 from comments import COMMENT_FOOTER
 from protocol_text import (
-    CARD,
-    COMMENT_END,
-    NOTES,
+    Card,
     append_to_cards,
-    card_number,
     ensure_not_paused,
     is_closed,
     paused_after,
@@ -24,7 +21,6 @@ from protocol_text import (
     split_last_line,
 )
 
-CATEGORY = "- Category: "
 REOPENED_LINE = "- Reopened: resumed after the checkpoint pause"
 
 
@@ -46,16 +42,16 @@ def pause(text: str, after: int) -> str:
 
 def cards_to_defer(text: str, after: int) -> list[int]:
     """The open cards after category `after`; every card up to it needs an answer."""
-    ranks = card_ranks(text)
     deferred = []
     for number, card in read_cards(text).items():
         if card.moot or card.answer in {"ok", "change"}:
             continue
-        if ranks.get(number) is None:
+        rank = category_rank(card)
+        if rank is None:
             raise ScriptError(3, f"card {number}: no decision category recorded")
-        if ranks[number] <= after and not card.answer:
+        if rank <= after and not card.answer:
             raise ScriptError(3, f"card {number}: unanswered in a finished category")
-        if ranks[number] > after:
+        if rank > after:
             deferred.append(number)
     return deferred
 
@@ -94,21 +90,7 @@ def paused_line(after: int) -> str:
     return f"Review paused after category {after} of 5 ({CATEGORIES[after - 1]})."
 
 
-def card_ranks(text: str) -> dict[int, int]:
-    """Each card's category number (1 to 5), read from its classifier notes."""
-    ranks: dict[int, int] = {}
-    number = None
-    in_notes = False
-    for line in text.splitlines():
-        if in_notes:
-            in_notes = line != COMMENT_END
-            if number is not None and line.startswith(CATEGORY):
-                kind = line.removeprefix(CATEGORY).strip().lower()
-                kind = kind.replace("behavior", "behaviour")
-                if kind in CATEGORIES:
-                    ranks[number] = CATEGORIES.index(kind) + 1
-        elif line == NOTES:
-            in_notes = True
-        elif heading := CARD.match(line):
-            number = card_number(heading)
-    return ranks
+def category_rank(card: Card) -> int | None:
+    """The card's category number, 1 for the first of CATEGORIES; None when unknown."""
+    kind = category_kind(card.category) if card.category else None
+    return CATEGORIES.index(kind) + 1 if kind in CATEGORIES else None

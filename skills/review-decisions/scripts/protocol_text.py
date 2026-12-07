@@ -37,6 +37,7 @@ FILES = "<!-- files"
 INPUTS = "<!-- inputs"
 COMMENT_END = "-->"
 POSTED = "- Posted: "
+CATEGORY = "- Category: "
 
 
 @dataclass
@@ -72,6 +73,8 @@ class Card:
     moot: bool = False
     deferred: bool = False
     anchor: tuple[str, int] | None = None
+    # The decision category from the classifier notes, as written there.
+    category: str | None = None
 
 
 def read_cards(text: str) -> dict[int, Card]:
@@ -79,7 +82,11 @@ def read_cards(text: str) -> dict[int, Card]:
     cards: dict[int, Card] = {}
     number = 0
     in_draft = False
-    for line in lines_outside_blocks(text):
+    for block, line in protocol_lines(text):
+        if block is not None:
+            if block == NOTES and number in cards and line.startswith(CATEGORY):
+                cards[number].category = line.removeprefix(CATEGORY).strip()
+            continue
         continued = draft_continuation(line) if in_draft else None
         if continued is not None:
             cards[number].draft.append(continued)
@@ -141,16 +148,16 @@ def card_number(match: re.Match) -> int:
     return int(match[1] or match[2])
 
 
-def lines_outside_blocks(text: str):
-    """Yield the protocol lines, skipping hidden multi-line blocks."""
-    in_block = False
+def protocol_lines(text: str):
+    """Yield each line with the hidden block it sits in, None outside; skip block markers."""
+    block = None
     for line in text.splitlines():
-        if in_block:
-            in_block = line != COMMENT_END
-        elif line in {NOTES, FILES, INPUTS}:
-            in_block = True
+        if block is not None and line == COMMENT_END:
+            block = None
+        elif block is None and line in {NOTES, FILES, INPUTS}:
+            block = line
         else:
-            yield line
+            yield block, line
 
 
 def draft_continuation(line: str) -> str | None:

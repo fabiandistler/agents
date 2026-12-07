@@ -138,6 +138,11 @@ def split(diff_file: Path, out: Path) -> dict:
     return manifest
 
 
+def category_kind(category: str) -> str:
+    """The category as CATEGORIES spells it; the classifier may write `behavior`."""
+    return category.strip().lower().replace("behavior", "behaviour")
+
+
 @dataclass
 class Decision:
     """One review decision from a classifier answer, as merge prints it."""
@@ -160,7 +165,7 @@ class Decision:
 
     @property
     def kind(self) -> str:
-        return self.category.strip().lower().replace("behavior", "behaviour")
+        return category_kind(self.category)
 
     def queue_key(self) -> tuple[int, int]:
         weakened = self.criterion.lower().startswith(WEAKENED_TEST)
