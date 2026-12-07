@@ -46,3 +46,5 @@ extend-select = ["S", "E501"]
 "scripts/agent_run_workflow_testkit.py" = ["S101"]
 # Fake forge CLIs shared by the review-decisions gather_inputs.py test modules.
 "skills/review-decisions/scripts/gather_inputs_testkit.py" = ["S101"]
+# Git repository and init helpers shared by the review-decisions protocol.py test modules.
+"skills/review-decisions/scripts/protocol_testkit.py" = ["S101"]
