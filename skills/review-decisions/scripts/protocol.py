@@ -16,7 +16,7 @@ usage: protocol.py {path,init,add-card,show,answer,resume,pause,close,comment,re
   close FILE [--moot-remaining]  Mark settled; the flag only after a confirmed early stop.
   comment FILE [--json]  Print combined text, or JSON with line comments, summary, footer.
   record-post FILE --target URL
-                   Record a successful posting on the closed protocol.
+                   Record a successful posting on the closed or paused protocol.
 
 exit codes: 0 ok; 1 usage; 2 repository or file missing; 3 invalid protocol or operation;
 4 state directory inside the repository; 5 no change draft to comment.
@@ -276,8 +276,8 @@ def close_protocol(text: str, moot_remaining: bool) -> str:
 
 
 def record_post(text: str, target: str) -> str:
-    if not is_closed(text):
-        raise ScriptError(3, "close the protocol before recording a post")
+    if not is_closed(text) and paused_after(text) is None:
+        raise ScriptError(3, "close or pause the protocol before recording a post")
     change_cards(text)
     try:
         url = urlsplit(target)
@@ -291,10 +291,9 @@ def record_post(text: str, target: str) -> str:
         raise ScriptError(3, "--target must be a post URL")
     if any(line.startswith(POSTED) and line.endswith(" " + target) for line in text.splitlines()):
         return text
-    before_close, _ = text.rstrip().rsplit(CLOSING, 1)
+    before_end, end = text.rstrip().rsplit("\n", 1)
     timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    before_close = before_close.rstrip("\n")
-    return finish(f"{before_close}\n\n{POSTED}{timestamp} {target}")
+    return f"{before_end.rstrip()}\n\n{POSTED}{timestamp} {target}\n\n{end}\n"
 
 
 def ensure_open(text: str) -> None:
@@ -370,10 +369,11 @@ def command(args) -> None:
         print(json.dumps({**resume_state(reopened), **changes}))
         return
     if args.command == "comment":
+        footer = protocol_pause.comment_footer(text)
         print(
-            json.dumps(comments.review_comment(change_cards(text)))
+            json.dumps(comments.review_comment(change_cards(text), footer))
             if args.json
-            else comments.combined_comment(change_cards(text)),
+            else comments.combined_comment(change_cards(text), footer),
             end="\n" if args.json else "",
         )
         return

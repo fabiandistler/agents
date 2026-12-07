@@ -37,6 +37,11 @@ with the same `K` changes nothing. Print the full path again, then tell the
 reviewer in one line which categories are deferred and that passing the
 protocol file resumes the review.
 
+Then offer the drafts so far as under [Close](../SKILL.md#close): `comment`
+works on a paused protocol and adds a line that the review paused after
+category `K` and which categories are not yet reviewed. Post them only on
+request, as for a closed protocol.
+
 `pause` exits 3 and names the cause:
 
 - a card in a finished category has no answer: show it, then offer again;
