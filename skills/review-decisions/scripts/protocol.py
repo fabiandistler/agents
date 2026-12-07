@@ -45,7 +45,6 @@ from cli import ScriptError, git
 from protocol_text import (
     ANSWERS,
     CARD,
-    CLOSING,
     COMMENT_END,
     FILES,
     HIDDEN_ANCHOR,
@@ -191,7 +190,7 @@ def add_card(text: str, card: dict, file_line: str) -> str:
 def show_card(text: str, number: int, shown: str) -> str:
     """Put the card text as shown right under the card's marker, replacing an earlier one."""
     open_card(text, number)
-    ensure_open(text)
+    ensure_not_closed(text)
     lines = text.rstrip("\n").splitlines()
     start = next(
         index
@@ -219,7 +218,6 @@ def answer_card(
 ) -> str:
     paired = answer_arguments(answer, draft, question, reply)
     card = open_card(text, number)
-    ensure_not_paused(text)
     draft = draft.strip() if draft is not None else None
     closed = is_closed(text)
     if closed and not (answer == card.answer == "change" and not card.draft and not paired):
@@ -236,10 +234,7 @@ def answer_card(
         entries.append(render_field("Draft comment", draft))
     if not entries:
         return text
-    if closed:
-        text = text.rsplit(CLOSING, 1)[0]
-    text = append_to_cards(text, {number: entries})
-    return finish(text) if closed else text
+    return append_before_end(text, {number: entries})
 
 
 def answer_arguments(
@@ -299,13 +294,25 @@ def record_post(text: str, target: str) -> str:
 
 
 def ensure_open(text: str) -> None:
-    if is_closed(text):
-        raise ScriptError(3, "protocol is already closed")
+    ensure_not_closed(text)
     ensure_not_paused(text)
 
 
+def ensure_not_closed(text: str) -> None:
+    if is_closed(text):
+        raise ScriptError(3, "protocol is already closed")
+
+
+def append_before_end(text: str, entries: dict[int, list[str]]) -> str:
+    """Append card entries; the closing or paused line stays the last line."""
+    if not is_closed(text) and paused_after(text) is None:
+        return append_to_cards(text, entries)
+    before, end = split_last_line(text)
+    return f"{append_to_cards(before, entries).rstrip()}\n\n{end}\n"
+
+
 def open_card(text: str, number: int) -> Card:
-    """The card to show or answer; a moot or deferred card is refused."""
+    """The card to show or answer; a moot or deferred card is refused, also while paused."""
     card = read_cards(text).get(number)
     if card is None or card.moot:
         raise ScriptError(3, f"card {number}: no open card at this number")

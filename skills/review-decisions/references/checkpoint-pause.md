@@ -52,6 +52,7 @@ request, as for a closed protocol.
   offer no pause and go on with the next card.
 
 While the protocol is paused, `show` and `answer` exit 3 for a deferred card,
-and `answer`, `add-card` and `close` exit 3 for the paused protocol. Resume
-first (`references/resume.md`): on an unchanged head, `resume` reopens the
-deferred cards.
+and `add-card` and `close` exit 3 for the paused protocol. The other cards
+still take `show` and `answer`, such as a missing draft for a `change`; the
+paused line stays the last line. Resume first (`references/resume.md`): on
+an unchanged head, `resume` reopens the deferred cards.

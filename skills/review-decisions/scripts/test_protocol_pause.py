@@ -105,7 +105,6 @@ def test_a_paused_protocol_refuses_other_edits_until_resumed(tmp_path, assert_ex
     card.write_text(json.dumps({"location": "b.py:1", "location_path": "b.py"}))
 
     for proc in (
-        run("answer", str(path), "--card", "1", "--question", "Why?", "--reply", "No reason."),
         run("close", str(path), "--moot-remaining"),
         run("add-card", str(path), "--card-json", str(card), "--file-line", "b.py: new"),
         run("pause", str(path), "--after", "3"),
@@ -113,6 +112,32 @@ def test_a_paused_protocol_refuses_other_edits_until_resumed(tmp_path, assert_ex
         _, stderr = assert_exit_cause(proc, 3)
         assert "protocol is paused; resume it first" in stderr
     assert path.read_text() == before
+
+
+def test_a_paused_protocol_still_takes_answers_on_cards_not_deferred(tmp_path):
+    # The last card is not deferred, so its new entries would land after the paused line.
+    path = queue(tmp_path, ["Deviation", "Tests", "Public surface"])
+    answer(path, 1, "ok")
+    answer(path, 3, "change", "--draft", "Keep the old flag.")
+    assert run("pause", str(path), "--after", "2").returncode == 0
+    # A card answered change without a draft, as references/resume.md repairs it.
+    path.write_text(path.read_text().replace("- Draft comment: Keep the old flag.\n", ""))
+    assert run("comment", str(path)).returncode == 3
+
+    shown = run("show", str(path), "--card", "3", "--text", "Card 3 again")
+    drafted = run("answer", str(path), "--card", "3", "change", "--draft", "Keep the old flag.")
+
+    for proc in (shown, drafted):
+        assert proc.returncode == 0, proc.stderr
+    text = path.read_text()
+    assert text.endswith(
+        "- Draft comment: Keep the old flag.\n\n"
+        "Review paused after category 2 of 5 (public surface).\n"
+    )
+    assert "Card 3 again" in card_section(text, 3)
+    comment = run("comment", str(path))
+    assert comment.returncode == 0, comment.stderr
+    assert comment.stdout.startswith("1. Keep the old flag.\n")
 
 
 def test_pause_refuses_a_category_number_outside_1_to_4(tmp_path, assert_exit_cause):
