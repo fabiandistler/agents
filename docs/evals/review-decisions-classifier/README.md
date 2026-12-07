@@ -128,11 +128,32 @@ Add a dated section below, newest first, with the commit of the classifier
 prompt, the model and runtime, and per case the matched runs (`2/3`) and any
 extra cards. Keep the answer files of a failed run until the prompt is fixed.
 
+### 2026-12-07: one conventions file for the three conventions cases
+
+- Classifier prompt: `plugins/workflow/agents/review-decisions-classifier.md`
+  at `d2c0b27`, unchanged. Only `conventions-tests` and `conventions-both`
+  changed: their conventions files dropped the line that exempted
+  documentation, so all three `conventions-*` cases read the same file.
+  The other cases did not change and were not re-run.
+- Runtime: Claude Code cloud session on Claude Opus 5.5 (`claude-opus-5-5`),
+  a fresh general-purpose agent with the prompt body as its instructions.
+- Result: both cases pass, 6 of 6 runs match. All replied
+  `Wrote <answer-file>.`, and every answer parsed.
+
+| Case | Matched | Extra cards |
+| --- | --- | --- |
+| `conventions-tests` | 3/3 | every run: a Public surface card on the total's number format |
+| `conventions-both` | 3/3 | every run: a Public surface card on the total's number format |
+
+Each `conventions-tests` run filed one Tests card citing `conventions.md:4`.
+Each `conventions-both` run filed the missing check as a Deviation and no
+Tests card.
+
 ### 2026-12-07: issue and conventions both ask for tests
 
 - Classifier prompt: `plugins/workflow/agents/review-decisions-classifier.md`
-  as of the commit that adds this record, which queues only the Deviation
-  when the issue and the conventions both ask for the missing tests; the
+  at `d2c0b27`, which queues only the Deviation when the issue and the
+  conventions both ask for the missing tests; the
   `conventions-both` case added, and `conventions-docs` no longer exempts
   documentation in its conventions file.
 - Runtime: Claude Code cloud session on Claude Opus 5.5 (`claude-opus-5-5`),
