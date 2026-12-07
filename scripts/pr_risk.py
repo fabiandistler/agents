@@ -49,7 +49,11 @@ SKILL_MARKDOWN = re.compile(
 # risk wins; among equal risks the first rule supplies the reason label.
 PATH_RULES = (
     # The triage automation is always high, whatever else matches.
-    (re.compile(r"^scripts/pr_merge_guard\.py$"), HIGH, "guard-script"),
+    (
+        re.compile(r"^scripts/(?:pr_merge_guard|merge_guard_hook|release_label_guard)\.py$"),
+        HIGH,
+        "guard-script",
+    ),
     (re.compile(r"^scripts/(?:secret_read_guard|secret_paths)\.py$"), HIGH, "guard-script"),
     (re.compile(r"^plugins/(?:merge-guard|secret-guard)(?:/|$)"), HIGH, "guard-script"),
     (
@@ -157,7 +161,10 @@ REACH_PATHS = (
     re.compile(r"^scripts/install/"),
     re.compile(r"^instructions/"),
     re.compile(r"^plugins/(?:merge-guard|secret-guard)(?:/|$)"),
-    re.compile(r"^scripts/(?:pr_merge_guard|secret_read_guard|secret_paths)\.py$"),
+    re.compile(
+        r"^scripts/(?:pr_merge_guard|merge_guard_hook|release_label_guard"
+        r"|secret_read_guard|secret_paths)\.py$"
+    ),
     # The opencode adapters run those guards; one that no longer calls its
     # guard turns the guard off. A new guard adapter in scripts/opencode/
     # must be added here and to _is_critical_deletion.
@@ -253,6 +260,8 @@ def _is_critical_deletion(path: str) -> bool:
     guarded_files = {
         "install.sh",
         "scripts/pr_merge_guard.py",
+        "scripts/release_label_guard.py",
+        "scripts/merge_guard_hook.py",
         "scripts/secret_read_guard.py",
         "scripts/secret_paths.py",
         # The guards' opencode adapters, as in REACH_PATHS.

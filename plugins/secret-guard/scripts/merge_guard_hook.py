@@ -1,0 +1,1 @@
+../../../scripts/merge_guard_hook.py

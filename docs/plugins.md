@@ -59,8 +59,8 @@ into `skills/`; the README catalogue section is the list.
 ### merge-guard
 
 - **Hook:** `PreToolUse` on `Bash` and every MCP tool, running
-  `scripts/pr_merge_guard.py`. It blocks merging a pull request and enabling
-  auto-merge. No skills, no subagents.
+  `scripts/pr_merge_guard.py`. It blocks merging a pull request, enabling
+  auto-merge, and adding the label `human:released`. No skills, no subagents.
 - **Needs:** `python3` on `PATH`.
 - What it blocks and its limits:
   [PR merge guard](install-optional-components.md#pr-merge-guard---merge-guard).

@@ -93,6 +93,14 @@ mutations `mergePullRequest`, `enablePullRequestAutoMerge` and
 `gh pr view`, `gh pr checks`, a local `git merge`. To merge, use the GitHub web
 UI or your own terminal. The guard only checks the agent's tool calls.
 
+It also blocks adding `human:released`, the label that releases a pull request
+the review gate holds ([ADR-0032](adr/0032-reach-concerns-human-release.md)):
+`gh pr edit` or `gh issue edit --add-label`, `gh pr create --label`, `gh api` or
+`curl` writes to `repos/<o>/<r>/issues/<n>` or its `/labels` that name it, and
+tool calls whose `labels` argument names it. Removing the label and managing
+its definition pass; GraphQL mutations that take label node IDs (`addLabelsToLabelable`,
+`labelIds` on `updateIssue`/`updatePullRequest`/`createIssue`) are not checked.
+
 | Agent | What gets installed | Hook |
 |---|---|---|
 | `claude` | the `merge-guard` plugin: `hooks/hooks.json` runs `scripts/pr_merge_guard.py`, which the plugin ships as a symlink to the repository's script; `install.sh --merge-guard` installs the plugin with the `claude` CLI (see [Claude Code: plugins only](install.md#claude-code-plugins-only)) | [PreToolUse](https://code.claude.com/docs/en/hooks), exit 2 blocks |

@@ -12,11 +12,15 @@ Blocked: `gh pr merge`; `gh api` (or curl) writes to `repos/<o>/<r>/pulls/<n>/me
 or `repos/<o>/<r>/merges`; the GraphQL mutations `mergePullRequest`,
 `enablePullRequestAutoMerge` and `enqueuePullRequest`; and MCP tools named
 `merge_pull_request` or `enable_pr_auto_merge`. GitHub has no REST endpoint for
-auto-merge. Everything else passes, including `gh pr view` and a local `git merge`.
+auto-merge. It also blocks adding the label `human:released`, which only the
+maintainer may add: `gh pr|issue edit --add-label`, `gh pr create --label`,
+`gh api` or curl label writes on an issue or pull request, and tool calls with a
+`labels` argument; `scripts/release_label_guard.py` holds those checks and their
+gap. Everything else passes, including `gh pr view` and a local `git merge`.
 
-The module also owns the hook entry the harness configs carry (matcher and
-command), so `scripts/build_project_claude.py` and `install.sh` write the same
-entry. Stdlib-only.
+The hook entry the harness configs carry (matcher and command) is defined in
+`scripts/merge_guard_hook.py` and re-exported here, so `install.sh` and
+`scripts/build_project_claude.py` write the same entry. Stdlib-only.
 """
 
 from __future__ import annotations
@@ -28,6 +32,22 @@ import shlex
 import sys
 from pathlib import Path
 from typing import NoReturn
+
+import release_label_guard as release
+
+# The hook entry lives in merge_guard_hook.py; install.sh and
+# build_project_claude.py read it from here.
+from merge_guard_hook import (  # noqa: F401 -- re-exported for the config writers.
+    CODEX_HOOK_MATCHER,
+    HOOK_ID,
+    HOOK_MATCHER,
+    HOOK_STATUS,
+    claude_hook_entry,
+    codex_hook_toml,
+    is_guard_entry,
+    with_claude_hook,
+    without_claude_hook,
+)
 
 EXIT_ALLOW = 0
 EXIT_BLOCK = 2  # Claude Code and Codex both block a PreToolUse call on exit 2
@@ -53,15 +73,6 @@ REASON = (
     "its CI status, and ask the user to review and merge it. Do not retry or "
     "work around this check."
 )
-
-# Hook entry shared by every config writer. Both Claude Code and Codex read
-# `matcher` as a regex on the tool name; the script decides the rest.
-HOOK_MATCHER = "^(Bash|mcp__.*)$"
-# install.sh reads each guard's CODEX_HOOK_MATCHER; this guard's tools share one name set.
-CODEX_HOOK_MATCHER = HOOK_MATCHER
-HOOK_STATUS = "Checking for PR merges"
-# Identifies our entry in a settings file that cannot carry marker comments.
-HOOK_ID = "pr_merge_guard.py"
 
 MERGE_MCP_TOOL = re.compile(r"(?:^|_)(merge_pull_request|enable_pr_auto_merge)$")
 MERGE_MUTATION = re.compile(r"\b(mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest)\b")
@@ -264,6 +275,26 @@ def read_side_file(value: str, cwd: Path) -> str:
         return ""
 
 
+def release_texts(args: list[str], raw: str, cwd: Path, files: list[str]) -> list[str]:
+    """The arguments and every body file a labels write sends (`-`: stdin, the raw text)."""
+    return [" ".join(args)] + [raw if f in {"-", "@-"} else read_side_file(f, cwd) for f in files]
+
+
+def gh_api_write(method: str, endpoint: str, args: list[str], raw: str, cwd: Path) -> str | None:
+    """Why a REST write merges or adds `human:released`, or None."""
+    if method in {"GET", "HEAD"}:
+        return None
+    if PR_MERGE_PATH.search(endpoint):
+        return "`gh api` merges a pull request (pulls/<n>/merge)"
+    if BRANCH_MERGE_PATH.search(endpoint):
+        return "`gh api` merges a branch (repos/<o>/<r>/merges)"
+    if not release.labels_write(method, endpoint):
+        return None
+    fields = flag_values(args, {"-f", "-F", "--field", "--raw-field"})
+    files = [v.split("=", 1)[1] for v in fields if "=@" in v] + flag_values(args, {"--input"})
+    return release.check_texts(release_texts(args, raw, cwd, files), "`gh api`")
+
+
 def check_gh_api(args: list[str], raw: str, cwd: Path) -> str | None:
     endpoints = positionals(args, GH_API_VALUE_FLAGS)
     if not endpoints:
@@ -272,11 +303,8 @@ def check_gh_api(args: list[str], raw: str, cwd: Path) -> str | None:
     methods = [m.upper() for m in flag_values(args, {"-X", "--method"})]
     sends_body = any(a in GH_API_BODY_FLAGS or a.startswith("--field=") for a in args)
     method = methods[-1] if methods else ("POST" if sends_body else "GET")
-    if method not in {"GET", "HEAD"}:
-        if PR_MERGE_PATH.search(endpoint):
-            return "`gh api` merges a pull request (pulls/<n>/merge)"
-        if BRANCH_MERGE_PATH.search(endpoint):
-            return "`gh api` merges a branch (repos/<o>/<r>/merges)"
+    if reason := gh_api_write(method, endpoint, args, raw, cwd):
+        return reason
     if endpoint == "graphql":
         # The query may come from a file, a heredoc or a variable, so scan the
         # whole command text plus any file the call reads.
@@ -291,7 +319,7 @@ def check_gh_api(args: list[str], raw: str, cwd: Path) -> str | None:
     return None
 
 
-def check_curl(args: list[str], raw: str) -> str | None:
+def check_curl(args: list[str], raw: str, cwd: Path) -> str | None:
     methods = [m.upper() for m in flag_values(args, {"-X", "--request"})]
     sends_body = any(a in CURL_DATA_FLAGS or a.split("=", 1)[0] in CURL_DATA_FLAGS for a in args)
     method = methods[-1] if methods else ("POST" if sends_body else "GET")
@@ -299,6 +327,10 @@ def check_curl(args: list[str], raw: str) -> str | None:
         path = re.sub(r"^https?://[^/]+", "", arg).split("?", 1)[0].rstrip("/")
         if method != "GET" and (PR_MERGE_PATH.search(path) or BRANCH_MERGE_PATH.search(path)):
             return "`curl` calls a GitHub merge endpoint"
+        if release.labels_write(method, path):
+            files = [v for v in flag_values(args, CURL_DATA_FLAGS) if v.startswith("@")]
+            if reason := release.check_texts(release_texts(args, raw, cwd, files), "`curl`"):
+                return reason
         if path.endswith("/graphql") and (match := MERGE_MUTATION.search(raw)):
             return f"`curl` runs the `{match.group(1)}` GraphQL mutation"
     return None
@@ -317,10 +349,12 @@ def check_argv(argv: list[str], raw: str, cwd: Path, depth: int) -> str | None:
         words = positionals(args, GH_VALUE_FLAGS)
         if words[:2] == ["pr", "merge"]:
             return "`gh pr merge` merges a pull request or enables auto-merge"
+        if reason := release.check_gh(words, args, flag_values):
+            return reason
         if words[:1] == ["api"]:
             return check_gh_api(args[args.index("api") + 1 :], raw, cwd)
     if program == "curl":
-        return check_curl(args, raw)
+        return check_curl(args, raw, cwd)
     return None
 
 
@@ -367,6 +401,8 @@ def check_shell(command: str, cwd: Path, depth: int = 0) -> str | None:
         # to a coarse scan of the text.
         if re.search(r"\bgh\b[^\n;|&]*\bpr\s+merge\b", text):
             return "`gh pr merge` merges a pull request or enables auto-merge"
+        if reason := release.check_fallback(text):
+            return reason
         if "graphql" in command and (match := MERGE_MUTATION.search(command)):
             return f"a GraphQL call runs the `{match.group(1)}` mutation"
         return None
@@ -383,6 +419,8 @@ def check_tool_call(tool: str, tool_input: object, cwd: Path) -> str | None:
     if MERGE_MCP_TOOL.search(tool):
         return f"the tool `{tool}` merges a pull request or enables auto-merge"
     if isinstance(tool_input, dict):
+        if reason := release.check_tool_input(tool, tool_input):
+            return reason
         command = tool_input.get("command")
         if isinstance(command, list) and all(isinstance(c, str) for c in command):
             command = shlex.join(command)
@@ -402,53 +440,6 @@ def parse_event(harness: str, event: object) -> tuple[str, object, Path]:
     return tool, event.get(input_key), Path(cwd if isinstance(cwd, str) else ".")
 
 
-# --- Hook entry for the harness configs --------------------------------------
-
-
-def claude_hook_entry(command: str, matcher: str = HOOK_MATCHER) -> dict:
-    return {"matcher": matcher, "hooks": [{"type": "command", "command": command}]}
-
-
-def is_guard_entry(entry: object) -> bool:
-    hooks = entry.get("hooks") if isinstance(entry, dict) else None
-    return isinstance(hooks, list) and any(
-        isinstance(h, dict) and HOOK_ID in str(h.get("command", "")) for h in hooks
-    )
-
-
-def without_claude_hook(settings: dict) -> dict:
-    """Settings with every guard entry removed from hooks.PreToolUse."""
-    settings = json.loads(json.dumps(settings))
-    hooks = settings.get("hooks")
-    if not isinstance(hooks, dict) or not isinstance(hooks.get("PreToolUse"), list):
-        return settings
-    hooks["PreToolUse"] = [e for e in hooks["PreToolUse"] if not is_guard_entry(e)]
-    if not hooks["PreToolUse"]:
-        del hooks["PreToolUse"]
-    if not hooks:
-        del settings["hooks"]
-    return settings
-
-
-def with_claude_hook(settings: dict, command: str) -> dict:
-    """Settings whose hooks.PreToolUse holds exactly one guard entry for `command`."""
-    settings = without_claude_hook(settings)
-    hooks = settings.setdefault("hooks", {})
-    hooks.setdefault("PreToolUse", []).append(claude_hook_entry(command))
-    return settings
-
-
-def codex_hook_toml(command: str, matcher: str = HOOK_MATCHER, status: str = HOOK_STATUS) -> str:
-    """Inline `[hooks]` tables for ~/.codex/config.toml."""
-    if "'" in command:
-        raise ValueError("command must not contain a single quote")
-    return (
-        f'[[hooks.PreToolUse]]\nmatcher = "{matcher}"\n\n'
-        f"[[hooks.PreToolUse.hooks]]\ntype = \"command\"\ncommand = '{command}'\n"
-        f'statusMessage = "{status}"'
-    )
-
-
 def main(argv: list[str] | None = None) -> int:
     parser = UsageError(
         prog="pr_merge_guard.py",
@@ -466,7 +457,8 @@ def main(argv: list[str] | None = None) -> int:
     reason = check_tool_call(tool, tool_input, cwd)
     if reason is None:
         return EXIT_ALLOW
-    sys.stderr.write(REASON.format(what=reason) + "\n")
+    template = release.RELEASE_REASON if isinstance(reason, release.ReleaseReason) else REASON
+    sys.stderr.write(template.format(what=reason) + "\n")
     return EXIT_BLOCK
 
 

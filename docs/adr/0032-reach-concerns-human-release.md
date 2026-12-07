@@ -98,6 +98,11 @@ effort by risk (summarized in #1199).
   [review gate runbook](../agents/pr-review-verdict-status.md#review-gate),
   not in `AGENTS.md` or `instructions/`. Out of scope here; a possible
   follow-up extends the merge guard to block adding `human:released`.
+  (2026-12-07, #1232: the merge guard now blocks adding the label through
+  `gh pr|issue edit --add-label`, `gh pr create --label`, `gh api` and `curl`
+  label writes, and tool calls with a `labels` argument. Still open: GraphQL
+  mutations that take label node IDs (`addLabelsToLabelable`, `labelIds` on
+  `updateIssue`/`updatePullRequest`/`createIssue`; a documented gap), a `gh` alias or script file, and sessions without the guard.)
 - The workflow part of #1199 is not built: no `publish` runs on the `labeled`
   event for `human:released`, so the label alone changes no status. Until it
   does, the maintainer adds `review:rerun` after the release, or dispatches
@@ -129,3 +134,11 @@ A head without a status, any other status or anyone else's label gets no
 write. The job holds the read scopes of `assess` and `statuses: write`, and
 never touches a label or auto-merge. A release no longer needs
 `review:rerun`.
+
+## Amended (2026-12-07): the merge guard's new modules are reach paths
+
+#1232 split the merge guard: `scripts/merge_guard_hook.py` holds the hook
+entry the harness configs carry, and `scripts/release_label_guard.py` holds
+the checks that block adding `human:released`. Both belong to the guard the
+Decision lists, so `REACH_PATHS` names them next to
+`scripts/pr_merge_guard.py`. The list under Decision stands otherwise.
