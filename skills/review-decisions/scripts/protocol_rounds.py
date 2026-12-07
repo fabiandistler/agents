@@ -13,7 +13,14 @@ from pathlib import Path
 
 import protocol_pause
 from cli import ScriptError
-from protocol_text import CARD, append_to_cards, finish, paused_after, read_cards
+from protocol_text import (
+    CARD,
+    append_to_cards,
+    finish,
+    paused_after,
+    read_cards,
+    split_last_line,
+)
 
 HEAD = "- Head: "
 
@@ -57,5 +64,5 @@ def supersede(text: str, new_protocol: Path) -> str:
     """Close a paused protocol, marking its deferred cards superseded by the new round."""
     line = f"- Not reviewed: superseded by the next review round in {new_protocol}"
     numbers = [number for number, card in read_cards(text).items() if card.deferred]
-    text = text.rstrip().rsplit("\n", 1)[0]
+    text, _ = split_last_line(text)
     return finish(append_to_cards(text, {number: [line] for number in numbers}))

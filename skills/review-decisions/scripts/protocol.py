@@ -66,6 +66,7 @@ from protocol_text import (
     render_field,
     renumber,
     shown_text,
+    split_last_line,
 )
 
 
@@ -292,7 +293,7 @@ def record_post(text: str, target: str) -> str:
         raise ScriptError(3, "--target must be a post URL")
     if any(line.startswith(POSTED) and line.endswith(" " + target) for line in text.splitlines()):
         return text
-    before_end, end = text.rstrip().rsplit("\n", 1)
+    before_end, end = split_last_line(text)
     timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     return f"{before_end.rstrip()}\n\n{POSTED}{timestamp} {target}\n\n{end}\n"
 

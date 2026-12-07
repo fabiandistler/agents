@@ -119,6 +119,12 @@ def ensure_not_paused(text: str) -> None:
         raise ScriptError(3, "protocol is paused; resume it first")
 
 
+def split_last_line(text: str) -> tuple[str, str]:
+    """The text before its last line, and that line, such as a paused or closing line."""
+    before, last = text.rstrip().rsplit("\n", 1)
+    return before, last
+
+
 def last_line(text: str) -> str:
     lines = text.rstrip("\n").splitlines()
     return lines[-1] if lines else ""

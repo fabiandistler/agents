@@ -21,6 +21,7 @@ from protocol_text import (
     is_closed,
     paused_after,
     read_cards,
+    split_last_line,
 )
 
 CATEGORY = "- Category: "
@@ -65,7 +66,7 @@ def reopen(text: str) -> tuple[str, dict]:
     if after is None:
         return text, {}
     numbers = [number for number, card in read_cards(text).items() if card.deferred]
-    text = text.rstrip().rsplit("\n", 1)[0]
+    text, _ = split_last_line(text)
     text = append_to_cards(text, {number: [REOPENED_LINE] for number in numbers})
     return text, {"paused_after": after, "reopened": numbers}
 
