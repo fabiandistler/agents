@@ -54,6 +54,19 @@ def test_resume_on_a_new_head_asks_for_a_new_round_and_keeps_the_pause(tmp_path)
     assert path.read_text() == before
 
 
+def test_resume_without_a_recorded_head_asks_for_a_new_round(tmp_path):
+    path = paused_after_public_surface(tmp_path)
+    live = head(tmp_path)
+    path.write_text(path.read_text().replace(f"- Head: {live}\n", ""))
+    before = path.read_text()
+
+    proc = run("resume", str(path), "--head", live)
+
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout)["action"] == "new round"
+    assert path.read_text() == before
+
+
 def test_resume_of_a_paused_protocol_needs_the_live_head(tmp_path, assert_exit_cause):
     path = paused_after_public_surface(tmp_path)
     before = path.read_text()

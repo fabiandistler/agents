@@ -20,7 +20,9 @@ local diff `git rev-parse HEAD`. Only a paused protocol needs it; without it
   unchanged, and `resume` has reopened the deferred cards in `reopened`. Say
   so in one line, then continue at `next`.
 - `action` is `new round`: the author pushed since the pause, and `resume`
-  changed nothing. Start a new review round on the live head, see below.
+  changed nothing. Start a new review round on the live head, see below. A
+  paused protocol without a `Head:` line in its header always gets `new
+  round`: its head cannot be compared with the live one.
 - Otherwise: continue at `next` with the cards as the protocol holds them,
   recording each `show` and `answer` as in [Protocol](../SKILL.md#protocol).
 
