@@ -100,29 +100,19 @@ def test_the_pipeline_has_exactly_its_five_jobs(workflow: dict[Any, Any]) -> Non
     )
 
 
-GUARDED_WRITE = re.compile(
-    r'if \[ "\$WRITE" = "true" \]; then\n(?P<write>.*?)\n\s*else\n(?P<dry>.*?)\n\s*fi\n',
-    re.DOTALL,
-)
-
-
-def test_the_write_flag_appears_once_in_the_guarded_publish_branch(
+def test_the_write_flag_appears_only_in_steps_a_manual_run_never_reaches(
     workflow: dict[Any, Any], workflow_text: str
 ) -> None:
-    assert workflow_text.count("--write") == 4, (
-        "the write flag belongs to exactly four invocations: the guarded publish step, "
-        "and the hold, the release and the review:rerun removal, which never run on a "
-        "manual run"
+    assert workflow_text.count("--write") == 3, (
+        "the write flag belongs to exactly three invocations: the hold, the release and the "
+        "review:rerun removal, which never run on a manual run; publish adds it in "
+        "pr_publish_step.py, from WRITE only"
     )
     for name, job in jobs_of(workflow).items():
         for step in steps_of(job):
             if "--write" in str(step.get("run", "")):
                 assert name in {"publish", "hold", "release"}, f"job {name!r} must not write"
-                assert (
-                    name in {"hold", "release"}
-                    or "WRITE" in step["run"]
-                    or "'labeled'" in step["if"]
-                )
+                assert name in {"hold", "release"} or "'labeled'" in step["if"]
     assert normalize(job_named(workflow, "hold").get("if")) == HOLD_CONDITION, (
         "the hold writes unguarded, so it must never run on workflow_dispatch"
     )
@@ -130,27 +120,11 @@ def test_the_write_flag_appears_once_in_the_guarded_publish_branch(
         "github.event.action == 'labeled' && "
     ), "the release writes unguarded, so it must never run on workflow_dispatch"
 
-    command = run_containing(job_named(workflow, "publish"), "scripts/pr_publish.py")
-    match = GUARDED_WRITE.search(command)
-    assert match is not None, "the publish step needs a WRITE-guarded branch and a dry-run branch"
-
-    write_branch = match.group("write")
-    assert "--write" in write_branch
-    assert "--live" in write_branch, "the write path re-fetches the pull request"
-    assert '--pr "$PR"' in write_branch
-    assert "github.repository" in write_branch
-    assert "--assessment assessment.json" in write_branch
-    assert "--review review.json" in write_branch
-
-    dry_branch = match.group("dry")
-    assert "--write" not in dry_branch
-    # A manual dry run plans like the write path: from a fresh fetch, so the
-    # head SHA re-check and the current policy run, not the assess-time context.
-    assert "--live" in dry_branch, "the dry run re-fetches the pull request"
-    assert '--pr "$PR"' in dry_branch
-    assert "--context" not in dry_branch, "the dry run must not plan from assess-time data"
-    assert "--assessment assessment.json" in dry_branch
-    assert "--review review.json" in dry_branch
+    # The write and dry-run paths are pinned in test_pr_publish_step.py.
+    command = run_containing(job_named(workflow, "publish"), "scripts/pr_publish")
+    assert command == f'python3 {FACTORY_SCRIPTS}pr_publish_step.py"', (
+        "the publish step passes its env and no flag: the WRITE guard is the script's"
+    )
 
 
 def test_concurrency_is_keyed_by_pull_request(workflow: dict[Any, Any]) -> None:

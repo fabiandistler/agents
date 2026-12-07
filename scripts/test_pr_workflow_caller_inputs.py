@@ -2,7 +2,8 @@
 
 The steps of .github/workflows/factory-pr-review.yml run here under bash: the
 factory checkout is a symlink to this scripts/ directory, and where a test
-must see the command line, `python3` is a stub that records its argv. So
+must see the command line, `python3` is a stub that records its argv; the
+publish step's pr_publish_step.py runs with a publisher stub instead. So
 `standards_path` is shown to reach `pr_review.py --standards`, `quiet_logs` to
 keep the plan out of the log, and `fail_on_unavailable` and the skip prefixes
 to reach the publisher (their effect is tested in
@@ -11,6 +12,8 @@ test_pr_publish_caller_options.py and test_pr_skip.py).
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -19,6 +22,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import pr_publish_step
 import pytest
 from pr_workflow_testkit import (
     MODEL_KEY,
@@ -233,7 +237,7 @@ def test_the_setup_command_runs_in_the_callers_checkout_and_fails_the_job(
 
 
 def publish_step(workflow: dict[Any, Any]) -> dict[str, Any]:
-    return step_running(job_named(workflow, "publish"), "scripts/pr_publish.py")
+    return step_running(job_named(workflow, "publish"), "scripts/pr_publish_step.py")
 
 
 def run_publish(
@@ -242,18 +246,27 @@ def run_publish(
     exit_code: int = 0,
     **env: str,
 ) -> tuple[subprocess.CompletedProcess, list[list[str]]]:
-    bin_dir, calls = stub_python(runner["root"], exit_code)
-    summary = runner["root"] / "summary.md"
+    assert publish_step(workflow)["run"].endswith('/pr_publish_step.py"')
+    calls: list[list[str]] = []
+
+    def publisher(arguments: list[str]) -> int:
+        calls.append(arguments)
+        print(PLAN_MARKER)
+        return exit_code
+
     base = {
         "WRITE": "true",
         "PR": "7",
         "QUIET_LOGS": "false",
         "FAIL_ON_UNAVAILABLE": "false",
-        "GITHUB_STEP_SUMMARY": str(summary),
+        "GITHUB_REPOSITORY": "owner/repo",
+        "GITHUB_STEP_SUMMARY": str(runner["root"] / "summary.md"),
         "RUN_URL": "https://example.invalid/run",
     }
-    run = run_step(publish_step(workflow), runner, {**base, **env}, bin_dir)
-    return run, calls_of(calls)
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        code = pr_publish_step.main([], env={**base, **env}, publish=publisher)
+    return subprocess.CompletedProcess([], code, stdout.getvalue(), stderr.getvalue()), calls
 
 
 def test_the_publish_step_reads_both_switches_from_the_inputs(workflow: dict[Any, Any]) -> None:
