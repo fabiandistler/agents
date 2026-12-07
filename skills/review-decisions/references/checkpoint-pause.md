@@ -48,4 +48,5 @@ protocol file resumes the review.
 
 While the protocol is paused, `show` and `answer` exit 3 for a deferred card,
 and `answer`, `add-card` and `close` exit 3 for the paused protocol. Resume
-first (`references/resume.md`): `resume` reopens the deferred cards.
+first (`references/resume.md`): on an unchanged head, `resume` reopens the
+deferred cards.

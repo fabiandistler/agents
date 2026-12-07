@@ -6,7 +6,7 @@ Run from the repo root with: uv run --with pytest pytest skills/review-decisions
 import json
 from pathlib import Path
 
-from protocol_testkit import initialize, protocol, run
+from protocol_testkit import git, initialize, protocol, run
 
 DEFERRED = "- Not reviewed: deferred at checkpoint pause after category 2 of 5"
 
@@ -66,7 +66,9 @@ def test_show_and_answer_refuse_a_deferred_card(tmp_path, assert_exit_cause):
 def test_resume_reopens_the_deferred_cards_and_continues_with_the_first(tmp_path):
     path = paused_after_public_surface(tmp_path)
 
-    proc = run("resume", str(path))
+    head = git("-C", str(tmp_path / "demo"), "rev-parse", "HEAD").strip()
+
+    proc = run("resume", str(path), "--head", head)
 
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout) == {
@@ -76,6 +78,7 @@ def test_resume_reopens_the_deferred_cards_and_continues_with_the_first(tmp_path
         "closed": False,
         "paused_after": 2,
         "reopened": [3, 4],
+        "action": "continue",
     }
     text = path.read_text()
     assert "Review paused after" not in text

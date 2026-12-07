@@ -5,13 +5,13 @@ usage: protocol.py {path,init,add-card,show,answer,resume,pause,close,comment,re
 
   path --repo DIR  Print a new path under XDG_STATE_HOME (default ~/.local/state).
   init --repo DIR --base REF --cards FILE [--overview MD] [--header-line T] [--file-line T]
-                   Write the overview and the merged queue. Both line flags repeat.
+       [--previous FILE]  Write overview and queue; line flags repeat. Supersedes a paused FILE.
   add-card FILE --card-json CARD --file-line TEXT
                    Add a card from a single JSON object and update its file entry.
   show FILE --card N --text MD  Record the card as shown; replaces an earlier text.
   answer FILE --card N [ok|change|later] [--draft TEXT] [--question TEXT --reply TEXT]
                    Record a decision or a question and reply. Pass multiline text as one argument.
-  resume FILE      Print JSON with card count, next unanswered, later and closed.
+  resume FILE [--head SHA]  JSON: cards, next, later, closed; paused needs the live head.
   pause FILE --after K  Defer the open cards of categories after K (1-4); resume reopens them.
   close FILE [--moot-remaining]  Mark settled; the flag only after a confirmed early stop.
   comment FILE [--json]  Print combined text, or JSON with line comments, summary, footer.
@@ -40,6 +40,7 @@ from urllib.parse import urlsplit
 import cli
 import comments
 import protocol_pause
+import protocol_rounds
 from cli import ScriptError, git
 from protocol_text import (
     ANSWERS,
@@ -98,16 +99,24 @@ def resume_state(text: str) -> dict:
     return {
         "cards": len(cards),
         "next": next(
-            (number for number, card in cards.items() if not card.answer and not card.moot), None
+            (number for number, card in cards.items() if not (card.answer or skipped(card))),
+            None,
         ),
         "later": [
-            number for number, card in cards.items() if card.answer == "later" and not card.moot
+            number for number, card in cards.items() if card.answer == "later" and not skipped(card)
         ],
         "closed": is_closed(text),
     }
 
 
-def init_protocol(repo: Path, base: str, queue_file: Path, overview: Overview) -> Path:
+def skipped(card: Card) -> bool:
+    """Not to review in this round: moot, or deferred and not reopened."""
+    return card.moot or card.deferred
+
+
+def init_protocol(
+    repo: Path, base: str, queue_file: Path, overview: Overview, previous: Path | None
+) -> Path:
     queue = load_json(queue_file)
     if (
         not isinstance(queue, dict)
@@ -125,6 +134,7 @@ def init_protocol(repo: Path, base: str, queue_file: Path, overview: Overview) -
         render_field("Repository", str(repo.resolve())),
         render_field("Base", base),
         render_field("Head", head.strip()) if head else "",
+        *([render_field("Previous round", str(previous.resolve()))] if previous else []),
         "",
         "A defect review was not run.",
         "The code-review skill was not run; this review does not depend on it.",
@@ -344,13 +354,17 @@ def command(args) -> None:
         return
     if args.command == "init":
         overview = Overview(args.overview, args.header_line, args.file_line)
-        print(init_protocol(args.repo, args.base, args.cards, overview))
+        previous = protocol_rounds.read_previous(args.previous)
+        path = init_protocol(args.repo, args.base, args.cards, overview, args.previous)
+        if previous is not None:
+            update_protocol(args.previous, protocol_rounds.supersede(previous, path))
+        print(path)
         return
     if not args.file.is_file():
         raise ScriptError(2, "protocol file not found")
     text = args.file.read_text(encoding="utf-8")
     if args.command == "resume":
-        reopened, changes = protocol_pause.reopen(text)
+        reopened, changes = protocol_rounds.resume(text, args.head)
         if reopened != text:
             update_protocol(args.file, reopened)
         print(json.dumps({**resume_state(reopened), **changes}))
@@ -412,6 +426,7 @@ def build_parser():
     init.add_argument("--overview")
     init.add_argument("--header-line", action="append", default=[])
     init.add_argument("--file-line", action="append", default=[])
+    init.add_argument("--previous", type=Path)
     add = commands.add_parser("add-card")
     add.add_argument("--card-json", required=True, type=Path)
     add.add_argument("--file-line", required=True)
@@ -433,7 +448,9 @@ def build_parser():
     pause.add_argument("--after", required=True, type=int)
     post = commands.add_parser("record-post")
     post.add_argument("--target", required=True)
-    commands.add_parser("resume").add_argument("file", type=Path)
+    resume = commands.add_parser("resume")
+    resume.add_argument("file", type=Path)
+    resume.add_argument("--head")
     for verb in (add, show, close, pause, comment, post):
         verb.add_argument("file", type=Path)
     return parser, answer

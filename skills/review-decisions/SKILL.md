@@ -28,7 +28,8 @@ a local diff and the text the reviewer supplies.
 When the reviewer passes a protocol file instead of a base ref, the review is
 resumed: read `references/resume.md`. Skip Gather inputs through Queue, the
 file list under Not queued and the `init` step under Protocol, and use the
-protocol file as `FILE`. A file the reviewer names still gets a card with
+protocol file as `FILE`, unless `resume` asks for a new review round on a new
+head: then run every step with `init --previous`, as that reference says. A file the reviewer names still gets a card with
 `add-card` as in Not queued. Record `show` and `answer` as in Protocol, and
 use Cards and Close as written.
 
@@ -334,7 +335,8 @@ instead of a count. Below the block, one line names what is not queued: what
 the issue states literally, linter and formatter findings, and changes that
 follow the one pattern the repository uses for it. Then one bullet per
 unchecked input, deviation status, batch note and unclassified file, each a
-sentence that says what the reviewer cannot rely on, then a **Files** label
+sentence that says what the reviewer cannot rely on, in a new review round
+the bullet from `references/resume.md`, then a **Files** label
 and one bullet per file label. Files with the same label and reason share a bullet.
 
 The reviewer answers with one word, or a word and a note; a plain equivalent

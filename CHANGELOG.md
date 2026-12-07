@@ -23,6 +23,12 @@ can hold changes that no release lists yet.
   moot) and marks the protocol paused; `show` and `answer` refuse a deferred
   card, and `resume` reopens the deferred cards and continues with the first.
   Protocols written before the pause resume and close as before.
+- review-decisions: resuming a paused protocol takes the live head
+  (`protocol.py resume FILE --head SHA`): on the same head the review
+  continues with the deferred cards, on a new head the skill starts a new
+  review round that classifies the new head from scratch and carries no
+  answer over (ADR-0033). `init --previous FILE` links the previous round's
+  protocol and closes it with its deferred cards marked superseded.
 
 ### Changed
 

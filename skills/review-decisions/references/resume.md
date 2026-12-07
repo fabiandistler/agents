@@ -6,19 +6,38 @@ when a `protocol.py` command rejects a protocol with exit 3.
 ## Resume
 
 Skip gathering, splitting and classifying. Run `python3 scripts/protocol.py
-resume <protocol-file>`: its JSON names the first card without an answer
-(`next`) and the cards set aside (`later`).
+resume <protocol-file> --head <live-head>`: its JSON names the first card
+without an answer (`next`) and the cards set aside (`later`). The live head is
+the PR's current head commit: `gh pr view <number> --json headRefOid`, on
+Azure DevOps `lastMergeSourceCommit.commitId` from `az repos pr show`, for a
+local diff `git rev-parse HEAD`. Only a paused protocol needs it; without it
+`resume` exits 3 on one.
 
 - `closed` is true: use the preview and publication steps under
   [Close](../SKILL.md#close), with a fresh preview in this session.
-- `paused_after` is present: the review was paused after that category (see
-  `references/checkpoint-pause.md`) and `resume` has reopened the deferred
-  cards listed in `reopened`. Say so in one line, then continue at `next`.
+- `action` is `continue`: the review was paused after category
+  `paused_after` (see `references/checkpoint-pause.md`), the head is
+  unchanged, and `resume` has reopened the deferred cards in `reopened`. Say
+  so in one line, then continue at `next`.
+- `action` is `new round`: the author pushed since the pause, and `resume`
+  changed nothing. Start a new review round on the live head, see below.
 - Otherwise: continue at `next` with the cards as the protocol holds them,
   recording each `show` and `answer` as in [Protocol](../SKILL.md#protocol).
 
-`resume` exits 3: the file is not a protocol this skill wrote; say so and
-stop.
+`resume` exits 3: the file is not a protocol this skill wrote, or a paused
+one without `--head`; get the live head and retry, else say so and stop.
+
+## New review round
+
+The new round reviews the live head from scratch and carries no answer over
+(ADR-0033 in the agents repository): a decision the reviewer settled before
+may come back as a card. Run the full flow from Gather inputs through Queue on
+the live head, then `init` as in [Protocol](../SKILL.md#protocol) with
+`--previous <old-protocol-file>`. `init` links the old protocol in the new
+header and closes the old one, marking its deferred cards superseded; it exits
+3 when the old protocol is not paused. In the overview, add one bullet that
+names the previous round's protocol file, the category it paused after
+(`paused_after`) and that its answers are not carried over.
 
 ## Older protocols
 
