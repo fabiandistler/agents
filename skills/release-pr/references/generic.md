@@ -22,7 +22,9 @@ packages keep the per-PR bump of the version model.
   and the PRs merged since then (`git log --merges --oneline <tag>..HEAD`).
   The section has one bullet per user-visible change, not one per PR.
 - Its commit subject follows SKILL.md step 6.
-- After it merges, the `tag` procedure runs as for any release.
+- After it merges, the `tag` procedure runs as for any release. In a
+  repository opted in to the release workflow (SKILL.md), the merge itself
+  tags and releases, and `tag` checks that run.
 
 ## Set the version
 

@@ -115,7 +115,17 @@ Tag `vX.Y.Z` — the default of release-please (`include-v-in-tag`),
 python-semantic-release, and uv's reference workflow (glob
 `v[0-9]+.[0-9]+.[0-9]+`); match the repo's existing prefix, which
 `release_state.py` reports as `tag_prefix`. A pre-release version (`a`,
-`b`, `rc`) gets `gh release create --prerelease`.
+`b`, `rc`) gets `gh release create --prerelease`; the release workflow
+(SKILL.md) sets that flag itself.
+
+A repository with a tag-triggered publish workflow
+([PyPI](#pypi-only-when-the-project-publishes-or-the-user-says-pypi)) does
+not add the release workflow's caller and keeps the manual `tag` step: the
+workflow's tag push would start no publish run, because it uses only the
+job's `GITHUB_TOKEN`. That holds until the workflow gets a token whose
+pushes start other workflows. A dynamic version never changes
+`pyproject.toml` in a release PR, so the workflow stays idle there too: tag
+by hand.
 
 ## PyPI (only when the project publishes, or the user says PyPI)
 

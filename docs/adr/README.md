@@ -14,7 +14,7 @@ governs; the replacement ADR or current record is named).
 | [0002](0002-keep-architecture-router.md) | Accepted (2026-09-13) | Keep the `architecture` category behind one router with its sub-skills as members. |
 | [0003](0003-looks-easy-trigger-floor.md) | Accepted (2026-09-13) | Accept the auto-trigger floor for requests that look easy; stop chasing them with description rewrites. |
 | [0004](0004-distribution-channels-per-surface.md) | Superseded in part (2026-10-22) by [0010](0010-claude-marketplace-hybrid.md) | One distribution channel per install surface. The `claude` row stands; the `codex` and `opencode` rows do not. |
-| [0005](0005-release-pr-version-model.md) | Accepted (2026-09-19); amended 2026-12-06 (generic repositories: a `VERSION` file, periodic release PRs) | `release-pr` uses a corrected per-PR version bump and stops at the PR, or tags after the merge. |
+| [0005](0005-release-pr-version-model.md) | Accepted (2026-09-19); amended 2026-12-06 (generic repositories: a `VERSION` file, periodic release PRs); `tag` mode superseded in part (2026-12-07) by [0034](0034-release-on-merge.md) in opted-in repositories | `release-pr` uses a corrected per-PR version bump and stops at the PR, or tags after the merge. |
 | [0006](0006-skill-eval-prompts.md) | Accepted (2026-09-27); strict CI since 2026-10-19 | Every auto or router skill ships `skills/<name>/evals.json`; command skills are exempt. |
 | [0007](0007-ai-ml-router-recall.md) | Accepted (2026-10-30) | Keep the `ai-ml` router: routed reached the expected member 61/70 against flat 45/70. |
 | [0008](0008-fork-improve-codebase.md) | Accepted (2026-10-13); A/B gate passed | Fork `improve-codebase` into the catalogue instead of patching the vendored command. |
@@ -27,7 +27,7 @@ governs; the replacement ADR or current record is named).
 | [0015](0015-rework-task.md) | Accepted (2026-11-14); amended the same day (the gate's `pull-requests: write`); default model superseded (2026-12-05) by [0024](0024-review-rework-retro-on-opus.md), scope by [0026](0026-rework-serves-all-agent-branches.md); capacity stop superseded (2026-12-06) by [0031](0031-rework-queue.md) | A model-free gate starts at most two model rounds that fix a non-pass review's findings on an `agent/issue-<n>` pull request, then hands it to a person. |
 | [0016](0016-fix-task.md) | Accepted (2026-11-14); amended the same day (Rework and Retro watched) and 2026-11-20 (implementer queue watched; a dispatched queue run reports its own failure) | A model-free Fix task files each failed factory run as one issue per failure signature; a fix attempt stays a human-started implementer run. |
 | [0017](0017-retro-task.md) | Proposed (2026-11-14); default model superseded (2026-12-05) by [0024](0024-review-rework-retro-on-opus.md) | A daily, throttled Retro run turns about one merged agent PR in ten into one proposed change to the factory's own instruction texts. |
-| [0018](0018-reusable-factory-workflows.md) | Accepted (2026-11-11, recorded 2026-11-14); amended 2026-12-06 (App token's rights in targets proven) | The factory's tasks are `workflow_call` workflows in this repository; other repositories call them through thin callers pinned to a commit SHA. |
+| [0018](0018-reusable-factory-workflows.md) | Accepted (2026-11-11, recorded 2026-11-14); amended 2026-12-06 (App token's rights in targets proven) and 2026-12-07 (release row, [0034](0034-release-on-merge.md)) | The factory's tasks are `workflow_call` workflows in this repository; other repositories call them through thin callers pinned to a commit SHA. |
 | [0019](0019-remove-claude-mention-workflow.md) | Accepted (2026-11-15) | The `@claude` mention workflow is removed: its App token could write and its thread input came from anyone; no workflow starts `claude-code-action` from a comment or review. |
 | [0020](0020-audit-finding-issues.md) | Accepted (2026-11-23) | The skill audit files one `audit-finding` issue per skill; its body becomes the implementer's contract once a person adds `ready-for-agent`. |
 | [0021](0021-triage-sets-ready-for-human.md) | Accepted (2026-11-26); prompt guidance superseded (2026-12-05) by [0028](0028-triage-ready-for-human-only-when-binding.md) | The triage bot also sets `ready-for-human`; `ready-for-agent` and `wontfix` stay with the maintainer. Partly supersedes 0013. |
@@ -43,12 +43,16 @@ governs; the replacement ADR or current record is named).
 | [0031](0031-rework-queue.md) | Accepted (2026-12-06) | A review the Rework lock stopped is queued on its pull request; the next rework run's model-free `next` job dispatches it once no rework run works. Partly supersedes 0015 and 0026. |
 | [0032](0032-reach-concerns-human-release.md) | Accepted (2026-12-06) | A pull request that touches a reach path and is at `review:concerns` or `review:block` keeps `pr-review/verdict` red until the maintainer adds `human:released`; a push revokes it. Partly supersedes 0011. |
 | [0033](0033-review-round-starts-from-scratch.md) | Accepted (2026-12-07) | After a checkpoint pause and a new head, the review-decisions skill starts a new review round that classifies the new head from scratch, carries no answer over and closes the previous round's protocol as superseded. |
+| [0034](0034-release-on-merge.md) | Accepted (2026-12-07) | In a GitHub repository whose workflow calls `factory-release.yml`, merging a release PR is the release approval: a model-free run with the job's `GITHUB_TOKEN` waits up to 60 minutes for the merge commit's push checks, then tags it and publishes the release. Partly supersedes 0005. |
 
 ## Supersession
 
 - **0004 ↔ 0010:** 0010 supersedes the `codex` and `opencode` rows of 0004 and
   its "`install.sh` stops linking skills entirely". The `claude` row of 0004
   still stands.
+- **0005 ↔ 0034:** in a repository with a caller of `factory-release.yml`,
+  0034 supersedes 0005's confirmed `tag` mode: the merge is the approval,
+  and CI tags and releases. Without a caller, 0005 stands unchanged.
 - **0009:** superseded. The catalogue ships no PR-description skill; the
   decision text is kept as history. The current position is recorded in
   [`.out-of-scope/pr-description-skill.md`](../../.out-of-scope/pr-description-skill.md).

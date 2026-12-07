@@ -11,6 +11,8 @@ repository. ADR numbers 0015–0017 are reserved for the Rework (#782), Fix
 (#783) and Retro (#784) tasks
 ([decision log](../wiki/decisions/2026-11-11-new-factory-tasks.md)).
 Amended 2026-12-06: open question 1 is settled (see the end).
+Amended 2026-12-07: the release workflow's row
+([ADR-0034](0034-release-on-merge.md)).
 
 ## Context
 
@@ -62,6 +64,7 @@ callers:
 | Retro | `factory-retro.yml` | `schedule`, `workflow_dispatch` | `contents: read`, `actions: read`, `pull-requests: write`, `issues: write`, `id-token: write` |
 | Consolidation | `factory-consolidation.yml` | `workflow_dispatch`; `schedule` once the first run looks right | `contents: read`, `actions: read`, `pull-requests: write`, `issues: write`, `id-token: write` |
 | task allowlist | `factory-task-allowlist.yml` | `pull_request` | `contents: read` |
+| release | `factory-release.yml` | `push` to the default branch | `contents: write`, `actions: read` |
 
 The permissions are each task's minimum from #786. Amended 2026-11-14 (#846):
 the Rework and Fix rows were added when both tasks were extracted for the
@@ -82,6 +85,12 @@ runs on every pull request.
 Amended 2026-12-06 ([ADR-0031](0031-rework-queue.md)): the Rework calling job
 grants `actions: write`, not `read`, because its `next` job dispatches the
 caller for a queued review. A caller that still grants `read` fails to start.
+
+Amended 2026-12-07 ([ADR-0034](0034-release-on-merge.md), spec #1258): the
+release row was added. The release workflow is model-free and holds no
+secret: it runs on the job's `GITHUB_TOKEN`, so its callers pass none under
+`secrets:`, and its tag push and release start no other workflow. agents
+calls it first, with `./`; fmisc follows with a caller pinned by full SHA.
 
 - **Callers** pin the reusable workflow to a full commit SHA and pass
   `CLAUDE_CODE_OAUTH_TOKEN` by name under `secrets:`, not with
