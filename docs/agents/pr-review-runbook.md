@@ -133,8 +133,12 @@ All settings live under the repository's **Settings** tab.
    step 5 of the [rollout](#rollout). Any value but `true` keeps auto-merge
    off.
 4. **Labels.** `publish` creates its ten labels on first use and leaves
-   existing ones as they are. Create `review:rerun` once:
+   existing ones as they are. Create `review:rerun` and `human:released`
+   (the [review gate](pr-review-verdict-status.md#review-gate)) once, one
+   call each:
    `gh api repos/fabiandistler/agents/labels -f name=review:rerun`.
+   `python3 scripts/factory_repo_setup.py labels` prints the colour and
+   description onboarding gives them.
 5. **Repository settings.** *General → Pull Requests*: **Allow auto-merge**
    on, **Automatically delete head branches** on (`delete_branch_on_merge`).
    On 2026-11-07 both were on. Check with

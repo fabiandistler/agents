@@ -13,8 +13,9 @@ request matches. You do not name them.
 
 ## Plugins and the plugin namespace
 
-The catalogue reaches Claude Code, claude.ai and Cowork as plugins from a
-marketplace, not as linked skill directories. Each category ships as one
+You want a category's skills and subagents in Claude Code, claude.ai or Cowork,
+and the name to call each by. The catalogue reaches these runtimes as plugins
+from a marketplace, not as linked skill directories. Each category ships as one
 [plugin](../GLOSSARY.md#plugin) named after it, so installing `architecture`
 brings its skills and its subagents. Two plugins may ship the same name, so
 Claude puts the plugin namespace in front of what a plugin ships:
@@ -48,13 +49,15 @@ fails CI when it and the command skills in `skills.json` differ.
 
 ## Routers and members
 
-Two categories go through a router. `architecture` and `ai-ml` register a
-single broad entry point that routes to the right member, so the category
-costs one trigger entry instead of one per member. Members live under the
-router's `members/` directory and load only when routed to. Ask for the
-situation, not for a member: the router loads and reads the member itself. A
-member has no registered name of its own, so do not expect `/architecture:ddd`;
-on Claude the registered entry is the router.
+Each auto skill's description counts toward the agent's auto-trigger budget, so
+a category with many members would crowd out the rest. Two categories go
+through a router. `architecture` and `ai-ml` register a single broad entry
+point that routes to the right member, so the category costs one trigger entry
+instead of one per member. Members live under the router's `members/` directory
+and load only when routed to. Ask for the situation, not for a member: the
+router loads and reads the member itself. A member has no registered name of
+its own, so do not expect `/architecture:ddd`; on Claude the registered entry
+is the router.
 
 ## Subagents
 
@@ -73,11 +76,12 @@ tools map: [OpenCode subagents](install.md#opencode-subagents).
 
 ## Shared instructions
 
-Shared rules are separate from skills. Skills are capabilities loaded on
-demand. `instructions/` has three tiers: always-on rules, Claude path-scoped
-rules, and on-demand rules whose pointers stay in the global instruction file.
-`./install.sh --instructions` composes the always-on rules and pointers into
-`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or
+Some rules should apply whatever skill a task triggers, such as the coding
+standards. A skill loads only when a request matches it, so these rules are not
+skills. `instructions/` has three tiers: always-on rules, Claude
+path-scoped rules, and on-demand rules whose pointers stay in the global
+instruction file. `./install.sh --instructions` composes the always-on rules
+and pointers into `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md` or
 `~/.config/opencode/AGENTS.md`, and installs the on-demand files under
 `~/.agents/instructions/`. Claude loads path-scoped rules only for matching
 files; the installer and this repo's cloud mirror add a Claude hook that
@@ -113,16 +117,16 @@ files and dumping the environment:
 
 ## Reading without installing
 
-[`skills.json`](../skills.json) is the generated
-machine-readable manifest: `scripts/build_manifest.py` writes it from each
-`SKILL.md`, so do not edit it by hand. It carries a `version` and a `skills`
-array whose entries hold `name`, `category`, `path`, `summary` and
-`activation` (`auto` is omitted because it is the default), plus
-`compatibility`, `version`, `environments` and `targets` when the skill
-declares them. For an ordinary skill the `summary` is the description's first
-sentence, truncated at 200 characters; for a router it is the whole
-description, with `when_to_use` appended the way Claude does. Query it with
-`jq`:
+You want the skill list in a script, or your agent is none of the three install
+surfaces. [`skills.json`](../skills.json) is the generated machine-readable
+manifest: `scripts/build_manifest.py` writes it from each `SKILL.md`, so do not
+edit it by hand. It carries a `version` and a `skills` array whose entries hold
+`name`, `category`, `path`, `summary` and `activation` (`auto` is omitted
+because it is the default), plus `compatibility`, `version`, `environments` and
+`targets` when the skill declares them. For an ordinary skill the `summary` is
+the description's first sentence, truncated at 200 characters; for a router it
+is the whole description, with `when_to_use` appended the way Claude does.
+Query it with `jq`:
 
 ```sh
 jq -r '.skills[] | [.category, (.activation // "auto"), .name] | @tsv' skills.json
