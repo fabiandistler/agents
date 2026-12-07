@@ -8,10 +8,12 @@ when a `protocol.py` command rejects a protocol with exit 3.
 Skip gathering, splitting and classifying. Run `python3 scripts/protocol.py
 resume <protocol-file> --head <live-head>`: its JSON names the first card
 without an answer (`next`) and the cards set aside (`later`). The live head is
-the PR's current head commit: `gh pr view <number> --json headRefOid`, on
-Azure DevOps `lastMergeSourceCommit.commitId` from `az repos pr show`, for a
-local diff `git rev-parse HEAD`. Only a paused protocol needs it; without it
-`resume` exits 3 on one.
+the PR's current head commit. On GitHub, read the PR's head SHA: Use the
+GitHub MCP tools if the session has them; otherwise `gh api
+repos/{owner}/{repo}/pulls/<number> --jq .head.sha`. On Azure DevOps it is
+`lastMergeSourceCommit.commitId` from `az repos pr show`, for a local diff
+`git rev-parse HEAD`. Only a paused protocol needs it; without it `resume`
+exits 3 on one.
 
 - `closed` is true: use the preview and publication steps under
   [Close](../SKILL.md#close), with a fresh preview in this session.
