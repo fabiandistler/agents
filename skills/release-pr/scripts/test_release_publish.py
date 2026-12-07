@@ -17,14 +17,27 @@ DYNAMIC = '[project]\nname = "demo"\ndynamic = ["version"]\n'
 # A fake gh that logs each call (with the notes file's text). `gh api` for the release
 # answers from a `release` file beside it; without one it fails as gh does on a 404, with
 # the error body on stdout, or with the text of an `error` file. It logs GH_REPO too.
+# `gh api` for the runs answers from `runs.json`, a list of polls: page 1 starts the next
+# poll, each poll's runs are paged by the query and get its head_sha unless they name one.
 FAKE_GH = """
-import json, os, pathlib, sys
+import json, os, pathlib, sys, urllib.parse
 here, args = pathlib.Path(__file__).parent, sys.argv[1:]
 call = {"argv": args, "repo": os.environ.get("GH_REPO")}
 if args[:2] == ["release", "create"]:
     call["notes"] = pathlib.Path(args[args.index("--notes-file") + 1]).read_text()
 with open(here / "calls.jsonl", "a") as log:
     log.write(json.dumps(call) + "\\n")
+if args[0] == "api" and "/actions/runs?" in args[1]:
+    query = dict(urllib.parse.parse_qsl(args[1].partition("?")[2]))
+    count, polls = here / "polls", json.loads((here / "runs.json").read_text())
+    done = (int(count.read_text()) if count.exists() else 0) + (query["page"] == "1")
+    count.write_text(str(done))
+    if done > len(polls):
+        sys.exit("gh: no more scripted polls")
+    runs = [{"head_sha": query["head_sha"], **run} for run in polls[done - 1]]
+    size, page = int(query["per_page"]), int(query["page"])
+    print(json.dumps({"workflow_runs": runs[size * (page - 1) : size * page]}))
+    sys.exit()
 if args[0] == "api" and not (here / "release").exists():
     print('{"message": "Not Found", "status": "404"}')
     error = here / "error"
@@ -36,17 +49,47 @@ URL = "https://github.com/o/demo.git"
 API = ["api", "repos/{owner}/{repo}/releases/tags/v1.4.0", "--jq", ".html_url"]
 
 
-@pytest.fixture(autouse=True)
-def gh(tmp_path, monkeypatch):
-    """Put the fake gh first on PATH and point the job summary into tmp_path."""
+def runs_api(sha, page):
+    return f"repos/{{owner}}/{{repo}}/actions/runs?head_sha={sha}&per_page=100&page={page}"
+
+
+def wf(run_id, event="push", status="completed", conclusion="success"):
+    """A workflow run as the runs API lists it."""
+    url = f"https://github.com/o/demo/actions/runs/{run_id}"
+    done = status == "completed"
+    return {
+        "id": run_id,
+        "name": f"wf{run_id}",
+        "event": event,
+        "status": status,
+        "conclusion": conclusion if done else None,
+        "html_url": url,
+    }
+
+
+def script(bin_dir, *polls):
+    """Script the runs API: each poll is the list of runs on the pushed commit."""
+    (bin_dir / "runs.json").write_text(json.dumps(polls), encoding="utf-8")
+    (bin_dir / "polls").unlink(missing_ok=True)
+
+
+def fake_gh(tmp_path, monkeypatch):
+    """Put the fake gh first on PATH, with one green push run, as run 7 of Actions."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(parents=True)
     fake = bin_dir / "gh"
     fake.write_text(f"#!{sys.executable}{FAKE_GH}", encoding="utf-8")
     fake.chmod(0o755)
+    script(bin_dir, [wf(1)])
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+    monkeypatch.setenv("GITHUB_RUN_ID", "7")
     return bin_dir
+
+
+@pytest.fixture(autouse=True)
+def gh(tmp_path, monkeypatch):
+    return fake_gh(tmp_path, monkeypatch)
 
 
 def calls(tmp_path):
@@ -162,7 +205,8 @@ def test_release_pushes_the_tag_and_creates_one_release(
     tag = bare(remote, "cat-file", "-p", ref)
     assert "\ntagger github-actions[bot] <" in tag
     assert tag.endswith(f"\n\n{title}\n")
-    [create] = calls(tmp_path)
+    poll, create = calls(tmp_path)
+    assert poll["argv"] == ["api", runs_api(sha, 1)]
     argv = ["release", "create", f"v{version}", "--verify-tag", "--title", title, "--notes-file"]
     assert create["argv"][:7] == argv
     assert create["argv"][8:] == (["--prerelease"] if prerelease else [])
@@ -310,7 +354,7 @@ def test_tag_pushed_after_the_plan_fails_without_a_release(tmp_path, assert_exit
     assert json.loads(stdout)["outcome"] == "fail"
     assert "v1.4.0 appeared on origin meanwhile" in stderr
     assert bare(remote, "rev-parse", "refs/tags/v1.4.0").strip() == before
-    assert calls(tmp_path) == []
+    assert [call["argv"] for call in calls(tmp_path)] == [["api", runs_api(sha, 1)]]
     assert "## Release: fail" in summary(tmp_path)
     assert "appeared on origin" in summary(tmp_path)
 
@@ -328,7 +372,7 @@ def test_other_push_failure_is_an_error(tmp_path, assert_exit_cause):
     assert "git push exited 1" in stderr
     assert "pre-push hook refused" in stderr
     assert not bare(remote, "tag", "-l", "v1.4.0").strip()
-    assert calls(tmp_path) == []
+    assert [call["argv"] for call in calls(tmp_path)] == [["api", runs_api(sha, 1)]]
 
 
 def test_tag_on_remote_at_another_commit_fails(tmp_path, assert_exit_cause):
@@ -377,7 +421,11 @@ def test_unreadable_range_fails(tmp_path, assert_exit_cause, args, head, cause):
 
 @pytest.mark.parametrize(
     ("args", "cause"),
-    [(("--before", "HEAD~1"), "full commit SHA"), (("--remote=--upload-pack=x",), "remote")],
+    [
+        (("--before", "HEAD~1"), "full commit SHA"),
+        (("--remote=--upload-pack=x",), "remote"),
+        (("--wait-minutes", "-1"), "must be 0 or more"),
+    ],
 )
 def test_bad_input_is_a_usage_error(tmp_path, assert_exit_cause, args, cause):
     repo, _, before, sha = bump(tmp_path)
@@ -400,6 +448,7 @@ def test_help_names_outcomes_and_exit_codes():
     )
     assert proc.returncode == 0
     assert "exit: 0 idle, release, tagged or done" in proc.stdout
+    assert "7 checks red, missing or still running" in proc.stdout
 
 
 def test_script_never_forces_or_deletes():

@@ -53,6 +53,11 @@ can hold changes that no release lists yet.
   nothing is written. It appends the outcome to
   the job summary; `--dry-run` prints the plan only. The release workflow
   that runs it follows (#1258).
+  - Before it tags a `release`, it waits up to 60 minutes for the workflow
+    runs the push started on the merge commit (event `push`, without its own
+    run, `--run-id` or `GITHUB_RUN_ID`). Red checks, checks still running at
+    the cap, or none end in `fail` (exit 7) with nothing tagged, and the
+    summary lists each run with its conclusion and link.
 
 ## [0.1.0] - 2026-12-06
 
