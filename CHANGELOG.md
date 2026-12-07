@@ -46,6 +46,13 @@ can hold changes that no release lists yet.
   `factory-release.yml`, the release PR says that merging it tags and
   releases the version, and `tag` checks that workflow's run instead of
   tagging by hand (ADR-0034). Without the caller, `tag` stays manual.
+- release-pr: `scripts/release_publish.py` acts on its plan. For `release` it
+  pushes the annotated tag at the merge commit and creates the GitHub release
+  from it; for `tagged` it creates only the missing release, after pushing a
+  tag that only the checkout has; a tag whose release exists is `done`, and
+  nothing is written. It appends the outcome to
+  the job summary; `--dry-run` prints the plan only. The release workflow
+  that runs it follows (#1258).
 
 ## [0.1.0] - 2026-12-06
 
