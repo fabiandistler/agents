@@ -29,9 +29,11 @@ When the reviewer passes a protocol file instead of a base ref, the review is
 resumed: read `references/resume.md`. Skip Gather inputs through Queue, the
 file list under Not queued and the `init` step under Protocol, and use the
 protocol file as `FILE`, unless `resume` asks for a new review round on a new
-head: then run every step with `init --previous`, as that reference says. A
-file the reviewer names still gets a card with `add-card` as in Not queued.
-Record `show` and `answer` as in Protocol, and use Cards and Close as written.
+head. A new round reviews the new head from scratch: run Gather inputs, Split
+the diff, Classify and Queue in full on it, then `init --previous`, as that
+reference says; no answer carries over. A file the reviewer names still gets a
+card with `add-card` as in Not queued. Record `show` and `answer` as in
+Protocol, and use Cards and Close as written.
 
 ## Gather inputs
 
