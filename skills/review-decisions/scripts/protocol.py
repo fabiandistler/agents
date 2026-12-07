@@ -205,15 +205,7 @@ def answer_card(
     question: str | None,
     reply: str | None,
 ) -> str:
-    paired = bool(question and question.strip()) and bool(reply and reply.strip())
-    if (question is not None or reply is not None) and not paired:
-        raise ScriptError(3, "--question and --reply must be supplied together")
-    if answer is None and not paired:
-        raise ScriptError(3, "supply an answer or a question and reply")
-    if answer == "change" and (draft is None or not draft.strip()):
-        raise ScriptError(3, "answer change requires --draft")
-    if draft is not None and answer != "change":
-        raise ScriptError(3, "--draft requires answer change")
+    paired = answer_arguments(answer, draft, question, reply)
     card = read_cards(text).get(number)
     if card is None or card.moot:
         raise ScriptError(3, f"card {number}: no open card at this number")
@@ -237,6 +229,22 @@ def answer_card(
         text = text.rsplit(CLOSING, 1)[0]
     text = append_to_cards(text, {number: entries})
     return finish(text) if closed else text
+
+
+def answer_arguments(
+    answer: str | None, draft: str | None, question: str | None, reply: str | None
+) -> bool:
+    """Check the answer flags together; True when a question and reply are given."""
+    paired = bool(question and question.strip()) and bool(reply and reply.strip())
+    if (question is not None or reply is not None) and not paired:
+        raise ScriptError(3, "--question and --reply must be supplied together")
+    if answer is None and not paired:
+        raise ScriptError(3, "supply an answer or a question and reply")
+    if answer == "change" and (draft is None or not draft.strip()):
+        raise ScriptError(3, "answer change requires --draft")
+    if draft is not None and answer != "change":
+        raise ScriptError(3, "--draft requires answer change")
+    return paired
 
 
 def close_protocol(text: str, moot_remaining: bool) -> str:
