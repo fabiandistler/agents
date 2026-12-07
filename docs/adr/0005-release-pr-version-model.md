@@ -14,6 +14,11 @@ periodically, weekly or on demand: ordinary PRs leave `VERSION` and
 tag. R and Python packages keep the per-PR bump. Other manifests
 (`package.json`, `Cargo.toml`) stay out.
 
+Partly superseded (2026-12-07) by [ADR-0034](0034-release-on-merge.md): in
+a GitHub repository whose workflow calls `factory-release.yml`, merging the
+release PR is the approval, and that workflow tags and releases. The
+confirmed `tag` mode stays for every other repository.
+
 ## Context
 
 The owner's packages release in two incompatible ways. `fmisc` bumps in a
