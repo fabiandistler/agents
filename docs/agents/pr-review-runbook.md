@@ -93,7 +93,8 @@ the `pull_request_target` trigger runs only with the event policy of
 - **Concurrency.** One group per pull request; a new push cancels the run for
   the old head. Each label event has its own group, so neither a
   `do-not-merge` hold nor a `review:rerun` run cancels a push review, or is
-  cancelled by one. The group is defined in `factory-pr-review.yml` only; a caller
+  cancelled by one. A manual dry run has its own group,
+  `pr-review-<n>-dry-run`; a write dispatch shares the pull request's group. The group is defined in `factory-pr-review.yml` only; a caller
   defines none, because a group shared with the called workflow would cancel
   the caller.
 

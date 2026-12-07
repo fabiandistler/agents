@@ -41,7 +41,7 @@ nothing here describes the present. See [conventions](conventions.md).
 - [implementer write limits](problems/implementer-write-limits.md) — no writes to `.github/workflows/`, `.claude/`, `.pre-commit-config.yaml`; Rework/Retro inactive until YAML is committed.
 - [missing pull_request runs](problems/missing-pull-request-runs.md) — #826: no `pull_request` run, so required `secrets` never reported (2026-11-14).
 - [review model inputs](problems/review-model-inputs.md) — review saw no rebuttals or briefs and stripped HTML comments; #822/#823.
-- [dry run in the review's concurrency group](problems/dry-run-cancels-review.md) — a manual dry run shares `pr-review-<n>` and can cancel a review (2026-11-18); fix #882.
+- [dry run in the review's concurrency group](problems/dry-run-cancels-review.md) — a manual dry run shared `pr-review-<n>` and could cancel a review (2026-11-18); since #1223 (2026-12-07) it has its own group `pr-review-<n>-dry-run`, only a write dispatch still shares the review's group.
 - [tools gallery had no checks](problems/tools-no-checks.md) — `tools` deployed straight to Pages; data-workflow broken since 2026-04-19, XSS; smoke suite tools#17 (2026-11-19).
 - [subagent tool overhead](problems/subagent-tool-overhead.md) — ~92k tokens of unused tool definitions per subagent, 45–57 % of its cost (retro 2026-11-19); three browser-worker runs on 2026-11-20 reported 119k–186k, not like-for-like, starting context unmeasured; *superseded* 2026-11-20: start context ~14.0k for browser-worker vs 82.5k and 83.4k for general-purpose.
 - [Playwright revision mismatch](problems/playwright-revision-mismatch.md) — cloud image Chromium ≠ Python Playwright's; use `--browser-channel chrome` (2026-11-19).
