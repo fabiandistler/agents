@@ -15,8 +15,17 @@ checks run in this order:
   done     the tag already points at sha and gh finds its release: nothing to write.
   tagged   the tag already points at sha but has no release: push the tag if only the
            checkout has it (`tag_on_remote` false), then create the release.
-  release  consistent and untagged: create the annotated tag at sha with the Actions
-           bot as tagger, push that one ref, then create the release.
+  release  consistent and untagged: wait for the checks, then create the annotated tag at
+           sha with the Actions bot as tagger, push that one ref and create the release.
+
+The checks are the workflow runs the push started: event `push` with head SHA sha,
+without the run --run-id names (the release run itself). Runs of other events
+(workflow_run, schedule, Dependabot's dynamic) attach to the newest default-branch commit
+and say nothing about the merge. The script reads them over REST every --poll-seconds
+until all have completed, for at most --wait-minutes; success, skipped and neutral are
+green. Red checks, checks still running at the cap or none at all end in fail (exit 7)
+with nothing tagged, and the plan's `checks` and the summary list them. idle, done,
+tagged and --dry-run read no runs.
 
 The release is `gh release create <tag> --verify-tag` with the title `<package> X.Y.Z`,
 the changelog section as notes and --prerelease for a Python a/b/rc version. A push the
@@ -38,6 +47,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from release_state import has_prerelease
@@ -47,8 +57,9 @@ SOURCES = ("DESCRIPTION", "pyproject.toml", "VERSION")
 REFUSED = ("open-heading", "development", "mismatch")
 FULL_SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 # git's push status for a tag the remote has: (already exists) when it was there before
-# the push, (reference already exists) when it appeared during it.
-TAG_EXISTS = re.compile(r"\((?:reference )?already exists\)")
+# the push, (reference already exists) when it appeared during it. git 2.43 reports the
+# latter as (failed to update ref), after "cannot lock ref '<ref>': reference already exists".
+TAG_EXISTS = re.compile(r"\((?:reference )?already exists\)|: reference already exists")
 # https://[user@]host[:port]/owner/name[.git], the same with ssh:// or git://, or the
 # scp form [user@]host:owner/name[.git]. A local path names no GitHub repository.
 GITHUB_URL = re.compile(
@@ -56,7 +67,8 @@ GITHUB_URL = re.compile(
     r"|(?:[^@/]+@)?(?P<scp_host>[^/:]+):)"
     r"(?P<owner>[^/]+)/(?P<name>[^/]+?)(?:\.git)?/?"
 )
-UNRELEASABLE, BAD_RANGE, TAG_ELSEWHERE, ERROR = 3, 4, 5, 6
+UNRELEASABLE, BAD_RANGE, TAG_ELSEWHERE, ERROR, CHECKS = 3, 4, 5, 6, 7
+GREEN, PER_PAGE = ("success", "skipped", "neutral"), 100
 BOT = ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com")
 NO_FOLLOW_UP = (
     "When the tag push and the release use the job's `GITHUB_TOKEN`, they start no other"
@@ -155,6 +167,41 @@ def release_url(repo: Path, remote: str, tag: str) -> str | None:
     raise Failed(f"gh api exited 1: {redact(found.stderr)}")
 
 
+def push_runs(args: argparse.Namespace) -> list[dict]:
+    """The runs the push started on sha, read page by page, without the run --run-id names."""
+    found, page = [], 1
+    while True:
+        query = f"head_sha={args.sha}&per_page={PER_PAGE}&page={page}"
+        argv = ["api", f"repos/{{owner}}/{{repo}}/actions/runs?{query}"]
+        runs = json.loads(gh(args.repo, args.remote, "gh api", argv, ok=(0,)).stdout)
+        found += [
+            {key: run[key] for key in ("name", "status", "conclusion")} | {"url": run["html_url"]}
+            for run in runs["workflow_runs"]
+            if run["event"] == "push" and run["head_sha"] == args.sha and run["id"] != args.run_id
+        ]
+        if len(runs["workflow_runs"]) < PER_PAGE:
+            return found
+        page += 1
+
+
+def wait_for_checks(args: argparse.Namespace, plan: dict) -> str | None:
+    """Poll the checks until all have completed or the cap has passed; the cause of a fail."""
+    deadline = time.monotonic() + args.wait_minutes * 60
+    while True:
+        checks = plan["checks"] = push_runs(args)
+        running = [check["name"] for check in checks if check["status"] != "completed"]
+        if not checks:
+            return "missing checks: the push started no workflow run on sha but this one"
+        if not running:
+            red = [
+                f"{c['name']} ({c['conclusion']})" for c in checks if c["conclusion"] not in GREEN
+            ]
+            return f"red checks: {', '.join(red)}" if red else None
+        if time.monotonic() >= deadline:
+            return f"checks still running after {args.wait_minutes:g} minutes: {', '.join(running)}"
+        time.sleep(args.poll_seconds)
+
+
 def decide(args: argparse.Namespace, plan: dict) -> tuple[str, str, int]:
     """Fill `plan` and return the outcome, its reason and the exit code."""
     problem = range_problem(args.repo, args.before, args.sha)
@@ -213,9 +260,12 @@ def create_release(repo: Path, remote: str, plan: dict) -> str:
 
 
 def act(args: argparse.Namespace, plan: dict) -> tuple[str, str, int]:
-    """Tag (release only), push a tag the remote lacks, then create the release."""
+    """Wait for the checks and tag (release only), push a tag the remote lacks, release."""
     tag = plan["tag"]
     if plan["outcome"] == "release":
+        cause = wait_for_checks(args, plan)
+        if cause:
+            return "fail", f"{cause}; nothing was tagged", CHECKS
         identity = ["-c", f"user.name={BOT[0]}", "-c", f"user.email={BOT[1]}"]
         argv = ["git", "-C", str(args.repo), *identity, "tag", "-a", tag, "-m", plan["title"]]
         run("git tag", [*argv, args.sha], ok=(0,))
@@ -242,6 +292,11 @@ def write_summary(plan: dict) -> None:
         f"- Release: {plan['url'] or 'none'}",
         f"- Reason: {plan['reason']}",
     ]
+    if plan["checks"]:
+        lines.append("- Checks, the push runs on the commit:")
+        for check in plan["checks"]:
+            state = check["conclusion"] or check["status"]
+            lines.append(f"  - [{check['name']}]({check['url']}): {state}")
     if plan["outcome"] in ("release", "tagged"):
         lines.append(f"\n{NO_FOLLOW_UP}")
     with open(path, "a", encoding="utf-8") as summary:
@@ -252,6 +307,12 @@ def full_sha(value: str) -> str:
     if not FULL_SHA.fullmatch(value):
         raise argparse.ArgumentTypeError(f"not a full commit SHA: {value!r}")
     return value
+
+
+def non_negative(value: str) -> float:
+    if float(value) < 0:
+        raise argparse.ArgumentTypeError(f"must be 0 or more: {value!r}")
+    return float(value)
 
 
 def remote_name(value: str) -> str:
@@ -270,11 +331,13 @@ def main() -> None:
             "  release_publish.py --repo ~/pkg --dry-run \\\n"
             '      --before "$(git -C ~/pkg rev-parse HEAD~1)" \\\n'
             '      --sha "$(git -C ~/pkg rev-parse HEAD)"\n'
-            "env: GITHUB_STEP_SUMMARY, when set, is the file the job summary is appended to\n"
+            "env: GITHUB_STEP_SUMMARY, when set, is the file the job summary is appended to;\n"
+            "  GITHUB_RUN_ID is the default of --run-id\n"
             "exit: 0 idle, release, tagged or done (the outcome is on stdout) | 2 usage |\n"
             "  3 not releasable (state, empty section) | 4 HEAD or range unreadable |\n"
             "  5 tag on the remote at another commit, also when it appears during the push |\n"
-            "  6 git, gh, remote or state error, including any other failed push"
+            "  6 git, gh, remote or state error, including any other failed push |\n"
+            "  7 checks red, missing or still running at the cap, so nothing was tagged"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -287,7 +350,27 @@ def main() -> None:
         type=remote_name,
         help="remote to read and push tags; its URL names the GitHub repository",
     )
-    parser.add_argument("--dry-run", action="store_true", help="print the plan, write nothing")
+    parser.add_argument(
+        "--run-id",
+        type=int,
+        default=os.environ.get("GITHUB_RUN_ID"),
+        help="this workflow run, left out of the checks (default: GITHUB_RUN_ID)",
+    )
+    parser.add_argument(
+        "--wait-minutes",
+        type=non_negative,
+        default=60,
+        help="how long to wait at most for running checks (default: 60)",
+    )
+    parser.add_argument(
+        "--poll-seconds",
+        type=non_negative,
+        default=30,
+        help="pause between two reads of the checks (default: 30)",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="print the plan, read no checks, write nothing"
+    )
     args = parser.parse_args()
     if not args.repo.is_dir():
         parser.error(f"not a directory: {args.repo}")
@@ -295,6 +378,7 @@ def main() -> None:
     fields = ("state", "version_source", "package", "version", "tag", "title", "prerelease")
     plan = {"outcome": None, "reason": None, "before": args.before, "sha": args.sha}
     plan.update(dict.fromkeys(fields), tag_on_remote=None, url=None, notes=None, problems=[])
+    plan["checks"] = None
     try:
         plan["outcome"], plan["reason"], code = decide(args, plan)
         if plan["outcome"] in ("release", "tagged") and not args.dry_run:
