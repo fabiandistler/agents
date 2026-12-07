@@ -3,7 +3,9 @@
 Reference: one entry per plugin in
 [`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json) and
 per subagent in `plugins/<category>/agents/`. What a plugin is:
-[Plugin](../GLOSSARY.md#plugin). How to install one:
+[Plugin](../GLOSSARY.md#plugin); why Claude puts its name in front of what
+it ships: [Plugins and the plugin namespace](usage.md#plugins-and-the-plugin-namespace).
+How to install one:
 [Claude Code: plugins only](install.md#claude-code-plugins-only).
 `scripts/test_plugin_reference.py` fails when `marketplace.json` and the
 `plugins/` directories list different plugins, a plugin or subagent has no
@@ -76,8 +78,9 @@ into `skills/`; the README catalogue section is the list.
 
 ## Subagents
 
-Claude Code names a subagent `<plugin>:<name>`; Codex CLI and opencode get it
-under its bare name from `install.sh`. How the tools map for opencode:
+What a subagent is for: [Subagents](usage.md#subagents). Claude Code names
+a subagent `<plugin>:<name>`; Codex CLI and opencode get it under its bare
+name from `install.sh`. How the tools map for opencode:
 [OpenCode subagents](install.md#opencode-subagents).
 
 ### coupling-analyst
