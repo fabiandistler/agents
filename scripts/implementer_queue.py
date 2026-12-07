@@ -21,7 +21,9 @@ it is skipped when:
   has not completed, or ended other than success or skipped: a running issue is
   handled, and a failed or cancelled one waits for a person (and the Fix task),
   so a failing issue is not dispatched again and again;
-- its branch exists: a run claimed it and ended without a pull request;
+- its branch exists with commits of its own (ahead of the default branch): a
+  run worked on it and ended without a pull request. A branch with none counts
+  as absent, as implementer_claim.py reclaims it (`reclaimed`);
 - a pull request holds it, it has no contract, or a blocker is not done, by the
   claim's own checks.
 
@@ -51,7 +53,12 @@ import agent_run_capacity
 from factory_handoff import READY_FOR_AGENT, implementer_run_issue
 from implementer_blockers import find_blockers
 from implementer_capacity import MAX_WORKING_RUNS
-from implementer_claim import HTTP_NOT_FOUND, pull_request_holding_issue
+from implementer_claim import (
+    HTTP_NOT_FOUND,
+    commits_ahead,
+    pull_request_holding_issue,
+    read_ref_sha,
+)
 from implementer_contract import contract_text, read_ticket
 from implementer_setup import (
     BRANCH_PREFIX,
@@ -103,6 +110,7 @@ outcomes (exit 0 unless failed):
   failed      an API error (exit 1); nothing more dispatched
 usage error: exit 2, no JSON.
 skip reasons: run-active, run-failed, branch, pull-request, no-contract, blocked.
+  branch: the issue's branch has commits ahead of the default branch; an empty one is ignored.
 order: lowest issue number first.
 env: GH_TOKEN (needs Actions write to dispatch; read access to issues, pulls, contents, Actions).
 
@@ -172,14 +180,18 @@ def _run_skip_reason(run: dict | None) -> str | None:
     return None
 
 
-def _branch_exists(client: GitHubClient, repo: str, branch: str) -> bool:
+def _branch_has_own_commits(client: GitHubClient, repo: str, branch: str) -> bool:
+    """True when ``branch`` exists and is ahead of the default branch.
+
+    A branch with no commits of its own counts as absent: the claim reclaims it.
+    """
     try:
-        get_json(client, f"/repos/{repo}/git/ref/heads/{branch}")
+        branch_sha = read_ref_sha(client, repo, branch)
     except FetchError as error:
         if error.status == HTTP_NOT_FOUND:
             return False
         raise
-    return True
+    return commits_ahead(client, repo, _default_branch(client, repo), branch_sha) > 0
 
 
 def _skip_reason(
@@ -190,7 +202,7 @@ def _skip_reason(
     if run_reason is not None:
         return run_reason
     branch = setup.branch(issue)
-    if _branch_exists(client, repo, branch):
+    if _branch_has_own_commits(client, repo, branch):
         return HAS_BRANCH
     if pull_request_holding_issue(client, repo, issue, branch) is not None:
         return HELD_BY_PULL_REQUEST

@@ -160,7 +160,7 @@ class ClaimOutcome:
     contract: str | None = None
 
 
-def _read_ref_sha(client: GitHubClient, repo: str, branch: str) -> str:
+def read_ref_sha(client: GitHubClient, repo: str, branch: str) -> str:
     path = f"/repos/{repo}/git/ref/heads/{branch}"
     ref = get_json(client, path)
     try:
@@ -196,8 +196,9 @@ def pull_request_holding_issue(
     return None
 
 
-def _commits_ahead(client: GitHubClient, repo: str, main_sha: str, branch_sha: str) -> int:
-    path = f"/repos/{repo}/compare/{main_sha}...{branch_sha}"
+def commits_ahead(client: GitHubClient, repo: str, base: str, head: str) -> int:
+    """How many commits ``head`` has that ``base`` lacks; either may be a SHA or a branch."""
+    path = f"/repos/{repo}/compare/{base}...{head}"
     comparison = get_json(client, path)
     ahead_by = comparison.get("ahead_by") if isinstance(comparison, dict) else None
     if not isinstance(ahead_by, int) or isinstance(ahead_by, bool) or ahead_by < 0:
@@ -302,14 +303,14 @@ def claim_branch(
         _stop_at_gate(client, actions_client, repo, issue, queue_workflow, capacity_comment)
         return ClaimOutcome(AT_CAPACITY, branch)
 
-    main_sha = _read_ref_sha(client, repo, MAIN_BRANCH)
+    main_sha = read_ref_sha(client, repo, MAIN_BRANCH)
     try:
         client.post(f"/repos/{repo}/git/refs", {"ref": f"refs/heads/{branch}", "sha": main_sha})
     except FetchError as create_error:
         if create_error.status != HTTP_UNPROCESSABLE:
             raise
         try:
-            branch_sha = _read_ref_sha(client, repo, branch)
+            branch_sha = read_ref_sha(client, repo, branch)
         except FetchError as read_error:
             # A 422 without the ref is some other rejection, not "already exists".
             if read_error.status == HTTP_NOT_FOUND:
@@ -318,7 +319,7 @@ def claim_branch(
     else:
         return ClaimOutcome(CLAIMED, branch, contract=contract)
 
-    if _commits_ahead(client, repo, main_sha, branch_sha) > 0:
+    if commits_ahead(client, repo, main_sha, branch_sha) > 0:
         _hand_to_person(client, repo, issue, branch)
         return ClaimOutcome(NEEDS_HUMAN, branch)
     if branch_sha != main_sha:
