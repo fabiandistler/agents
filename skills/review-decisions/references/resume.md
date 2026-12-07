@@ -12,8 +12,9 @@ the PR's current head commit. On GitHub, read the PR's head SHA: Use the
 GitHub MCP tools if the session has them; otherwise `gh api
 repos/{owner}/{repo}/pulls/<number> --jq .head.sha`. On Azure DevOps it is
 `lastMergeSourceCommit.commitId` from `az repos pr show`, for a local diff
-`git rev-parse HEAD`. Only a paused protocol needs it; without it `resume`
-exits 3 on one.
+`git rev-parse HEAD`. Pass the full 40-character SHA; `resume` exits 1 on a
+short one. Only a paused protocol needs it; without it `resume` exits 3 on
+one.
 
 - `closed` is true: use the preview and publication steps under
   [Close](../SKILL.md#close), with a fresh preview in this session.
@@ -39,9 +40,11 @@ may come back as a card. Run the full flow from Gather inputs through Queue on
 the live head, then `init` as in [Protocol](../SKILL.md#protocol) with
 `--previous <old-protocol-file>`. `init` links the old protocol in the new
 header and closes the old one, marking its deferred cards superseded; it exits
-3 when the old protocol is not paused. In the overview, add one bullet that
-names the previous round's protocol file, the category it paused after
-(`paused_after`) and that its answers are not carried over.
+3 when the old protocol is not paused. It writes the new protocol before it
+closes the old one: if it fails, look in the state directory for a new
+protocol before retrying. In the overview, add one bullet that names the
+previous round's protocol file, the category it paused after (`paused_after`)
+and that its answers are not carried over.
 
 ## Older protocols
 

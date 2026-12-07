@@ -9,6 +9,8 @@ protocol.py calls these from its `resume` and `init` commands.
 
 from __future__ import annotations
 
+import argparse
+import re
 from pathlib import Path
 
 import protocol_pause
@@ -23,6 +25,14 @@ from protocol_text import (
 )
 
 HEAD = "- Head: "
+FULL_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def full_sha(value: str) -> str:
+    """The --head value; a short SHA would never match the recorded head."""
+    if not FULL_SHA.fullmatch(value.strip().lower()):
+        raise argparse.ArgumentTypeError("must be a full 40-character commit SHA")
+    return value
 
 
 def resume(text: str, head: str | None) -> tuple[str, dict]:

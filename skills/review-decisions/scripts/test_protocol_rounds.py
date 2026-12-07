@@ -77,10 +77,20 @@ def test_resume_of_a_paused_protocol_needs_the_live_head(tmp_path, assert_exit_c
     assert path.read_text() == before
 
 
+def test_resume_refuses_a_head_that_is_not_a_full_commit_sha(tmp_path, assert_exit_cause):
+    path = paused_after_public_surface(tmp_path)
+    before = path.read_text()
+
+    _, stderr = assert_exit_cause(run("resume", str(path), "--head", head(tmp_path)[:7]), 1)
+
+    assert "--head: must be a full 40-character commit SHA" in stderr
+    assert path.read_text() == before
+
+
 def test_resume_of_an_open_protocol_ignores_the_head(tmp_path):
     path = protocol(tmp_path, ["- Answer: ok", "", ""])
 
-    proc = run("resume", str(path), "--head", "0123abc")
+    proc = run("resume", str(path), "--head", "0123abc" * 5 + "01234")
 
     assert json.loads(proc.stdout) == {"cards": 3, "next": 2, "later": [], "closed": False}
 
@@ -123,3 +133,22 @@ def test_init_refuses_a_missing_previous_protocol(tmp_path, assert_exit_cause):
     _, stderr = assert_exit_cause(next_round(tmp_path, tmp_path / "missing.md"), 2)
 
     assert "previous protocol file not found" in stderr
+
+
+def test_show_on_a_superseded_protocol_reports_it_closed(tmp_path, assert_exit_cause):
+    previous = paused_after_public_surface(tmp_path)
+    new_commit(tmp_path)
+    assert next_round(tmp_path, previous).returncode == 0
+
+    _, stderr = assert_exit_cause(run("show", str(previous), "--card", "3", "--text", "x"), 3)
+
+    assert "protocol is already closed" in stderr
+
+
+def test_resume_reads_a_pause_written_with_another_category_total(tmp_path):
+    path = paused_after_public_surface(tmp_path)
+    path.write_text(path.read_text().replace("after category 2 of 5", "after category 2 of 6"))
+
+    proc = run("resume", str(path), "--head", head(tmp_path))
+
+    assert json.loads(proc.stdout)["action"] == "continue"

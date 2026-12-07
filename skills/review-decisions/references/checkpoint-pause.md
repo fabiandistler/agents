@@ -9,6 +9,7 @@ the reviewer may stop here and come back after the author's changes.
 
 Show the cards set aside with `later` in the finished categories (this one
 and every earlier one) again, once each, and record their answers as usual.
+`pause` does not check this and defers none of them, so show them first.
 
 ## The offer
 

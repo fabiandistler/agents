@@ -11,7 +11,7 @@ usage: protocol.py {path,init,add-card,show,answer,resume,pause,close,comment,re
   show FILE --card N --text MD  Record the card as shown; replaces an earlier text.
   answer FILE --card N [ok|change|later] [--draft TEXT] [--question TEXT --reply TEXT]
                    Record a decision or a question and reply. Pass multiline text as one argument.
-  resume FILE [--head SHA]  JSON: cards, next, later, closed; paused needs the live head.
+  resume FILE [--head SHA]  JSON: cards, next, later, closed; paused needs the full live head.
   pause FILE --after K  Defer the open cards of categories after K (1-4); resume reopens them.
   close FILE [--moot-remaining]  Mark settled; the flag only after a confirmed early stop.
   comment FILE [--json]  Print combined text, or JSON with line comments, summary, footer.
@@ -189,8 +189,8 @@ def add_card(text: str, card: dict, file_line: str) -> str:
 
 def show_card(text: str, number: int, shown: str) -> str:
     """Put the card text as shown right under the card's marker, replacing an earlier one."""
-    open_card(text, number)
     ensure_not_closed(text)
+    open_card(text, number)
     lines = text.rstrip("\n").splitlines()
     start = next(
         index
@@ -456,7 +456,7 @@ def build_parser():
     post.add_argument("--target", required=True)
     resume = commands.add_parser("resume")
     resume.add_argument("file", type=Path)
-    resume.add_argument("--head")
+    resume.add_argument("--head", type=protocol_rounds.full_sha)
     for verb in (add, show, close, pause, comment, post):
         verb.add_argument("file", type=Path)
     return parser, answer
