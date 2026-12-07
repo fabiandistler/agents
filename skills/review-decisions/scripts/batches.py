@@ -13,8 +13,8 @@ usage: batches.py split DIFF --out DIR | batches.py merge DIR
   merge DIR             Read the classifier's answer per batch from
                         DIR/batch-<k>.answer.md and print one queue as JSON:
                         {"boundaries", "deviation", "counts", "files", "cards",
-                        "unclassified"}. Cards and "counts" (per category, with
-                        "unchecked" deviation without an issue) in queue order.
+                        "unclassified"}. Cards and "counts" follow the queue order;
+                        deviation counts "unchecked" without an issue.
                         "unclassified" lists files without readable answers
                         and why: the line in DIR/batch-<k>.failed, or the size.
 
