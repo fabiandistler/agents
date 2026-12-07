@@ -107,6 +107,7 @@ docs/evals/review-decisions-classifier/README.md
 docs/evals/review-decisions-classifier/README.md#2026-11-27-baseline
 docs/evals/review-decisions-classifier/README.md#2026-12-06-tests-rule-for-conventions
 docs/evals/review-decisions-classifier/README.md#2026-12-06-tighter-tests-deviation-and-one-choice-rules
+docs/evals/review-decisions-classifier/README.md#2026-12-07-issue-and-conventions-both-ask-for-tests
 docs/evals/review-decisions-classifier/README.md#behaviour-eval-review-decisions-classifier
 docs/evals/review-decisions-classifier/README.md#cases
 docs/evals/review-decisions-classifier/README.md#contents

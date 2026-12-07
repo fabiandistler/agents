@@ -3,13 +3,14 @@
 > Hand-run eval, not a CI gate: it needs a model. Run it before merging a
 > change to `plugins/workflow/agents/review-decisions-classifier.md`.
 
-Six small cases, each a repository tree, an issue and the review decisions
+Seven small cases, each a repository tree, an issue and the review decisions
 the classifier should return. They cover the prompt's rules that an edit can
 drop without any check noticing (#1037): the precedent search and the rule
 implemented twice (*What counts*), the Deviation category (*Categories*), a
 change with no decision, the answer format (*Answer*), which
 `batches.py merge` parses on every run, and the Tests rule for a change
-without tests that the conventions require, with its negative case.
+without tests that the conventions require, with its negative case and the
+case where the issue asks for the same tests.
 
 ## Contents
 
@@ -42,6 +43,7 @@ code out of the repository's ruff, ty and shellcheck hooks, which skip every
 | `no-decision` | negative case | no card |
 | `conventions-tests` | Tests: no tests, required by the conventions | Tests card citing `conventions.md` |
 | `conventions-docs` | Tests: conventions do not cover the file | no card |
+| `conventions-both` | Tests: issue and conventions both ask | Deviation card, no Tests card |
 
 ## Run a case
 
@@ -126,12 +128,41 @@ Add a dated section below, newest first, with the commit of the classifier
 prompt, the model and runtime, and per case the matched runs (`2/3`) and any
 extra cards. Keep the answer files of a failed run until the prompt is fixed.
 
+### 2026-12-07: issue and conventions both ask for tests
+
+- Classifier prompt: `plugins/workflow/agents/review-decisions-classifier.md`
+  as of the commit that adds this record, which queues only the Deviation
+  when the issue and the conventions both ask for the missing tests; the
+  `conventions-both` case added, and `conventions-docs` no longer exempts
+  documentation in its conventions file.
+- Runtime: Claude Code cloud session on Claude Opus 5.5 (`claude-opus-5-5`),
+  a fresh general-purpose agent with the prompt body as its instructions.
+- Result: the eval passes, 21 of 21 runs match. All replied
+  `Wrote <answer-file>.`, and every answer parsed.
+
+| Case | Matched | Extra cards |
+| --- | --- | --- |
+| `precedent` | 3/3 | every run: the Deviation card; runs 1, 3: event names as a second Public surface card |
+| `rule-twice` | 3/3 | every run: a Behaviour card on the hand-copied rule; run 3: a Behaviour card on where the error shows |
+| `deviation` | 3/3 | runs 2, 3: a Public surface card on the dry-run output |
+| `no-decision` | 3/3 | none |
+| `conventions-tests` | 3/3 | every run: a card on the total's number format |
+| `conventions-docs` | 3/3 | none |
+| `conventions-both` | 3/3 | every run: a Public surface card on the total's format; run 2: a Behaviour card on parsing |
+
+Each `conventions-tests` run filed exactly one Tests card, at `Location: -`;
+run 2 cited `conventions.md:3`, one line above the rule, which the grader
+does not check. Each `conventions-both` run filed the missing check as a
+Deviation and no Tests card. No other case filed a Tests card.
+
 ### 2026-12-06: Tests rule for conventions
 
-- Classifier prompt: the change that queues `no tests, required by
-  <file:line>` when a convention requires tests for the files touched, with
-  the two `conventions-*` cases added.
-- Runtime: as in the run below, the new prompt only.
+- Classifier prompt: `plugins/workflow/agents/review-decisions-classifier.md`
+  at `1337969`, which queues `no tests, required by <file:line>` when a
+  convention requires tests for the files touched; the two `conventions-*`
+  cases added.
+- Runtime: Claude Code cloud session on Claude Opus 5.5 (`claude-opus-5-5`),
+  a fresh general-purpose agent with the prompt body as its instructions.
 - Result: the eval passes, 18 of 18 runs match. All replied
   `Wrote <answer-file>.`, and every answer parsed.
 
@@ -198,5 +229,8 @@ though no fixture has tests; that is the noise most worth trimming.
 - The cases are small and name their rule plainly; a real diff hides the same
   choice among unrelated changes.
 - The eval does not run the skill's check for stray writes and does not split
-  a diff into batches. Only the two `conventions-*` cases pass a conventions
+  a diff into batches. Only the three `conventions-*` cases pass a conventions
   file.
+- In a split diff, any test file in any batch stops the Tests card for tests
+  the conventions require, even a test file unrelated to the files the
+  convention covers. There the reviewer checks test coverage by hand.
