@@ -56,7 +56,7 @@ the `pull_request_target` trigger runs only with the event policy of
 | `release` | read: contents, pull-requests, issues; write: statuses; no model token | When a person adds `human:released`, sets [`pr-review/verdict`](pr-review-verdict-status.md#review-gate) on the head from its gated status; no review. Never a label or auto-merge. |
 | `assess` | read: contents, pull-requests, issues | `pr_github.py` fetches the context over REST; `pr_risk.py` classifies it. |
 | `review` | `contents: read`; `CLAUDE_CODE_OAUTH_TOKEN` | Installs a pinned Claude Code CLI; `pr_review.py` sanitizes and caps the input, runs `claude -p` in a base checkout, parses the verdict. |
-| `publish` | write: contents, pull-requests, issues, statuses; no model token | `pr_publish.py` re-fetches, plans and, through `pr_apply.py`, writes, then sets [`pr-review/verdict`](pr-review-verdict-status.md). |
+| `publish` | write: contents, pull-requests, issues, statuses; no model token | `pr_publish.py` (run by `pr_publish_step.py` with the caller's switches) re-fetches, plans and, through `pr_apply.py`, writes, then sets [`pr-review/verdict`](pr-review-verdict-status.md). |
 
 - **Base code only.** `pull_request_target` runs the workflow file and scripts
   from the default branch. No job checks out or executes the pull request

@@ -397,6 +397,8 @@ jobs:
           python3 "$RUNNER_TEMP/factory/scripts/pr_review.py" --context context.json > review.json
 
       - name: Publish the assessment
+        # pr_publish_step.py turns WRITE, QUIET_LOGS and FAIL_ON_UNAVAILABLE into
+        # pr_publish.py flags and exits with its status.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number || inputs.pr }}
@@ -409,50 +411,7 @@ jobs:
           FAIL_ON_UNAVAILABLE: ${{ inputs.fail_on_unavailable }}
           # The run page the verdict status links to.
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          # The publisher writes the run summary itself, also after a failed
-          # action, whose exit status is reported once the JSON is printed.
-          # quiet_logs keeps the plan JSON (the model's text) out of log and
-          # summary; fail_on_unavailable exits 8 after publishing.
-          options=()
-          if [ "$QUIET_LOGS" = "true" ]; then
-            options+=(--quiet)
-          fi
-          if [ "$FAIL_ON_UNAVAILABLE" = "true" ]; then
-            options+=(--fail-on-unavailable)
-          fi
-          set +e
-          if [ "$WRITE" = "true" ]; then
-            python3 "$RUNNER_TEMP/factory/scripts/pr_publish.py" \
-              --live \
-              --repo "${{ github.repository }}" \
-              --pr "$PR" \
-              --assessment assessment.json \
-              --review review.json \
-              --summary "$GITHUB_STEP_SUMMARY" \
-              --status-url "$RUN_URL" \
-              "${options[@]}" \
-              --write > plan.json
-          else
-            # The dry run plans from a fresh fetch too, so it re-checks the head
-            # SHA and runs the current policy exactly as the write path does.
-            python3 "$RUNNER_TEMP/factory/scripts/pr_publish.py" \
-              --live \
-              --repo "${{ github.repository }}" \
-              --pr "$PR" \
-              --assessment assessment.json \
-              --review review.json \
-              --summary "$GITHUB_STEP_SUMMARY" \
-              --status-url "$RUN_URL" \
-              "${options[@]}" > plan.json
-          fi
-          status=$?
-          set -e
-          if [ "$QUIET_LOGS" != "true" ]; then
-            cat plan.json
-          fi
-          exit "$status"
+        run: python3 "$RUNNER_TEMP/factory/scripts/pr_publish_step.py"
 
       - name: Take review:rerun off
         # Ends a rerun, also after a failed publish, so adding the label again

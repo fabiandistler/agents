@@ -18,7 +18,9 @@ person adds `human:released` ([review gate](pr-review-verdict-status.md#review-g
   `job.workflow_repository` at `job.workflow_sha` (the repository and commit
   of `factory-pr-review.yml`) into `$RUNNER_TEMP/factory`, outside the
   workspace and without a credential, and runs `scripts/pr_*.py` from there.
-  The scripts always match the pinned workflow file.
+  The scripts always match the pinned workflow file. `publish` passes
+  `dry_run` (as `WRITE`), `quiet_logs` and `fail_on_unavailable` to
+  `pr_publish_step.py`, which turns them into `pr_publish.py` flags.
 - **Permission cap.** The calling job grants the union of the called jobs'
   scopes: `contents`, `pull-requests`, `issues` and `statuses`, all `write`.
   Each called job asks for less; a caller that grants less breaks a job.

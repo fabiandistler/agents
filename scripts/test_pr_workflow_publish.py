@@ -77,10 +77,8 @@ def test_publish_links_the_verdict_status_to_its_run(workflow: dict[Any, Any]) -
     assert normalize(env.get("RUN_URL")) == (
         "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
     ), "the status link must be this run's page, built from trusted context only"
-    command = run_containing(job_named(workflow, "publish"), "scripts/pr_publish.py")
-    assert command.count('--status-url "$RUN_URL"') == 2, (
-        "the write and the dry-run branch must plan the same status"
-    )
+    # pr_publish_step.py passes it as --status-url on the write and the dry-run
+    # path alike, as it passes --summary (test_pr_publish_step.py).
 
 
 def test_publish_holds_no_model_key(workflow: dict[Any, Any]) -> None:
@@ -119,14 +117,6 @@ def test_publish_reconstructs_a_missing_review(workflow: dict[Any, Any]) -> None
     )
 
 
-def test_publish_prints_the_plan(workflow: dict[Any, Any]) -> None:
-    command = run_containing(job_named(workflow, "publish"), "scripts/pr_publish.py")
-    assert "--live" in command
-    assert "--assessment assessment.json" in command
-    assert "--review review.json" in command
-    assert "plan.json" in command, "the plan must be written out and printed"
-
-
 def test_publish_holds_the_workflow_token(workflow: dict[Any, Any]) -> None:
     env = job_env(workflow, "publish")
     assert env.get("GITHUB_TOKEN") == "${{ secrets.GITHUB_TOKEN }}", (
@@ -158,38 +148,4 @@ def test_only_publish_reads_the_auto_merge_variable(workflow: dict[Any, Any]) ->
     )
     assert jobs_holding(workflow, "PR_AUTO_MERGE") == {"publish"}, (
         "only publish may enable auto-merge; the hold only disables"
-    )
-
-
-def test_publish_summarizes_the_decision_and_labels(workflow: dict[Any, Any]) -> None:
-    command = run_containing(job_named(workflow, "publish"), "scripts/pr_publish.py")
-
-    # The publisher renders the decision, the confidence and the applied labels
-    # itself (pr_summary.py), in the write and in the dry-run branch.
-    assert command.count('--summary "$GITHUB_STEP_SUMMARY"') == 2, (
-        "both publisher calls must append their summary to the run page"
-    )
-    assert "python3 -" not in command, "no inline summary script: it would go untested"
-
-
-def test_publish_renders_the_summary_before_a_failed_status_propagates(
-    workflow: dict[Any, Any],
-) -> None:
-    command = run_containing(job_named(workflow, "publish"), "scripts/pr_publish.py")
-
-    errexit_off = command.find("set +e")
-    assert errexit_off != -1, "the publisher must run with errexit off to capture its status"
-    status = re.search(r"^status=\$\?$", command, re.MULTILINE)
-    assert status is not None, "the publish step must capture the publisher's exit status"
-    errexit_on = re.search(r"^set -e$", command, re.MULTILINE)
-    assert errexit_on is not None, "errexit must be restored after capturing the status"
-    assert errexit_off < status.start() < errexit_on.start(), (
-        "only the publisher runs without errexit; the status is captured right after it"
-    )
-
-    assert command.index("cat plan.json") > status.start(), (
-        "the plan must be printed even when the publisher fails"
-    )
-    assert command.rstrip().endswith('exit "$status"'), (
-        "the captured status must be the step's exit code, set after the summary"
     )
