@@ -47,8 +47,9 @@ SOURCES = ("DESCRIPTION", "pyproject.toml", "VERSION")
 REFUSED = ("open-heading", "development", "mismatch")
 FULL_SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 # git's push status for a tag the remote has: (already exists) when it was there before
-# the push, (reference already exists) when it appeared during it.
-TAG_EXISTS = re.compile(r"\((?:reference )?already exists\)")
+# the push, (reference already exists) when it appeared during it. git 2.43 reports the
+# latter as (failed to update ref), after "cannot lock ref '<ref>': reference already exists".
+TAG_EXISTS = re.compile(r"\((?:reference )?already exists\)|: reference already exists")
 # https://[user@]host[:port]/owner/name[.git], the same with ssh:// or git://, or the
 # scp form [user@]host:owner/name[.git]. A local path names no GitHub repository.
 GITHUB_URL = re.compile(
