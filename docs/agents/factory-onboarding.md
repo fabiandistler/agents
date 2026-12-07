@@ -217,7 +217,9 @@ run, when an issue closes, hourly, once when this file lands or changes on the
 default branch, and by hand (a dry run by default;
 [implementer queue](implementer-queue.md#implementer-queue)). It needs the
 implementer caller above under the name `implementer`. A pin from before #910
-has no `fix_task_workflow` input.
+has no `fix_task_workflow` input. A pin from #1276 on asks for `checks: read`
+([ADR-0035](../adr/0035-implementer-retry-after-usage-limit.md)); add it to the
+caller in or before the bump, or the queue run fails to start.
 
 ```yaml
 name: implementer-queue
@@ -246,6 +248,7 @@ jobs:
       github.event.workflow_run.conclusion != 'skipped'
     permissions:
       actions: write
+      checks: read
       contents: read
       issues: read
       pull-requests: read

@@ -44,6 +44,7 @@ governs; the replacement ADR or current record is named).
 | [0032](0032-reach-concerns-human-release.md) | Accepted (2026-12-06) | A pull request that touches a reach path and is at `review:concerns` or `review:block` keeps `pr-review/verdict` red until the maintainer adds `human:released`; a push revokes it. Partly supersedes 0011. |
 | [0033](0033-review-round-starts-from-scratch.md) | Accepted (2026-12-07) | After a checkpoint pause and a new head, the review-decisions skill starts a new review round that classifies the new head from scratch, carries no answer over and closes the previous round's protocol as superseded. |
 | [0034](0034-release-on-merge.md) | Accepted (2026-12-07) | In a GitHub repository whose workflow calls `factory-release.yml`, merging a release PR is the release approval: a model-free run with the job's `GITHUB_TOKEN` waits up to 60 minutes for the merge commit's push checks, then tags it and publishes the release. Partly supersedes 0005. |
+| [0035](0035-implementer-retry-after-usage-limit.md) | Proposed (2026-12-07) | The implementer queue dispatches again, once, an issue whose latest run failed on the usage limit, 5 hours after that run ended; a second failure waits for a person. |
 
 ## Supersession
 

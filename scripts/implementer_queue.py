@@ -20,7 +20,11 @@ it is skipped when:
 - its latest implementer run, found by its run name (`factory_handoff`),
   has not completed, or ended other than success or skipped: a running issue is
   handled, and a failed or cancelled one waits for a person (and the Fix task),
-  so a failing issue is not dispatched again and again;
+  so a failing issue is not dispatched again and again. One exception
+  (ADR-0035): a run that failed on the usage limit, as its `RUN FAILED`
+  check annotation says, is dispatched again once USAGE_LIMIT_WINDOW has passed
+  since it ended (`usage-limit` until then), unless the run before it failed
+  too: that run was the retry, and the issue waits for a person;
 - its branch exists with commits of its own (ahead of the default branch): a
   run worked on it and ended without a pull request. A branch with none counts
   as absent, as implementer_claim.py reclaims it (`reclaimed`);
@@ -44,12 +48,15 @@ status, never issue text.
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import sys
 from dataclasses import asdict, dataclass, field
 
 import agent_run_capacity
+from agent_run_report import API_FAILURE_REASONS, FAILED_PREFIX
+from factory_failure_policy import failure_reason, first_failure, normalize_reason
 from factory_handoff import READY_FOR_AGENT, implementer_run_issue
 from implementer_blockers import find_blockers
 from implementer_capacity import MAX_WORKING_RUNS
@@ -92,9 +99,16 @@ EXIT_USAGE = 2  # argparse's own exit code
 # (another label's event).
 DISPATCHABLE_CONCLUSIONS = frozenset({"success", "skipped"})
 
+HTTP_FORBIDDEN = 403
+# The implementer's annotation for HTTP 429 names no reset, so the queue waits
+# the 5-hour window from the run's end, as ADR-0029 does for an unread reset.
+USAGE_LIMIT_WINDOW = datetime.timedelta(hours=5)
+USAGE_LIMIT_REASON = normalize_reason(f"{FAILED_PREFIX}: {API_FAILURE_REASONS[429]} (HTTP 429)")
+
 # Why an issue was passed over; fixed codes, never issue text.
 RUN_ACTIVE = "run-active"
 RUN_FAILED = "run-failed"
+USAGE_LIMIT = "usage-limit"
 HAS_BRANCH = "branch"
 HELD_BY_PULL_REQUEST = "pull-request"
 NO_CONTRACT = "no-contract"
@@ -109,10 +123,12 @@ outcomes (exit 0 unless failed):
   empty       no issue waits, or every waiting one was skipped
   failed      an API error (exit 1); nothing more dispatched
 usage error: exit 2, no JSON.
-skip reasons: run-active, run-failed, branch, pull-request, no-contract, blocked.
+skip reasons: run-active, run-failed, usage-limit, branch, pull-request, no-contract, blocked.
+  usage-limit: the latest run failed on the usage limit; retried once, 5 hours after it ended.
   branch: the issue's branch has commits ahead of the default branch; an empty one is ignored.
 order: lowest issue number first.
-env: GH_TOKEN (needs Actions write to dispatch; read access to issues, pulls, contents, Actions).
+env: GH_TOKEN (needs Actions write to dispatch; read access to issues, pulls, contents, Actions,
+     checks; without checks a failed run reads as run-failed).
 
 examples:
   implementer_queue.py --repo owner/repo --dry-run
@@ -149,8 +165,8 @@ def waiting_issues(client: GitHubClient, repo: str) -> list[int]:
     return sorted(numbers)
 
 
-def latest_runs(client: GitHubClient, repo: str, workflow: str) -> dict[int, dict]:
-    """The newest run of ``workflow`` per issue, from its run name; one page, newest first.
+def latest_runs(client: GitHubClient, repo: str, workflow: str) -> dict[int, list[dict]]:
+    """The runs of ``workflow`` per issue, from their run name; one page, newest first.
 
     An issue whose last run is older than the page reads as having none, which
     is right: such a run ended long ago.
@@ -160,24 +176,72 @@ def latest_runs(client: GitHubClient, repo: str, workflow: str) -> dict[int, dic
     runs = listing.get("workflow_runs") if isinstance(listing, dict) else None
     if not isinstance(runs, list):
         raise FetchError(f"GitHub API returned an unexpected payload for {path}")
-    newest: dict[int, dict] = {}
+    newest: dict[int, list[dict]] = {}
     for run in runs:
         if not isinstance(run, dict):
             raise FetchError(f"GitHub API returned a malformed run for {path}")
         issue = implementer_run_issue(run.get("display_title"))
         if issue is not None:
-            newest.setdefault(issue, run)
+            newest.setdefault(issue, []).append(run)
     return newest
 
 
-def _run_skip_reason(run: dict | None) -> str | None:
-    if run is None:
+def _usage_limited(client: GitHubClient, repo: str, run: dict) -> bool:
+    """True when the failed run's first failed job reports the usage limit.
+
+    Read as the Fix task reads it (factory_failure.py). A token without
+    `checks: read` gets 403 on the annotations: the reason is unread, so False.
+    """
+    run_id, attempt = run.get("id"), run.get("run_attempt") or 1
+    if not isinstance(run_id, int) or isinstance(run_id, bool):
+        return False
+    path = f"/repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs"
+    listing = get_json(client, path, params={"per_page": PER_PAGE})
+    jobs = listing.get("jobs") if isinstance(listing, dict) else None
+    if not isinstance(jobs, list):
+        raise FetchError(f"GitHub API returned no job list for {path}")
+    job_id = first_failure([job for job in jobs if isinstance(job, dict)])["job_id"]
+    if job_id is None:
+        return False
+    try:
+        annotations = paginate(client, f"/repos/{repo}/check-runs/{job_id}/annotations")
+    except FetchError as error:
+        if error.status == HTTP_FORBIDDEN:
+            return False
+        raise
+    return normalize_reason(failure_reason(annotations)) == USAGE_LIMIT_REASON
+
+
+def _ended_at(run: dict) -> datetime.datetime | None:
+    stamp = run.get("updated_at")
+    if not isinstance(stamp, str):
         return None
+    try:
+        return datetime.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _run_skip_reason(
+    client: GitHubClient, repo: str, runs: list[dict], now: datetime.datetime
+) -> str | None:
+    """Why the issue's runs (newest first) keep it waiting; None if they do not."""
+    if not runs:
+        return None
+    run = runs[0]
     if run.get("status") != "completed":
         return RUN_ACTIVE
-    if run.get("conclusion") not in DISPATCHABLE_CONCLUSIONS:
+    conclusion = run.get("conclusion")
+    if conclusion in DISPATCHABLE_CONCLUSIONS:
+        return None
+    # A failed run before this one means this one was the retry: it is spent.
+    retry_spent = len(runs) > 1 and runs[1].get("conclusion") not in DISPATCHABLE_CONCLUSIONS
+    ended = _ended_at(run)
+    if conclusion != "failure" or retry_spent or ended is None:
         return RUN_FAILED
-    return None
+    if not _usage_limited(client, repo, run):
+        return RUN_FAILED
+    return USAGE_LIMIT if now - ended < USAGE_LIMIT_WINDOW else None
 
 
 def _branch_has_own_commits(client: GitHubClient, repo: str, branch: str) -> bool:
@@ -195,12 +259,9 @@ def _branch_has_own_commits(client: GitHubClient, repo: str, branch: str) -> boo
 
 
 def _skip_reason(
-    client: GitHubClient, repo: str, issue: int, latest_run: dict | None, setup: ImplementerSetup
+    client: GitHubClient, repo: str, issue: int, setup: ImplementerSetup
 ) -> str | None:
-    """Why ``issue`` must not be dispatched, cheapest check first; None if it may be."""
-    run_reason = _run_skip_reason(latest_run)
-    if run_reason is not None:
-        return run_reason
+    """Why ``issue`` must not be dispatched, besides its runs; None if it may be."""
     branch = setup.branch(issue)
     if _branch_has_own_commits(client, repo, branch):
         return HAS_BRANCH
@@ -224,16 +285,24 @@ def _default_branch(client: GitHubClient, repo: str) -> str:
 
 
 def start_next(
-    client: GitHubClient, repo: str, setup: ImplementerSetup, *, dry_run: bool
+    client: GitHubClient,
+    repo: str,
+    setup: ImplementerSetup,
+    *,
+    dry_run: bool,
+    now: datetime.datetime | None = None,
 ) -> QueueOutcome:
     """Dispatch the implementer for the first dispatchable waiting issue, unless a run works."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
     working = agent_run_capacity.working_runs(client, repo, setup.workflow_file, (setup.job_name,))
     if len(working) >= MAX_WORKING_RUNS:
         return QueueOutcome(BUSY, dry_run=dry_run)
     runs = latest_runs(client, repo, setup.workflow_file)
     skipped: list[Skip] = []
     for issue in waiting_issues(client, repo):
-        reason = _skip_reason(client, repo, issue, runs.get(issue), setup)
+        reason = _run_skip_reason(client, repo, runs.get(issue, []), now) or _skip_reason(
+            client, repo, issue, setup
+        )
         if reason is not None:
             skipped.append(Skip(issue, reason))
             continue

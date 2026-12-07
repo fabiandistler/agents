@@ -53,10 +53,13 @@ jobs:
     concurrency:
       group: implementer-queue
       cancel-in-progress: false
-    # actions: write to read the implementer's runs and dispatch it; the rest
-    # to read the waiting issues, their pull requests and branches.
+    # actions: write to read the implementer's runs and dispatch it; checks:
+    # read for a failed run's annotations, to retry a usage-limit failure
+    # (ADR-0035); the rest to read the waiting issues, their pull requests and
+    # branches.
     permissions:
       actions: write
+      checks: read
       contents: read
       issues: read
       pull-requests: read

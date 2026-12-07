@@ -303,8 +303,10 @@ the maintainer's release of `concerns` or `block` on a reach path
 ([0032](../adr/0032-reach-concerns-human-release.md)); a release on the merge
 of a release PR ([0034](../adr/0034-release-on-merge.md)).
 
-Known weaknesses, as of 2026-11-15: a failed run leaves
-`ready-for-agent`, and the queue skips it, so nothing retries; the claim
+Known weaknesses, as of 2026-12-07: a failed run leaves
+`ready-for-agent`, and the queue skips it, so nothing retries it, except
+one retry 5 hours after a usage-limit failure
+([0035](../adr/0035-implementer-retry-after-usage-limit.md)); the claim
 branches from `main`, not the caller's default branch
 (`implementer_claim.MAIN_BRANCH`). Still open (ADR-0018): whether Dependabot bumps the callers' agents pins
 (question 5), and how an event policy targets a caller, which matters only
