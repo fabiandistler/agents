@@ -12,7 +12,8 @@ repository. ADR numbers 0015–0017 are reserved for the Rework (#782), Fix
 ([decision log](../wiki/decisions/2026-11-11-new-factory-tasks.md)).
 Amended 2026-12-06: open question 1 is settled (see the end).
 Amended 2026-12-07: the release workflow's row
-([ADR-0034](0034-release-on-merge.md)).
+([ADR-0034](0034-release-on-merge.md)), and open question 6 is settled
+(see the end).
 
 ## Context
 
@@ -253,6 +254,18 @@ and repo-maintenance run 43634321706 (repo-maintenance#160). The
 repo-maintenance run also ran the exchange there, the question's second part.
 The record is [cross-repo specifics](../factory/cross-repo.md), "Proven in
 the targets, 2026-11-14".
+
+## Amended (2026-12-07): the App installation and secret in repo-maintenance are proven
+
+Open question 6 is settled for repo-maintenance too; its text above stays as
+written on 2026-11-14. The run the amendment above cites settles it:
+repo-maintenance run 43634321706 (2026-11-14, `success`). Its caller passed
+`CLAUDE_CODE_OAUTH_TOKEN` by name under `secrets:`. The job log shows "OIDC
+token successfully obtained" and "App token successfully obtained", so the
+App is installed there, and the model step ran on that secret to a `success`
+result. The run opened repo-maintenance#160, which merged. Read on 2026-12-07
+with `gh api repos/fabiandistler/repo-maintenance/actions/runs/43634321706`
+and the run's job log.
 
 ## Sources
 

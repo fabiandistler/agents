@@ -201,7 +201,7 @@ issue would become a merged change. Each brake stops one path:
 | Trigger filter | A bot, or the run itself, starting a run from a label | `factory-implementer.yml`, job `implement`, `if:`; any `workflow_dispatch` passes, and the action admits only people and `allowed_bots: github-actions`, the queue's dispatch (#858) |
 | Claim outcomes | Building from an outsider's text, on open blockers, beside another run, or over a branch with work | `implementer_claim.claim_branch`; `implementer_capacity.MAX_WORKING_RUNS` |
 | Merge guard | An agent merging or enabling auto-merge | `pr_merge_guard.py`, loaded by `agent_run_settings.json` and `.claude/settings.json` |
-| Push guard | An agent pushing to the default branch | `default_branch_push_guard.py`; as of 2026-11-14 only the implementer loads it (`factory-implementer.yml`, `settings:` of step *Implement the issue*) |
+| Push guard | An agent pushing to the default branch | `default_branch_push_guard.py`, loaded by `agent_run_settings.json` in the model step of the implementer, Rework, Retro and Consolidation |
 | Prompt hard limits | Labels, branches and files outside the task | the `prompt:` of each model step |
 | App token | Writes to `.github/workflows/` | the App's permissions (ADR-0014) |
 | Headless Claude Code | Writes to `.claude/` and `.pre-commit-config.yaml` | observed, cause inferred ([wiki](../wiki/problems/implementer-write-limits.md)) |
@@ -218,9 +218,8 @@ start no workflow, so CI, the required checks and the review would never run
 `pr-review/verdict` and the task allowlist check `allowlist / allowlist`
 (ADR-0030) among them
 ([runbook setup step 6](../agents/pr-review-runbook.md#setup)), and a pull
-request for `main`; that is what keeps `rework.yml`, `retro.yml` and
-`skill-audit.yml` off `main`, since they load the merge guard from
-`.claude/settings.json` but no push guard.
+request for `main`; that is what keeps `skill-audit.yml` off `main`, since
+it loads the merge guard from `.claude/settings.json` but no push guard.
 
 ## Label state machine
 
@@ -293,7 +292,16 @@ auto-merge for gated low-risk pull requests ([0011](../adr/0011-pr-review-merge-
 Rework on `workflow_run`, two rounds ([0015](../adr/0015-rework-task.md)); a
 model-free Fix task that never starts a fix ([0016](../adr/0016-fix-task.md));
 Retro on a clock, Proposed as of 2026-11-14 ([0017](../adr/0017-retro-task.md));
-reusable workflows over copies ([0018](../adr/0018-reusable-factory-workflows.md)).
+reusable workflows over copies ([0018](../adr/0018-reusable-factory-workflows.md));
+the review reading a base checkout ([0023](../adr/0023-pr-review-reads-the-base-tree.md));
+Rework for every `agent/` branch ([0026](../adr/0026-rework-serves-all-agent-branches.md))
+and a queue behind its lock ([0031](../adr/0031-rework-queue.md)); a person's
+`review:rerun` ([0027](../adr/0027-review-rerun-label.md)); a retry after the
+usage limit ([0029](../adr/0029-review-retry-after-usage-limit.md));
+Consolidation, always merged by hand ([0030](../adr/0030-consolidation-task.md));
+the maintainer's release of `concerns` or `block` on a reach path
+([0032](../adr/0032-reach-concerns-human-release.md)); a release on the merge
+of a release PR ([0034](../adr/0034-release-on-merge.md)).
 
 Known weaknesses, as of 2026-11-15: a failed run leaves
 `ready-for-agent`, and the queue skips it, so nothing retries; the claim
