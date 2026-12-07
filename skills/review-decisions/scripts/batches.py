@@ -13,8 +13,8 @@ usage: batches.py split DIFF --out DIR | batches.py merge DIR
   merge DIR             Read the classifier's answer per batch from
                         DIR/batch-<k>.answer.md and print one queue as JSON:
                         {"boundaries", "deviation", "counts", "files", "cards",
-                        "unclassified"}. Cards and "counts" (per category, with
-                        "unchecked" deviation without an issue) in queue order.
+                        "unclassified"}. Cards and "counts" follow the queue order;
+                        deviation counts "unchecked" without an issue.
                         "unclassified" lists files without readable answers
                         and why: the line in DIR/batch-<k>.failed, or the size.
 
@@ -138,6 +138,11 @@ def split(diff_file: Path, out: Path) -> dict:
     return manifest
 
 
+def category_kind(category: str) -> str:
+    """The category as CATEGORIES spells it; the classifier may write `behavior`."""
+    return category.strip().lower().replace("behavior", "behaviour")
+
+
 @dataclass
 class Decision:
     """One review decision from a classifier answer, as merge prints it."""
@@ -160,7 +165,7 @@ class Decision:
 
     @property
     def kind(self) -> str:
-        return self.category.strip().lower().replace("behavior", "behaviour")
+        return category_kind(self.category)
 
     def queue_key(self) -> tuple[int, int]:
         weakened = self.criterion.lower().startswith(WEAKENED_TEST)

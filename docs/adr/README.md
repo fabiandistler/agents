@@ -42,6 +42,7 @@ governs; the replacement ADR or current record is named).
 | [0030](0030-consolidation-task.md) | Accepted (2026-12-05); allowlist check required since 2026-12-06 | A weekly Consolidation run shortens and corrects one instruction file per run, each change citing one piece of evidence; its pull request never auto-merges. Narrows 0025. |
 | [0031](0031-rework-queue.md) | Accepted (2026-12-06) | A review the Rework lock stopped is queued on its pull request; the next rework run's model-free `next` job dispatches it once no rework run works. Partly supersedes 0015 and 0026. |
 | [0032](0032-reach-concerns-human-release.md) | Accepted (2026-12-06) | A pull request that touches a reach path and is at `review:concerns` or `review:block` keeps `pr-review/verdict` red until the maintainer adds `human:released`; a push revokes it. Partly supersedes 0011. |
+| [0033](0033-review-round-starts-from-scratch.md) | Accepted (2026-12-07) | After a checkpoint pause and a new head, the review-decisions skill starts a new review round that classifies the new head from scratch, carries no answer over and closes the previous round's protocol as superseded. |
 
 ## Supersession
 

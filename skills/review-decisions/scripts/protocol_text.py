@@ -23,6 +23,12 @@ CARD = re.compile(r"^(?:<!-- card (\d+) of \d+ -->$|## Card (\d+)\b)")
 ANSWER = re.compile(r"^- Answer:[ \t]*(\S*)[ \t]*$")
 DRAFT = re.compile(r"^- Draft comment:[ \t]*(.*)$")
 MOOT = re.compile(r"^- Not reviewed:[ \t]*moot\b")
+DEFERRED = re.compile(r"^- Not reviewed:[ \t]*deferred\b")
+REOPENED = re.compile(r"^- Reopened:")
+# The last line of a paused protocol; resume removes it again.
+PAUSED = re.compile(r"^Review paused after category (\d+) of (\d+)\b")
+# Entry lines that set or clear a flag on their card.
+FLAGS = ((MOOT, "moot", True), (DEFERRED, "deferred", True), (REOPENED, "deferred", False))
 CONTINUATION = re.compile(r"^[ \t]+(\S.*?)[ \t]*$")
 ANCHOR = "- Anchor: "
 HIDDEN_ANCHOR = re.compile(r"^<!-- anchor: (.*) -->$")
@@ -31,6 +37,7 @@ FILES = "<!-- files"
 INPUTS = "<!-- inputs"
 COMMENT_END = "-->"
 POSTED = "- Posted: "
+CATEGORY = "- Category: "
 
 
 @dataclass
@@ -64,7 +71,10 @@ class Card:
     answer: str | None = None
     draft: list[str] = field(default_factory=list)
     moot: bool = False
+    deferred: bool = False
     anchor: tuple[str, int] | None = None
+    # The decision category from the classifier notes, as written there.
+    category: str | None = None
 
 
 def read_cards(text: str) -> dict[int, Card]:
@@ -72,7 +82,11 @@ def read_cards(text: str) -> dict[int, Card]:
     cards: dict[int, Card] = {}
     number = 0
     in_draft = False
-    for line in lines_outside_blocks(text):
+    for block, line in protocol_lines(text):
+        if block is not None:
+            if block == NOTES and number in cards and line.startswith(CATEGORY):
+                cards[number].category = line.removeprefix(CATEGORY).strip()
+            continue
         continued = draft_continuation(line) if in_draft else None
         if continued is not None:
             cards[number].draft.append(continued)
@@ -98,8 +112,29 @@ def valid_anchor(path, line) -> bool:
 
 
 def is_closed(text: str) -> bool:
+    return last_line(text) == CLOSING
+
+
+def paused_after(text: str) -> int | None:
+    """The category number a paused protocol stopped after, None when not paused."""
+    paused = PAUSED.match(last_line(text))
+    return int(paused[1]) if paused else None
+
+
+def ensure_not_paused(text: str) -> None:
+    if paused_after(text) is not None:
+        raise ScriptError(3, "protocol is paused; resume it first")
+
+
+def split_last_line(text: str) -> tuple[str, str]:
+    """The text before its last line, and that line, such as a paused or closing line."""
+    before, last = text.rstrip().rsplit("\n", 1)
+    return before, last
+
+
+def last_line(text: str) -> str:
     lines = text.rstrip("\n").splitlines()
-    return bool(lines) and lines[-1] == CLOSING
+    return lines[-1] if lines else ""
 
 
 def read_json(text: str, label: str):
@@ -113,16 +148,16 @@ def card_number(match: re.Match) -> int:
     return int(match[1] or match[2])
 
 
-def lines_outside_blocks(text: str):
-    """Yield the protocol lines, skipping hidden multi-line blocks."""
-    in_block = False
+def protocol_lines(text: str):
+    """Yield each line with the hidden block it sits in, None outside; skip block markers."""
+    block = None
     for line in text.splitlines():
-        if in_block:
-            in_block = line != COMMENT_END
-        elif line in {NOTES, FILES, INPUTS}:
-            in_block = True
+        if block is not None and line == COMMENT_END:
+            block = None
+        elif block is None and line in {NOTES, FILES, INPUTS}:
+            block = line
         else:
-            yield line
+            yield block, line
 
 
 def draft_continuation(line: str) -> str | None:
@@ -142,9 +177,10 @@ def record_entry(card: Card, number: int, line: str) -> bool:
     if anchor is not None:
         card.anchor = read_anchor(anchor, number)
         return False
-    if MOOT.match(line):
-        card.moot = True
-        return False
+    for pattern, flag, value in FLAGS:
+        if pattern.match(line):
+            setattr(card, flag, value)
+            return False
     draft = DRAFT.match(line)
     if draft:
         card.draft = [draft[1]] if draft[1] else []

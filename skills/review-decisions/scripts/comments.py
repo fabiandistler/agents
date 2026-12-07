@@ -12,12 +12,12 @@ import re
 COMMENT_FOOTER = "This comment covers review decisions only; no defect review was done."
 
 
-def combined_comment(cards: list) -> str:
+def combined_comment(cards: list, footer: str) -> str:
     """Join the drafts, in card order, into one comment."""
-    return f"{numbered_drafts([card.draft for card in cards])}\n{COMMENT_FOOTER}\n"
+    return f"{numbered_drafts([card.draft for card in cards])}\n{footer}\n"
 
 
-def review_comment(cards: list) -> dict:
+def review_comment(cards: list, footer: str) -> dict:
     """Split the drafts into line comments and a summary; the footer stays a field of its own."""
     comments, summary = [], []
     for card in cards:
@@ -31,7 +31,7 @@ def review_comment(cards: list) -> dict:
     return {
         "comments": comments,
         "summary": numbered_drafts(summary) if summary else None,
-        "footer": COMMENT_FOOTER,
+        "footer": footer,
     }
 
 

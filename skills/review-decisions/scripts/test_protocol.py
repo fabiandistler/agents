@@ -4,34 +4,9 @@ Run from the repo root with: uv run --with pytest pytest skills/review-decisions
 """
 
 import json
-import subprocess
 from pathlib import Path
 
-from protocol_testkit import ANSWERED, protocol, run
-
-
-def git(*args) -> str:
-    proc = subprocess.run(  # noqa: S603 -- fixture Git commands use argv; no shell.
-        ["git", *args],  # noqa: S607 -- Git intentionally resolves from PATH.
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return proc.stdout
-
-
-def git_repo(path: Path) -> Path:
-    path.mkdir()
-    git("init", "-q", "-b", "feature/x", str(path))
-    return path
-
-
-def state_env(tmp_path: Path) -> dict:
-    return {
-        "PATH": "/usr/bin:/bin",
-        "HOME": str(tmp_path / "home"),
-        "XDG_STATE_HOME": str(tmp_path / "state"),
-    }
+from protocol_testkit import ANSWERED, git, git_repo, initialize, protocol, run, state_env
 
 
 def test_path_lies_outside_the_repo_and_leaves_the_working_tree_clean(tmp_path):
@@ -117,40 +92,6 @@ def test_resume_rejects_a_missing_protocol(tmp_path):
     proc = run("resume", str(tmp_path / "missing.md"))
 
     assert proc.returncode == 2
-
-
-def initialize(tmp_path: Path, cards: list[dict]) -> Path:
-    repo = git_repo(tmp_path / "demo")
-    git(
-        "-C",
-        str(repo),
-        "-c",
-        "user.name=Test",
-        "-c",
-        "user.email=test@example.com",
-        "commit",
-        "--allow-empty",
-        "-qm",
-        "Start",
-    )
-    queue = tmp_path / "queue.json"
-    queue.write_text(json.dumps({"cards": cards, "files": ["docs.md", "src.py"]}))
-    command = run(
-        "init",
-        "--repo",
-        str(repo),
-        "--base",
-        "main",
-        "--cards",
-        str(queue),
-        "--header-line",
-        "inputs: inputs.json",
-        env=state_env(tmp_path),
-    )
-    assert command.returncode == 0, command.stderr
-    path = Path(command.stdout.strip())
-    assert f"- Head: {git('-C', str(repo), 'rev-parse', 'HEAD').strip()}" in path.read_text()
-    return path
 
 
 def test_write_protocol_and_render_both_comment_formats(tmp_path):

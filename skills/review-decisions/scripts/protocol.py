@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
 """Manage the review-decisions Markdown protocol outside the repository.
 
-usage: protocol.py {path,init,add-card,show,answer,resume,close,comment,record-post} ...
+usage: protocol.py {path,init,add-card,show,answer,resume,pause,close,comment,record-post} ...
 
   path --repo DIR  Print a new path under XDG_STATE_HOME (default ~/.local/state).
   init --repo DIR --base REF --cards FILE [--overview MD] [--header-line T] [--file-line T]
-                   Write the overview and the merged queue. Both line flags repeat.
+       [--previous FILE]  Write overview and queue; line flags repeat. Supersedes a paused FILE.
   add-card FILE --card-json CARD --file-line TEXT
                    Add a card from a single JSON object and update its file entry.
   show FILE --card N --text MD  Record the card as shown; replaces an earlier text.
   answer FILE --card N [ok|change|later] [--draft TEXT] [--question TEXT --reply TEXT]
                    Record a decision or a question and reply. Pass multiline text as one argument.
-  resume FILE      Print JSON with card count, next unanswered, later and closed.
+  resume FILE [--head SHA]  JSON: cards, next, later, closed; paused needs the full live head.
+  pause FILE --after K  Defer the open cards of categories after K (1-4); resume reopens them.
   close FILE [--moot-remaining]  Mark settled; the flag only after a confirmed early stop.
-  comment FILE [--json]
-                   Print combined text, or JSON with line comments, summary and footer.
+  comment FILE [--json]  Print combined text, or JSON with line comments, summary, footer.
   record-post FILE --target URL
-                   Record a successful posting on the closed protocol.
+                   Record a successful posting on the closed or paused protocol.
 
 exit codes: 0 ok; 1 usage; 2 repository or file missing; 3 invalid protocol or operation;
 4 state directory inside the repository; 5 no change draft to comment.
@@ -39,11 +39,12 @@ from urllib.parse import urlsplit
 
 import cli
 import comments
+import protocol_pause
+import protocol_rounds
 from cli import ScriptError, git
 from protocol_text import (
     ANSWERS,
     CARD,
-    CLOSING,
     COMMENT_END,
     FILES,
     HIDDEN_ANCHOR,
@@ -53,15 +54,18 @@ from protocol_text import (
     Overview,
     append_to_cards,
     card_number,
+    ensure_not_paused,
     finish,
     hidden_line,
     is_closed,
+    paused_after,
     read_cards,
     read_json,
     render_card,
     render_field,
     renumber,
     shown_text,
+    split_last_line,
 )
 
 
@@ -96,16 +100,24 @@ def resume_state(text: str) -> dict:
     return {
         "cards": len(cards),
         "next": next(
-            (number for number, card in cards.items() if not card.answer and not card.moot), None
+            (number for number, card in cards.items() if not (card.answer or skipped(card))),
+            None,
         ),
         "later": [
-            number for number, card in cards.items() if card.answer == "later" and not card.moot
+            number for number, card in cards.items() if card.answer == "later" and not skipped(card)
         ],
         "closed": is_closed(text),
     }
 
 
-def init_protocol(repo: Path, base: str, queue_file: Path, overview: Overview) -> Path:
+def skipped(card: Card) -> bool:
+    """Not to review in this round: moot, or deferred and not reopened."""
+    return card.moot or card.deferred
+
+
+def init_protocol(
+    repo: Path, base: str, queue_file: Path, overview: Overview, previous: Path | None
+) -> Path:
     queue = load_json(queue_file)
     if (
         not isinstance(queue, dict)
@@ -123,6 +135,7 @@ def init_protocol(repo: Path, base: str, queue_file: Path, overview: Overview) -
         render_field("Repository", str(repo.resolve())),
         render_field("Base", base),
         render_field("Head", head.strip()) if head else "",
+        *([render_field("Previous round", str(previous.resolve()))] if previous else []),
         "",
         "A defect review was not run.",
         "The code-review skill was not run; this review does not depend on it.",
@@ -176,10 +189,8 @@ def add_card(text: str, card: dict, file_line: str) -> str:
 
 def show_card(text: str, number: int, shown: str) -> str:
     """Put the card text as shown right under the card's marker, replacing an earlier one."""
-    ensure_open(text)
-    card = read_cards(text).get(number)
-    if card is None or card.moot:
-        raise ScriptError(3, f"card {number}: no open card at this number")
+    ensure_not_closed(text)
+    open_card(text, number)
     lines = text.rstrip("\n").splitlines()
     start = next(
         index
@@ -205,18 +216,8 @@ def answer_card(
     question: str | None,
     reply: str | None,
 ) -> str:
-    paired = bool(question and question.strip()) and bool(reply and reply.strip())
-    if (question is not None or reply is not None) and not paired:
-        raise ScriptError(3, "--question and --reply must be supplied together")
-    if answer is None and not paired:
-        raise ScriptError(3, "supply an answer or a question and reply")
-    if answer == "change" and (draft is None or not draft.strip()):
-        raise ScriptError(3, "answer change requires --draft")
-    if draft is not None and answer != "change":
-        raise ScriptError(3, "--draft requires answer change")
-    card = read_cards(text).get(number)
-    if card is None or card.moot:
-        raise ScriptError(3, f"card {number}: no open card at this number")
+    paired = answer_arguments(answer, draft, question, reply)
+    card = open_card(text, number)
     draft = draft.strip() if draft is not None else None
     closed = is_closed(text)
     if closed and not (answer == card.answer == "change" and not card.draft and not paired):
@@ -233,15 +234,29 @@ def answer_card(
         entries.append(render_field("Draft comment", draft))
     if not entries:
         return text
-    if closed:
-        text = text.rsplit(CLOSING, 1)[0]
-    text = append_to_cards(text, {number: entries})
-    return finish(text) if closed else text
+    return append_before_end(text, {number: entries})
+
+
+def answer_arguments(
+    answer: str | None, draft: str | None, question: str | None, reply: str | None
+) -> bool:
+    """Check the answer flags together; True when a question and reply are given."""
+    paired = bool(question and question.strip()) and bool(reply and reply.strip())
+    if (question is not None or reply is not None) and not paired:
+        raise ScriptError(3, "--question and --reply must be supplied together")
+    if answer is None and not paired:
+        raise ScriptError(3, "supply an answer or a question and reply")
+    if answer == "change" and (draft is None or not draft.strip()):
+        raise ScriptError(3, "answer change requires --draft")
+    if draft is not None and answer != "change":
+        raise ScriptError(3, "--draft requires answer change")
+    return paired
 
 
 def close_protocol(text: str, moot_remaining: bool) -> str:
     if is_closed(text):
         return text
+    ensure_not_paused(text)
     cards = read_cards(text)
     open_cards = {
         number: ["- Not reviewed: moot after reviewer confirmed early stop"]
@@ -258,8 +273,8 @@ def close_protocol(text: str, moot_remaining: bool) -> str:
 
 
 def record_post(text: str, target: str) -> str:
-    if not is_closed(text):
-        raise ScriptError(3, "close the protocol before recording a post")
+    if not is_closed(text) and paused_after(text) is None:
+        raise ScriptError(3, "close or pause the protocol before recording a post")
     change_cards(text)
     try:
         url = urlsplit(target)
@@ -273,15 +288,39 @@ def record_post(text: str, target: str) -> str:
         raise ScriptError(3, "--target must be a post URL")
     if any(line.startswith(POSTED) and line.endswith(" " + target) for line in text.splitlines()):
         return text
-    before_close, _ = text.rstrip().rsplit(CLOSING, 1)
+    before_end, end = split_last_line(text)
     timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    before_close = before_close.rstrip("\n")
-    return finish(f"{before_close}\n\n{POSTED}{timestamp} {target}")
+    return f"{before_end.rstrip()}\n\n{POSTED}{timestamp} {target}\n\n{end}\n"
 
 
 def ensure_open(text: str) -> None:
+    ensure_not_closed(text)
+    ensure_not_paused(text)
+
+
+def ensure_not_closed(text: str) -> None:
     if is_closed(text):
         raise ScriptError(3, "protocol is already closed")
+
+
+def append_before_end(text: str, entries: dict[int, list[str]]) -> str:
+    """Append card entries; the closing or paused line stays the last line."""
+    if not is_closed(text) and paused_after(text) is None:
+        return append_to_cards(text, entries)
+    before, end = split_last_line(text)
+    return f"{append_to_cards(before, entries).rstrip()}\n\n{end}\n"
+
+
+def open_card(text: str, number: int) -> Card:
+    """The card to show or answer; a moot or deferred card is refused, also while paused."""
+    card = read_cards(text).get(number)
+    if card is None or card.moot:
+        raise ScriptError(3, f"card {number}: no open card at this number")
+    if card.deferred:
+        raise ScriptError(
+            3, f"card {number}: deferred at the checkpoint pause; resume the protocol first"
+        )
+    return card
 
 
 def load_json(path: Path):
@@ -320,19 +359,27 @@ def command(args) -> None:
         return
     if args.command == "init":
         overview = Overview(args.overview, args.header_line, args.file_line)
-        print(init_protocol(args.repo, args.base, args.cards, overview))
+        previous = protocol_rounds.read_previous(args.previous)
+        path = init_protocol(args.repo, args.base, args.cards, overview, args.previous)
+        if previous is not None:
+            update_protocol(args.previous, protocol_rounds.supersede(previous, path))
+        print(path)
         return
     if not args.file.is_file():
         raise ScriptError(2, "protocol file not found")
     text = args.file.read_text(encoding="utf-8")
     if args.command == "resume":
-        print(json.dumps(resume_state(text)))
+        reopened, changes = protocol_rounds.resume(text, args.head)
+        if reopened != text:
+            update_protocol(args.file, reopened)
+        print(json.dumps({**resume_state(reopened), **changes}))
         return
     if args.command == "comment":
+        footer = protocol_pause.comment_footer(text)
         print(
-            json.dumps(comments.review_comment(change_cards(text)))
+            json.dumps(comments.review_comment(change_cards(text), footer))
             if args.json
-            else comments.combined_comment(change_cards(text)),
+            else comments.combined_comment(change_cards(text), footer),
             end="\n" if args.json else "",
         )
         return
@@ -349,6 +396,7 @@ EDITS = {
         text, args.card, args.answer, args.draft, args.question, args.reply
     ),
     "close": lambda text, args: close_protocol(text, args.moot_remaining),
+    "pause": lambda text, args: protocol_pause.pause(text, args.after),
     "record-post": lambda text, args: record_post(text, args.target),
 }
 
@@ -384,6 +432,7 @@ def build_parser():
     init.add_argument("--overview")
     init.add_argument("--header-line", action="append", default=[])
     init.add_argument("--file-line", action="append", default=[])
+    init.add_argument("--previous", type=Path)
     add = commands.add_parser("add-card")
     add.add_argument("--card-json", required=True, type=Path)
     add.add_argument("--file-line", required=True)
@@ -401,10 +450,14 @@ def build_parser():
     close.add_argument("--moot-remaining", action="store_true")
     comment = commands.add_parser("comment")
     comment.add_argument("--json", action="store_true")
+    pause = commands.add_parser("pause")
+    pause.add_argument("--after", required=True, type=int)
     post = commands.add_parser("record-post")
     post.add_argument("--target", required=True)
-    commands.add_parser("resume").add_argument("file", type=Path)
-    for verb in (add, show, close, comment, post):
+    resume = commands.add_parser("resume")
+    resume.add_argument("file", type=Path)
+    resume.add_argument("--head", type=protocol_rounds.full_sha)
+    for verb in (add, show, close, pause, comment, post):
         verb.add_argument("file", type=Path)
     return parser, answer
 

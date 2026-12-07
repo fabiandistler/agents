@@ -28,9 +28,12 @@ a local diff and the text the reviewer supplies.
 When the reviewer passes a protocol file instead of a base ref, the review is
 resumed: read `references/resume.md`. Skip Gather inputs through Queue, the
 file list under Not queued and the `init` step under Protocol, and use the
-protocol file as `FILE`. A file the reviewer names still gets a card with
-`add-card` as in Not queued. Record `show` and `answer` as in Protocol, and
-use Cards and Close as written.
+protocol file as `FILE`, unless `resume` asks for a new review round on a new
+head. A new round reviews the new head from scratch: run Gather inputs, Split
+the diff, Classify and Queue in full on it, then `init --previous`, as that
+reference says; no answer carries over. A file the reviewer names still gets a
+card with `add-card` as in Not queued. Record `show` and `answer` as in
+Protocol, and use Cards and Close as written.
 
 ## Gather inputs
 
@@ -329,13 +332,14 @@ Categories, by cost of undoing after the merge
 5 Tests            <n>  a weak test hides later bugs
 ```
 
-Show every row, 0 included. Without an issue, row 1 reads `unchecked`
-instead of a count. Below the block, one line names what is not queued: what
-the issue states literally, linter and formatter findings, and changes that
-follow the one pattern the repository uses for it. Then one bullet per
-unchecked input, deviation status, batch note and unclassified file, each a
-sentence that says what the reviewer cannot rely on, then a **Files** label
-and one bullet per file label. Files with the same label and reason share a bullet.
+Show every row, 0 included. Without an issue, row 1 reads `unchecked` instead
+of a count. Below the block, one line names what is not queued: what the issue
+states literally, linter and formatter findings, and changes that follow the
+one pattern the repository uses for it. Then one bullet per unchecked input,
+deviation status, batch note and unclassified file, each a sentence that says
+what the reviewer cannot rely on, in a new review round the bullet from
+`references/resume.md`, then a **Files** label and one bullet per file label.
+Files with the same label and reason share a bullet.
 
 The reviewer answers with one word, or a word and a note; a plain equivalent
 in their language (`passt`, `ändern`, `später`) counts as the same answer:
@@ -359,10 +363,19 @@ in their language (`passt`, `ändern`, `später`) counts as the same answer:
     rejects nothing, so Early stop does not apply.
   - **Unclear which**: ask the reviewer in one line whether you should answer
     it or ask the author, before you research anything.
-- `later`: set the card aside. After the last card, show the cards set aside
-  again, once each.
+- `later`: set the card aside. After the last card, or before a checkpoint
+  pause offer, show the cards set aside again, once each.
 
 Any other reply is a `question`.
+
+## Checkpoint pause
+
+After the last card of a decision category in which the reviewer answered at
+least one card `change`, when a later category still has cards, read
+`references/checkpoint-pause.md` and offer the pause it describes. Offer
+nothing after a category without a `change` or after the last category with
+cards. A pause is not an Early stop: it defers the remaining cards for after
+the author's changes, it does not make them moot.
 
 ## Close
 
@@ -378,5 +391,5 @@ for copy and paste. Exit 5 means there is no comment to post. On exit 3, read
 
 ### Publish on request
 
-When the reviewer asks to post the drafts, read `references/publish.md` and
-follow it. Never post without that request.
+When the reviewer asks to post the drafts from a closed or paused protocol,
+read `references/publish.md` and follow it. Never post without that request.

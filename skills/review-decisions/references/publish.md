@@ -1,15 +1,17 @@
 # Publish review comments
 
-Read this only after the reviewer asks to post the drafts from a closed
-protocol.
+Read this only after the reviewer asks to post the drafts from a closed or
+paused protocol. Both follow the same rules below.
 
 `python3 scripts/protocol.py comment FILE --json` splits the drafts for line
 comments. `comments` holds one entry with `path`, `line` and `body` for each
 draft on an added line; `summary` numbers the drafts without an anchor, or is
-null when there are none; `footer` is the protocol footer. A body drops a
-leading `path:line` that repeats its anchor and turns a `(topic)` after it
-into a bold heading. Post line comments when `comments` is not empty and the
-forge transport below is available; otherwise post the plain combined comment.
+null when there are none; `footer` is the protocol footer, led by a line
+naming the categories not yet reviewed when the protocol is paused. A body
+drops a leading `path:line` that repeats its anchor and turns a `(topic)`
+after it into a bold heading. Post line comments when `comments` is not empty
+and the forge transport below is available; otherwise post the plain combined
+comment.
 
 Show the reviewer the PR target and exact text in its intended placement
 before posting; for line comments, show each comment or thread with its file,
