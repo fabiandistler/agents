@@ -238,6 +238,34 @@ follows an existing pattern, or what the issue states literally is not one.
 Not a synonym for a finding: a finding is a defect, a review decision is a
 choice. Settling every review decision of a change is not a defect review.
 
+## Decision category
+
+One of five groups every review decision falls into, ranked by the cost of
+undoing the choice after the merge: deviation from the issue, public surface,
+schema and data, behaviour, tests. The rank orders the review queue.
+
+Not a synonym for severity or priority: a weakened test ranks last yet may
+matter most to the reviewer.
+
+_Avoid_: priority, level, tier.
+
+## Checkpoint pause
+
+A stop the reviewer chooses at the end of a decision category in which at
+least one review decision was answered `change`, because the decisions in
+later categories may change once the author acts on it. The remaining
+decisions are deferred, not moot, and the drafts so far may be posted.
+
+Not a synonym for an early stop: an early stop is forced by a proven
+dependency and makes the remaining decisions moot.
+
+## Review round
+
+One pass of the review-decisions skill over one head of a pull request, with
+its own protocol. After a checkpoint pause and new commits by the author, the
+next round classifies the new head from scratch and links the previous
+round's protocol; earlier answers are not carried over.
+
 ## Slop signal
 
 One entry, `SL1` to `SL7`, in the fixed list of patterns that mark filler in a

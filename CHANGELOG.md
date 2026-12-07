@@ -7,6 +7,16 @@ can hold changes that no release lists yet.
 
 ## [Unreleased]
 
+### Added
+
+- review-decisions: the overview shows a ladder of the five decision
+  categories, ranked by the cost of undoing the choice after the merge, with
+  a half-sentence why and the number of cards each (`unchecked` deviation
+  without an issue), and one line on what is not queued. Each card names its
+  category and rank on a line below the heading `Card n of N`. The merge step
+  of `batches.py` reports the counts as `counts`. The glossary defines
+  decision category, checkpoint pause and review round.
+
 ### Changed
 
 - review-decisions: the classifier files a Tests card for a change without
