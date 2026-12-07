@@ -33,12 +33,14 @@ HOLD_CONDITION = (
 AUTO_MERGE_SCOPES = {"contents": "write", "pull-requests": "write", "issues": "write"}
 # Publish also sets the pr-review/verdict commit status; no other job may.
 PUBLISH_SCOPES = {**AUTO_MERGE_SCOPES, "statuses": "write"}
-# pr_apply.py applies the one-action plan that takes review:rerun off (ADR-0027).
+# pr_publish_step.py runs pr_publish.py with the caller's switches; pr_apply.py
+# applies the one-action plan that takes review:rerun off (ADR-0027).
 PIPELINE_CLIS = {
     "pr_github.py",
     "pr_risk.py",
     "pr_review.py",
     "pr_publish.py",
+    "pr_publish_step.py",
     "pr_skip.py",
     "pr_apply.py",
 }
