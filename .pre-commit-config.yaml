@@ -147,7 +147,7 @@ repos:
         language: system
         entry: bash -c 'python3 scripts/build_project_claude.py --check || { python3 scripts/build_project_claude.py; exit 1; }'
         pass_filenames: false
-        files: ^(skills/.*SKILL\.md|skills\.json|instructions/.*\.md|plugins/[^/]+/agents/.*\.md|\.claude/(skills|agents|rules)/.*|\.claude/settings\.json|scripts/(build_(manifest|project_claude)|pr_merge_guard)\.py)$
+        files: ^(skills/.*SKILL\.md|skills\.json|instructions/.*\.md|plugins/[^/]+/agents/.*\.md|\.claude/(skills|agents|rules)/.*|\.claude/settings\.json|scripts/(build_(manifest|project_claude)|pr_merge_guard|merge_guard_hook)\.py)$
 
   # Design smells (complexity, function size, parameter count, broad except)
   # the branch added beyond .habit-hooks/accepted-findings.json, so an

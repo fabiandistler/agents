@@ -155,6 +155,13 @@ BLOCKED_TOOLS = [
     ),
     ("codex", {"tool_name": "mcp__gh__add_labels", "tool_input": {"labels": "bug,human:released"}}),
     ("opencode", {"tool": "github_update_issue", "args": {"labels": ["bug", "human:released"]}}),
+    (
+        "codex",
+        {
+            "tool_name": "mcp__gh__remove_and_add_labels",
+            "tool_input": {"labels": ["human:released"]},
+        },
+    ),
 ]
 
 ALLOWED_TOOLS = [

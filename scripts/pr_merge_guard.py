@@ -18,9 +18,9 @@ maintainer may add: `gh pr|issue edit --add-label`, `gh pr create --label`,
 `labels` argument; `scripts/release_label_guard.py` holds those checks and their
 gap. Everything else passes, including `gh pr view` and a local `git merge`.
 
-The module also owns the hook entry the harness configs carry (matcher and
-command), so `scripts/build_project_claude.py` and `install.sh` write the same
-entry. Stdlib-only.
+The hook entry the harness configs carry (matcher and command) is defined in
+`scripts/merge_guard_hook.py` and re-exported here, so `install.sh` and
+`scripts/build_project_claude.py` write the same entry. Stdlib-only.
 """
 
 from __future__ import annotations

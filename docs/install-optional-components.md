@@ -98,7 +98,8 @@ the review gate holds ([ADR-0032](adr/0032-reach-concerns-human-release.md)):
 `gh pr edit` or `gh issue edit --add-label`, `gh pr create --label`, `gh api` or
 `curl` writes to `repos/<o>/<r>/issues/<n>` or its `/labels` that name it, and
 tool calls whose `labels` argument names it. Removing the label and managing
-its definition pass; `addLabelsToLabelable` in raw GraphQL is not checked.
+its definition pass; GraphQL mutations that take label node IDs (`addLabelsToLabelable`,
+`labelIds` on `updateIssue`/`updatePullRequest`/`createIssue`) are not checked.
 
 | Agent | What gets installed | Hook |
 |---|---|---|

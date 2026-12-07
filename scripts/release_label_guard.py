@@ -9,12 +9,14 @@ them flag values, the method and path of a REST call, and the texts it sends.
 Blocked: `gh pr edit` and `gh issue edit` with `--add-label`, `gh pr create
 --label`; `gh api` or `curl` POST, PUT or PATCH to `repos/<o>/<r>/issues/<n>` or
 its `/labels` whose arguments or body file name the label; and any tool call
-whose `labels` argument names it, unless the tool name says `remove`.
+whose `labels` argument names it, unless the tool name ends in `remove_label` or
+`remove_labels`.
 
 Allowed: removing the label, any other label, reads, and creating, editing or
 deleting the label definition (`repos/<o>/<r>/labels`).
 
-Gap: GraphQL mutations that take label node IDs (`addLabelsToLabelable`).
+Gap: GraphQL mutations that take label node IDs (`addLabelsToLabelable`,
+`labelIds` on `updateIssue`/`updatePullRequest`/`createIssue`).
 Without network access the guard cannot tell which label an ID names. Stdlib-only.
 """
 
@@ -36,6 +38,8 @@ ISSUE_LABELS_PATH = re.compile(r"(?:^|/)repos/[^/\s]+/[^/\s]+/issues/[^/\s]+(?:/
 RELEASE_LABEL = re.compile(r"human(?::|%3A)released", re.IGNORECASE)
 # Fallback for shell text the lexer rejects (an unbalanced quote).
 LABEL_FLAG_TEXT = re.compile(r"--(?:add-)?label\b[^\n;|&]*human:released", re.IGNORECASE)
+# A tool that only removes labels, such as `mcp__gh__remove_label`.
+REMOVE_LABELS_TOOL = re.compile(r"(?:^|_)remove_labels?$", re.IGNORECASE)
 
 
 class ReleaseReason(str):
@@ -76,7 +80,7 @@ def check_tool_input(tool: str, tool_input: dict) -> ReleaseReason | None:
     labels = tool_input.get("labels")
     if isinstance(labels, str):
         labels = [labels]
-    if not isinstance(labels, list) or "remove" in tool.lower():
+    if not isinstance(labels, list) or REMOVE_LABELS_TOOL.search(tool):
         return None
     values = [label for label in labels if isinstance(label, str)]
     return check_label_values(values, f"the tool `{tool}`")
