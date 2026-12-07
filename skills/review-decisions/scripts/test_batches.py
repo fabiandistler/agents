@@ -257,6 +257,24 @@ def test_merge_reports_the_deviation_group_unchecked_without_an_issue(tmp_path):
 
     assert merged["deviation"] == "unchecked"
     assert [c["location"] for c in merged["cards"]] == ["cli.py:3"]
+    assert merged["counts"]["deviation"] == "unchecked"
+    assert merged["counts"]["behaviour"] == 1
+
+
+def test_merge_counts_cards_per_category_in_queue_order_with_zeros(tmp_path):
+    out = two_batches(tmp_path)
+    answer(out, 1, block("Behaviour", "cli.py:3"), block("Public surface", "api.py:3"))
+    answer(out, 2, block("Behaviour", "test_api.py:3"))
+
+    merged = merge(out)
+
+    assert list(merged["counts"].items()) == [
+        ("deviation", 0),
+        ("public surface", 1),
+        ("schema and data", 0),
+        ("behaviour", 2),
+        ("tests", 0),
+    ]
 
 
 def test_merge_rejects_a_directory_without_a_split(tmp_path):
@@ -311,6 +329,18 @@ def test_merge_records_why_a_classifier_run_failed(tmp_path):
             "reason": "classifier run failed: context window exceeded",
         }
     ]
+
+
+def test_merge_does_not_count_cards_of_a_batch_marked_failed(tmp_path):
+    out = two_batches(tmp_path)
+    answer(out, 1, block("Behaviour", "cli.py:3"))
+    answer(out, 2, block("Tests", "test_api.py:3"))
+    (out / "batch-2.failed").write_text("context window exceeded\n", encoding="utf-8")
+
+    merged = merge(out)
+
+    assert merged["counts"]["behaviour"] == 1
+    assert merged["counts"]["tests"] == 0
 
 
 def test_merge_verifies_only_the_new_side_and_suggests_the_nearest_addition(tmp_path):
