@@ -23,9 +23,11 @@ GLOSSARY.md#auto-skill
 GLOSSARY.md#behavior-diff
 GLOSSARY.md#candidate
 GLOSSARY.md#check--ci-gate
+GLOSSARY.md#checkpoint-pause
 GLOSSARY.md#command-skill
 GLOSSARY.md#consolidation
 GLOSSARY.md#consolidation-candidate
+GLOSSARY.md#decision-category
 GLOSSARY.md#distribution-channel
 GLOSSARY.md#forge
 GLOSSARY.md#glossary
@@ -45,6 +47,7 @@ GLOSSARY.md#pr-context
 GLOSSARY.md#refresh
 GLOSSARY.md#retro
 GLOSSARY.md#review-decision
+GLOSSARY.md#review-round
 GLOSSARY.md#router
 GLOSSARY.md#rule-inventory
 GLOSSARY.md#run

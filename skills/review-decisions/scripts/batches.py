@@ -12,8 +12,9 @@ usage: batches.py split DIFF --out DIR | batches.py merge DIR
                         its own with "oversize": true.
   merge DIR             Read the classifier's answer per batch from
                         DIR/batch-<k>.answer.md and print one queue as JSON:
-                        {"boundaries", "deviation", "files", "cards", "unclassified"}.
-                        Cards keep the category order, batch and diff location.
+                        {"boundaries", "deviation", "counts", "files", "cards",
+                        "unclassified"}. Cards and "counts" (per category, with
+                        "unchecked" deviation without an issue) in queue order.
                         "unclassified" lists files without readable answers
                         and why: the line in DIR/batch-<k>.failed, or the size.
 
@@ -346,9 +347,15 @@ def merge(out: Path) -> dict:
             decision.unchecked_across_batches = total > 1 and decision.may_span(batch_of)
         decisions += found
     decisions.sort(key=Decision.queue_key)
+    counts: dict[str, int | str] = {
+        kind: sum(d.kind == kind for d in decisions) for kind in CATEGORIES
+    }
+    if deviation == "unchecked":
+        counts["deviation"] = deviation
     return {
         "boundaries": [f"Batch {b['batch']} of {total}: {', '.join(b['paths'])}" for b in batches],
         "deviation": deviation,
+        "counts": counts,
         "files": list(batch_of),
         "cards": [decision.as_json() for decision in decisions],
         "unclassified": unclassified,

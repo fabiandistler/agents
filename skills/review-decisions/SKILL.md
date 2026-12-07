@@ -83,7 +83,8 @@ python3 scripts/batches.py merge <scratch>/batches > <scratch>/cards.json
 ```
 
 Its `cards` are already in the Queue order. Use its `deviation` for the
-No-issue rule in Queue.
+No-issue rule in Queue and its `counts` for the ladder in the overview (see
+Cards).
 
 ## Classify
 
@@ -192,6 +193,8 @@ object with the same fields as a merged card, including `location_path`. Run
 `protocol.py add-card FILE --card-json <card.json> --file-line "<path>:
 queued: <reason>"`. If this is the first card, run `init` with the new queue.
 Only carry over anchor fields verified by the merge against the reviewed diff.
+The new card carries its category line like the others; the ladder in the
+overview stays as shown.
 
 ## Protocol
 
@@ -231,8 +234,10 @@ is the work this skill exists to save.
 
 **Language.** Write cards, overview, replies and drafts in the language the
 reviewer writes to you; if that is unclear, in the language of the PR text.
-Translate the card labels too. Keep code names, paths and file:line as they
-are.
+Translate the card labels, the ladder and the category line too. Keep code
+names, paths and file:line as they are. Call a category a category, never a
+priority, level or tier: its rank is the cost of undoing the choice after the
+merge, not its importance, and a weakened test ranks last.
 
 **Plain style.** Write for a reader who knows the repository but not this
 change:
@@ -255,7 +260,8 @@ Render the card as Markdown, never inside a code block, so labels stay bold
 and lines wrap in the reader's window:
 
 ```markdown
-### Card <n> of <total> · <category>
+### Card <n> of <total>
+**Category <k> of 5 · <category>**
 **<title: what the change does here, at most 8 plain words>**
 `<file>:<line>`
 
@@ -270,10 +276,11 @@ Builds on card <m> (<its title>).
 `ok` · `change` · `question` · `later`
 ```
 
-Leave out the "Builds on" line when the card has no `Depends on`. Keep the
-text under about 120 words, one screen. Shorten by dropping side facts, never
-by dropping verbs and articles: the classifier's full text stays in the
-protocol, and a `question` brings the details out.
+`<k>` is the category's place in the Queue list. Leave out the "Builds on"
+line when the card has no `Depends on`. Keep the text under about 120 words,
+one screen. Shorten by dropping side facts, never by dropping verbs and
+articles: the classifier's full text stays in the protocol, and a `question`
+brings the details out.
 
 An example. The classifier's notes:
 
@@ -286,7 +293,8 @@ Lean: Align with sync; 0 only fails fast where nobody watches.
 
 The card written from them:
 
-> ### Card 2 of 5 · Public surface
+> ### Card 2 of 5
+> **Category 2 of 5 · Public surface**
 > **New `--retries` option starts at zero**
 > `cli/fetch.py:18`
 >
@@ -308,10 +316,26 @@ location and one sentence with the reason. Read `nearest_line` in the diff
 before suggesting it to the reviewer.
 
 The overview before the first card uses the same language and style: a
-heading `### Overview · <total> cards`, then one bullet per unchecked input,
-deviation status, batch note and unclassified file, each a sentence that says
-what the reviewer cannot rely on, then a **Files** label and one bullet per
-file label. Files with the same label and reason share a bullet.
+heading `### Overview · <total> cards`, then the ladder of decision
+categories in Queue order, filled from the merge's `counts`. Keep it a fenced
+`text` block, narrow enough for a phone:
+
+```text
+Categories, by cost of undoing after the merge
+1 Deviation        <n>  the code misses the issue
+2 Public surface   <n>  callers come to rely on it
+3 Schema and data  <n>  stored data needs migrating
+4 Behaviour        <n>  users notice a later fix
+5 Tests            <n>  a weak test hides later bugs
+```
+
+Show every row, 0 included. Without an issue, row 1 reads `unchecked`
+instead of a count. Below the block, one line names what is not queued: what
+the issue states literally, linter and formatter findings, and changes that
+follow the one pattern the repository uses for it. Then one bullet per
+unchecked input, deviation status, batch note and unclassified file, each a
+sentence that says what the reviewer cannot rely on, then a **Files** label
+and one bullet per file label. Files with the same label and reason share a bullet.
 
 The reviewer answers with one word, or a word and a note; a plain equivalent
 in their language (`passt`, `ändern`, `später`) counts as the same answer:
