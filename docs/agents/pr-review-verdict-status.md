@@ -66,7 +66,13 @@ gated alike.
   ignores bot senders. A label the App or `github-actions[bot]` sets
   releases nothing. GitHub cannot tell the maintainer from an agent that
   acts under the maintainer's account with their token: an interactive
-  agent never adds `human:released`.
+  agent never adds `human:released`. The merge guard
+  (`scripts/pr_merge_guard.py`) blocks the usual forms: `gh pr edit`/`gh
+  issue edit --add-label`, `gh pr create --label`, `gh api` or `curl` label
+  writes on an issue or pull request, and tool calls with a `labels`
+  argument. It does not see the GraphQL `addLabelsToLabelable` mutation,
+  which names labels by node ID, a `gh` alias or a script file, or an agent
+  without the guard installed.
 - **A push takes the release off:** the `hold` job removes `human:released`
   with the `review:*` labels, so the gate applies to the new head. Should
   the hold not run or fail, the release still covers one head: `publish`

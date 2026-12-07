@@ -109,6 +109,8 @@ PATH_CASES = [
     ("scripts/vendoring.py", "high", "gate-script"),
     ("scripts/build_manifest.py", "high", "build-script"),
     ("scripts/pr_merge_guard.py", "high", "guard-script"),
+    ("scripts/release_label_guard.py", "high", "guard-script"),
+    ("scripts/merge_guard_hook.py", "high", "guard-script"),
     ("scripts/secret_read_guard.py", "high", "guard-script"),
     ("scripts/secret_paths.py", "high", "guard-script"),
     ("scripts/opencode/pr-merge-guard.js", "high", "hook-script"),

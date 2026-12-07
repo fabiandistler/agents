@@ -194,6 +194,8 @@ def test_exactly_300_lines_across_exactly_20_files_stays_low():
         ("install.sh", "critical-deletion: install.sh"),
         (".github/workflows/ci.yml", "critical-deletion: .github/workflows/ci.yml"),
         ("scripts/pr_merge_guard.py", "critical-deletion: scripts/pr_merge_guard.py"),
+        ("scripts/release_label_guard.py", "critical-deletion: scripts/release_label_guard.py"),
+        ("scripts/merge_guard_hook.py", "critical-deletion: scripts/merge_guard_hook.py"),
         ("scripts/secret_read_guard.py", "critical-deletion: scripts/secret_read_guard.py"),
         ("scripts/secret_paths.py", "critical-deletion: scripts/secret_paths.py"),
         (

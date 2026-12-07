@@ -1,0 +1,1 @@
+../../../scripts/release_label_guard.py

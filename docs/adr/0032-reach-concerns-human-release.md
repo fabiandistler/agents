@@ -98,6 +98,11 @@ effort by risk (summarized in #1199).
   [review gate runbook](../agents/pr-review-verdict-status.md#review-gate),
   not in `AGENTS.md` or `instructions/`. Out of scope here; a possible
   follow-up extends the merge guard to block adding `human:released`.
+  (2026-12-07, #1232: the merge guard now blocks adding the label through
+  `gh pr|issue edit --add-label`, `gh pr create --label`, `gh api` and `curl`
+  label writes, and tool calls with a `labels` argument. Still open: raw
+  GraphQL `addLabelsToLabelable` (labels by node ID, left as a documented
+  gap), a `gh` alias or script file, and sessions without the guard.)
 - The workflow part of #1199 is not built: no `publish` runs on the `labeled`
   event for `human:released`, so the label alone changes no status. Until it
   does, the maintainer adds `review:rerun` after the release, or dispatches

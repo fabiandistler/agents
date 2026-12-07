@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import pr_merge_guard as guard
+import release_label_guard as release
 import tomllib
 
 SCRIPT = Path(__file__).resolve().parent / "pr_merge_guard.py"
@@ -101,6 +102,43 @@ ALLOWED_COMMANDS = [
     "gh api \\\n  repos/o/r/pulls/7/merge",
 ]
 
+# Adding `human:released` releases a gated PR (ADR-0032); only the maintainer may.
+BLOCKED_RELEASE_COMMANDS = [
+    "gh pr edit 7 --add-label human:released",
+    "gh pr edit 7 --add-label=Human:Released",
+    "gh issue edit 7 -R o/r --add-label 'bug, human:released'",
+    "gh pr create --title t --body b --label human:released",
+    "gh pr create -l bug,human:released",
+    "gh api -X POST repos/o/r/issues/7/labels -f 'labels[]=human:released'",
+    "gh api --method PUT /repos/o/r/issues/7/labels -f labels[]=human:released",
+    "gh api repos/o/r/issues/7/labels -f labels[]=human:released",
+    "gh api -X PATCH repos/o/r/issues/7 -F 'labels[]=human:released'",
+    'gh api repos/o/r/issues/7/labels --input - <<\'EOF\'\n{"labels": ["human:released"]}\nEOF',
+    'curl -X POST -d \'{"labels":["human:released"]}\' https://api.github.com/repos/o/r/issues/7/labels',
+    'curl -X PATCH --json \'{"labels":["human:released"]}\' https://api.github.com/repos/o/r/issues/7',
+    "bash -c 'gh pr edit 7 --add-label human:released'",
+    "cat <<EOF | sh\ngh pr edit 7 --add-label human:released\nEOF",
+    'eval "gh pr edit 7 --add-label human:released"',
+    # Unbalanced quote: the coarse fallback scan.
+    "gh pr edit 7 --add-label human:released 'oops",
+]
+
+ALLOWED_RELEASE_COMMANDS = [
+    "gh pr edit 7 --remove-label human:released",
+    "gh pr edit 7 --add-label review:rerun",
+    "gh issue edit 7 --add-label bug,needs-info",
+    "gh api repos/o/r/labels -f name=human:released",
+    "gh api -X PATCH repos/o/r/labels/human:released -f color=ededed",
+    "gh api -X DELETE repos/o/r/labels/human:released",
+    "gh api -X DELETE repos/o/r/issues/7/labels/human:released",
+    "gh api repos/o/r/issues/7/labels",
+    "gh api -X POST repos/o/r/issues/7/labels -f 'labels[]=bug'",
+    "curl -X DELETE https://api.github.com/repos/o/r/issues/7/labels/human:released",
+    "gh label create human:released",
+    "gh pr view 7 --json labels",
+    "git commit -m 'never gh pr edit --add-label human:released'",
+]
+
 BLOCKED_TOOLS = [
     ("claude", {"tool_name": "mcp__github__merge_pull_request", "tool_input": {"pullNumber": 7}}),
     ("claude", {"tool_name": "mcp__plugin_x_github__enable_pr_auto_merge", "tool_input": {}}),
@@ -111,6 +149,12 @@ BLOCKED_TOOLS = [
     # Any tool whose input carries a shell `command` is checked as a shell.
     ("claude", {"tool_name": "mcp__dc__start_process", "tool_input": {"command": "gh pr merge 7"}}),
     ("codex", {"tool_name": "Bash", "tool_input": {"command": ["gh", "pr", "merge", "7"]}}),
+    (
+        "claude",
+        {"tool_name": "mcp__github__issue_write", "tool_input": {"labels": ["human:released"]}},
+    ),
+    ("codex", {"tool_name": "mcp__gh__add_labels", "tool_input": {"labels": "bug,human:released"}}),
+    ("opencode", {"tool": "github_update_issue", "args": {"labels": ["bug", "human:released"]}}),
 ]
 
 ALLOWED_TOOLS = [
@@ -120,6 +164,12 @@ ALLOWED_TOOLS = [
     ("codex", {"tool_name": "apply_patch", "tool_input": {"command": "*** Begin Patch"}}),
     ("opencode", {"tool": "github_create_pull_request", "args": {"title": "merge guard"}}),
     ("opencode", {"tool": "read", "args": {"filePath": "merge_pull_request.md"}}),
+    ("claude", {"tool_name": "mcp__github__issue_write", "tool_input": {"labels": ["bug"]}}),
+    (
+        "claude",
+        {"tool_name": "mcp__github__create_label", "tool_input": {"name": "human:released"}},
+    ),
+    ("codex", {"tool_name": "mcp__gh__remove_label", "tool_input": {"labels": ["human:released"]}}),
 ]
 
 
@@ -162,6 +212,34 @@ def test_blocks_merge_commands() -> None:
 def test_allows_other_commands() -> None:
     blocked = [c for c in ALLOWED_COMMANDS if guard.check_shell(c, Path(".")) is not None]
     assert blocked == []
+
+
+def test_blocks_adding_the_release_label() -> None:
+    reasons = {c: guard.check_shell(c, Path(".")) for c in BLOCKED_RELEASE_COMMANDS}
+    assert [c for c, r in reasons.items() if not isinstance(r, release.ReleaseReason)] == []
+
+
+def test_allows_other_label_calls() -> None:
+    blocked = [c for c in ALLOWED_RELEASE_COMMANDS if guard.check_shell(c, Path(".")) is not None]
+    assert blocked == []
+
+
+def test_release_label_from_side_file_is_read(tmp_path: Path) -> None:
+    (tmp_path / "add.json").write_text('{"labels": ["human:released"]}')
+    (tmp_path / "bug.json").write_text('{"labels": ["bug"]}')
+    for call in [
+        "gh api repos/o/r/issues/7/labels --input {}",
+        "gh api -X PATCH repos/o/r/issues/7 -F body=@{}",
+        "curl -d @{} https://api.github.com/repos/o/r/issues/7/labels",
+    ]:
+        assert guard.check_shell(call.format("add.json"), tmp_path) is not None, call
+        assert guard.check_shell(call.format("bug.json"), tmp_path) is None, call
+
+
+def test_cli_release_reason_says_only_the_maintainer_releases(assert_exit_cause) -> None:
+    run = run_guard("claude", claude_event("gh pr edit 7 --add-label human:released"))
+    _, stderr = assert_exit_cause(run, guard.EXIT_BLOCK)
+    assert "only the maintainer" in stderr and "ask the user" in stderr
 
 
 def test_graphql_query_from_file_is_read(tmp_path: Path) -> None:
@@ -281,7 +359,8 @@ def test_plugin_hooks_json_carries_the_guard_entry() -> None:
 def test_plugin_hook_command_blocks_from_the_plugin_root() -> None:
     # Claude copies the plugin into its cache and dereferences this symlink,
     # so ${CLAUDE_PLUGIN_ROOT} must reach the script through it.
-    assert (MERGE_GUARD_PLUGIN / "scripts" / "pr_merge_guard.py").resolve() == SCRIPT
+    for name in ("pr_merge_guard.py", "merge_guard_hook.py", "release_label_guard.py"):
+        assert (MERGE_GUARD_PLUGIN / "scripts" / name).resolve() == SCRIPT.parent / name
     hooks = json.loads((MERGE_GUARD_PLUGIN / "hooks" / "hooks.json").read_text(encoding="utf-8"))
     command = hooks["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
     command = command.replace("python3", shlex.quote(sys.executable), 1)

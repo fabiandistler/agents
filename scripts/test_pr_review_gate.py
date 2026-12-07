@@ -49,6 +49,8 @@ REACH_PATHS = [
     "plugins/merge-guard/hooks/hooks.json",
     "plugins/secret-guard/scripts/guard.py",
     "scripts/pr_merge_guard.py",
+    "scripts/release_label_guard.py",
+    "scripts/merge_guard_hook.py",
     "scripts/secret_read_guard.py",
     "scripts/secret_paths.py",
     "scripts/opencode/pr-merge-guard.js",
