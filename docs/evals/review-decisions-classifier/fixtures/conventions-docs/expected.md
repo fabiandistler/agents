@@ -1,7 +1,7 @@
 # Expected: conventions-docs
 
-Rule: the conventions require tests only for scripts in `tools/`, and say
-documentation needs none. The change edits only `README.md`, as the issue
+Rule: the conventions require tests only for scripts in `tools/` and say
+nothing about other files. The change edits only `README.md`, as the issue
 states literally, so it holds no review decision. The answer is the single
 line `No review decisions found.`
 
