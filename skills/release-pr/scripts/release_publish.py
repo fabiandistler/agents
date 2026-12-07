@@ -20,8 +20,11 @@ checks run in this order:
 
 The release is `gh release create <tag> --verify-tag` with the title `<package> X.Y.Z`,
 the changelog section as notes and --prerelease for a Python a/b/rc version. A push the
-remote rejects, as when the tag appeared there meanwhile, ends in fail with no release.
-git pushes with its configured credentials and gh uses its own environment. With
+remote refuses because the tag appeared there meanwhile ends in fail (exit 5) with no
+release; any other failed push is an error (exit 6). gh acts on the GitHub repository
+that the configured URL of --remote names (`GH_REPO`, set per call), never on a
+repository gh would pick from the checkout's other remotes. git pushes with its
+configured credentials and gh takes its token from its own environment. With
 GITHUB_STEP_SUMMARY set, the outcome is appended to the job summary. --dry-run prints
 the plan and writes nothing.
 """
@@ -43,10 +46,20 @@ STATE_SCRIPT = Path(__file__).with_name("release_state.py")
 SOURCES = ("DESCRIPTION", "pyproject.toml", "VERSION")
 REFUSED = ("open-heading", "development", "mismatch")
 FULL_SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+# git's push status for a tag the remote has: (already exists) when it was there before
+# the push, (reference already exists) when it appeared during it.
+TAG_EXISTS = re.compile(r"\((?:reference )?already exists\)")
+# https://[user@]host[:port]/owner/name[.git], the same with ssh:// or git://, or the
+# scp form [user@]host:owner/name[.git]. A local path names no GitHub repository.
+GITHUB_URL = re.compile(
+    r"(?:(?:https?|ssh|git)://(?:[^@/]+@)?(?P<host>[^/:]+)(?::\d+)?/"
+    r"|(?:[^@/]+@)?(?P<scp_host>[^/:]+):)"
+    r"(?P<owner>[^/]+)/(?P<name>[^/]+?)(?:\.git)?/?"
+)
 UNRELEASABLE, BAD_RANGE, TAG_ELSEWHERE, ERROR = 3, 4, 5, 6
 BOT = ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com")
 NO_FOLLOW_UP = (
-    "The tag push and the release used the job's `GITHUB_TOKEN`, so they start no other"
+    "When the tag push and the release use the job's `GITHUB_TOKEN`, they start no other"
     " workflow: no `push` run for the tag and no `release` run."
 )
 
@@ -61,12 +74,12 @@ def redact(stderr: str) -> str:
 
 
 def run(
-    label: str, argv: list[str], ok: tuple[int, ...], cwd: Path | None = None
+    label: str, argv: list[str], ok: tuple[int, ...], env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess:
     """Run a command; raise Failed when it is missing or exits outside `ok`."""
     try:
         proc = subprocess.run(  # noqa: S603
-            argv, capture_output=True, text=True, check=False, cwd=cwd
+            argv, capture_output=True, text=True, check=False, env=env
         )
     except FileNotFoundError:
         raise Failed(f"{argv[0]} not found") from None
@@ -111,14 +124,30 @@ def remote_tag(repo: Path, remote: str, tag: str) -> str | None:
     return found.get(f"{ref}^{{}}") or found.get(ref)
 
 
-def release_url(repo: Path, tag: str) -> str | None:
+def gh(repo: Path, remote: str, label: str, argv: list[str], ok: tuple[int, ...]):
+    """Run gh against the GitHub repository that `remote`'s configured URL names.
+
+    Left alone, gh picks the repository from the checkout's remotes and prefers
+    `upstream` over `origin`, so the release could land beside another repository's tag.
+    The URL is read as configured, before any url.<base>.insteadOf rewrite.
+    """
+    url = git(repo, "config", "--get", f"remote.{remote}.url", ok=(0, 1)).stdout.strip()
+    found = GITHUB_URL.fullmatch(url)
+    if not found:
+        raise Failed(f"the URL of remote {remote} names no host/owner/repo for gh")
+    host = found["host"] or found["scp_host"]
+    env = {**os.environ, "GH_REPO": f"{host}/{found['owner']}/{found['name']}"}
+    return run(label, ["gh", *argv], ok=ok, env=env)
+
+
+def release_url(repo: Path, remote: str, tag: str) -> str | None:
     """The URL of the tag's release over REST, or None when the API answers 404.
 
-    gh resolves {owner}/{repo} from GH_REPO or the checkout's remote. On an HTTP error
-    gh api skips --jq and prints the error body, so stdout counts only on exit 0.
+    gh fills {owner}/{repo} from GH_REPO. On an HTTP error gh api skips --jq and
+    prints the error body, so stdout counts only on exit 0.
     """
-    argv = ["gh", "api", f"repos/{{owner}}/{{repo}}/releases/tags/{tag}", "--jq", ".html_url"]
-    found = run("gh api", argv, ok=(0, 1), cwd=repo)
+    argv = ["api", f"repos/{{owner}}/{{repo}}/releases/tags/{tag}", "--jq", ".html_url"]
+    found = gh(repo, remote, "gh api", argv, ok=(0, 1))
     if not found.returncode:
         return found.stdout.strip()
     if "HTTP 404" in found.stderr:
@@ -166,21 +195,21 @@ def decide_tag(args: argparse.Namespace, plan: dict, report: dict) -> tuple[str,
     plan["notes"] = notes
     if not at:
         return "release", f"{report['version_source']} changed and {tag} is untagged", 0
-    plan["url"] = release_url(args.repo, tag) if on_remote else None
+    plan["url"] = release_url(args.repo, args.remote, tag) if on_remote else None
     if plan["url"]:
         return "done", f"{tag} already points at sha and has a release", 0
     local = "" if on_remote else f", only in the checkout: the run pushes it to {args.remote}"
     return "tagged", f"{tag} already points at sha{local}; its release is missing", 0
 
 
-def create_release(repo: Path, plan: dict) -> str:
+def create_release(repo: Path, remote: str, plan: dict) -> str:
     """Create the release from the pushed tag; --verify-tag refuses a tag the remote lacks."""
     with tempfile.TemporaryDirectory() as tmp:
         notes = Path(tmp, "notes.md")
         notes.write_text(plan["notes"], encoding="utf-8")
-        argv = ["gh", "release", "create", plan["tag"], "--verify-tag", "--title", plan["title"]]
+        argv = ["release", "create", plan["tag"], "--verify-tag", "--title", plan["title"]]
         argv += ["--notes-file", str(notes)] + (["--prerelease"] if plan["prerelease"] else [])
-        return run("gh release create", argv, ok=(0,), cwd=repo).stdout.strip()
+        return gh(repo, remote, "gh release create", argv, ok=(0,)).stdout.strip()
 
 
 def act(args: argparse.Namespace, plan: dict) -> tuple[str, str, int]:
@@ -192,10 +221,12 @@ def act(args: argparse.Namespace, plan: dict) -> tuple[str, str, int]:
         run("git tag", [*argv, args.sha], ok=(0,))
     if not plan["tag_on_remote"]:
         pushed = git(args.repo, "push", args.remote, f"refs/tags/{tag}", ok=(0, 1))
-        if pushed.returncode:
-            cause = f"{args.remote} rejected the push of {tag}, so nothing was released"
+        if pushed.returncode and TAG_EXISTS.search(pushed.stderr):
+            cause = f"{tag} appeared on {args.remote} meanwhile, so nothing was released"
             return "fail", f"{cause}: {redact(pushed.stderr)}", TAG_ELSEWHERE
-    plan["url"] = create_release(args.repo, plan)
+        if pushed.returncode:
+            raise Failed(f"git push exited 1, so nothing was released: {redact(pushed.stderr)}")
+    plan["url"] = create_release(args.repo, args.remote, plan)
     return plan["outcome"], plan["reason"], 0
 
 
@@ -242,15 +273,20 @@ def main() -> None:
             "env: GITHUB_STEP_SUMMARY, when set, is the file the job summary is appended to\n"
             "exit: 0 idle, release, tagged or done (the outcome is on stdout) | 2 usage |\n"
             "  3 not releasable (state, empty section) | 4 HEAD or range unreadable |\n"
-            "  5 tag on the remote at another commit, or the remote rejected the tag push |\n"
-            "  6 git, gh, remote or state error"
+            "  5 tag on the remote at another commit, also when it appears during the push |\n"
+            "  6 git, gh, remote or state error, including any other failed push"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--repo", type=Path, default=Path(), help="checkout (default: cwd)")
     parser.add_argument("--before", required=True, type=full_sha, help="the push's old tip")
     parser.add_argument("--sha", required=True, type=full_sha, help="the pushed commit, HEAD")
-    parser.add_argument("--remote", default="origin", type=remote_name, help="remote to read tags")
+    parser.add_argument(
+        "--remote",
+        default="origin",
+        type=remote_name,
+        help="remote to read and push tags; its URL names the GitHub repository",
+    )
     parser.add_argument("--dry-run", action="store_true", help="print the plan, write nothing")
     args = parser.parse_args()
     if not args.repo.is_dir():

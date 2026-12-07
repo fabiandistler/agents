@@ -16,11 +16,11 @@ SCRIPT = Path(__file__).with_name("release_publish.py")
 DYNAMIC = '[project]\nname = "demo"\ndynamic = ["version"]\n'
 # A fake gh that logs each call (with the notes file's text). `gh api` for the release
 # answers from a `release` file beside it; without one it fails as gh does on a 404, with
-# the error body on stdout, or with the text of an `error` file.
+# the error body on stdout, or with the text of an `error` file. It logs GH_REPO too.
 FAKE_GH = """
-import json, pathlib, sys
+import json, os, pathlib, sys
 here, args = pathlib.Path(__file__).parent, sys.argv[1:]
-call = {"argv": args}
+call = {"argv": args, "repo": os.environ.get("GH_REPO")}
 if args[:2] == ["release", "create"]:
     call["notes"] = pathlib.Path(args[args.index("--notes-file") + 1]).read_text()
 with open(here / "calls.jsonl", "a") as log:
@@ -32,6 +32,7 @@ if args[0] == "api" and not (here / "release").exists():
 tag = args[1].rsplit("/", 1)[1] if args[0] == "api" else args[2]
 print("https://github.com/o/demo/releases/tag/" + tag)
 """
+URL = "https://github.com/o/demo.git"
 API = ["api", "repos/{owner}/{repo}/releases/tags/v1.4.0", "--jq", ".html_url"]
 
 
@@ -67,6 +68,16 @@ def out(repo, *args):
     ).stdout
 
 
+def bare(remote, *args):
+    """Git in the bare remote, named by --git-dir: safe.bareRepository=explicit refuses -C."""
+    return subprocess.run(  # noqa: S603 -- fixture Git commands use argv; no shell.
+        ["git", f"--git-dir={remote}", *args],  # noqa: S607 -- Git resolves from PATH.
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
 def push(repo, *refs):
     git(repo, "-c", "push.negotiate=false", "push", "-q", "origin", *refs)
 
@@ -82,7 +93,9 @@ def pushed_range(tmp_path, old, new, tag="v1.3.0"):
         (repo / name).write_text(content, encoding="utf-8")
     git(repo, "add", "-A")
     git(repo, "-c", "commit.gpgsign=false", "commit", "-qm", "merge")
-    git(repo, "remote", "add", "origin", str(remote))
+    # origin is configured as GitHub's URL; insteadOf sends git to the bare remote.
+    git(repo, "remote", "add", "origin", URL)
+    git(repo, "config", f"url.{remote}.insteadOf", URL)
     push(repo, "HEAD:refs/heads/main", "--tags")
     return repo, remote, before, out(repo, "rev-parse", "HEAD").strip()
 
@@ -94,7 +107,7 @@ def bump(tmp_path, files=python_files, version="1.4.0", body=BULLET, heading=Non
 
 def snapshot(repo, remote):
     """The refs of both repositories and the checkout's status, to show nothing was written."""
-    return out(repo, "for-each-ref"), out(repo, "status", "--porcelain"), out(remote, "show-ref")
+    return out(repo, "for-each-ref"), out(repo, "status", "--porcelain"), bare(remote, "show-ref")
 
 
 def run(repo, before, sha, *args):
@@ -144,9 +157,9 @@ def test_release_pushes_the_tag_and_creates_one_release(
     proc = run(repo, before, sha)
     assert proc.returncode == 0, proc.stderr
     data, ref = json.loads(proc.stdout), f"refs/tags/v{version}"
-    assert out(remote, "cat-file", "-t", ref) == "tag\n"
-    assert out(remote, "rev-parse", f"{ref}^{{commit}}").strip() == sha
-    tag = out(remote, "cat-file", "-p", ref)
+    assert bare(remote, "cat-file", "-t", ref) == "tag\n"
+    assert bare(remote, "rev-parse", f"{ref}^{{commit}}").strip() == sha
+    tag = bare(remote, "cat-file", "-p", ref)
     assert "\ntagger github-actions[bot] <" in tag
     assert tag.endswith(f"\n\n{title}\n")
     [create] = calls(tmp_path)
@@ -192,7 +205,7 @@ def test_untouched_version_source_is_idle(tmp_path, files, heading, state):
 def test_nothing_to_release_is_idle(tmp_path, old, new, reason, on_remote):
     repo, remote, before, sha = pushed_range(tmp_path, old, new, tag="v1.4.0")
     if not on_remote:
-        git(remote, "tag", "-d", "v1.4.0")
+        bare(remote, "tag", "-d", "v1.4.0")
     untouched = snapshot(repo, remote)
     proc = run(repo, before, sha)
     data = json.loads(proc.stdout)
@@ -225,7 +238,7 @@ def test_tag_at_sha_without_release_creates_only_the_release(tmp_path, pushed, k
     assert snapshot(repo, remote) == untouched
     proc = run(repo, before, sha)
     assert (proc.returncode, json.loads(proc.stdout)["outcome"]) == (0, "tagged"), proc.stderr
-    assert out(remote, "rev-parse", "refs/tags/v1.4.0") == oid
+    assert bare(remote, "rev-parse", "refs/tags/v1.4.0") == oid
     creates = [call for call in calls(tmp_path) if call["argv"][:2] == ["release", "create"]]
     assert len(creates) == 1
     assert "start no other workflow" in summary(tmp_path)
@@ -242,6 +255,36 @@ def test_tag_at_sha_with_release_is_done_and_writes_nothing(tmp_path, gh):
     assert data["url"] == "https://github.com/o/demo/releases/tag/v1.4.0"
     assert [call["argv"] for call in calls(tmp_path)] == [API]
     assert snapshot(repo, remote) == untouched
+
+
+@pytest.mark.parametrize(
+    ("url", "gh_repo"),
+    [
+        (URL, "github.com/o/demo"),
+        ("git@github.com:o/demo.git", "github.com/o/demo"),
+        ("ssh://git@ghe.example.com:2222/o/demo", "ghe.example.com/o/demo"),
+    ],
+)
+def test_gh_targets_the_repository_of_the_remote(tmp_path, url, gh_repo):
+    repo, remote, before, sha = bump(tmp_path)
+    # gh alone would prefer upstream; the tag goes to origin, so must the release.
+    git(repo, "remote", "add", "upstream", "https://github.com/up/demo.git")
+    git(repo, "remote", "set-url", "origin", url)
+    git(repo, "config", f"url.{remote}.insteadOf", url)
+    make_tag(repo, sha)
+    proc = run(repo, before, sha)
+    assert (proc.returncode, json.loads(proc.stdout)["outcome"]) == (0, "tagged"), proc.stderr
+    assert [call["repo"] for call in calls(tmp_path)] == [gh_repo, gh_repo]
+
+
+def test_remote_without_a_github_url_is_an_error(tmp_path, assert_exit_cause):
+    repo, remote, before, sha = bump(tmp_path)
+    git(repo, "remote", "set-url", "origin", str(remote))
+    make_tag(repo, sha)
+    assert (
+        "remote origin names no host/owner/repo" in assert_exit_cause(run(repo, before, sha), 6)[1]
+    )
+    assert calls(tmp_path) == []
 
 
 def test_gh_error_is_not_a_missing_release(tmp_path, gh, assert_exit_cause):
@@ -265,11 +308,27 @@ def test_tag_pushed_after_the_plan_fails_without_a_release(tmp_path, assert_exit
     git(repo, "config", "core.hooksPath", str(hooks))
     stdout, stderr = assert_exit_cause(run(repo, before, sha), 5)
     assert json.loads(stdout)["outcome"] == "fail"
-    assert "origin rejected the push of v1.4.0" in stderr
-    assert out(remote, "rev-parse", "refs/tags/v1.4.0").strip() == before
+    assert "v1.4.0 appeared on origin meanwhile" in stderr
+    assert bare(remote, "rev-parse", "refs/tags/v1.4.0").strip() == before
     assert calls(tmp_path) == []
     assert "## Release: fail" in summary(tmp_path)
-    assert "rejected" in summary(tmp_path)
+    assert "appeared on origin" in summary(tmp_path)
+
+
+def test_other_push_failure_is_an_error(tmp_path, assert_exit_cause):
+    repo, remote, before, sha = bump(tmp_path)
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    hook = hooks / "pre-push"
+    hook.write_text("#!/bin/sh\necho 'pre-push hook refused' >&2\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    git(repo, "config", "core.hooksPath", str(hooks))
+    stdout, stderr = assert_exit_cause(run(repo, before, sha), 6)
+    assert json.loads(stdout)["outcome"] == "fail"
+    assert "git push exited 1" in stderr
+    assert "pre-push hook refused" in stderr
+    assert not bare(remote, "tag", "-l", "v1.4.0").strip()
+    assert calls(tmp_path) == []
 
 
 def test_tag_on_remote_at_another_commit_fails(tmp_path, assert_exit_cause):
