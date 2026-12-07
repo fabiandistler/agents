@@ -58,6 +58,10 @@ can hold changes that no release lists yet.
     run, `--run-id` or `GITHUB_RUN_ID`). Red checks, checks still running at
     the cap, or none end in `fail` (exit 7) with nothing tagged, and the
     summary lists each run with its conclusion and link.
+  - It reads the runs once more, a poll later, before it fails for missing
+    checks, refuses a `--wait-minutes` or `--poll-seconds` that is not
+    finite, and ends with `<outcome>: <reason>` on stderr, which `tag` reads
+    in the job log. The opt-in check skips a commented-out `uses:` line.
 
 ## [0.1.0] - 2026-12-06
 

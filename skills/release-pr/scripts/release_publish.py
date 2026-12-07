@@ -2,8 +2,8 @@
 """Decide whether a push to the default branch is a release merge, then tag and release it.
 
 For the pushed range `before..sha`, checked out at `sha`, it runs release_state.py,
-plans one outcome with its reason, acts on it and prints the plan as JSON. The
-checks run in this order:
+plans one outcome with its reason, acts on it, prints the plan as JSON and then
+`<outcome>: <reason>` on stderr, the line a job log shows. The checks run in this order:
 
   fail     HEAD is not sha, or before is all zeros, missing or not an ancestor of sha.
   idle     the version source (DESCRIPTION, pyproject.toml, VERSION) did not change,
@@ -23,9 +23,9 @@ without the run --run-id names (the release run itself). Runs of other events
 (workflow_run, schedule, Dependabot's dynamic) attach to the newest default-branch commit
 and say nothing about the merge. The script reads them over REST every --poll-seconds
 until all have completed, for at most --wait-minutes; success, skipped and neutral are
-green. Red checks, checks still running at the cap or none at all end in fail (exit 7)
-with nothing tagged, and the plan's `checks` and the summary list them. idle, done,
-tagged and --dry-run read no runs.
+green. Red checks, checks still running at the cap or none on two reads one poll apart
+end in fail (exit 7) with nothing tagged, and the plan's `checks` and the summary list
+them. idle, done, tagged and --dry-run read no runs.
 
 The release is `gh release create <tag> --verify-tag` with the title `<package> X.Y.Z`,
 the changelog section as notes and --prerelease for a Python a/b/rc version. A push the
@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -186,18 +187,21 @@ def push_runs(args: argparse.Namespace) -> list[dict]:
 
 def wait_for_checks(args: argparse.Namespace, plan: dict) -> str | None:
     """Poll the checks until all have completed or the cap has passed; the cause of a fail."""
-    deadline = time.monotonic() + args.wait_minutes * 60
+    deadline, reads = time.monotonic() + args.wait_minutes * 60, 0
     while True:
         checks = plan["checks"] = push_runs(args)
+        reads += 1
         running = [check["name"] for check in checks if check["status"] != "completed"]
         if not checks:
-            return "missing checks: the push started no workflow run on sha but this one"
-        if not running:
+            # GitHub may list the push runs a moment after this run starts: read once more.
+            if reads > 1:
+                return "missing checks: two reads found no push run on sha but this one"
+        elif not running:
             red = [
                 f"{c['name']} ({c['conclusion']})" for c in checks if c["conclusion"] not in GREEN
             ]
             return f"red checks: {', '.join(red)}" if red else None
-        if time.monotonic() >= deadline:
+        elif time.monotonic() >= deadline:
             return f"checks still running after {args.wait_minutes:g} minutes: {', '.join(running)}"
         time.sleep(args.poll_seconds)
 
@@ -310,9 +314,10 @@ def full_sha(value: str) -> str:
 
 
 def non_negative(value: str) -> float:
-    if float(value) < 0:
-        raise argparse.ArgumentTypeError(f"must be 0 or more: {value!r}")
-    return float(value)
+    number = float(value)
+    if not (math.isfinite(number) and number >= 0):
+        raise argparse.ArgumentTypeError(f"must be 0 or more and finite: {value!r}")
+    return number
 
 
 def remote_name(value: str) -> str:
@@ -388,8 +393,8 @@ def main() -> None:
     print(json.dumps(plan, indent=2))
     if not args.dry_run:
         write_summary(plan)
-    if code:
-        print(f"fail: {plan['reason']}", file=sys.stderr)
+    # The job log's line for the skill's `tag` procedure; for a fail, also its cause.
+    print(f"{plan['outcome']}: {plan['reason']}", file=sys.stderr)
     sys.exit(code)
 
 

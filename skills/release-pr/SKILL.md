@@ -8,7 +8,7 @@ compatibility: Requires git plus the forge's CLI — `gh` or the GitHub MCP tool
 argument-hint: "[major | minor | patch | X.Y.Z | tag]"
 description: "Turns the current branch into a release PR for an R or Python package or any repo (confirmed version bump, changelog, checks, PR body), then tags and publishes the release or checks CI's release run. Use when a branch is ready or a release PR merged."
 metadata:
-  version: "1.4"
+  version: "1.5"
   opencode/slash: "true"
   opencode/autoinvoke: "false"
 ---
@@ -50,10 +50,11 @@ Never move or delete a tag, force-push, or release a tagged version again.
 A GitHub repository opts in with a workflow under `.github/workflows/` that
 calls the reusable `factory-release.yml`, and opts out by deleting that
 caller. Check from the repository root, on the default branch or a branch
-made from it; a listed file is the caller, no output means not opted in:
+made from it; a listed file is the caller, no output means not opted in (a
+commented-out `uses:` line does not count):
 
 ```bash
-grep -lsE 'uses: *[^ ]*factory-release\.yml' .github/workflows/*.yml .github/workflows/*.yaml
+grep -lsE '^[^#]*uses: *[^ ]*factory-release\.yml' .github/workflows/*.yml .github/workflows/*.yaml
 ```
 
 After each push to the default branch, the caller's run:
@@ -265,8 +266,9 @@ a caller, the run tags and releases: check it, and leave the manual steps
 below alone. Find the merge commit of release PR `<n>`
 (`merge_commit_sha`) and that commit's run of the caller (`<caller file>`,
 as the check listed it), then read the run's outcome and reason: the
-summary on the run page, or the outcome line in its log. Use the GitHub MCP
-tools if the session has them; otherwise `gh` (REST):
+summary on the run page, or the line `<outcome>: <reason>` that ends the
+release step in its log. Use the GitHub MCP tools if the session has them;
+otherwise `gh` (REST):
 
 ```bash
 gh api repos/{owner}/{repo}/pulls/<n> --jq .merge_commit_sha
