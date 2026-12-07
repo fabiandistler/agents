@@ -13,5 +13,6 @@
   - The `error` status fails the required check.
   - Recovery: dispatch with `"dry_run": "false"`.
 - 2026-11-18: until #882 gives dry runs their own group, wait for the review run of the head to finish before dispatching a dry run.
+- 2026-12-07, in the pull request that closes #1223: a manual dry run gets its own group, `pr-review-<n>-dry-run`, so it no longer cancels a review run and the wait above is no longer needed. A write dispatch (`"dry_run": "false"`) still shares `pr-review-<n>`.
 
 Related: [PR review acceptance record](../../agents/pr-review-acceptance.md), [missing pull_request runs](missing-pull-request-runs.md).

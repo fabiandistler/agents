@@ -76,12 +76,15 @@ permissions: {}
 # The only concurrency group of the PR review (callers define none, so it never
 # cancels its caller): a new push supersedes the previous head's run, and each
 # label event gets a group per label, so it never cancels a review run
-# (review:rerun included, ADR-0027) or a do-not-merge hold. `github` and
-# `inputs.pr` are the caller's.
+# (review:rerun included, ADR-0027) or a do-not-merge hold. A manual dry run
+# gets its own group too (#882); the event guard is needed because callers pass
+# dry_run true on pull request events. A write dispatch shares the group.
+# `github` and `inputs.pr` are the caller's.
 concurrency:
   group: >-
     pr-review-${{ github.event.pull_request.number || inputs.pr }}${{
-    github.event.action == 'labeled' && format('-label-{0}', github.event.label.name) || '' }}
+    github.event.action == 'labeled' && format('-label-{0}', github.event.label.name) || '' }}${{
+    github.event_name == 'workflow_dispatch' && inputs.dry_run != false && '-dry-run' || '' }}
   cancel-in-progress: true
 
 jobs:

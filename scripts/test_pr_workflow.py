@@ -145,6 +145,17 @@ def test_a_label_event_never_cancels_a_review_run(workflow: dict[Any, Any]) -> N
     assert suffix in group, f"label events need their own group per label; found {group!r}"
 
 
+def test_a_dry_run_never_cancels_a_review_run(workflow: dict[Any, Any]) -> None:
+    # A manual dry run must not cancel a review run nor be cancelled by one
+    # (#882). The event guard matters: callers pass dry_run true on pull
+    # request events too. A write dispatch stays in the shared group.
+    group = normalize(workflow["concurrency"]["group"])
+    suffix = (
+        "github.event_name == 'workflow_dispatch' && inputs.dry_run != false && '-dry-run' || ''"
+    )
+    assert suffix in group, f"a dry run needs its own group behind the event guard; found {group!r}"
+
+
 def test_every_run_step_calls_a_cli_that_exists(workflow: dict[Any, Any]) -> None:
     referenced: set[str] = set()
     for job in jobs_of(workflow).values():
