@@ -6,6 +6,10 @@ Check the CLI is installed and authenticated before step 6 of prepare, not
 after the push. PR title, body order, commit message, and tag name stay as
 `SKILL.md` gives them.
 
+The release workflow that tags and releases after the merge (SKILL.md) runs
+on GitHub only. Azure Repos, GitLab and the hosts under
+[unknown or none](#unknown-or-none) keep the manual `tag` steps.
+
 ## Contents
 
 - [github — `gh`](#github--gh)

@@ -42,6 +42,10 @@ can hold changes that no release lists yet.
   the Deviation is filed. It compares Deviation only with the issue's text,
   and writes one card per choice. Fewer cards to dismiss, same expected cards
   in the eval (`docs/evals/review-decisions-classifier/README.md`).
+- release-pr: in a GitHub repository whose workflow calls
+  `factory-release.yml`, the release PR says that merging it tags and
+  releases the version, and `tag` checks that workflow's run instead of
+  tagging by hand (ADR-0034). Without the caller, `tag` stays manual.
 
 ## [0.1.0] - 2026-12-06
 

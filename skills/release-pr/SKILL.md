@@ -6,9 +6,9 @@ disable-model-invocation: true
 environments: coding
 compatibility: Requires git plus the forge's CLI — `gh` or the GitHub MCP tools (GitHub), `az` with the azure-devops extension (Azure Repos), or `glab` (GitLab); other hosts fall back to git only. R packages need Rscript with usethis and devtools; Python packages need uv. `scripts/release_state.py` is stdlib-only (tomllib on Python 3.11+, regex fallback below).
 argument-hint: "[major | minor | patch | X.Y.Z | tag]"
-description: "Turns the current branch into a release PR for an R or Python package or any repo (confirmed version bump, changelog, checks, PR body), then tags and publishes the release. Use when a branch is ready to release or a release PR just merged (tag mode)."
+description: "Turns the current branch into a release PR for an R or Python package or any repo (confirmed version bump, changelog, checks, PR body), then tags and publishes the release or checks CI's release run. Use when a branch is ready or a release PR merged."
 metadata:
-  version: "1.2"
+  version: "1.3"
   opencode/slash: "true"
   opencode/autoinvoke: "false"
 ---
@@ -19,6 +19,8 @@ One run covers one package and one version. In the default prepare mode, turn
 the current branch into its release PR when it is ready to ship. After merge,
 use `tag` on the default branch to tag the merge commit and create the GitHub or GitLab release.
 Azure Repos and unknown hosts use an annotated tag with the release notes.
+In a GitHub repository that opted in to the [release workflow](#release-workflow-opt-in),
+the merge itself tags and releases, and `tag` checks that workflow's run.
 
 Feature implementation and standalone CI fixes are outside this workflow.
 Package registry uploads belong to CI with trusted publishing or to the
@@ -34,13 +36,51 @@ PR". So on the default branch:
 - `DESCRIPTION` / `pyproject.toml` / `VERSION` version == the top heading of
   `NEWS.md` / `CHANGELOG.md`, and that heading has entries.
 - A tag `<tag_prefix>X.Y.Z` points at a commit whose declared version is `X.Y.Z`.
-- Every merge of a release PR is followed by exactly one `tag` run.
+- Every merge of a release PR is followed by exactly one `tag` run, or by
+  one release workflow run where the repository opted in.
 
 A generic repository batches instead: ordinary PRs leave `VERSION` and
 `CHANGELOG.md` alone, and a periodic release PR collects everything since the
 last tag (`references/generic.md`). The three rules above hold for it too.
 
 Never move or delete a tag, force-push, or release a tagged version again.
+
+## Release workflow (opt-in)
+
+A GitHub repository opts in with a workflow under `.github/workflows/` that
+calls the reusable `factory-release.yml`, and opts out by deleting that
+caller. Check from the repository root, on the default branch or a branch
+made from it; a listed file is the caller, no output means not opted in:
+
+```bash
+grep -lsE 'uses: *[^ ]*factory-release\.yml' .github/workflows/*.yml .github/workflows/*.yaml
+```
+
+After each push to the default branch, the caller's run:
+
+- stays green and `idle` when the push left the version source
+  (`DESCRIPTION`, `pyproject.toml`, `VERSION`) alone, the version is
+  dynamic, or `release_state.py` reports `released`: an ordinary merge,
+  which never waits;
+- ends red (`fail`) when the source changed but the state is not
+  `consistent` (with its `problems`), the changelog section is empty, or
+  the tag is on the remote at another commit (a race or a manual tag);
+- otherwise waits up to 60 minutes for the runs the push started on the
+  merge commit. Red, missing or unfinished checks end it red with nothing
+  tagged. Green ones: it pushes the annotated tag `<tag_prefix>X.Y.Z` at the
+  merge commit and creates the release `<package> X.Y.Z` with the changelog
+  section as notes, a prerelease for a Python `a`/`b`/`rc` version
+  (`release`);
+- when the tag already points at the merge commit, as on a re-run, creates
+  only a missing release (`tagged`).
+
+Like this skill, it never moves, deletes or force-pushes a tag, never
+deletes a release and never releases a tagged version again. It uses only
+the job's `GITHUB_TOKEN`, so its tag push and its release start no other
+workflow: no `push` run for the tag, no `release` run (such as a pkgdown
+build) and no tag-triggered publish. Its run summary says so, and the
+language pages name the repositories that keep the manual `tag` step for
+that reason.
 
 ## Procedure: prepare (default)
 
@@ -191,7 +231,18 @@ publishes the release from the section above.
 Closes #<n>   (Azure Repos: link work items instead, see forges.md)
 ```
 
-Then stop. Merging is the user's decision.
+In an opted-in repository ([release workflow](#release-workflow-opt-in)),
+"After merge" says instead:
+
+```markdown
+### After merge
+Merging this pull request tags `<tag_prefix>X.Y.Z` at the merge commit and
+publishes the release X.Y.Z from the section above, once the merge commit's
+checks pass (release workflow, at most 60 minutes).
+```
+
+Then stop. Merging is the user's decision; in an opted-in repository it is
+also the release approval.
 
 ## Procedure: tag
 
@@ -205,6 +256,42 @@ The commands use placeholders: `<default-branch>` from step 0, `<tag>` for
 `<tag_prefix>X.Y.Z`, and `<run>` for the directory a fresh
 `mktemp -d /tmp/release-pr-XXXXXX` printed. Substitute the literal values.
 Each step may run in a new shell, so shell variables do not carry over.
+
+### In an opted-in repository
+
+Check the opt-in first ([release workflow](#release-workflow-opt-in)). With
+a caller, the run tags and releases: check it, and leave the manual steps
+below alone. Find the merge commit of release PR `<n>`
+(`merge_commit_sha`) and that commit's run of the caller (`<caller file>`,
+as the check listed it), then read the run's outcome and reason: the
+summary on the run page, or the outcome line in its log. Use the GitHub MCP
+tools if the session has them; otherwise `gh` (REST):
+
+```bash
+gh api repos/{owner}/{repo}/pulls/<n> --jq .merge_commit_sha
+gh run list --workflow <caller file> --commit <merge-sha> --json databaseId,status,conclusion,url
+gh run view <id> --log
+gh api repos/{owner}/{repo}/releases/tags/<tag> --jq .html_url
+```
+
+- Queued or running: it may wait up to 60 minutes for the merge commit's
+  checks; report that and look again later.
+- `release` or `tagged`: open the release, check its title and notes, and
+  report its URL.
+- `idle`: the merge released nothing; report the reason.
+- `fail`: report the reason from the summary. Once its cause is fixed, for
+  example red checks re-run green, re-run the release run
+  (`gh run rerun <id>`, or "Re-run jobs" on the run page): it resumes, and a
+  tag already at the merge commit gets only its release. A state other than
+  `consistent` or an empty section needs a new PR that fixes the default
+  branch; if that PR leaves the version source alone, its run stays idle,
+  so tag its merge commit with the manual steps. A tag at another commit
+  stays where it is.
+- Cancelled: re-run it as for `fail`.
+- No run on the merge commit: report it; the manual steps apply only with
+  the user's say-so.
+
+### Manual steps (no caller)
 
 - [ ] 0 `git remote set-head origin --auto && git symbolic-ref --short refs/remotes/origin/HEAD`
       prints `origin/<default-branch>`; `git switch <default-branch> && git pull --ff-only`;

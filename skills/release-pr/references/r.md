@@ -102,6 +102,12 @@ Rscript -e 'usethis::use_github_release(publish = TRUE)'
 hour of a push; a GitHub release is not required. Only a `packages.json`
 entry with `"branch": "*release"` makes the release the trigger.
 
+**Release workflow** (SKILL.md): a package bound for CRAN does not add the
+caller, because its tag follows CRAN acceptance on the submitted SHA, not
+the merge. In a package that adds it, the workflow's release starts no
+`release` run, such as pkgdown's; the standard pkgdown workflow builds the
+site from the merge commit's `push` run as well.
+
 ## CRAN (only when the package is on CRAN, or the user says CRAN)
 
 The maintained checklist is the one `usethis::use_release_issue()` opens as
