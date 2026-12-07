@@ -23,6 +23,12 @@ CARD = re.compile(r"^(?:<!-- card (\d+) of \d+ -->$|## Card (\d+)\b)")
 ANSWER = re.compile(r"^- Answer:[ \t]*(\S*)[ \t]*$")
 DRAFT = re.compile(r"^- Draft comment:[ \t]*(.*)$")
 MOOT = re.compile(r"^- Not reviewed:[ \t]*moot\b")
+DEFERRED = re.compile(r"^- Not reviewed:[ \t]*deferred\b")
+REOPENED = re.compile(r"^- Reopened:")
+# The last line of a paused protocol; resume removes it again.
+PAUSED = re.compile(r"^Review paused after category ([1-5]) of 5\b")
+# Entry lines that set or clear a flag on their card.
+FLAGS = ((MOOT, "moot", True), (DEFERRED, "deferred", True), (REOPENED, "deferred", False))
 CONTINUATION = re.compile(r"^[ \t]+(\S.*?)[ \t]*$")
 ANCHOR = "- Anchor: "
 HIDDEN_ANCHOR = re.compile(r"^<!-- anchor: (.*) -->$")
@@ -64,6 +70,7 @@ class Card:
     answer: str | None = None
     draft: list[str] = field(default_factory=list)
     moot: bool = False
+    deferred: bool = False
     anchor: tuple[str, int] | None = None
 
 
@@ -98,8 +105,18 @@ def valid_anchor(path, line) -> bool:
 
 
 def is_closed(text: str) -> bool:
+    return last_line(text) == CLOSING
+
+
+def paused_after(text: str) -> int | None:
+    """The category number a paused protocol stopped after, None when not paused."""
+    paused = PAUSED.match(last_line(text))
+    return int(paused[1]) if paused else None
+
+
+def last_line(text: str) -> str:
     lines = text.rstrip("\n").splitlines()
-    return bool(lines) and lines[-1] == CLOSING
+    return lines[-1] if lines else ""
 
 
 def read_json(text: str, label: str):
@@ -142,9 +159,10 @@ def record_entry(card: Card, number: int, line: str) -> bool:
     if anchor is not None:
         card.anchor = read_anchor(anchor, number)
         return False
-    if MOOT.match(line):
-        card.moot = True
-        return False
+    for pattern, flag, value in FLAGS:
+        if pattern.match(line):
+            setattr(card, flag, value)
+            return False
     draft = DRAFT.match(line)
     if draft:
         card.draft = [draft[1]] if draft[1] else []

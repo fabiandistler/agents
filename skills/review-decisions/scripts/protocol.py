@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Manage the review-decisions Markdown protocol outside the repository.
 
-usage: protocol.py {path,init,add-card,show,answer,resume,close,comment,record-post} ...
+usage: protocol.py {path,init,add-card,show,answer,resume,pause,close,comment,record-post} ...
 
   path --repo DIR  Print a new path under XDG_STATE_HOME (default ~/.local/state).
   init --repo DIR --base REF --cards FILE [--overview MD] [--header-line T] [--file-line T]
@@ -12,9 +12,9 @@ usage: protocol.py {path,init,add-card,show,answer,resume,close,comment,record-p
   answer FILE --card N [ok|change|later] [--draft TEXT] [--question TEXT --reply TEXT]
                    Record a decision or a question and reply. Pass multiline text as one argument.
   resume FILE      Print JSON with card count, next unanswered, later and closed.
+  pause FILE --after K  Defer the open cards of categories after K (1-4); resume reopens them.
   close FILE [--moot-remaining]  Mark settled; the flag only after a confirmed early stop.
-  comment FILE [--json]
-                   Print combined text, or JSON with line comments, summary and footer.
+  comment FILE [--json]  Print combined text, or JSON with line comments, summary, footer.
   record-post FILE --target URL
                    Record a successful posting on the closed protocol.
 
@@ -39,6 +39,7 @@ from urllib.parse import urlsplit
 
 import cli
 import comments
+import protocol_pause
 from cli import ScriptError, git
 from protocol_text import (
     ANSWERS,
@@ -56,6 +57,7 @@ from protocol_text import (
     finish,
     hidden_line,
     is_closed,
+    paused_after,
     read_cards,
     read_json,
     render_card,
@@ -176,10 +178,8 @@ def add_card(text: str, card: dict, file_line: str) -> str:
 
 def show_card(text: str, number: int, shown: str) -> str:
     """Put the card text as shown right under the card's marker, replacing an earlier one."""
+    open_card(text, number)
     ensure_open(text)
-    card = read_cards(text).get(number)
-    if card is None or card.moot:
-        raise ScriptError(3, f"card {number}: no open card at this number")
     lines = text.rstrip("\n").splitlines()
     start = next(
         index
@@ -206,9 +206,7 @@ def answer_card(
     reply: str | None,
 ) -> str:
     paired = answer_arguments(answer, draft, question, reply)
-    card = read_cards(text).get(number)
-    if card is None or card.moot:
-        raise ScriptError(3, f"card {number}: no open card at this number")
+    card = open_card(text, number)
     draft = draft.strip() if draft is not None else None
     closed = is_closed(text)
     if closed and not (answer == card.answer == "change" and not card.draft and not paired):
@@ -250,6 +248,8 @@ def answer_arguments(
 def close_protocol(text: str, moot_remaining: bool) -> str:
     if is_closed(text):
         return text
+    if paused_after(text) is not None:
+        raise ScriptError(3, "protocol is paused; resume it first")
     cards = read_cards(text)
     open_cards = {
         number: ["- Not reviewed: moot after reviewer confirmed early stop"]
@@ -290,6 +290,22 @@ def record_post(text: str, target: str) -> str:
 def ensure_open(text: str) -> None:
     if is_closed(text):
         raise ScriptError(3, "protocol is already closed")
+    if paused_after(text) is not None:
+        raise ScriptError(3, "protocol is paused; resume it first")
+
+
+def open_card(text: str, number: int) -> Card:
+    """The card to show or answer; a moot or deferred card is refused."""
+    card = read_cards(text).get(number)
+    if card is None or card.moot:
+        raise ScriptError(3, f"card {number}: no open card at this number")
+    if card.deferred:
+        raise ScriptError(
+            3, f"card {number}: deferred at the checkpoint pause; resume the protocol first"
+        )
+    if paused_after(text) is not None:
+        raise ScriptError(3, "protocol is paused; resume it first")
+    return card
 
 
 def load_json(path: Path):
@@ -334,7 +350,10 @@ def command(args) -> None:
         raise ScriptError(2, "protocol file not found")
     text = args.file.read_text(encoding="utf-8")
     if args.command == "resume":
-        print(json.dumps(resume_state(text)))
+        reopened, changes = protocol_pause.reopen(text)
+        if reopened != text:
+            update_protocol(args.file, reopened)
+        print(json.dumps({**resume_state(reopened), **changes}))
         return
     if args.command == "comment":
         print(
@@ -357,6 +376,7 @@ EDITS = {
         text, args.card, args.answer, args.draft, args.question, args.reply
     ),
     "close": lambda text, args: close_protocol(text, args.moot_remaining),
+    "pause": lambda text, args: protocol_pause.pause(text, args.after),
     "record-post": lambda text, args: record_post(text, args.target),
 }
 
@@ -409,10 +429,12 @@ def build_parser():
     close.add_argument("--moot-remaining", action="store_true")
     comment = commands.add_parser("comment")
     comment.add_argument("--json", action="store_true")
+    pause = commands.add_parser("pause")
+    pause.add_argument("--after", required=True, type=int)
     post = commands.add_parser("record-post")
     post.add_argument("--target", required=True)
     commands.add_parser("resume").add_argument("file", type=Path)
-    for verb in (add, show, close, comment, post):
+    for verb in (add, show, close, pause, comment, post):
         verb.add_argument("file", type=Path)
     return parser, answer
 

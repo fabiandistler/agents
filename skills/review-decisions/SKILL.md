@@ -359,10 +359,19 @@ in their language (`passt`, `ändern`, `später`) counts as the same answer:
     rejects nothing, so Early stop does not apply.
   - **Unclear which**: ask the reviewer in one line whether you should answer
     it or ask the author, before you research anything.
-- `later`: set the card aside. After the last card, show the cards set aside
-  again, once each.
+- `later`: set the card aside. After the last card, or before a checkpoint
+  pause offer, show the cards set aside again, once each.
 
 Any other reply is a `question`.
+
+## Checkpoint pause
+
+After the last card of a decision category in which the reviewer answered at
+least one card `change`, when a later category still has cards, read
+`references/checkpoint-pause.md` and offer the pause it describes. Offer
+nothing after a category without a `change` or after the last category with
+cards. A pause is not an Early stop: it defers the remaining cards for after
+the author's changes, it does not make them moot.
 
 ## Close
 

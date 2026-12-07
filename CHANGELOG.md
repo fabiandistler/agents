@@ -16,6 +16,13 @@ can hold changes that no release lists yet.
   category and rank on a line below the heading `Card n of N`. The merge step
   of `batches.py` reports the counts as `counts`. The glossary defines
   decision category, checkpoint pause and review round.
+- review-decisions: after a decision category with at least one `change`,
+  the skill offers a checkpoint pause (`continue` or `pause`) once the `later`
+  cards of the finished categories were shown again. `protocol.py pause FILE
+  --after K` defers the open cards of the later categories (deferred, not
+  moot) and marks the protocol paused; `show` and `answer` refuse a deferred
+  card, and `resume` reopens the deferred cards and continues with the first.
+  Protocols written before the pause resume and close as before.
 
 ### Changed
 
