@@ -8,7 +8,7 @@ compatibility: Requires git plus the forge's CLI — `gh` or the GitHub MCP tool
 argument-hint: "[major | minor | patch | X.Y.Z | tag]"
 description: "Turns the current branch into a release PR for an R or Python package or any repo (confirmed version bump, changelog, checks, PR body), then tags and publishes the release or checks CI's release run. Use when a branch is ready or a release PR merged."
 metadata:
-  version: "1.3"
+  version: "1.4"
   opencode/slash: "true"
   opencode/autoinvoke: "false"
 ---
@@ -72,7 +72,8 @@ After each push to the default branch, the caller's run:
   section as notes, a prerelease for a Python `a`/`b`/`rc` version
   (`release`);
 - when the tag already points at the merge commit, as on a re-run, creates
-  only a missing release (`tagged`).
+  only a missing release (`tagged`), or writes nothing when the release
+  exists (`done`).
 
 Like this skill, it never moves, deletes or force-pushes a tag, never
 deletes a release and never releases a tagged version again. It uses only
@@ -276,8 +277,8 @@ gh api repos/{owner}/{repo}/releases/tags/<tag> --jq .html_url
 
 - Queued or running: it may wait up to 60 minutes for the merge commit's
   checks; report that and look again later.
-- `release` or `tagged`: open the release, check its title and notes, and
-  report its URL.
+- `release`, `tagged` or `done`: open the release, check its title and
+  notes, and report its URL.
 - `idle`: the merge released nothing; report the reason.
 - `fail`: report the reason from the summary. Once its cause is fixed, for
   example red checks re-run green, re-run the release run

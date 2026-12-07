@@ -4,6 +4,7 @@ Run from the repo root with: uv run --with pytest pytest skills/release-pr/scrip
 """
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -13,6 +14,48 @@ from test_release_state import BULLET, generic_files, git, make_repo, python_fil
 
 SCRIPT = Path(__file__).with_name("release_publish.py")
 DYNAMIC = '[project]\nname = "demo"\ndynamic = ["version"]\n'
+# A fake gh that logs each call (with the notes file's text). `gh api` for the release
+# answers from a `release` file beside it; without one it fails as gh does on a 404, with
+# the error body on stdout, or with the text of an `error` file.
+FAKE_GH = """
+import json, pathlib, sys
+here, args = pathlib.Path(__file__).parent, sys.argv[1:]
+call = {"argv": args}
+if args[:2] == ["release", "create"]:
+    call["notes"] = pathlib.Path(args[args.index("--notes-file") + 1]).read_text()
+with open(here / "calls.jsonl", "a") as log:
+    log.write(json.dumps(call) + "\\n")
+if args[0] == "api" and not (here / "release").exists():
+    print('{"message": "Not Found", "status": "404"}')
+    error = here / "error"
+    sys.exit(error.read_text() if error.exists() else "gh: Not Found (HTTP 404)")
+tag = args[1].rsplit("/", 1)[1] if args[0] == "api" else args[2]
+print("https://github.com/o/demo/releases/tag/" + tag)
+"""
+API = ["api", "repos/{owner}/{repo}/releases/tags/v1.4.0", "--jq", ".html_url"]
+
+
+@pytest.fixture(autouse=True)
+def gh(tmp_path, monkeypatch):
+    """Put the fake gh first on PATH and point the job summary into tmp_path."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(parents=True)
+    fake = bin_dir / "gh"
+    fake.write_text(f"#!{sys.executable}{FAKE_GH}", encoding="utf-8")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
+    return bin_dir
+
+
+def calls(tmp_path):
+    log = tmp_path / "bin" / "calls.jsonl"
+    lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+    return [json.loads(line) for line in lines]
+
+
+def summary(tmp_path):
+    return (tmp_path / "summary.md").read_text(encoding="utf-8")
 
 
 def out(repo, *args):
@@ -64,12 +107,12 @@ def run(repo, before, sha, *args):
 
 
 def plan(repo, before, sha):
-    proc = run(repo, before, sha)
+    proc = run(repo, before, sha, "--dry-run")
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
 
-@pytest.mark.parametrize(
+RELEASES = pytest.mark.parametrize(
     ("files", "version", "title", "prerelease"),
     [
         (r_files, "1.4.0", "demo 1.4.0", False),
@@ -78,14 +121,42 @@ def plan(repo, before, sha):
         (generic_files, "1.4.0", "remote 1.4.0", False),
     ],
 )
-def test_version_bump_is_a_release_and_writes_nothing(tmp_path, files, version, title, prerelease):
+
+
+@RELEASES
+def test_dry_run_plans_a_release_and_writes_nothing(tmp_path, files, version, title, prerelease):
     repo, remote, before, sha = bump(tmp_path, files, version)
     untouched = snapshot(repo, remote)
     data = plan(repo, before, sha)
     assert (data["outcome"], data["tag"], data["title"]) == ("release", f"v{version}", title)
-    assert data["prerelease"] is prerelease
+    assert (data["prerelease"], data["tag_on_remote"]) == (prerelease, False)
     assert data["notes"].startswith(BULLET)
     assert snapshot(repo, remote) == untouched
+    assert calls(tmp_path) == []
+    assert not (tmp_path / "summary.md").exists()
+
+
+@RELEASES
+def test_release_pushes_the_tag_and_creates_one_release(
+    tmp_path, files, version, title, prerelease
+):
+    repo, remote, before, sha = bump(tmp_path, files, version)
+    proc = run(repo, before, sha)
+    assert proc.returncode == 0, proc.stderr
+    data, ref = json.loads(proc.stdout), f"refs/tags/v{version}"
+    assert out(remote, "cat-file", "-t", ref) == "tag\n"
+    assert out(remote, "rev-parse", f"{ref}^{{commit}}").strip() == sha
+    tag = out(remote, "cat-file", "-p", ref)
+    assert "\ntagger github-actions[bot] <" in tag
+    assert tag.endswith(f"\n\n{title}\n")
+    [create] = calls(tmp_path)
+    argv = ["release", "create", f"v{version}", "--verify-tag", "--title", title, "--notes-file"]
+    assert create["argv"][:7] == argv
+    assert create["argv"][8:] == (["--prerelease"] if prerelease else [])
+    assert create["notes"].startswith(BULLET)
+    text = summary(tmp_path)
+    for part in ("## Release: release", f"v{version}", sha, data["url"], "no other workflow"):
+        assert part in text
 
 
 @pytest.mark.parametrize(
@@ -122,33 +193,88 @@ def test_nothing_to_release_is_idle(tmp_path, old, new, reason, on_remote):
     repo, remote, before, sha = pushed_range(tmp_path, old, new, tag="v1.4.0")
     if not on_remote:
         git(remote, "tag", "-d", "v1.4.0")
-    data = plan(repo, before, sha)
-    assert data["outcome"] == "idle"
+    untouched = snapshot(repo, remote)
+    proc = run(repo, before, sha)
+    data = json.loads(proc.stdout)
+    assert (proc.returncode, data["outcome"]) == (0, "idle")
     assert reason in data["reason"]
+    assert "## Release: idle" in summary(tmp_path)
+    assert reason in summary(tmp_path)
+    assert (snapshot(repo, remote), calls(tmp_path)) == (untouched, [])
 
 
-def tag_on_remote(repo, at, keep_local=False):
-    """Push an annotated v1.4.0 at `at`, as an earlier run or a person would have."""
+def make_tag(repo, at, pushed=True, keep_local=False):
+    """An annotated v1.4.0 at `at`, as an earlier run or a person would have made it."""
     git(repo, "tag", "-a", "v1.4.0", "-m", "demo 1.4.0", at)
-    push(repo, "v1.4.0")
+    oid = out(repo, "rev-parse", "v1.4.0")
+    if pushed:
+        push(repo, "v1.4.0")
     if not keep_local:
         git(repo, "tag", "-d", "v1.4.0")
+    return oid
 
 
-@pytest.mark.parametrize("keep_local", [False, True])
-def test_tag_at_sha_is_tagged(tmp_path, keep_local):
+@pytest.mark.parametrize(("pushed", "keep_local"), [(True, False), (True, True), (False, True)])
+def test_tag_at_sha_without_release_creates_only_the_release(tmp_path, pushed, keep_local):
     repo, remote, before, sha = bump(tmp_path)
-    tag_on_remote(repo, sha, keep_local=keep_local)
+    oid = make_tag(repo, sha, pushed=pushed, keep_local=keep_local)
     untouched = snapshot(repo, remote)
     data = plan(repo, before, sha)
-    assert (data["outcome"], data["tag"]) == ("tagged", "v1.4.0")
+    assert (data["outcome"], data["tag"], data["tag_on_remote"]) == ("tagged", "v1.4.0", pushed)
     assert data["notes"].startswith(BULLET)
     assert snapshot(repo, remote) == untouched
+    proc = run(repo, before, sha)
+    assert (proc.returncode, json.loads(proc.stdout)["outcome"]) == (0, "tagged"), proc.stderr
+    assert out(remote, "rev-parse", "refs/tags/v1.4.0") == oid
+    creates = [call for call in calls(tmp_path) if call["argv"][:2] == ["release", "create"]]
+    assert len(creates) == 1
+    assert "start no other workflow" in summary(tmp_path)
+
+
+def test_tag_at_sha_with_release_is_done_and_writes_nothing(tmp_path, gh):
+    repo, remote, before, sha = bump(tmp_path)
+    make_tag(repo, sha)
+    (gh / "release").touch()
+    untouched = snapshot(repo, remote)
+    proc = run(repo, before, sha)
+    data = json.loads(proc.stdout)
+    assert (proc.returncode, data["outcome"]) == (0, "done")
+    assert data["url"] == "https://github.com/o/demo/releases/tag/v1.4.0"
+    assert [call["argv"] for call in calls(tmp_path)] == [API]
+    assert snapshot(repo, remote) == untouched
+
+
+def test_gh_error_is_not_a_missing_release(tmp_path, gh, assert_exit_cause):
+    repo, _, before, sha = bump(tmp_path)
+    make_tag(repo, sha)
+    (gh / "error").write_text("gh: Bad credentials (HTTP 401)", encoding="utf-8")
+    assert "Bad credentials" in assert_exit_cause(run(repo, before, sha), 6)[1]
+    assert [call["argv"] for call in calls(tmp_path)] == [API]
+
+
+def test_tag_pushed_after_the_plan_fails_without_a_release(tmp_path, assert_exit_cause):
+    repo, remote, before, sha = bump(tmp_path)
+    hooks = tmp_path / "hooks"
+    hooks.mkdir()
+    hook = hooks / "pre-push"
+    hook.write_text(
+        f"#!/bin/sh\nexec git --git-dir='{remote}' update-ref refs/tags/v1.4.0 {before}\n",
+        encoding="utf-8",
+    )
+    hook.chmod(0o755)
+    git(repo, "config", "core.hooksPath", str(hooks))
+    stdout, stderr = assert_exit_cause(run(repo, before, sha), 5)
+    assert json.loads(stdout)["outcome"] == "fail"
+    assert "origin rejected the push of v1.4.0" in stderr
+    assert out(remote, "rev-parse", "refs/tags/v1.4.0").strip() == before
+    assert calls(tmp_path) == []
+    assert "## Release: fail" in summary(tmp_path)
+    assert "rejected" in summary(tmp_path)
 
 
 def test_tag_on_remote_at_another_commit_fails(tmp_path, assert_exit_cause):
     repo, remote, before, sha = bump(tmp_path)
-    tag_on_remote(repo, before)
+    make_tag(repo, before)
     untouched = snapshot(repo, remote)
     stdout, stderr = assert_exit_cause(run(repo, before, sha), 5)
     assert json.loads(stdout)["outcome"] == "fail"
@@ -214,4 +340,10 @@ def test_help_names_outcomes_and_exit_codes():
         [sys.executable, str(SCRIPT), "--help"], capture_output=True, text=True, check=False
     )
     assert proc.returncode == 0
-    assert "exit: 0 idle, release or tagged" in proc.stdout
+    assert "exit: 0 idle, release, tagged or done" in proc.stdout
+
+
+def test_script_never_forces_or_deletes():
+    text = SCRIPT.read_text(encoding="utf-8")
+    for word in ("--force", "tag -f", "--delete", "release delete", '"-f"', '"-d"'):
+        assert word not in text, word

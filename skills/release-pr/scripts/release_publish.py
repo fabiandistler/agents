@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Decide whether a push to the default branch is a release merge, and plan the release.
+"""Decide whether a push to the default branch is a release merge, then tag and release it.
 
-For the pushed range `before..sha`, checked out at `sha`, it runs release_state.py
-and prints one JSON outcome with its reason. The checks run in this order:
+For the pushed range `before..sha`, checked out at `sha`, it runs release_state.py,
+plans one outcome with its reason, acts on it and prints the plan as JSON. The
+checks run in this order:
 
   fail     HEAD is not sha, or before is all zeros, missing or not an ancestor of sha.
   idle     the version source (DESCRIPTION, pyproject.toml, VERSION) did not change,
@@ -11,21 +12,30 @@ and prints one JSON outcome with its reason. The checks run in this order:
   fail     the source changed but the state is open-heading, development or mismatch
            (with its `problems`), the tag is on the remote at another commit, or the
            changelog section is empty.
-  tagged   the tag already points at sha.
-  release  consistent and untagged: the plan names tag, title, prerelease and notes.
+  done     the tag already points at sha and gh finds its release: nothing to write.
+  tagged   the tag already points at sha but has no release: push the tag if only the
+           checkout has it (`tag_on_remote` false), then create the release.
+  release  consistent and untagged: create the annotated tag at sha with the Actions
+           bot as tagger, push that one ref, then create the release.
 
-It only reads: nothing is written to the checkout or the remote.
+The release is `gh release create <tag> --verify-tag` with the title `<package> X.Y.Z`,
+the changelog section as notes and --prerelease for a Python a/b/rc version. A push the
+remote rejects, as when the tag appeared there meanwhile, ends in fail with no release.
+git pushes with its configured credentials and gh uses its own environment. With
+GITHUB_STEP_SUMMARY set, the outcome is appended to the job summary. --dry-run prints
+the plan and writes nothing.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
-from typing import NoReturn
 
 from release_state import has_prerelease
 
@@ -34,23 +44,34 @@ SOURCES = ("DESCRIPTION", "pyproject.toml", "VERSION")
 REFUSED = ("open-heading", "development", "mismatch")
 FULL_SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 UNRELEASABLE, BAD_RANGE, TAG_ELSEWHERE, ERROR = 3, 4, 5, 6
+BOT = ("github-actions[bot]", "41898282+github-actions[bot]@users.noreply.github.com")
+NO_FOLLOW_UP = (
+    "The tag push and the release used the job's `GITHUB_TOKEN`, so they start no other"
+    " workflow: no `push` run for the tag and no `release` run."
+)
 
 
-def error(msg: str) -> NoReturn:
-    print(f"error: {msg}", file=sys.stderr)
-    sys.exit(ERROR)
+class Failed(Exception):
+    """A command is missing or failed: the outcome is fail, with exit ERROR."""
 
 
-def run(label: str, argv: list[str], ok: tuple[int, ...]) -> subprocess.CompletedProcess:
-    """Run a read-only command; exit ERROR when it is missing or exits outside `ok`."""
+def redact(stderr: str) -> str:
+    """A remote URL may carry a token in its userinfo, and git can echo the URL."""
+    return re.sub(r"://[^/@\s]+@", "://***@", stderr.strip())
+
+
+def run(
+    label: str, argv: list[str], ok: tuple[int, ...], cwd: Path | None = None
+) -> subprocess.CompletedProcess:
+    """Run a command; raise Failed when it is missing or exits outside `ok`."""
     try:
-        proc = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603
+        proc = subprocess.run(  # noqa: S603
+            argv, capture_output=True, text=True, check=False, cwd=cwd
+        )
     except FileNotFoundError:
-        error(f"{argv[0]} not found")
+        raise Failed(f"{argv[0]} not found") from None
     if proc.returncode not in ok:
-        # A remote URL may carry a token in its userinfo, and git can echo the URL.
-        cause = re.sub(r"://[^/@\s]+@", "://***@", proc.stderr.strip())
-        error(f"{label} exited {proc.returncode}: {cause}")
+        raise Failed(f"{label} exited {proc.returncode}: {redact(proc.stderr)}")
     return proc
 
 
@@ -90,6 +111,21 @@ def remote_tag(repo: Path, remote: str, tag: str) -> str | None:
     return found.get(f"{ref}^{{}}") or found.get(ref)
 
 
+def release_url(repo: Path, tag: str) -> str | None:
+    """The URL of the tag's release over REST, or None when the API answers 404.
+
+    gh resolves {owner}/{repo} from GH_REPO or the checkout's remote. On an HTTP error
+    gh api skips --jq and prints the error body, so stdout counts only on exit 0.
+    """
+    argv = ["gh", "api", f"repos/{{owner}}/{{repo}}/releases/tags/{tag}", "--jq", ".html_url"]
+    found = run("gh api", argv, ok=(0, 1), cwd=repo)
+    if not found.returncode:
+        return found.stdout.strip()
+    if "HTTP 404" in found.stderr:
+        return None
+    raise Failed(f"gh api exited 1: {redact(found.stderr)}")
+
+
 def decide(args: argparse.Namespace, plan: dict) -> tuple[str, str, int]:
     """Fill `plan` and return the outcome, its reason and the exit code."""
     problem = range_problem(args.repo, args.before, args.sha)
@@ -116,7 +152,9 @@ def decide_tag(args: argparse.Namespace, plan: dict, report: dict) -> tuple[str,
     tag = plan["tag"] = f"{report['tag_prefix']}{version}"
     plan["title"] = f"{package} {version}"
     plan["prerelease"] = has_prerelease(report["language"], version)
-    at = remote_tag(args.repo, args.remote, tag) or commit(args.repo, f"refs/tags/{tag}")
+    on_remote = remote_tag(args.repo, args.remote, tag)
+    plan["tag_on_remote"] = bool(on_remote)
+    at = on_remote or commit(args.repo, f"refs/tags/{tag}")
     if at and at != args.sha:
         if report["state"] == "released":
             return "idle", f"{version} is already tagged as {tag} at {at}", 0
@@ -126,9 +164,57 @@ def decide_tag(args: argparse.Namespace, plan: dict, report: dict) -> tuple[str,
         changelog = report["changelog"]["file"]
         return "fail", f"the {changelog} section for {version} is empty", UNRELEASABLE
     plan["notes"] = notes
-    if at:
-        return "tagged", f"{tag} already points at sha", 0
-    return "release", f"{report['version_source']} changed and {tag} is untagged", 0
+    if not at:
+        return "release", f"{report['version_source']} changed and {tag} is untagged", 0
+    plan["url"] = release_url(args.repo, tag) if on_remote else None
+    if plan["url"]:
+        return "done", f"{tag} already points at sha and has a release", 0
+    local = "" if on_remote else f", only in the checkout: the run pushes it to {args.remote}"
+    return "tagged", f"{tag} already points at sha{local}; its release is missing", 0
+
+
+def create_release(repo: Path, plan: dict) -> str:
+    """Create the release from the pushed tag; --verify-tag refuses a tag the remote lacks."""
+    with tempfile.TemporaryDirectory() as tmp:
+        notes = Path(tmp, "notes.md")
+        notes.write_text(plan["notes"], encoding="utf-8")
+        argv = ["gh", "release", "create", plan["tag"], "--verify-tag", "--title", plan["title"]]
+        argv += ["--notes-file", str(notes)] + (["--prerelease"] if plan["prerelease"] else [])
+        return run("gh release create", argv, ok=(0,), cwd=repo).stdout.strip()
+
+
+def act(args: argparse.Namespace, plan: dict) -> tuple[str, str, int]:
+    """Tag (release only), push a tag the remote lacks, then create the release."""
+    tag = plan["tag"]
+    if plan["outcome"] == "release":
+        identity = ["-c", f"user.name={BOT[0]}", "-c", f"user.email={BOT[1]}"]
+        argv = ["git", "-C", str(args.repo), *identity, "tag", "-a", tag, "-m", plan["title"]]
+        run("git tag", [*argv, args.sha], ok=(0,))
+    if not plan["tag_on_remote"]:
+        pushed = git(args.repo, "push", args.remote, f"refs/tags/{tag}", ok=(0, 1))
+        if pushed.returncode:
+            cause = f"{args.remote} rejected the push of {tag}, so nothing was released"
+            return "fail", f"{cause}: {redact(pushed.stderr)}", TAG_ELSEWHERE
+    plan["url"] = create_release(args.repo, plan)
+    return plan["outcome"], plan["reason"], 0
+
+
+def write_summary(plan: dict) -> None:
+    """Append the outcome to the job summary when the runner provides the file."""
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    lines = [
+        f"## Release: {plan['outcome']}\n",
+        f"- Tag: `{plan['tag'] or 'none'}`",
+        f"- Commit: `{plan['sha']}`",
+        f"- Release: {plan['url'] or 'none'}",
+        f"- Reason: {plan['reason']}",
+    ]
+    if plan["outcome"] in ("release", "tagged"):
+        lines.append(f"\n{NO_FOLLOW_UP}")
+    with open(path, "a", encoding="utf-8") as summary:
+        summary.write("\n".join(lines) + "\n")
 
 
 def full_sha(value: str) -> str:
@@ -146,15 +232,18 @@ def remote_name(value: str) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="release_publish.py",
-        description="Decide whether a push to the default branch is a release; print the plan.",
+        description="Decide whether a push to the default branch is a release; tag and release it.",
         epilog=(
             "examples:\n"
             '  release_publish.py --before "$BEFORE" --sha "$SHA"\n'
-            '  release_publish.py --repo ~/pkg --before "$(git -C ~/pkg rev-parse HEAD~1)" \\\n'
+            "  release_publish.py --repo ~/pkg --dry-run \\\n"
+            '      --before "$(git -C ~/pkg rev-parse HEAD~1)" \\\n'
             '      --sha "$(git -C ~/pkg rev-parse HEAD)"\n'
-            "exit: 0 idle, release or tagged (the outcome is on stdout) | 2 usage |\n"
+            "env: GITHUB_STEP_SUMMARY, when set, is the file the job summary is appended to\n"
+            "exit: 0 idle, release, tagged or done (the outcome is on stdout) | 2 usage |\n"
             "  3 not releasable (state, empty section) | 4 HEAD or range unreadable |\n"
-            "  5 tag exists on the remote at another commit | 6 git, remote or state error"
+            "  5 tag on the remote at another commit, or the remote rejected the tag push |\n"
+            "  6 git, gh, remote or state error"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -162,15 +251,23 @@ def main() -> None:
     parser.add_argument("--before", required=True, type=full_sha, help="the push's old tip")
     parser.add_argument("--sha", required=True, type=full_sha, help="the pushed commit, HEAD")
     parser.add_argument("--remote", default="origin", type=remote_name, help="remote to read tags")
+    parser.add_argument("--dry-run", action="store_true", help="print the plan, write nothing")
     args = parser.parse_args()
     if not args.repo.is_dir():
         parser.error(f"not a directory: {args.repo}")
 
     fields = ("state", "version_source", "package", "version", "tag", "title", "prerelease")
     plan = {"outcome": None, "reason": None, "before": args.before, "sha": args.sha}
-    plan.update(dict.fromkeys(fields), notes=None, problems=[])
-    plan["outcome"], plan["reason"], code = decide(args, plan)
+    plan.update(dict.fromkeys(fields), tag_on_remote=None, url=None, notes=None, problems=[])
+    try:
+        plan["outcome"], plan["reason"], code = decide(args, plan)
+        if plan["outcome"] in ("release", "tagged") and not args.dry_run:
+            plan["outcome"], plan["reason"], code = act(args, plan)
+    except Failed as exc:
+        plan["outcome"], plan["reason"], code = "fail", str(exc), ERROR
     print(json.dumps(plan, indent=2))
+    if not args.dry_run:
+        write_summary(plan)
     if code:
         print(f"fail: {plan['reason']}", file=sys.stderr)
     sys.exit(code)
