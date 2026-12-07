@@ -126,6 +126,9 @@ and a Consolidation diff over more than one instruction file or skill
 (in agents it fetches the checker at the pull request's base commit, not at
 `job.workflow_sha`, so the pull request cannot edit its own judge; while
 that base has no checker yet, the check passes with a notice);
+**`release.yml`** calls the model-free `factory-release.yml` on each push to
+the default branch, whose `release_publish.py` from the `release-pr` skill
+tags and releases a release PR's merge (ADR-0034; Fix does not watch it);
 **`skill-audit.yml`** runs in agents only and
 reads `scripts/` from its own checkout; Fix watches its repository's runs by
 workflow name (in agents nine, `fix-task.yml`, trigger `workflow_run`). **`scripts/`** holds the
@@ -138,7 +141,7 @@ job's `implementer_follow_up.py` starts the queue and the Fix task (#863),
 because such a run starts no `workflow_run`. A queue run that job dispatched
 starts none either, so the queue's `report-failure` job runs the same script
 to start the Fix task when that run's starter fails (#909). The diagram omits
-them.
+them and the release workflow.
 
 ## Dynamic view: claim to verdict
 

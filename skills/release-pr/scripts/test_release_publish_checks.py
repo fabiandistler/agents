@@ -57,6 +57,7 @@ def test_green_push_runs_are_awaited_then_tagged(tmp_path, gh, monkeypatch):
     polled = [call["argv"] for call in calls(tmp_path) if call["argv"][0] == "api"]
     assert polled == [["api", runs_api(sha, page)] for page in (1, 1, 2)]
     assert len(creates(tmp_path)) == 1
+    assert proc.stderr == "release: pyproject.toml changed and v1.4.0 is untagged\n"
     text = summary(tmp_path)
     assert all(f"[{check['name']}]({check['html_url']})" in text for check in green)
     assert "wf8" not in text
@@ -67,14 +68,14 @@ def test_green_push_runs_are_awaited_then_tagged(tmp_path, gh, monkeypatch):
     [
         ([wf(1), wf(2, conclusion="failure")], [], "red checks: wf2 (failure)"),
         ([wf(1), wf(2, status="in_progress")], ["--wait-minutes", "0"], "still running"),
-        ([], [], "missing checks"),
+        ([], ["--poll-seconds", "0"], "missing checks"),
     ],
 )
 def test_red_unfinished_or_missing_checks_fail_until_rerun_green(
     tmp_path, assert_exit_cause, runs, args, cause
 ):
     repo, remote, before, sha = bump(tmp_path)
-    script(tmp_path / "bin", runs + OTHERS)
+    script(tmp_path / "bin", runs + OTHERS, runs + OTHERS)
     untouched = snapshot(repo, remote)
     stdout, stderr = assert_exit_cause(run(repo, before, sha, *args), 7)
     assert json.loads(stdout)["outcome"] == "fail"
@@ -108,3 +109,14 @@ def test_idle_resume_and_dry_run_read_no_runs(tmp_path, gh, path):
     proc = run(repo, before, sha, *(["--dry-run"] if path == "dry-run" else []))
     assert (proc.returncode, json.loads(proc.stdout)["outcome"]) == (0, outcome), proc.stderr
     assert not [call for call in calls(tmp_path) if "/actions/runs" in call["argv"][1]]
+
+
+def test_no_push_run_on_the_first_read_is_read_again_once(tmp_path, gh):
+    # GitHub may list the push runs a moment after the release run starts.
+    repo, remote, before, sha = bump(tmp_path)
+    script(gh, OTHERS, [wf(1), *OTHERS])
+    proc = run(repo, before, sha, "--poll-seconds", "0")
+    assert (proc.returncode, json.loads(proc.stdout)["outcome"]) == (0, "release"), proc.stderr
+    assert remote_tag(remote) == sha
+    polled = [call["argv"] for call in calls(tmp_path) if call["argv"][0] == "api"]
+    assert polled[:2] == [["api", runs_api(sha, 1)]] * 2

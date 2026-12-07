@@ -425,6 +425,8 @@ def test_unreadable_range_fails(tmp_path, assert_exit_cause, args, head, cause):
         (("--before", "HEAD~1"), "full commit SHA"),
         (("--remote=--upload-pack=x",), "remote"),
         (("--wait-minutes", "-1"), "must be 0 or more"),
+        (("--wait-minutes", "nan"), "must be 0 or more and finite"),
+        (("--poll-seconds", "inf"), "must be 0 or more and finite"),
     ],
 )
 def test_bad_input_is_a_usage_error(tmp_path, assert_exit_cause, args, cause):

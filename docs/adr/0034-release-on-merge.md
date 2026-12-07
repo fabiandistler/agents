@@ -110,9 +110,13 @@ secret, and queues runs per repository without cancelling them.
   workflow permissions (the settings endpoint answered 403), and that the
   tag and the release start no workflow. agents' first release through the
   workflow (#1265) settles these before fmisc opts in (#1266).
-- That GitHub and zizmor accept `queue: max` on the concurrency group. If
-  either rejects it, the workflow drops it, and a cancelled pending run is
-  re-run by hand, as the skill's `tag` procedure says.
+- That GitHub accepts `queue: max` on the concurrency group. On 2026-12-07
+  zizmor 1.33.1 and the SchemaStore workflow schema accepted it, and
+  github/docs documents it for github.com; actionlint 1.7.12 knows neither
+  `queue` nor `job.workflow_sha`, which every factory workflow uses. agents'
+  first run settles it. If GitHub rejects it, the workflow drops it, and a
+  cancelled pending run is re-run by hand, as the skill's `tag` procedure
+  says.
 - Behaviour under rebase-and-merge, and after a force-push to the default
   branch: the range rule then ends the run red, and the manual step applies.
 - Whether a pkgdown site differs when built at a tag ref.

@@ -1,0 +1,90 @@
+# factory-release - tags and releases the merge of a release pull request
+# (ADR-0034, spec #1258). After each push to the caller's default branch, the
+# release-pr skill's release_publish.py decides whether the push is a release
+# merge. If so, it waits up to 60 minutes for the runs the push started, then
+# pushes the annotated tag at the merge commit and creates the GitHub release.
+# Any other push ends idle and green without waiting. Model-free, no secret.
+# This repository's release.yml calls it with `./`; another repository calls it
+# pinned to a full commit SHA, on `push` to its default branch.
+#
+# The `github` context, the event included, is the caller's. Only the job's
+# GITHUB_TOKEN is used, so the tag push and the release start no other
+# workflow. The outcome and its reason are in the job summary and in the log
+# (the script's JSON plan, then `<outcome>: <reason>`), where the skill's `tag`
+# procedure reads them. A red run is the failure signal; Fix does not watch it.
+name: factory-release
+
+on:
+  workflow_call:
+
+# No scope by default; the job below opts in to exactly what it needs. The
+# calling job's permissions cap these.
+permissions: {}
+
+jobs:
+  release:
+    # A push to the default branch only: a tag or another branch is no merge.
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    # Above the script's 60-minute wait for the checks, plus checkout and release.
+    timeout-minutes: 75
+    # One run per repository at a time, and none cancelled: a merge right after
+    # a release merge must see the new tag before it decides. By default GitHub
+    # keeps one pending run per group and cancels the older one; `queue: max`
+    # lets up to 100 wait (ADR-0034).
+    concurrency:
+      group: factory-release-${{ github.repository }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: write # push the tag, create the release
+      actions: read # read the push runs on the merge commit
+    steps:
+      # The skill's scripts at the commit of this workflow file, so they match
+      # it exactly (ADR-0018). Fetched as in factory-fix-task.yml: anonymously,
+      # so no token is involved, and into $RUNNER_TEMP/factory.
+      - name: Fetch the factory scripts
+        id: factory
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          FACTORY_REPOSITORY: ${{ job.workflow_repository }}
+          FACTORY_SHA: ${{ job.workflow_sha }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/factory"
+          git init --quiet "$dir"
+          git -C "$dir" fetch --quiet --depth 1 --no-tags \
+            "$SERVER_URL/$FACTORY_REPOSITORY" "$FACTORY_SHA"
+          git -C "$dir" checkout --quiet --detach FETCH_HEAD
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      # The pushed commit with its full history and tags: release_state.py
+      # reads local tags, and the range diff needs `before`. No credential
+      # stays in the checkout's config.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # gh reads the token from GH_TOKEN, and `gh auth setup-git` makes gh
+      # git's credential helper, so the token reaches neither argv nor the
+      # checkout. The repository is the checkout's origin, whose URL
+      # actions/checkout set from github.repository; the script aims gh at it.
+      - name: Tag and release a release merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          python3 "$FACTORY_DIR/skills/release-pr/scripts/release_publish.py" \
+            --before "$BEFORE" --sha "$SHA" --run-id "$RUN_ID"

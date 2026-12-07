@@ -30,6 +30,7 @@ OPTIONAL_FACTORY_FILES = (
     "factory-pr-issue-links.yml",
     "factory-hand-part-follow-up.yml",
     "factory-review-retry.yml",
+    "factory-release.yml",
 )
 TEMPLATE_FILES = FACTORY_FILES + OPTIONAL_FACTORY_FILES
 # Run only in agents for now (ADR-0030): on the inputs page, without a caller template.
@@ -186,6 +187,7 @@ def local_caller(name: str) -> dict:
         ("factory-rework.yml", "rework.yml"),
         ("factory-fix-task.yml", "fix-task.yml"),
         ("factory-review-retry.yml", "review-retry.yml"),
+        ("factory-release.yml", "release.yml"),
     ],
 )
 def test_template_matches_this_repositorys_caller(factory_file, caller_file):
