@@ -32,6 +32,11 @@ can hold changes that no release lists yet.
   review round that classifies the new head from scratch and carries no
   answer over (ADR-0033). `init --previous FILE` links the previous round's
   protocol and closes it with its deferred cards marked superseded.
+- Release workflow: after each push to the default branch, the model-free
+  reusable `factory-release.yml` runs the `release-pr` skill's
+  `release_publish.py`. agents' own `release.yml` calls it, so merging an
+  agents release PR tags and releases it (ADR-0034). Another repository opts
+  in with the caller template on the optional-callers page.
 
 ### Changed
 

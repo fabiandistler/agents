@@ -122,7 +122,7 @@ caller's:
 | --- | --- | --- |
 | `python_version` | `"3.12"` | `"3.12"` |
 
-`factory-triage-label.yml` takes no input and no secret.
+`factory-triage-label.yml` and `factory-release.yml` take no input and no secret.
 
 Optional repository variables of the caller: `PR_REVIEW_MODEL` (the PR
 review's model) and `ISSUE_TRIAGE_MODEL` (the triage's model). Leave

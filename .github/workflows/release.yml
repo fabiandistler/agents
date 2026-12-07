@@ -1,0 +1,22 @@
+# release - this repository's caller of the factory's release workflow,
+# .github/workflows/factory-release.yml (ADR-0034): the merge of a release PR
+# into main is tagged and released once the merge commit's checks pass; any
+# other push ends idle. A local `./` call runs the called workflow from the
+# same commit as this file, so it needs no SHA pin; a caller in another
+# repository pins one. Deleting this file opts out: the release-pr skill's
+# `tag` step is manual again.
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  release:
+    # This caps the called job's permissions, which asks for exactly these.
+    permissions:
+      contents: write
+      actions: read
+    uses: ./.github/workflows/factory-release.yml

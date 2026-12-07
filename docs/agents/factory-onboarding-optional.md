@@ -2,7 +2,7 @@
 
 Callers a target may add after the stages of the
 [factory onboarding](factory-onboarding.md): Retro, the PR issue-link check,
-the hand-applied follow-up and the review retry. The onboarding check does not require them. Their
+the hand-applied follow-up, the review retry and the release. The onboarding check does not require them. Their
 inputs are in [factory workflow inputs](factory-inputs.md).
 
 Consolidation and the task allowlist check are not among them: they run only
@@ -142,4 +142,36 @@ jobs:
     uses: fabiandistler/agents/.github/workflows/factory-review-retry.yml@<SHA> # agents main, <date>
     with:
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+```
+
+## Release
+
+`.github/workflows/release.yml`: after a pull request made with the
+`release-pr` skill merges, the run tags the merge commit and publishes the
+GitHub release once the push's other runs on that commit are green; any
+other push ends idle ([ADR-0034](../adr/0034-release-on-merge.md)).
+Model-free, no secret: with only the job's `GITHUB_TOKEN`, its tag push and
+release start no other workflow. Add it only where all of these hold:
+
+- The repository is versioned at the root: `DESCRIPTION`, a static version
+  in `pyproject.toml`, or `VERSION`.
+- It is not an R package bound for CRAN, whose tag follows CRAN acceptance.
+- No tag- or release-triggered workflow must start, such as a PyPI publish.
+
+Write the default branch for `main`. To opt out, delete the caller: the
+skill's `tag` step is manual again. In a private repository the wait for the
+checks, up to 60 minutes per release, draws runner minutes.
+
+```yaml
+name: release
+on:
+  push:
+    branches: [main]
+permissions: {}
+jobs:
+  release:
+    permissions:
+      contents: write
+      actions: read
+    uses: fabiandistler/agents/.github/workflows/factory-release.yml@<SHA> # agents main, <date>
 ```
