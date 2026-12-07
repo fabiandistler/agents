@@ -183,3 +183,84 @@ def test_an_older_protocol_still_resumes_and_closes_as_before(tmp_path):
     assert run("answer", str(path), "--card", "3", "ok").returncode == 0
     assert run("close", str(path)).returncode == 0
     assert path.read_text().endswith("\nReview decisions settled, no defect review.\n")
+
+
+PAUSED_NOTE = (
+    "Review paused after category 2 of 5 (public surface); categories 3 to 5 "
+    "(schema and data, behaviour, tests) are not yet reviewed."
+)
+FOOTER = "This comment covers review decisions only; no defect review was done."
+
+
+def test_comment_from_a_paused_protocol_says_which_categories_are_unreviewed(tmp_path):
+    path = paused_after_public_surface(tmp_path)
+
+    plain = run("comment", str(path))
+    review = run("comment", str(path), "--json")
+
+    assert plain.returncode == 0, plain.stderr
+    assert plain.stdout == f"1. Keep the old flag.\n\n{PAUSED_NOTE}\n{FOOTER}\n"
+    assert review.returncode == 0, review.stderr
+    assert json.loads(review.stdout) == {
+        "comments": [],
+        "summary": "1. Keep the old flag.\n",
+        "footer": f"{PAUSED_NOTE}\n{FOOTER}",
+    }
+
+
+def test_comment_after_a_pause_before_tests_names_the_one_unreviewed_category(tmp_path):
+    path = queue(tmp_path, ["Behaviour", "Tests"])
+    answer(path, 1, "change", "--draft", "Keep the retry.")
+    assert run("pause", str(path), "--after", "4").returncode == 0
+
+    proc = run("comment", str(path))
+
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.splitlines()[-2] == (
+        "Review paused after category 4 of 5 (behaviour); category 5 (tests) is not yet reviewed."
+    )
+
+
+def test_comment_from_a_paused_protocol_without_a_change(tmp_path, assert_exit_cause):
+    path = queue(tmp_path, ["Public surface", "Tests"])
+    answer(path, 1, "ok")
+    assert run("pause", str(path), "--after", "2").returncode == 0
+
+    stdout, stderr = assert_exit_cause(run("comment", str(path)), 5)
+
+    assert "no card is answered change; there is nothing to comment" in stderr
+    assert stdout == ""
+
+
+def test_record_post_on_a_paused_protocol_keeps_it_paused(tmp_path):
+    path = paused_after_public_surface(tmp_path)
+    url = "https://github.com/o/r/pull/1#issuecomment-1"
+
+    first = run("record-post", str(path), "--target", url)
+    after_first = path.read_text()
+    again = run("record-post", str(path), "--target", url)
+
+    assert first.returncode == 0, first.stderr
+    assert again.returncode == 0, again.stderr
+    assert path.read_text() == after_first
+    assert after_first.count(f" {url}\n") == 1
+    assert after_first.endswith(
+        f" {url}\n\nReview paused after category 2 of 5 (public surface).\n"
+    )
+    assert json.loads(run("resume", str(path)).stdout)["next"] == 3
+    answer(path, 3, "ok")
+    answer(path, 4, "ok")
+    assert run("close", str(path)).returncode == 0
+    assert path.read_text().count(f" {url}\n") == 1
+
+
+def test_record_post_refuses_an_open_protocol(tmp_path, assert_exit_cause):
+    path = queue(tmp_path, ["Public surface", "Tests"])
+    answer(path, 1, "change", "--draft", "Keep the old flag.")
+    before = path.read_text()
+
+    proc = run("record-post", str(path), "--target", "https://github.com/o/r/pull/1")
+
+    _, stderr = assert_exit_cause(proc, 3)
+    assert "close or pause the protocol before recording a post" in stderr
+    assert path.read_text() == before

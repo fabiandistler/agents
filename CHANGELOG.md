@@ -23,6 +23,9 @@ can hold changes that no release lists yet.
   moot) and marks the protocol paused; `show` and `answer` refuse a deferred
   card, and `resume` reopens the deferred cards and continues with the first.
   Protocols written before the pause resume and close as before.
+- review-decisions: drafts can be posted from a paused protocol. `comment`
+  adds a line naming the category the review paused after and the categories
+  not yet reviewed, and `record-post` accepts a paused protocol.
 
 ### Changed
 

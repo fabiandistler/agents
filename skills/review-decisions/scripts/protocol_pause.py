@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from batches import CATEGORIES
 from cli import ScriptError
+from comments import COMMENT_FOOTER
 from protocol_text import (
     CARD,
     COMMENT_END,
@@ -67,6 +68,21 @@ def reopen(text: str) -> tuple[str, dict]:
     text = text.rstrip().rsplit("\n", 1)[0]
     text = append_to_cards(text, {number: [REOPENED_LINE] for number in numbers})
     return text, {"paused_after": after, "reopened": numbers}
+
+
+def comment_footer(text: str) -> str:
+    """The comment footer; a paused protocol names the categories not yet reviewed."""
+    after = paused_after(text)
+    if after is None:
+        return COMMENT_FOOTER
+    later = CATEGORIES[after:]
+    rest = (
+        f"category 5 ({later[0]}) is"
+        if len(later) == 1
+        else f"categories {after + 1} to 5 ({', '.join(later)}) are"
+    )
+    paused = paused_line(after).removesuffix(".")
+    return f"{paused}; {rest} not yet reviewed.\n{COMMENT_FOOTER}"
 
 
 def deferred_line(after: int) -> str:

@@ -387,5 +387,5 @@ for copy and paste. Exit 5 means there is no comment to post. On exit 3, read
 
 ### Publish on request
 
-When the reviewer asks to post the drafts, read `references/publish.md` and
-follow it. Never post without that request.
+When the reviewer asks to post the drafts from a closed or paused protocol,
+read `references/publish.md` and follow it. Never post without that request.
