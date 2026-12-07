@@ -5,7 +5,7 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Releases are periodic, so `main`
 can hold changes that no release lists yet.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-07
 
 ### Added
 
@@ -15,28 +15,47 @@ can hold changes that no release lists yet.
   without an issue), and one line on what is not queued. Each card names its
   category and rank on a line below the heading `Card n of N`. The merge step
   of `batches.py` reports the counts as `counts`. The glossary defines
-  decision category, checkpoint pause and review round.
+  decision category, checkpoint pause and review round (#1256, #1257).
 - review-decisions: after a decision category with at least one `change`,
   the skill offers a checkpoint pause (`continue` or `pause`) once the `later`
   cards of the finished categories were shown again. `protocol.py pause FILE
   --after K` defers the open cards of the later categories (deferred, not
   moot) and marks the protocol paused; `show` and `answer` refuse a deferred
   card, and `resume` reopens the deferred cards and continues with the first.
-  Protocols written before the pause resume and close as before.
+  Protocols written before the pause resume and close as before (#1257).
 - review-decisions: drafts can be posted from a paused protocol. `comment`
   adds a line naming the category the review paused after and the categories
-  not yet reviewed, and `record-post` accepts a paused protocol.
+  not yet reviewed, and `record-post` accepts a paused protocol (#1257).
 - review-decisions: resuming a paused protocol takes the live head
   (`protocol.py resume FILE --head SHA`): on the same head the review
   continues with the deferred cards, on a new head the skill starts a new
   review round that classifies the new head from scratch and carries no
   answer over (ADR-0033). `init --previous FILE` links the previous round's
-  protocol and closes it with its deferred cards marked superseded.
+  protocol and closes it with its deferred cards marked superseded (#1257).
 - Release workflow: after each push to the default branch, the model-free
   reusable `factory-release.yml` runs the `release-pr` skill's
   `release_publish.py`. agents' own `release.yml` calls it, so merging an
   agents release PR tags and releases it (ADR-0034). Another repository opts
-  in with the caller template on the optional-callers page.
+  in with the caller template on the optional-callers page (#1258, #1271).
+- release-pr: `scripts/release_publish.py` decides whether a push to the
+  default branch merged a release (`idle` when it did not) and acts on it.
+  For `release` it pushes the annotated tag at the merge commit and creates
+  the GitHub release from it; for `tagged` it creates only the missing
+  release, after pushing a tag that only the checkout has; a tag whose
+  release exists is `done`, and nothing is written. It appends the outcome to
+  the job summary and ends with `<outcome>: <reason>` on stderr, which `tag`
+  reads in the job log; `--dry-run` prints the plan only (#1267, #1269).
+  - Before it tags a `release`, it waits up to 60 minutes for the workflow
+    runs the push started on the merge commit (event `push`, without its own
+    run, `--run-id` or `GITHUB_RUN_ID`). Red checks, checks still running at
+    the cap, or none on two reads one poll apart end in `fail` (exit 7) with
+    nothing tagged, and the summary lists each run with its conclusion and
+    link (#1270, #1271).
+- Review retry: `factory-review-retry.yml` takes the input `wait_for_reset`,
+  default `true`. With `false` it skips the wait for the usage-limit reset,
+  and a review the limit stopped is retried at the caller's first start after
+  the reset, which saves runner minutes in a private repository (ADR-0029,
+  #1243).
 
 ### Changed
 
@@ -46,27 +65,35 @@ can hold changes that no release lists yet.
   a Deviation, and when the issue and the conventions both ask for it, only
   the Deviation is filed. It compares Deviation only with the issue's text,
   and writes one card per choice. Fewer cards to dismiss, same expected cards
-  in the eval (`docs/evals/review-decisions-classifier/README.md`).
+  in the eval (`docs/evals/review-decisions-classifier/README.md`; #1236,
+  #1242, #1248, #1249).
 - release-pr: in a GitHub repository whose workflow calls
   `factory-release.yml`, the release PR says that merging it tags and
   releases the version, and `tag` checks that workflow's run instead of
-  tagging by hand (ADR-0034). Without the caller, `tag` stays manual.
-- release-pr: `scripts/release_publish.py` acts on its plan. For `release` it
-  pushes the annotated tag at the merge commit and creates the GitHub release
-  from it; for `tagged` it creates only the missing release, after pushing a
-  tag that only the checkout has; a tag whose release exists is `done`, and
-  nothing is written. It appends the outcome to
-  the job summary; `--dry-run` prints the plan only. The release workflow
-  that runs it follows (#1258).
-  - Before it tags a `release`, it waits up to 60 minutes for the workflow
-    runs the push started on the merge commit (event `push`, without its own
-    run, `--run-id` or `GITHUB_RUN_ID`). Red checks, checks still running at
-    the cap, or none end in `fail` (exit 7) with nothing tagged, and the
-    summary lists each run with its conclusion and link.
-  - It reads the runs once more, a poll later, before it fails for missing
-    checks, refuses a `--wait-minutes` or `--poll-seconds` that is not
-    finite, and ends with `<outcome>: <reason>` on stderr, which `tag` reads
-    in the job log. The opt-in check skips a commented-out `uses:` line.
+  tagging by hand (ADR-0034). The opt-in check skips a commented-out `uses:`
+  line. Without the caller, `tag` stays manual (#1268, #1271).
+- PR review: adding `human:released` to a pull request that the review gate
+  holds turns `pr-review/verdict` green at once. The model-free `release` job
+  writes the status `publish` would write for that head, so the release no
+  longer needs `review:rerun` and a second review (ADR-0032, #1235, #1239).
+- Onboarding: `scripts/factory-repo-setup.sh` creates the labels
+  `human:released` and `do-not-merge` in a target repository, and
+  `review:rerun` with a colour and a description (#1247).
+
+### Fixed
+
+- PR review: the opencode adapters of the merge and secret guards
+  (`scripts/opencode/pr-merge-guard.js`, `secret-read-guard.js`) are reach
+  paths, so a `concerns` or `block` verdict on a change to them waits for
+  `human:released`, and deleting one counts as a critical deletion, as for
+  the Python guards (#1233, #1245).
+
+### Security
+
+- Rework runs branch code only at the commit its gate verified. After the
+  checkout, `scripts/rework_head.py` compares the branch tip with the
+  reviewed head; when a push came in between, the setup command and the model
+  do not run, and the run's summary says why (#1261).
 
 ## [0.1.0] - 2026-12-06
 
@@ -153,4 +180,5 @@ not the history before it.
     Retro, the PR issue-link check, hand-applied follow-up issues and the
     review retry (`docs/agents/factory-onboarding-optional.md`).
 
+[0.2.0]: https://github.com/fabiandistler/agents/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/fabiandistler/agents/releases/tag/v0.1.0
