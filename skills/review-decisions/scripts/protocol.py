@@ -55,6 +55,7 @@ from protocol_text import (
     Overview,
     append_to_cards,
     card_number,
+    ensure_not_paused,
     finish,
     hidden_line,
     is_closed,
@@ -217,6 +218,7 @@ def answer_card(
 ) -> str:
     paired = answer_arguments(answer, draft, question, reply)
     card = open_card(text, number)
+    ensure_not_paused(text)
     draft = draft.strip() if draft is not None else None
     closed = is_closed(text)
     if closed and not (answer == card.answer == "change" and not card.draft and not paired):
@@ -258,8 +260,7 @@ def answer_arguments(
 def close_protocol(text: str, moot_remaining: bool) -> str:
     if is_closed(text):
         return text
-    if paused_after(text) is not None:
-        raise ScriptError(3, "protocol is paused; resume it first")
+    ensure_not_paused(text)
     cards = read_cards(text)
     open_cards = {
         number: ["- Not reviewed: moot after reviewer confirmed early stop"]
@@ -299,8 +300,7 @@ def record_post(text: str, target: str) -> str:
 def ensure_open(text: str) -> None:
     if is_closed(text):
         raise ScriptError(3, "protocol is already closed")
-    if paused_after(text) is not None:
-        raise ScriptError(3, "protocol is paused; resume it first")
+    ensure_not_paused(text)
 
 
 def open_card(text: str, number: int) -> Card:
@@ -312,8 +312,6 @@ def open_card(text: str, number: int) -> Card:
         raise ScriptError(
             3, f"card {number}: deferred at the checkpoint pause; resume the protocol first"
         )
-    if paused_after(text) is not None:
-        raise ScriptError(3, "protocol is paused; resume it first")
     return card
 
 

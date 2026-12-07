@@ -114,6 +114,11 @@ def paused_after(text: str) -> int | None:
     return int(paused[1]) if paused else None
 
 
+def ensure_not_paused(text: str) -> None:
+    if paused_after(text) is not None:
+        raise ScriptError(3, "protocol is paused; resume it first")
+
+
 def last_line(text: str) -> str:
     lines = text.rstrip("\n").splitlines()
     return lines[-1] if lines else ""

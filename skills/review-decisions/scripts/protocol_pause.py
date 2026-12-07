@@ -17,6 +17,7 @@ from protocol_text import (
     NOTES,
     append_to_cards,
     card_number,
+    ensure_not_paused,
     is_closed,
     paused_after,
     read_cards,
@@ -32,8 +33,7 @@ def pause(text: str, after: int) -> str:
         raise ScriptError(3, f"--after must be a category number from 1 to {len(CATEGORIES) - 1}")
     if paused_after(text) == after:
         return text
-    if paused_after(text) is not None:
-        raise ScriptError(3, "protocol is paused; resume it first")
+    ensure_not_paused(text)
     if is_closed(text):
         raise ScriptError(3, "protocol is already closed")
     deferred = {number: [deferred_line(after)] for number in cards_to_defer(text, after)}
