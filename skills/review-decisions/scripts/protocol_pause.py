@@ -72,22 +72,25 @@ def comment_footer(text: str) -> str:
     after = paused_after(text)
     if after is None:
         return COMMENT_FOOTER
+    total = len(CATEGORIES)
     later = CATEGORIES[after:]
     rest = (
-        f"category 5 ({later[0]}) is"
+        f"category {total} ({later[0]}) is"
         if len(later) == 1
-        else f"categories {after + 1} to 5 ({', '.join(later)}) are"
+        else f"categories {after + 1} to {total} ({', '.join(later)}) are"
     )
     paused = paused_line(after).removesuffix(".")
     return f"{paused}; {rest} not yet reviewed.\n{COMMENT_FOOTER}"
 
 
 def deferred_line(after: int) -> str:
-    return f"- Not reviewed: deferred at checkpoint pause after category {after} of 5"
+    return (
+        f"- Not reviewed: deferred at checkpoint pause after category {after} of {len(CATEGORIES)}"
+    )
 
 
 def paused_line(after: int) -> str:
-    return f"Review paused after category {after} of 5 ({CATEGORIES[after - 1]})."
+    return f"Review paused after category {after} of {len(CATEGORIES)} ({CATEGORIES[after - 1]})."
 
 
 def category_rank(card: Card) -> int | None:

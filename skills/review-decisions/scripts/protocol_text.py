@@ -10,6 +10,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
+from batches import CATEGORIES
 from cli import ScriptError
 
 # The reviewer reads the protocol: it holds the overview and each card as shown.
@@ -26,7 +27,7 @@ MOOT = re.compile(r"^- Not reviewed:[ \t]*moot\b")
 DEFERRED = re.compile(r"^- Not reviewed:[ \t]*deferred\b")
 REOPENED = re.compile(r"^- Reopened:")
 # The last line of a paused protocol; resume removes it again.
-PAUSED = re.compile(r"^Review paused after category ([1-5]) of 5\b")
+PAUSED = re.compile(rf"^Review paused after category (\d+) of {len(CATEGORIES)}\b")
 # Entry lines that set or clear a flag on their card.
 FLAGS = ((MOOT, "moot", True), (DEFERRED, "deferred", True), (REOPENED, "deferred", False))
 CONTINUATION = re.compile(r"^[ \t]+(\S.*?)[ \t]*$")
