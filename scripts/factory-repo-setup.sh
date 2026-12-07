@@ -301,24 +301,29 @@ fi
 
 # ── Stage 2 ────────────────────
 stage "Labels"
-local wanted existing label
-local -a missing_labels=()
+local wanted existing line label color description
+local -a missing_labels=() fields
 wanted="$(factory labels)"
 existing="$(gh api --paginate "repos/$repo/labels?per_page=100" --jq '.[].name')" ||
   die 3 "could not list the labels of $repo"
-while IFS= read -r label; do
+while IFS= read -r line; do
+  label="${line%%$'\t'*}"
   # GitHub compares label names case-insensitively.
   if grep -qixF -- "$label" <<<"$existing"; then
     note "exists, left as it is: $label"
   else
-    missing_labels+=("$label")
+    missing_labels+=("$line")
   fi
 done <<<"$wanted"
-for label in "${missing_labels[@]}"; do
+for line in "${missing_labels[@]}"; do
+  # A pull request label comes with the colour and description agents uses.
+  IFS=$'\t' read -r label color description <<<"$line"
+  fields=(-f name="$label")
+  [[ -z "$color" ]] || fields+=(-f color="$color" -f description="$description")
   if dry_run; then
     planned "create label $label"
   else
-    gh api -X POST "repos/$repo/labels" -f name="$label" >/dev/null ||
+    gh api -X POST "repos/$repo/labels" "${fields[@]}" >/dev/null ||
       die 4 "could not create label $label"
     say "${GREEN}✓ created${RESET} label $label"
   fi

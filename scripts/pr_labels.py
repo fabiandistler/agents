@@ -20,6 +20,15 @@ RERUN = f"{VERDICT_PREFIX}rerun"
 # publish never adds it, and only the maintainer's own label event counts
 # (pr_release.py). A push takes it off, so each head needs its own release.
 HUMAN_RELEASED = "human:released"
+# The colour and description of the two labels above. publish never creates
+# them, so onboarding does (factory_repo_setup.py).
+PERSON_LABELS = {
+    RERUN: ("c5def5", "Add to re-run the automated PR review on the current head"),
+    HUMAN_RELEASED: (
+        "5319e7",
+        "Maintainer releases a concerns/block verdict on a reach path for this head (ADR-0032)",
+    ),
+}
 
 # The ten labels with their colour and description. Creating them is
 # idempotent, so a fresh repository needs no manual setup before the first

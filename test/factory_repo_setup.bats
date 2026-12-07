@@ -63,8 +63,8 @@ SH
 }
 
 # The labels the wizard must create: the state labels, the categories and the
-# pull request's review:rerun.
-ALL_LABELS=$'needs-triage\nneeds-info\nready-for-agent\nready-for-human\nwontfix\nbug\nenhancement\nreview:rerun'
+# pull request labels a person adds.
+ALL_LABELS=$'needs-triage\nneeds-info\nready-for-agent\nready-for-human\nwontfix\nbug\nenhancement\ndo-not-merge\nhuman:released\nreview:rerun'
 FULL_SELECTED='{"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":["fabiandistler/agents/.github/workflows/*","actions/checkout@*","actions/setup-python@*","actions/upload-artifact@*","actions/download-artifact@*","anthropics/claude-code-action@*"]}'
 
 # The gh calls that change something.
@@ -179,6 +179,7 @@ assert_no_token_anywhere() {
   run writes
   assert_line 'api -X POST repos/acme/widgets/labels -f name=needs-info'
   assert_line 'api -X POST repos/acme/widgets/labels -f name=enhancement'
+  assert_line 'api -X POST repos/acme/widgets/labels -f name=human:released -f color=5319e7 -f description=Maintainer releases a concerns/block verdict on a reach path for this head (ADR-0032)'
   refute_line --partial 'name=needs-triage'
   refute_line --partial 'name=bug'
 }
