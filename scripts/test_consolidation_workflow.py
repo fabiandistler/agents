@@ -66,9 +66,11 @@ def test_gate_names_this_workflow_file():
     assert CALLER.name == consolidation_gate.CONSOLIDATION_WORKFLOW
 
 
-def test_caller_starts_by_hand_only_until_the_first_run_looks_right():
-    # #1207: the weekly cron is added after one manual run (docs/agents/consolidation.md).
-    assert set(_workflow(CALLER)[True]) == {"workflow_dispatch"}
+def test_caller_runs_weekly_and_by_hand():
+    # #1207: the weekly cron was added after one manual run (docs/agents/consolidation.md).
+    triggers = _workflow(CALLER)[True]
+    assert set(triggers) == {"schedule", "workflow_dispatch"}
+    assert triggers["schedule"] == [{"cron": "41 5 * * 1", "timezone": "Europe/Berlin"}]
 
 
 def test_runs_are_serialised_in_one_group_without_cancelling():

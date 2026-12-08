@@ -12,11 +12,11 @@
 name: consolidation
 
 on:
-  # Manual runs only until the first one looks right (#1207). Then add the
-  # weekly schedule (docs/agents/consolidation.md, "Tuning"):
-  #   schedule:
-  #     - cron: "41 5 * * 1"
-  #       timezone: Europe/Berlin
+  # Weekly (docs/agents/consolidation.md, "Tuning"), on since the first manual
+  # run (47864774534, 2026-12-07) for #1207.
+  schedule:
+    - cron: "41 5 * * 1"
+      timezone: Europe/Berlin
   # The gate also ends when a run's model job already succeeded this ISO week,
   # so a late or repeated start does not double up.
   workflow_dispatch:
