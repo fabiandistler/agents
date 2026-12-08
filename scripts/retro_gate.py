@@ -32,7 +32,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Protocol
 
-from agent_brief import is_trusted
+from agent_brief import is_trusted, item_body
 from factory_handoff import (
     APP_LOGIN,
     IMPLEMENTER_WORKFLOW,
@@ -136,11 +136,6 @@ def choose(pending: list[MergedPull], rounds: dict[int, int]) -> MergedPull:
 
 
 # --- GitHub reads ------------------------------------------------------------
-
-
-def _body(item: dict) -> str:
-    body = item.get("body")
-    return body if isinstance(body, str) else ""
 
 
 def open_pull_with_prefix(client: ReadClient, repo: str, prefixes: tuple[str, ...]) -> str | None:
@@ -292,16 +287,16 @@ def build_context(
     entries = [comment_entry(comment) for comment in comments]
     sticky = [str(read.entry["body"]) for read in read_markers(REVIEW_STICKY, entries)]
     rework = [str(read.entry["body"]) for read in read_markers(REWORK_ROUND, entries)]
-    app_replies = [_body(comment) for comment in comments if author_login(comment) == APP_LOGIN]
+    app_replies = [item_body(comment) for comment in comments if author_login(comment) == APP_LOGIN]
     trusted = [
-        f"{kind} by @{author_login(item)}:\n\n{_body(item)}"
+        f"{kind} by @{author_login(item)}:\n\n{item_body(item)}"
         for kind, items in (
             ("Comment", comments),
             ("Review", reviews),
             ("Review comment", review_comments),
         )
         for item in items
-        if is_trusted(item) and _body(item).strip()
+        if is_trusted(item) and item_body(item).strip()
     ]
 
     header = (
@@ -311,7 +306,7 @@ def build_context(
     )
     sections = [
         header,
-        section("Pull request body", [_body(pull)]),
+        section("Pull request body", [item_body(pull)]),
         section("Commits", commit_lines),
         section("Diff stat", ["\n".join(stat)]),
         section(f"Issue contract (#{merged.issue})", [contract or ""]),

@@ -32,6 +32,12 @@ def is_trusted(item: dict) -> bool:
     return item.get("author_association") in TRUSTED_ASSOCIATIONS
 
 
+def item_body(item: dict) -> str:
+    """An issue, pull request or comment's body; a missing or non-string body reads as empty."""
+    body = item.get("body")
+    return body if isinstance(body, str) else ""
+
+
 def is_agent_brief(text: str) -> bool:
     """Whether a comment's prose has a `## Agent Brief` heading at the start of a line."""
     return AGENT_BRIEF_HEADING.search(markdown_prose(text)) is not None
