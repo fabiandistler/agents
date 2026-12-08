@@ -240,6 +240,12 @@ def test_init_shows_the_overview_and_hides_machine_data(tmp_path):
     assert "- Input:" not in text
 
 
+def test_init_keeps_the_thread_a_decision_is_raised_in_in_the_notes(tmp_path):
+    card = {"location": "src.py:4", "criterion": "retry default", "raised_in": "thread 101"}
+    text = initialize(tmp_path, [card]).read_text()
+    assert "- Criterion: retry default\n- Raised in: thread 101\n-->" in text
+
+
 def test_init_writes_the_overview_as_shown(tmp_path):
     repo = git_repo(tmp_path / "demo")
     queue = tmp_path / "queue.json"

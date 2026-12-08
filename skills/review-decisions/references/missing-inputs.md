@@ -24,6 +24,8 @@ For any input still unchecked:
 - **pr** or **issue**: ask the reviewer once for the text and write it to
   `pr.md` or `issue.md`. If they have none, write no file.
 - **ci**: nothing replaces it. A missing CI status is never green.
+- **discussion**: nothing replaces it. Say that no card can point to a
+  comment already on the PR, so a decision may be under discussion there.
 
 Before the first card, list each input that stays unchecked, the reason and
 what the review could not check. Record the same lines in the protocol header.

@@ -262,6 +262,7 @@ def render_card(card: dict, number: int, total: int) -> str:
         ("cost_to_undo", "Cost to undo after merge"),
         ("lean", "Lean"),
         ("depends_on", "Depends on"),
+        ("raised_in", "Raised in"),
         ("location_reason", "Location unverified"),
     ):
         if card.get(key):
