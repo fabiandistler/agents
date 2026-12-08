@@ -435,3 +435,15 @@ def test_merge_ignores_legacy_alternatives_without_changing_chosen(tmp_path):
     assert "alternatives" not in card
     assert card["chosen"] == "one option"
     assert card["cost_to_undo"] == "callers would break."
+
+
+def test_merge_keeps_the_thread_a_decision_is_raised_in_and_counts_them(tmp_path):
+    out = two_batches(tmp_path)
+    raised = block("Behaviour", "cli.py:3") + "Raised in: thread 101\n"
+    answer(out, 1, raised, block("Public surface", "api.py:3"))
+
+    merged = merge(out)
+
+    assert [c.get("raised_in") for c in merged["cards"]] == [None, "thread 101"]
+    assert "raised_in" not in merged["cards"][0]
+    assert merged["raised"] == 1

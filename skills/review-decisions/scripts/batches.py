@@ -12,11 +12,11 @@ usage: batches.py split DIFF --out DIR | batches.py merge DIR
                         its own with "oversize": true.
   merge DIR             Read the classifier's answer per batch from
                         DIR/batch-<k>.answer.md and print one queue as JSON:
-                        {"boundaries", "deviation", "counts", "files", "cards",
-                        "unclassified"}. Cards and "counts" follow the queue order;
-                        deviation counts "unchecked" without an issue.
-                        "unclassified" lists files without readable answers
-                        and why: the line in DIR/batch-<k>.failed, or the size.
+                        {"boundaries", "deviation", "counts", "raised", "files",
+                        "cards", "unclassified"}. Cards and "counts" follow the
+                        queue order; deviation counts "unchecked" without an
+                        issue; "raised": cards naming a PR comment (Raised in);
+                        "unclassified": files without a readable answer, why.
 
 exit codes: 0 ok; 1 usage error; 2 DIFF or DIR/batches.json missing;
 3 DIFF is not a git diff.
@@ -58,6 +58,7 @@ FIELDS = {
     "Cost to undo": "cost_to_undo",
     "Lean": "lean",
     "Depends on": "depends_on",
+    "Raised in": "raised_in",
 }
 FIELD_LINE = re.compile(r"^(" + "|".join(FIELDS) + r"):[ \t]*(.*)$")
 NONE_FOUND = "No review decisions found."
@@ -154,6 +155,7 @@ class Decision:
     cost_to_undo: str = ""
     lean: str = ""
     depends_on: str | None = None
+    raised_in: str | None = None
     batch: int = field(default=0, init=False)
     unchecked_across_batches: bool = field(default=False, init=False)
     location_path: str | None = field(default=None, init=False)
@@ -209,8 +211,9 @@ class Decision:
 
     def as_json(self) -> dict:
         fields = asdict(self)
-        if self.depends_on is None:
-            del fields["depends_on"]
+        for optional in ("depends_on", "raised_in"):
+            if fields[optional] is None:
+                del fields[optional]
         return fields
 
 
@@ -361,6 +364,7 @@ def merge(out: Path) -> dict:
         "boundaries": [f"Batch {b['batch']} of {total}: {', '.join(b['paths'])}" for b in batches],
         "deviation": deviation,
         "counts": counts,
+        "raised": sum(d.raised_in is not None for d in decisions),
         "files": list(batch_of),
         "cards": [decision.as_json() for decision in decisions],
         "unclassified": unclassified,

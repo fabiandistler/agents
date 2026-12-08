@@ -3,14 +3,15 @@
 > Hand-run eval, not a CI gate: it needs a model. Run it before merging a
 > change to `plugins/workflow/agents/review-decisions-classifier.md`.
 
-Seven small cases, each a repository tree, an issue and the review decisions
+Eight small cases, each a repository tree, an issue and the review decisions
 the classifier should return. They cover the prompt's rules that an edit can
 drop without any check noticing (#1037): the precedent search and the rule
 implemented twice (*What counts*), the Deviation category (*Categories*), a
 change with no decision, the answer format (*Answer*), which
 `batches.py merge` parses on every run, and the Tests rule for a change
 without tests that the conventions require, with its negative case and the
-case where the issue asks for the same tests.
+case where the issue asks for the same tests, and a decision already raised
+in a PR thread (`Raised in` under *Answer*).
 
 ## Contents
 
@@ -32,6 +33,8 @@ code out of the repository's ruff, ty and shellcheck hooks, which skip every
 - `pr.md`: the pull request text, only where the case needs one.
 - `conventions.md`: the repository's conventions, only where the case needs
   them.
+- `discussion.md`: the comments and threads already on the PR, in the format
+  `gather_inputs.py` writes, only where the case needs them.
 - `expected.md`: the expected decisions and the forbidden ones. Keep it away
   from the classifier; the run step copies only the other files.
 
@@ -44,6 +47,7 @@ code out of the repository's ruff, ty and shellcheck hooks, which skip every
 | `conventions-tests` | Tests: no tests, required by the conventions | Tests card citing `conventions.md` |
 | `conventions-docs` | Tests: conventions do not cover the file | no card |
 | `conventions-both` | Tests: issue and conventions both ask | Deviation card, no Tests card |
+| `raised-in-thread` | `Raised in`: a comment informs, never settles | Public surface in `cli/fetch.py`, raised in `thread 101` |
 
 ## Run a case
 
@@ -68,6 +72,7 @@ sections in `skills/review-decisions/SKILL.md`, without the forge.
    cp "$fixtures/$case/issue.md" "$scratch/"
    if [ -f "$fixtures/$case/pr.md" ]; then cp "$fixtures/$case/pr.md" "$scratch/"; fi
    if [ -f "$fixtures/$case/conventions.md" ]; then cp "$fixtures/$case/conventions.md" "$scratch/"; fi
+   if [ -f "$fixtures/$case/discussion.md" ]; then cp "$fixtures/$case/discussion.md" "$scratch/"; fi
    python3 "$agents/skills/review-decisions/scripts/batches.py" split "$scratch/diff.patch" --out "$scratch/batches"
    python3 -c 'import secrets; print("ANSWER_" + secrets.token_hex(16))'
    ```
@@ -84,6 +89,7 @@ sections in `skills/review-decisions/SKILL.md`, without the forge.
    Issue: <scratch>/issue.md
    PR text: <scratch>/pr.md   (only when the case has pr.md)
    Conventions: <scratch>/conventions.md   (only when the case has it; else none)
+   Discussion: <scratch>/discussion.md   (only when the case has it)
    Answer file: <scratch>/batches/batch-1.answer.md
    Heredoc delimiter: <delimiter from step 1>
    ```
@@ -98,7 +104,7 @@ sections in `skills/review-decisions/SKILL.md`, without the forge.
    ```bash
    python3 "$agents/skills/review-decisions/scripts/batches.py" merge "$scratch/batches" > "$scratch/cards.json"
    jq -r '"deviation: \(.deviation)", "unclassified: \(.unclassified | length)",
-     (.cards[] | "\(.category | ascii_downcase)\t\(.location_path)")' "$scratch/cards.json"
+     (.cards[] | "\(.category | ascii_downcase)\t\(.location_path)\t\(.raised_in // "")")' "$scratch/cards.json"
    ```
 
    Read the full cards in `cards.json` for the forbidden decisions and the

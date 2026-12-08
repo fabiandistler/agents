@@ -1,23 +1,24 @@
 #!/usr/bin/env python3
-"""Fetch the PR text, the linked issue and the CI status of the current branch.
+"""Read the PR text, linked issue, CI status and comments from the `origin` forge.
 
 usage: gather_inputs.py --out DIR [--repo DIR] [--pr N | --from-json FILE]
 
-Detects the forge from the `origin` remote (GitHub or Azure DevOps) and reads
-the pull request of the current branch, or --pr N, through `gh api` or `az`.
-  --out DIR   writes inputs.json (the manifest, also printed), pr.md, issue.md, ci.json
+Reads the current branch's PR, or --pr N, on GitHub or Azure DevOps (`gh api`, `az`).
+  --out DIR   writes inputs.json (the manifest, also printed), pr.md, issue.md,
+              ci.json, discussion.md (comments and threads: id, author,
+              file:line, state open|resolved|outdated|unknown where known)
   --repo DIR  the repository (default: the current directory)
-  --from-json FILE  import GitHub evidence without a remote or forge CLI: a JSON
-              object with pr (number, title, body, base.ref, head.sha, optional
-              merge_status), issues (number, title, body, comments [{body}] on
-              each issue), check_runs (name, status, conclusion), optional
-              statuses (context, state); [] for a checked, empty list.
+  --from-json FILE  GitHub evidence without a remote or forge CLI: a JSON object
+              with pr (number, title, body, base.ref, head.sha, optional
+              merge_status), issues (number, title, body, comments [{body}]),
+              check_runs (name, status, conclusion), optional statuses (context,
+              state), discussion {review_comments (id, user.login, path, line,
+              in_reply_to_id, body), reviews, issue_comments (id, user.login,
+              body)}, else unchecked; [] for a checked, empty list.
 ci.json: {"state": "green"|"failing"|"pending"|"none", "checks": [{name, state}]}
-inputs.json: pr.merge_status "clean"|"conflicts"|"unknown" (default unknown);
-"unchecked": [{"input": "pr"|"issue"|"ci", "reason": ...}], one per input it
-could not read; the caller falls back to text the reviewer supplies.
+inputs.json: pr.merge_status clean|conflicts|unknown; unchecked [{input, reason}].
 
-exit codes: 0 all three inputs read; 1 usage error; 2 not a git repository;
+exit codes: 0 all four inputs read; 1 usage error; 2 not a git repository;
 3 manifest written, some input unchecked.
 
 examples:
@@ -41,6 +42,13 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import cli
+from discussion import (
+    Entry,
+    azure_discussion,
+    github_discussion,
+    github_json_discussion,
+)
+from forge_input import ForgeError, json_field
 
 EXIT_OK, EXIT_NOT_GIT, EXIT_UNCHECKED = 0, 2, 3
 
@@ -56,9 +64,9 @@ GITHUB_MERGE_STATUS = {True: "clean", False: "conflicts"}
 # say nothing about conflicts, so they map to unknown.
 AZURE_MERGE_STATUS = {"succeeded": "clean", "conflicts": "conflicts"}
 
-
-class ForgeError(Exception):
-    """A forge CLI is missing or a call failed; the message names which."""
+INPUTS = ("pr", "issue", "ci", "discussion")
+# Entries per page of a GitHub list endpoint; a full page means another may follow.
+PAGE = 100
 
 
 def run_cli(repo: Path, argv: list[str]) -> Any:
@@ -143,6 +151,10 @@ class Inputs:
         ci = {"state": overall([check["state"] for check in checks]), "checks": checks}
         self._write("ci", "ci.json", json.dumps(ci, indent=2) + "\n")
 
+    def write_discussion(self, entries: list[Entry]) -> None:
+        sections = [entry.render() for entry in entries] or ["No comments or threads.\n"]
+        self._write("discussion", "discussion.md", "\n".join(sections))
+
     def unchecked(self, key: str, reason: str) -> None:
         self.manifest["unchecked"].append({"input": key, "reason": reason})
 
@@ -212,6 +224,24 @@ class GitHub:
         runs = self.api(f"commits/{sha}/check-runs?per_page=100").get("check_runs", [])
         statuses = self.api(f"commits/{sha}/status").get("statuses", [])
         return github_checks(runs, statuses)
+
+    def discussion(self, pull: dict) -> list[Entry]:
+        number = pull["number"]
+        return github_discussion(
+            self.pages(f"pulls/{number}/comments"),
+            self.pages(f"pulls/{number}/reviews"),
+            self.pages(f"issues/{number}/comments"),
+        )
+
+    def pages(self, endpoint: str) -> list[dict]:
+        found: list[dict] = []
+        page = 1
+        while True:
+            entries = self.api(f"{endpoint}?per_page={PAGE}&page={page}")
+            found += entries
+            if len(entries) < PAGE:
+                return found
+            page += 1
 
 
 # Azure policy types that report CI: build validation and external status checks.
@@ -289,13 +319,33 @@ class Azure:
             checks.append({"name": name, "state": AZURE_STATE.get(record["status"], "failing")})
         return checks
 
+    def discussion(self, pull: dict) -> list[Entry]:
+        repository = pull["repository"]
+        found = self.az(
+            "devops",
+            "invoke",
+            "--area",
+            "git",
+            "--resource",
+            "pullRequestThreads",
+            "--route-parameters",
+            f"project={repository['project']['name']}",
+            f"repositoryId={repository['id']}",
+            f"pullRequestId={pull['pullRequestId']}",
+            "--api-version",
+            "7.1",
+            "--http-method",
+            "GET",
+        )
+        return azure_discussion(found.get("value", []))
+
 
 def gather(forge: GitHub | Azure, branch: str, pr_number: int | None, inputs: Inputs) -> None:
     """Read each input on its own, so one failed call leaves the others intact."""
     try:
         pull = forge.pull(branch, pr_number)
     except ForgeError as err:
-        for key in ("pr", "issue", "ci"):
+        for key in INPUTS:
             inputs.unchecked(key, str(err))
         return
     inputs.write_pr(*forge.summary(pull))
@@ -317,22 +367,17 @@ def gather(forge: GitHub | Azure, branch: str, pr_number: int | None, inputs: In
     else:
         inputs.write_checks(checks)
 
-
-def json_field(record: Any, name: str, expected: type | tuple[type, ...]) -> Any:
-    if not isinstance(record, dict) or name not in record or not isinstance(record[name], expected):
-        raise ForgeError(f"missing or invalid {name} field in --from-json")
-    value = record[name]
-    if isinstance(value, str):
-        try:
-            value.encode("utf-8")
-        except UnicodeEncodeError as err:
-            raise ForgeError(f"invalid Unicode in {name} field in --from-json") from err
-    return value
+    try:
+        discussion = forge.discussion(pull)
+    except ForgeError as err:
+        inputs.unchecked("discussion", str(err))
+    else:
+        inputs.write_discussion(discussion)
 
 
 def json_number(record: dict) -> int:
     number = json_field(record, "number", int)
-    if isinstance(number, bool) or number < 1:
+    if number < 1:
         raise ForgeError("number in --from-json must be a positive integer")
     return number
 
@@ -381,13 +426,19 @@ def json_checks(envelope: dict) -> list[dict]:
     return github_checks(runs, statuses)
 
 
+def json_discussion(envelope: dict) -> list[Entry]:
+    if "discussion" not in envelope:
+        raise ForgeError("--from-json supplies no discussion")
+    return github_json_discussion(json_field(envelope, "discussion", dict))
+
+
 def gather_json(source: Path, inputs: Inputs) -> None:
     try:
         envelope = json.loads(source.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError):
         envelope = None
     if not isinstance(envelope, dict):
-        for key in ("pr", "issue", "ci"):
+        for key in INPUTS:
             inputs.unchecked(key, "cannot read --from-json as a JSON object")
         return
 
@@ -403,6 +454,10 @@ def gather_json(source: Path, inputs: Inputs) -> None:
         inputs.write_checks(json_checks(envelope))
     except ForgeError as err:
         inputs.unchecked("ci", str(err))
+    try:
+        inputs.write_discussion(json_discussion(envelope))
+    except ForgeError as err:
+        inputs.unchecked("discussion", str(err))
 
 
 def gather_remote(repo: Path, out: Path, pr_number: int | None) -> Inputs:
@@ -417,7 +472,7 @@ def gather_remote(repo: Path, out: Path, pr_number: int | None) -> Inputs:
     else:
         reason = "the remote is neither GitHub nor Azure DevOps"
     if forge is None:
-        for key in ("pr", "issue", "ci"):
+        for key in INPUTS:
             inputs.unchecked(key, reason)
     else:
         gather(forge, branch, pr_number, inputs)

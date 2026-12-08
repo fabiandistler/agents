@@ -112,6 +112,86 @@ def assert_fallback(result, out, reason):
     assert result.returncode == 3, result.stderr
     found = manifest(out)
     assert found["files"] == {}
-    assert [u["input"] for u in found["unchecked"]] == ["pr", "issue", "ci"]
+    assert [u["input"] for u in found["unchecked"]] == ["pr", "issue", "ci", "discussion"]
     assert all(reason in u["reason"] for u in found["unchecked"])
     assert not (out / "ci.json").exists()
+
+
+# Full argv, CLI name included: the fake answers only an exact match.
+GH_PULLS_FOR_BRANCH = ["gh", "api", "repos/acme/widget/pulls?head=acme:feature&state=open"]
+GH_PULL_7 = ["gh", "api", "repos/acme/widget/pulls/7"]
+GH_ISSUE_12 = ["gh", "api", "repos/acme/widget/issues/12"]
+AZ_PR_LIST = ["az", "repos", "pr", "list", "--source-branch", "feature", "--status", "active"]
+AZ_PR_SHOW = ["az", "repos", "pr", "show", "--id", "5"]
+GH_DISCUSSION = {
+    "review_comments": ["gh", "api", "repos/acme/widget/pulls/7/comments?per_page=100&page=1"],
+    "reviews": ["gh", "api", "repos/acme/widget/pulls/7/reviews?per_page=100&page=1"],
+    "issue_comments": ["gh", "api", "repos/acme/widget/issues/7/comments?per_page=100&page=1"],
+}
+AZ_THREADS = [
+    "az", "devops", "invoke", "--area", "git", "--resource", "pullRequestThreads",
+    "--route-parameters", "project=widget", "repositoryId=r-1", "pullRequestId=5",
+    "--api-version", "7.1", "--http-method", "GET",
+]  # fmt: skip
+
+
+def github_routes(
+    forge, check_runs, body="Adds the widget.\n\nCloses #12", mergeable=True, discussion=None
+):
+    pull = {
+        "number": 7,
+        "title": "Add widget",
+        "body": body,
+        "base": {"ref": "main"},
+        "head": {"sha": "abc123"},
+    }
+    # The list endpoint returns no mergeability; only the single-PR endpoint does.
+    forge.route(GH_PULLS_FOR_BRANCH, [pull])
+    forge.route(GH_PULL_7, {**pull, "mergeable": mergeable})
+    forge.route(GH_ISSUE_12, {"number": 12, "title": "Widget", "body": "Build the widget."})
+    forge.route(
+        ["gh", "api", "repos/acme/widget/commits/abc123/check-runs?per_page=100"],
+        {"total_count": len(check_runs), "check_runs": check_runs},
+    )
+    forge.route(
+        ["gh", "api", "repos/acme/widget/commits/abc123/status"],
+        {"state": "pending", "statuses": []},
+    )
+    for kind, argv in GH_DISCUSSION.items():
+        forge.route(argv, (discussion or {}).get(kind, []))
+
+
+def azure_routes(forge, policies, work_items=({"id": 31},), merge_status="succeeded", threads=()):
+    pull = {
+        "pullRequestId": 5,
+        "title": "Add widget",
+        "description": "Adds the widget.",
+        "targetRefName": "refs/heads/main",
+        "lastMergeSourceCommit": {"commitId": "def456"},
+        "mergeStatus": merge_status,
+        "repository": {"id": "r-1", "project": {"name": "widget"}},
+    }
+    forge.route(az_argv(AZ_PR_LIST), [pull])
+    forge.route(az_argv(AZ_PR_SHOW), pull)
+    forge.route(az_argv(["az", "repos", "pr", "work-item", "list", "--id", "5"]), list(work_items))
+    show = ["az", "boards", "work-item", "show", "--id", "31"]
+    fields = ["--fields", "System.Title,System.Description", "--expand", "none"]
+    forge.route(
+        az_argv(show + fields),
+        {"id": 31, "fields": {"System.Title": "Widget", "System.Description": "Build it."}},
+    )
+    forge.route(az_argv(["az", "repos", "pr", "policy", "list", "--id", "5"]), policies)
+    forge.route(az_argv(AZ_THREADS), {"count": len(threads), "value": list(threads)})
+
+
+def az_argv(command):
+    """`command` with the flags gather_inputs.py appends to every az call."""
+    return [*command, "--detect", "true", "--output", "json"]
+
+
+def policy(type_name, status, display=None):
+    settings = {"displayName": display} if display else {}
+    return {
+        "status": status,
+        "configuration": {"type": {"displayName": type_name}, "settings": settings},
+    }
