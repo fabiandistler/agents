@@ -250,6 +250,8 @@ No issue: a Consolidation proposal from the weekly run. Consolidation of `<file>
   schedule: uncomment the `schedule:` lines in `consolidation.yml`
   (`cron: "41 5 * * 1"`, `timezone: Europe/Berlin`), and add `schedule` to
   the triggers `scripts/test_consolidation_workflow.py` expects.
+  On 2026-12-07 agents did this after manual run 47864774534, which ended
+  without a pull request.
 - The allowlist check (`task-allowlist.yml`) reads its own copy of the
   editable paths; keep it in step with `consolidation.yml`'s
   `editable_paths`. Each `dir/` there is `dir/*.md` in the check, whose
