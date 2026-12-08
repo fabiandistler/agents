@@ -106,6 +106,15 @@ def test_a_failed_retry_is_spent_across_a_skipped_or_successful_run(between):
     assert outcome.skipped == [implementer_queue.Skip(12, "run-failed")]
 
 
+@pytest.mark.parametrize("earlier", ["cancelled", "timed_out"])
+def test_an_earlier_cancelled_or_timed_out_run_does_not_spend_the_retry(earlier):
+    """A run the concurrency group replaced or a person cancelled is no failed retry."""
+    fake = retry_fake(failed_run(12, 901), run(12, conclusion=earlier))
+    outcome = start(fake, AFTER_WINDOW)
+    assert dispatched_issue(fake) == 12
+    assert outcome.skipped == []
+
+
 @pytest.mark.parametrize("status", [403, 404])
 def test_an_unreadable_jobs_list_counts_as_run_failed_and_the_queue_goes_on(status):
     fake = retry_fake(failed_run(12, 900))

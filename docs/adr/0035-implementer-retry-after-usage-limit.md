@@ -32,8 +32,9 @@ waited for a person. #1232 waited a day, and dotfiles #152 did the same. The run
   dispatches it. No waiter job is needed, because the queue already runs hourly.
 - **One retry per failed run.** ADR-0029 records its retry with a marker per
   head. Here the record is the retry itself, which becomes the issue's newest
-  run. If the run before the latest one also failed, the latest one was the
-  retry, and the issue waits for a person as `run-failed`. A second 429 in a
+  run. If an earlier run of the issue on the page failed too (successful,
+  skipped, cancelled and timed-out runs in between do not count), the latest
+  one was the retry, and the issue waits for a person as `run-failed`. A second 429 in a
   row, such as a weekly limit, costs one more short run, not a loop.
 
 ## Considered options

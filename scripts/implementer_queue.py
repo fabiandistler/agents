@@ -24,8 +24,9 @@ it is skipped when:
   (ADR-0035): a run that failed on the usage limit, as its `RUN FAILED`
   check annotation says, is dispatched again once USAGE_LIMIT_WINDOW has passed
   since it ended (`usage-limit` until then), unless an earlier run of the
-  issue on the page failed too (skipped and successful runs in between do not
-  count): this run was the retry, and the issue waits for a person;
+  issue on the page failed too (skipped, successful, cancelled and timed-out
+  runs in between do not count): this run was the retry, and the issue waits
+  for a person;
 - its branch exists with commits of its own (ahead of the default branch): a
   run worked on it and ended without a pull request. A branch with none counts
   as absent, as implementer_claim.py reclaims it (`reclaimed`);
@@ -246,11 +247,9 @@ def _run_skip_reason(
     if conclusion in DISPATCHABLE_CONCLUSIONS:
         return None
     # A failed run before this one means this one was the retry: it is spent.
-    # Skipped runs (another label's event) and successes (a stop at capacity)
-    # may sit between the two, so any earlier failure on the page counts.
-    retry_spent = any(
-        earlier.get("conclusion") not in DISPATCHABLE_CONCLUSIONS for earlier in runs[1:]
-    )
+    # Skipped runs (another label's event), successes (a stop at capacity) and
+    # cancelled or timed-out runs may sit between the two; only a failure counts.
+    retry_spent = any(earlier.get("conclusion") == "failure" for earlier in runs[1:])
     ended = _ended_at(run)
     if conclusion != "failure" or retry_spent or ended is None:
         return RUN_FAILED
