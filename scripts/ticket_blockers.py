@@ -5,6 +5,11 @@ This module knows the formats the ticket skills write
 ``## Blocked by`` section with one entry per line, a ``Blocked by: #3, #4`` or
 ``**Blocked by:** #3`` line, and "None (can start immediately)".
 
+A ``## Blocked by`` section ends at the next heading or thematic break
+(``---``, ``***``, ``___`` as CommonMark defines it), so the ``---`` and the
+footer that agent-written tickets end with are no entries. A ``Blocked by:``
+label without a value reads the block after it, up to a blank line or heading.
+
 A reference is ``#3``, ``owner/repo#3`` or a GitHub URL. A bare URL after
 ``Blocked by`` (``Blocked by https://github.com/owner/repo/issues/3``, also in
 ``<...>``) is a declaration like ``Blocked by #3``; an issue URL of this
@@ -26,6 +31,7 @@ from dataclasses import dataclass
 from check_pr_issue_links import REFERENCE, markdown_prose, normalized_reference
 
 _ANY_HEADING = re.compile(r"^ {0,3}#{1,6}\s")
+_THEMATIC_BREAK = re.compile(r"^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
 _BLOCKED_BY_HEADING = re.compile(r"^ {0,3}#{1,6}\s*blocked[ -]by\s*:?\s*#*\s*$", re.IGNORECASE)
 _BLOCKED_BY_LINE = re.compile(
     r"^\s*(?:[-*+]\s+)?(?:\*\*|__)?blocked[ -]by"
@@ -95,6 +101,8 @@ def _block_entries(following: list[str], ends_at_blank_line: bool) -> list[str]:
     block: list[str] = []
     for line in following:
         if _ANY_HEADING.match(line):
+            break
+        if not ends_at_blank_line and _THEMATIC_BREAK.match(line):
             break
         if line.strip():
             block.append(line)
