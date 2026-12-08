@@ -169,6 +169,21 @@ class TestShallowWorktree(unittest.TestCase):
             self.assertIn("shallow", proc.stderr)
 
 
+class TestShallowCheckFailure(unittest.TestCase):
+    def test_git_error_is_reported_on_stderr_and_counts_as_not_shallow(self):
+        load_churn()
+        git_history = sys.modules["git_history"]
+        failure = git_history.GitError("unknown option: --is-shallow-repository")
+        stderr = io.StringIO()
+        with (
+            mock.patch.object(git_history, "run_git", side_effect=failure),
+            contextlib.redirect_stderr(stderr),
+        ):
+            shallow = git_history.is_shallow(Path("."))
+        self.assertFalse(shallow)
+        self.assertIn("unknown option: --is-shallow-repository", stderr.getvalue())
+
+
 class TestDroppedFiles(unittest.TestCase):
     """Unreadable and deleted files are dropped, each under its own count."""
 
