@@ -43,6 +43,7 @@ REPORT_FAILURE = "report-failure"
 
 STARTER_SCOPES = {
     "actions": "write",
+    "checks": "read",
     "contents": "read",
     "issues": "read",
     "pull-requests": "read",

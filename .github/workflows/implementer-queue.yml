@@ -47,6 +47,7 @@ jobs:
     # These cap the called job's permissions, which asks for exactly these.
     permissions:
       actions: write
+      checks: read
       contents: read
       issues: read
       pull-requests: read

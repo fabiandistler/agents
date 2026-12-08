@@ -151,7 +151,13 @@ its run id, `dry_run` false).
 latest implementer run (by the run name `implementer: issue #<n>`) has not
 completed or ended other than success or skipped (`run-active`, `run-failed`:
 a failed run waits for a person, so a failing issue is not dispatched again
-and again; the Fix task files it), when
+and again; the Fix task files it). The exception is a run that failed on the
+usage limit, whose `RUN FAILED` annotation reads `Claude API rate limit (HTTP
+429)`: it waits as `usage-limit` for 5 hours after it ended, then is
+dispatched again once; if that retry fails too, the issue is `run-failed`
+([ADR-0035](../adr/0035-implementer-retry-after-usage-limit.md)). Reading the
+annotation needs `checks: read`; a 403 reads as `run-failed`. The issue is
+also skipped when
 its branch has commits ahead of the default branch (`branch`: a run worked on
 it and ended without a pull request; a branch with none counts as absent, since
 the claim reclaims it as `reclaimed`), and by the claim's own checks when a pull
