@@ -44,6 +44,7 @@ def forge_json(repo):
             }
         ],
         "check_runs": [],
+        "discussion": {"review_comments": [], "reviews": [], "issue_comments": []},
     }
 
 
@@ -93,7 +94,12 @@ def test_json_import_preserves_evidence_and_supplies_skim_proof(
             "merge_status": "unknown",
         },
         "issues": ["12"],
-        "files": {"pr": "pr.md", "issue": "issue.md", "ci": "ci.json"},
+        "files": {
+            "pr": "pr.md",
+            "issue": "issue.md",
+            "ci": "ci.json",
+            "discussion": "discussion.md",
+        },
         "unchecked": [],
     }
     assert (out / "pr.md").read_bytes() == f"# Add widget\n\n{PR_BODY}\n".encode()
@@ -160,7 +166,7 @@ def test_json_import_marks_only_malformed_or_missing_evidence_unchecked(
     assert completed.returncode == 3, completed.stderr
     found = manifest(out)
     assert [item["input"] for item in found["unchecked"]] == [unchecked]
-    assert set(found["files"]) == {"pr", "issue", "ci"} - {unchecked}
+    assert set(found["files"]) == {"pr", "issue", "ci", "discussion"} - {unchecked}
     assert "private" not in completed.stdout + completed.stderr
 
 
@@ -182,3 +188,51 @@ def test_json_import_records_a_supplied_merge_status(tmp_path, repo, forge_json,
 
     assert completed.returncode == 0, completed.stderr
     assert manifest(out)["pr"]["merge_status"] == status
+
+
+def test_json_import_writes_the_discussion(tmp_path, repo, forge_json):
+    forge_json["discussion"] = {
+        "review_comments": [
+            {"id": 101, "user": {"login": "rita"}, "path": "a.py", "line": 4, "body": "Why 0?"},
+            {"id": 103, "user": {"login": "rita"}, "path": "b.py", "line": None, "body": "Old."},
+        ],
+        "reviews": [{"id": 201, "user": {"login": "rita"}, "body": None}],
+        "issue_comments": [{"id": 301, "user": {"login": "ana"}, "body": "Ship it?"}],
+    }
+    completed, out = import_forge(tmp_path, repo, forge_json)
+
+    assert completed.returncode == 0, completed.stderr
+    assert (out / "discussion.md").read_text() == (
+        "## thread 101 · rita · a.py:4 · unknown\n\nWhy 0?\n\n"
+        "## thread 103 · rita · b.py · outdated\n\nOld.\n\n"
+        "## comment 301 · ana · PR level\n\nShip it?\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "discussion",
+    [
+        None,
+        {"review_comments": [], "reviews": []},
+        {
+            "review_comments": [
+                {"id": 1, "user": {"login": "r"}, "path": "a.py", "line": "4", "body": "x"}
+            ],
+            "reviews": [],
+            "issue_comments": [],
+        },
+    ],
+)
+def test_json_import_marks_a_missing_or_malformed_discussion_unchecked(
+    tmp_path, repo, forge_json, discussion
+):
+    if discussion is None:
+        del forge_json["discussion"]
+    else:
+        forge_json["discussion"] = discussion
+    completed, out = import_forge(tmp_path, repo, forge_json)
+
+    assert completed.returncode == 3, completed.stderr
+    found = manifest(out)
+    assert [item["input"] for item in found["unchecked"]] == ["discussion"]
+    assert set(found["files"]) == {"pr", "issue", "ci"}

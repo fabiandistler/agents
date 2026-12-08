@@ -112,7 +112,7 @@ def assert_fallback(result, out, reason):
     assert result.returncode == 3, result.stderr
     found = manifest(out)
     assert found["files"] == {}
-    assert [u["input"] for u in found["unchecked"]] == ["pr", "issue", "ci"]
+    assert [u["input"] for u in found["unchecked"]] == ["pr", "issue", "ci", "discussion"]
     assert all(reason in u["reason"] for u in found["unchecked"])
     assert not (out / "ci.json").exists()
 
@@ -123,9 +123,21 @@ GH_PULL_7 = ["gh", "api", "repos/acme/widget/pulls/7"]
 GH_ISSUE_12 = ["gh", "api", "repos/acme/widget/issues/12"]
 AZ_PR_LIST = ["az", "repos", "pr", "list", "--source-branch", "feature", "--status", "active"]
 AZ_PR_SHOW = ["az", "repos", "pr", "show", "--id", "5"]
+GH_DISCUSSION = {
+    "review_comments": ["gh", "api", "repos/acme/widget/pulls/7/comments?per_page=100"],
+    "reviews": ["gh", "api", "repos/acme/widget/pulls/7/reviews?per_page=100"],
+    "issue_comments": ["gh", "api", "repos/acme/widget/issues/7/comments?per_page=100"],
+}
+AZ_THREADS = [
+    "az", "devops", "invoke", "--area", "git", "--resource", "pullRequestThreads",
+    "--route-parameters", "project=widget", "repositoryId=r-1", "pullRequestId=5",
+    "--api-version", "7.1", "--http-method", "GET",
+]  # fmt: skip
 
 
-def github_routes(forge, check_runs, body="Adds the widget.\n\nCloses #12", mergeable=True):
+def github_routes(
+    forge, check_runs, body="Adds the widget.\n\nCloses #12", mergeable=True, discussion=None
+):
     pull = {
         "number": 7,
         "title": "Add widget",
@@ -145,9 +157,11 @@ def github_routes(forge, check_runs, body="Adds the widget.\n\nCloses #12", merg
         ["gh", "api", "repos/acme/widget/commits/abc123/status"],
         {"state": "pending", "statuses": []},
     )
+    for kind, argv in GH_DISCUSSION.items():
+        forge.route(argv, (discussion or {}).get(kind, []))
 
 
-def azure_routes(forge, policies, work_items=({"id": 31},), merge_status="succeeded"):
+def azure_routes(forge, policies, work_items=({"id": 31},), merge_status="succeeded", threads=()):
     pull = {
         "pullRequestId": 5,
         "title": "Add widget",
@@ -155,6 +169,7 @@ def azure_routes(forge, policies, work_items=({"id": 31},), merge_status="succee
         "targetRefName": "refs/heads/main",
         "lastMergeSourceCommit": {"commitId": "def456"},
         "mergeStatus": merge_status,
+        "repository": {"id": "r-1", "project": {"name": "widget"}},
     }
     forge.route(az_argv(AZ_PR_LIST), [pull])
     forge.route(az_argv(AZ_PR_SHOW), pull)
@@ -166,6 +181,7 @@ def azure_routes(forge, policies, work_items=({"id": 31},), merge_status="succee
         {"id": 31, "fields": {"System.Title": "Widget", "System.Description": "Build it."}},
     )
     forge.route(az_argv(["az", "repos", "pr", "policy", "list", "--id", "5"]), policies)
+    forge.route(az_argv(AZ_THREADS), {"count": len(threads), "value": list(threads)})
 
 
 def az_argv(command):

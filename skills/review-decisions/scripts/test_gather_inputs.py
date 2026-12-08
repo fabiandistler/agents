@@ -10,6 +10,7 @@ from gather_inputs_testkit import (
     AZ_PR_LIST,
     AZ_PR_SHOW,
     AZ_REMOTE,
+    GH_DISCUSSION,
     GH_ISSUE_12,
     GH_PULL_7,
     GH_PULLS_FOR_BRANCH,
@@ -142,7 +143,7 @@ def test_failed_issue_read_keeps_pr_and_ci(tmp_path, repo):
 
     assert result.returncode == 3, result.stderr
     found = manifest(out)
-    assert sorted(found["files"]) == ["ci", "pr"]
+    assert sorted(found["files"]) == ["ci", "discussion", "pr"]
     assert [u["input"] for u in found["unchecked"]] == ["issue"]
     assert "failed (exit 1)" in found["unchecked"][0]["reason"]
 
@@ -241,6 +242,8 @@ def is_forge_read(call):
     cli, *args = call
     if cli == "gh":
         return args[:1] == ["api"] and not GH_WRITE_FLAGS.intersection(args)
+    if args[:2] == ["devops", "invoke"]:
+        return args[args.index("--http-method") + 1] == "GET"
     words = [arg for arg in args if not arg.startswith("-")]
     return cli == "az" and bool(AZ_READ_VERBS.intersection(words[2:4]))
 
@@ -359,7 +362,8 @@ def test_github_pr_number_reads_the_single_pr_endpoint_once(tmp_path, repo):
 
     assert result.returncode == 0, result.stderr
     assert manifest(out)["pr"]["merge_status"] == "conflicts"
-    pulls = [call for call in forge.calls() if "pulls" in call[-1]]
+    discussion = list(GH_DISCUSSION.values())
+    pulls = [call for call in forge.calls() if "pulls" in call[-1] and call not in discussion]
     assert pulls == [GH_PULL_7]
 
 
