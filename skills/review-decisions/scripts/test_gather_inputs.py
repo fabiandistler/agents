@@ -7,49 +7,28 @@ import json
 
 import pytest
 from gather_inputs_testkit import (
+    AZ_PR_LIST,
+    AZ_PR_SHOW,
     AZ_REMOTE,
+    GH_ISSUE_12,
+    GH_PULL_7,
+    GH_PULLS_FOR_BRANCH,
     GH_REMOTE,
     Forge,
     assert_fallback,
+    az_argv,
+    azure_routes,
     git,
+    github_routes,
     make_repo,
     manifest,
+    policy,
 )
 
 
 @pytest.fixture
 def repo(tmp_path):
     return make_repo(tmp_path)
-
-
-# Full argv, CLI name included: the fake answers only an exact match.
-GH_PULLS_FOR_BRANCH = ["gh", "api", "repos/acme/widget/pulls?head=acme:feature&state=open"]
-GH_PULL_7 = ["gh", "api", "repos/acme/widget/pulls/7"]
-GH_ISSUE_12 = ["gh", "api", "repos/acme/widget/issues/12"]
-AZ_PR_LIST = ["az", "repos", "pr", "list", "--source-branch", "feature", "--status", "active"]
-AZ_PR_SHOW = ["az", "repos", "pr", "show", "--id", "5"]
-
-
-def github_routes(forge, check_runs, body="Adds the widget.\n\nCloses #12", mergeable=True):
-    pull = {
-        "number": 7,
-        "title": "Add widget",
-        "body": body,
-        "base": {"ref": "main"},
-        "head": {"sha": "abc123"},
-    }
-    # The list endpoint returns no mergeability; only the single-PR endpoint does.
-    forge.route(GH_PULLS_FOR_BRANCH, [pull])
-    forge.route(GH_PULL_7, {**pull, "mergeable": mergeable})
-    forge.route(GH_ISSUE_12, {"number": 12, "title": "Widget", "body": "Build the widget."})
-    forge.route(
-        ["gh", "api", "repos/acme/widget/commits/abc123/check-runs?per_page=100"],
-        {"total_count": len(check_runs), "check_runs": check_runs},
-    )
-    forge.route(
-        ["gh", "api", "repos/acme/widget/commits/abc123/status"],
-        {"state": "pending", "statuses": []},
-    )
 
 
 def test_github_reads_pr_issue_and_ci(tmp_path, repo):
@@ -75,40 +54,6 @@ def test_github_reads_pr_issue_and_ci(tmp_path, repo):
     assert "Build the widget." in (out / "issue.md").read_text()
     ci = json.loads((out / "ci.json").read_text())
     assert ci == {"state": "green", "checks": [{"name": "ci", "state": "green"}]}
-
-
-def azure_routes(forge, policies, work_items=({"id": 31},), merge_status="succeeded"):
-    pull = {
-        "pullRequestId": 5,
-        "title": "Add widget",
-        "description": "Adds the widget.",
-        "targetRefName": "refs/heads/main",
-        "lastMergeSourceCommit": {"commitId": "def456"},
-        "mergeStatus": merge_status,
-    }
-    forge.route(az_argv(AZ_PR_LIST), [pull])
-    forge.route(az_argv(AZ_PR_SHOW), pull)
-    forge.route(az_argv(["az", "repos", "pr", "work-item", "list", "--id", "5"]), list(work_items))
-    show = ["az", "boards", "work-item", "show", "--id", "31"]
-    fields = ["--fields", "System.Title,System.Description", "--expand", "none"]
-    forge.route(
-        az_argv(show + fields),
-        {"id": 31, "fields": {"System.Title": "Widget", "System.Description": "Build it."}},
-    )
-    forge.route(az_argv(["az", "repos", "pr", "policy", "list", "--id", "5"]), policies)
-
-
-def az_argv(command):
-    """`command` with the flags gather_inputs.py appends to every az call."""
-    return [*command, "--detect", "true", "--output", "json"]
-
-
-def policy(type_name, status, display=None):
-    settings = {"displayName": display} if display else {}
-    return {
-        "status": status,
-        "configuration": {"type": {"displayName": type_name}, "settings": settings},
-    }
 
 
 def test_azure_reads_pr_work_item_and_ci(tmp_path, repo):
