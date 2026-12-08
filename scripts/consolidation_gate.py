@@ -82,7 +82,7 @@ from pr_github_client import (
     paginate,
 )
 from retro_counter import FloorError, json_object, read_floor
-from retro_gate import GateClient, open_pull_with_prefix
+from retro_gate import GateClient, open_pull_with_prefix, section
 from task_paths import TaskPathsError
 
 CONSOLIDATION_DONE = "consolidation:done"
@@ -378,11 +378,6 @@ def run_gate(
 # --- Context -----------------------------------------------------------------
 
 
-def _section(title: str, parts: list[str]) -> str:
-    text = "\n\n---\n\n".join(part.strip() for part in parts if part.strip())
-    return f"## {title}\n\n{text or '(none)'}\n"
-
-
 def _render(signal: Signal) -> str:
     return f"{signal.kind}, by @{signal.author}, {signal.url}:\n\n{signal.text}"
 
@@ -409,11 +404,11 @@ def build_context(
     return "\n".join(
         [
             header,
-            _section("Dead references (found by the gate)", ["\n".join(dead_lines)]),
-            _section(
+            section("Dead references (found by the gate)", ["\n".join(dead_lines)]),
+            section(
                 "Signals attributed to this file", [_render(s) for s in signals if s.file == file]
             ),
-            _section(
+            section(
                 "Other signals (context only)", [_render(s) for s in signals if s.file != file]
             ),
         ]
