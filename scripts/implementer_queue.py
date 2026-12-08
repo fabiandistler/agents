@@ -23,8 +23,9 @@ it is skipped when:
   so a failing issue is not dispatched again and again. One exception
   (ADR-0035): a run that failed on the usage limit, as its `RUN FAILED`
   check annotation says, is dispatched again once USAGE_LIMIT_WINDOW has passed
-  since it ended (`usage-limit` until then), unless the run before it failed
-  too: that run was the retry, and the issue waits for a person;
+  since it ended (`usage-limit` until then), unless an earlier run of the
+  issue on the page failed too (skipped and successful runs in between do not
+  count): this run was the retry, and the issue waits for a person;
 - its branch exists with commits of its own (ahead of the default branch): a
   run worked on it and ended without a pull request. A branch with none counts
   as absent, as implementer_claim.py reclaims it (`reclaimed`);
@@ -100,6 +101,8 @@ EXIT_USAGE = 2  # argparse's own exit code
 DISPATCHABLE_CONCLUSIONS = frozenset({"success", "skipped"})
 
 HTTP_FORBIDDEN = 403
+# A failed run whose reason reads back with these statuses stays `run-failed`.
+UNREADABLE_REASON_STATUSES = frozenset({HTTP_FORBIDDEN, HTTP_NOT_FOUND})
 # The implementer's annotation for HTTP 429 names no reset, so the queue waits
 # the 5-hour window from the run's end, as ADR-0029 does for an unread reset.
 USAGE_LIMIT_WINDOW = datetime.timedelta(hours=5)
@@ -189,24 +192,32 @@ def latest_runs(client: GitHubClient, repo: str, workflow: str) -> dict[int, lis
 def _usage_limited(client: GitHubClient, repo: str, run: dict) -> bool:
     """True when the failed run's first failed job reports the usage limit.
 
-    Read as the Fix task reads it (factory_failure.py). A token without
-    `checks: read` gets 403 on the annotations: the reason is unread, so False.
+    Read as the Fix task reads it (factory_failure.py). A reason that cannot be
+    read reads as False, so the issue waits for a person as before ADR-0035 and
+    one odd run does not stop the queue for the others: a 403 (a token without
+    `checks: read`), a 404 (a missing attempt or check run) or a payload
+    without a job list.
     """
     run_id, attempt = run.get("id"), run.get("run_attempt") or 1
     if not isinstance(run_id, int) or isinstance(run_id, bool):
         return False
     path = f"/repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs"
-    listing = get_json(client, path, params={"per_page": PER_PAGE})
+    try:
+        listing = get_json(client, path, params={"per_page": PER_PAGE})
+    except FetchError as error:
+        if error.status in UNREADABLE_REASON_STATUSES:
+            return False
+        raise
     jobs = listing.get("jobs") if isinstance(listing, dict) else None
     if not isinstance(jobs, list):
-        raise FetchError(f"GitHub API returned no job list for {path}")
+        return False
     job_id = first_failure([job for job in jobs if isinstance(job, dict)])["job_id"]
     if job_id is None:
         return False
     try:
         annotations = paginate(client, f"/repos/{repo}/check-runs/{job_id}/annotations")
     except FetchError as error:
-        if error.status == HTTP_FORBIDDEN:
+        if error.status in UNREADABLE_REASON_STATUSES:
             return False
         raise
     return normalize_reason(failure_reason(annotations)) == USAGE_LIMIT_REASON
@@ -235,7 +246,11 @@ def _run_skip_reason(
     if conclusion in DISPATCHABLE_CONCLUSIONS:
         return None
     # A failed run before this one means this one was the retry: it is spent.
-    retry_spent = len(runs) > 1 and runs[1].get("conclusion") not in DISPATCHABLE_CONCLUSIONS
+    # Skipped runs (another label's event) and successes (a stop at capacity)
+    # may sit between the two, so any earlier failure on the page counts.
+    retry_spent = any(
+        earlier.get("conclusion") not in DISPATCHABLE_CONCLUSIONS for earlier in runs[1:]
+    )
     ended = _ended_at(run)
     if conclusion != "failure" or retry_spent or ended is None:
         return RUN_FAILED

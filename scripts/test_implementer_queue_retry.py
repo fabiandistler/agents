@@ -97,6 +97,36 @@ def test_a_second_failure_after_the_retry_waits_for_a_person():
     assert not [path for path in fake.reads if "/check-runs/" in path], "no read for a spent retry"
 
 
+@pytest.mark.parametrize("between", ["skipped", "success"], ids=["skipped", "at-capacity"])
+def test_a_failed_retry_is_spent_across_a_skipped_or_successful_run(between):
+    """Another label's skipped run or an at-capacity stop between the two failures."""
+    fake = retry_fake(failed_run(12, 901), run(12, conclusion=between), failed_run(12, 900))
+    outcome = start(fake, AFTER_WINDOW)
+    assert dispatched_issue(fake) == 13
+    assert outcome.skipped == [implementer_queue.Skip(12, "run-failed")]
+
+
+@pytest.mark.parametrize("status", [403, 404])
+def test_an_unreadable_jobs_list_counts_as_run_failed_and_the_queue_goes_on(status):
+    fake = retry_fake(failed_run(12, 900))
+    fake.errors[("GET", f"/repos/{REPO}/actions/runs/900/attempts/1/jobs")] = http_error(
+        status, "jobs"
+    )
+    outcome = start(fake, AFTER_WINDOW)
+    assert dispatched_issue(fake) == 13
+    assert outcome.skipped == [implementer_queue.Skip(12, "run-failed")]
+
+
+def test_missing_annotations_count_as_run_failed():
+    fake = retry_fake(failed_run(12, 900))
+    fake.errors[("GET", f"/repos/{REPO}/check-runs/{900 + JOB_ID}/annotations")] = http_error(
+        404, "annotations"
+    )
+    outcome = start(fake, AFTER_WINDOW)
+    assert dispatched_issue(fake) == 13
+    assert outcome.skipped == [implementer_queue.Skip(12, "run-failed")]
+
+
 @pytest.mark.parametrize(
     "message",
     [
