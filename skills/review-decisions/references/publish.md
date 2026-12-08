@@ -17,12 +17,17 @@ Before the preview, read the `Raised in` note of each `change` card in the
 protocol. When it names a thread that `discussion.md` lists as `open` or
 `unknown`, or `discussion.md` is gone, say so next to that draft: the reviewer
 can drop the draft, or post it as a reply to that thread instead of a second
-thread on the same point. Post a reply only when the reviewer asks for one:
-on GitHub `gh api --method POST
-repos/{owner}/{repo}/pulls/{number}/comments/<id>/replies -F body=@<file>`;
-on Azure DevOps the `az devops invoke` call below with `--resource
-pullRequestThreadComments`, `threadId=<id>` added to the route parameters and
-`{"parentCommentId": 1, "content": <text>, "commentType": 1}` as the file.
+thread on the same point. Only a `thread <id>` takes a reply; a `review` or
+`comment` on the PR level does not. Post a reply only when the reviewer asks
+for one:
+
+- GitHub: use the GitHub MCP tools if the session has them; otherwise `gh api
+  --method POST repos/{owner}/{repo}/pulls/{number}/comments/<id>/replies -F
+  body=@<file>`.
+- Azure DevOps: the `az devops invoke` call below with `--resource
+  pullRequestThreadComments`, `threadId=<id>` added to the route parameters
+  and `{"parentCommentId": 1, "content": <text>, "commentType": 1}` as the
+  file.
 
 Show the reviewer the PR target and exact text in its intended placement
 before posting; for line comments, show each comment or thread with its file,

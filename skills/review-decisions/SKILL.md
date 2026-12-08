@@ -95,8 +95,7 @@ Cards).
 Start the `review-decisions-classifier` subagent in a fresh context. Pass it
 only the repository root and the absolute paths of the input files: the
 diff, `pr.md`, `issue.md` and `discussion.md` when they exist, and the
-copied conventions; for
-a split diff also `batches.json` and the batch number.
+copied conventions; for a split diff also `batches.json` and the batch number.
 `ci.json` and `inputs.json` stay with you; never
 paste the session history, your own reading of the diff, or a summary of the
 issue. The classifier has no Write tool and no forge tool, but its shell can

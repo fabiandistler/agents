@@ -242,7 +242,7 @@ def is_forge_read(call):
     cli, *args = call
     if cli == "gh":
         return args[:1] == ["api"] and not GH_WRITE_FLAGS.intersection(args)
-    if args[:2] == ["devops", "invoke"]:
+    if cli == "az" and args[:2] == ["devops", "invoke"]:
         return args[args.index("--http-method") + 1] == "GET"
     words = [arg for arg in args if not arg.startswith("-")]
     return cli == "az" and bool(AZ_READ_VERBS.intersection(words[2:4]))

@@ -124,9 +124,9 @@ GH_ISSUE_12 = ["gh", "api", "repos/acme/widget/issues/12"]
 AZ_PR_LIST = ["az", "repos", "pr", "list", "--source-branch", "feature", "--status", "active"]
 AZ_PR_SHOW = ["az", "repos", "pr", "show", "--id", "5"]
 GH_DISCUSSION = {
-    "review_comments": ["gh", "api", "repos/acme/widget/pulls/7/comments?per_page=100"],
-    "reviews": ["gh", "api", "repos/acme/widget/pulls/7/reviews?per_page=100"],
-    "issue_comments": ["gh", "api", "repos/acme/widget/issues/7/comments?per_page=100"],
+    "review_comments": ["gh", "api", "repos/acme/widget/pulls/7/comments?per_page=100&page=1"],
+    "reviews": ["gh", "api", "repos/acme/widget/pulls/7/reviews?per_page=100&page=1"],
+    "issue_comments": ["gh", "api", "repos/acme/widget/issues/7/comments?per_page=100&page=1"],
 }
 AZ_THREADS = [
     "az", "devops", "invoke", "--area", "git", "--resource", "pullRequestThreads",

@@ -12,9 +12,9 @@ Reads the current branch's PR, or --pr N, on GitHub or Azure DevOps (`gh api`, `
               with pr (number, title, body, base.ref, head.sha, optional
               merge_status), issues (number, title, body, comments [{body}]),
               check_runs (name, status, conclusion), optional statuses (context,
-              state), optional discussion {review_comments (id, user.login, path,
-              line, in_reply_to_id, body), reviews, issue_comments (id,
-              user.login, body)}; [] for a checked, empty list.
+              state), discussion {review_comments (id, user.login, path, line,
+              in_reply_to_id, body), reviews, issue_comments (id, user.login,
+              body)}, else unchecked; [] for a checked, empty list.
 ci.json: {"state": "green"|"failing"|"pending"|"none", "checks": [{name, state}]}
 inputs.json: pr.merge_status clean|conflicts|unknown; unchecked [{input, reason}].
 
@@ -65,7 +65,7 @@ GITHUB_MERGE_STATUS = {True: "clean", False: "conflicts"}
 AZURE_MERGE_STATUS = {"succeeded": "clean", "conflicts": "conflicts"}
 
 INPUTS = ("pr", "issue", "ci", "discussion")
-# A list endpoint returns at most this many entries per call; more are not read.
+# Entries per page of a GitHub list endpoint; a full page means another may follow.
 PAGE = 100
 
 
@@ -227,17 +227,21 @@ class GitHub:
 
     def discussion(self, pull: dict) -> list[Entry]:
         number = pull["number"]
-        lists = [
-            self.api(f"{endpoint}?per_page={PAGE}")
-            for endpoint in (
-                f"pulls/{number}/comments",
-                f"pulls/{number}/reviews",
-                f"issues/{number}/comments",
-            )
-        ]
-        if any(len(found) >= PAGE for found in lists):
-            raise ForgeError(f"a list of the pull request's comments reached {PAGE} entries")
-        return github_discussion(*lists)
+        return github_discussion(
+            self.pages(f"pulls/{number}/comments"),
+            self.pages(f"pulls/{number}/reviews"),
+            self.pages(f"issues/{number}/comments"),
+        )
+
+    def pages(self, endpoint: str) -> list[dict]:
+        found: list[dict] = []
+        page = 1
+        while True:
+            entries = self.api(f"{endpoint}?per_page={PAGE}&page={page}")
+            found += entries
+            if len(entries) < PAGE:
+                return found
+            page += 1
 
 
 # Azure policy types that report CI: build validation and external status checks.
