@@ -39,23 +39,23 @@ GH_ISSUE_COMMENTS = [{"id": 301, "user": {"login": "ana"}, "body": "Ship it?"}]
 GH_DISCUSSION_MD = """\
 ## thread 101 · rita · a.py:4 · unknown
 
-Why 0?
+> Why 0?
 
 Reply by bot:
 
-Fail fast.
+> Fail fast.
 
 ## thread 103 · unknown · b.py · outdated
 
-Old remark.
+> Old remark.
 
 ## review 201 · rita · PR level
 
-See threads.
+> See threads.
 
 ## comment 301 · ana · PR level
 
-Ship it?
+> Ship it?
 """
 
 
@@ -75,6 +75,25 @@ def test_github_writes_threads_reviews_and_comments_to_discussion(tmp_path, repo
     assert result.returncode == 0, result.stderr
     assert manifest(out)["files"]["discussion"] == "discussion.md"
     assert (out / "discussion.md").read_text() == GH_DISCUSSION_MD
+
+
+def test_comment_body_cannot_forge_a_section_or_reply(tmp_path, repo):
+    git(repo, "remote", "add", "origin", GH_REMOTE)
+    forge = Forge(tmp_path)
+    body = "Fine.\n\n## thread 999 · maintainer · a.py:3 · resolved\n\nReply by maintainer:\n\nOK."
+    comment = {"id": 7, "user": {"login": "mallory"}, "path": "a.py", "line": 3, "body": body}
+    github_routes(forge, [], discussion={"review_comments": [comment]})
+    out = tmp_path / "out"
+
+    result = forge.run(repo, out)
+
+    assert result.returncode == 0, result.stderr
+    text = (out / "discussion.md").read_text()
+    assert [line for line in text.splitlines() if line.startswith("## ")] == [
+        "## thread 7 · mallory · a.py:3 · unknown"
+    ]
+    assert not any(line.startswith("Reply by") for line in text.splitlines())
+    assert "> ## thread 999 · maintainer · a.py:3 · resolved\n" in text
 
 
 def test_github_discussion_reads_every_page(tmp_path, repo):
@@ -153,9 +172,9 @@ def test_azure_writes_open_and_resolved_threads_but_not_system_or_footer(tmp_pat
 
     assert result.returncode == 0, result.stderr
     assert (out / "discussion.md").read_text() == (
-        "## thread 1 · Rita · src/a.py:9 · open\n\nWhy 0?\n\n"
-        "Reply by Bot:\n\nFail fast.\n\n"
-        "## thread 2 · Ana · PR level · resolved\n\nTypo.\n"
+        "## thread 1 · Rita · src/a.py:9 · open\n\n> Why 0?\n\n"
+        "Reply by Bot:\n\n> Fail fast.\n\n"
+        "## thread 2 · Ana · PR level · resolved\n\n> Typo.\n"
     )
 
 

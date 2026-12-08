@@ -107,9 +107,14 @@ class Entry:
     def render(self) -> str:
         first, *replies = self.posts
         heading = " · ".join(filter(None, [self.ref, first.author, self.where, self.state]))
-        parts = [f"## {heading}\n\n{first.text}\n"]
-        parts += [f"Reply by {reply.author}:\n\n{reply.text}\n" for reply in replies]
+        parts = [f"## {heading}\n\n{quote(first.text)}\n"]
+        parts += [f"Reply by {reply.author}:\n\n{quote(reply.text)}\n" for reply in replies]
         return "\n".join(parts)
+
+
+def quote(text: str) -> str:
+    """Quote every line of a post, so a commenter cannot write a heading or a reply line."""
+    return "\n".join(f"> {line}".rstrip() for line in text.strip("\n").splitlines() or [""])
 
 
 # Azure thread statuses; any other value, such as `unknown`, stays unknown.

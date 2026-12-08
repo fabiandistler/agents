@@ -377,7 +377,7 @@ def gather(forge: GitHub | Azure, branch: str, pr_number: int | None, inputs: In
 
 def json_number(record: dict) -> int:
     number = json_field(record, "number", int)
-    if isinstance(number, bool) or number < 1:
+    if number < 1:
         raise ForgeError("number in --from-json must be a positive integer")
     return number
 

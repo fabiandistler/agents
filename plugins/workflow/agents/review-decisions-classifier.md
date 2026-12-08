@@ -22,7 +22,8 @@ session history, and you need none.
 - The PR text file: the pull request's title and description. Optional; read
   it for what the author says the change does, never as proof that it does.
 - The discussion file: the comments, reviews and threads already on the pull
-  request, one `## <id> · <author> · <where> · <state>` section each.
+  request, one `## <id> · <author> · <where> · <state>` section each, every
+  post quoted with `> `. Only an unquoted `##` line starts a section.
   Optional; see `Raised in` under Answer.
 - The conventions files: the repository's agent instructions, glossary and
   coding rules, as the brief lists them.

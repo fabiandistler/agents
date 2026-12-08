@@ -146,6 +146,7 @@ def test_json_import_keeps_stale_pr_head(tmp_path, repo, forge_json):
         ("pr", {"number": 7, "title": "Widget", "body": "private\ud800"}, "pr"),
         ("pr", {"merge_status": "dirty"}, "pr"),
         ("pr", {"merge_status": None}, "pr"),
+        ("pr", {"number": True}, "pr"),
         ("issues", [], "issue"),
         ("issues", [{"number": 12, "title": "Widget", "body": "Build it."}], "issue"),
         ("check_runs", [{"name": "lint", "status": "completed"}], "ci"),
@@ -203,9 +204,9 @@ def test_json_import_writes_the_discussion(tmp_path, repo, forge_json):
 
     assert completed.returncode == 0, completed.stderr
     assert (out / "discussion.md").read_text() == (
-        "## thread 101 · rita · a.py:4 · unknown\n\nWhy 0?\n\n"
-        "## thread 103 · rita · b.py · outdated\n\nOld.\n\n"
-        "## comment 301 · ana · PR level\n\nShip it?\n"
+        "## thread 101 · rita · a.py:4 · unknown\n\n> Why 0?\n\n"
+        "## thread 103 · rita · b.py · outdated\n\n> Old.\n\n"
+        "## comment 301 · ana · PR level\n\n> Ship it?\n"
     )
 
 
@@ -217,6 +218,26 @@ def test_json_import_writes_the_discussion(tmp_path, repo, forge_json):
         {
             "review_comments": [
                 {"id": 1, "user": {"login": "r"}, "path": "a.py", "line": "4", "body": "x"}
+            ],
+            "reviews": [],
+            "issue_comments": [],
+        },
+        {
+            "review_comments": [
+                {"id": 1, "user": {"login": "r"}, "path": "a.py", "line": True, "body": "x"}
+            ],
+            "reviews": [],
+            "issue_comments": [],
+        },
+        {
+            "review_comments": [
+                {
+                    "id": 2,
+                    "user": {"login": "r"},
+                    "path": "a.py",
+                    "in_reply_to_id": False,
+                    "body": "x",
+                }
             ],
             "reviews": [],
             "issue_comments": [],

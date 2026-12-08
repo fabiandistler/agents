@@ -17,6 +17,9 @@ def json_field(record: Any, name: str, expected: type | tuple[type, ...]) -> Any
     if not isinstance(record, dict) or name not in record or not isinstance(record[name], expected):
         raise ForgeError(f"missing or invalid {name} field in --from-json")
     value = record[name]
+    # bool is a subclass of int; no --from-json field takes true or false.
+    if isinstance(value, bool):
+        raise ForgeError(f"missing or invalid {name} field in --from-json")
     if isinstance(value, str):
         try:
             value.encode("utf-8")
