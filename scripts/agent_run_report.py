@@ -64,16 +64,30 @@ examples:
 """
 
 
+class UnreadableExecutionFile(Exception):
+    """The execution file exists but holds no readable message list."""
+
+
 def load_messages(execution_file: Path | None) -> list[dict] | None:
-    """Return the action's message list, or None when there is none to read."""
-    if execution_file is None or not execution_file.is_file():
+    """Return the action's message list, or None when the step wrote no file.
+
+    Raises UnreadableExecutionFile when the file exists but cannot be read as
+    a JSON list. Its reason names the failure, never the file's content.
+    """
+    if execution_file is None or not execution_file.exists():
         return None
     try:
         messages = json.loads(execution_file.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return None
+    except UnicodeDecodeError as error:
+        raise UnreadableExecutionFile(f"not UTF-8 text (byte offset {error.start})") from error
+    except json.JSONDecodeError as error:
+        raise UnreadableExecutionFile(
+            f"not valid JSON (line {error.lineno}, column {error.colno})"
+        ) from error
+    except OSError as error:
+        raise UnreadableExecutionFile(error.strerror or type(error).__name__) from error
     if not isinstance(messages, list):
-        return None
+        raise UnreadableExecutionFile(f"a JSON {type(messages).__name__}, not a list")
     return [message for message in messages if isinstance(message, dict)]
 
 
@@ -115,7 +129,9 @@ def _listing(counts: Counter) -> str:
     return ", ".join(f"{name} x{count}" for name, count in sorted(counts.items()))
 
 
-def diagnosis(messages: list[dict] | None) -> str:
+def diagnosis(messages: list[dict] | None, unreadable_reason: str | None = None) -> str:
+    if unreadable_reason is not None:
+        return f"The execution file exists but cannot be read: {unreadable_reason}.\n"
     if messages is None:
         return "No execution file: the model step did not start or did not finish.\n"
     lines = []
@@ -138,14 +154,22 @@ def diagnosis(messages: list[dict] | None) -> str:
     return "\n".join(lines) + "\n"
 
 
-def build_report(summary_text: str | None, messages: list[dict] | None) -> tuple[str, int]:
-    """Return the step-summary text and the exit code for one run."""
+def build_report(
+    summary_text: str | None,
+    messages: list[dict] | None,
+    unreadable_reason: str | None = None,
+) -> tuple[str, int]:
+    """Return the step-summary text and the exit code for one run.
+
+    ``unreadable_reason`` is set when the execution file exists but could not
+    be read; ``messages`` is then None.
+    """
     if summary_text is None or not summary_text.strip():
-        report = _missing_summary_line(messages) + "\n\n" + diagnosis(messages)
+        report = _missing_summary_line(messages) + "\n\n" + diagnosis(messages, unreadable_reason)
         return report, EXIT_RUN_FAILED
     report = summary_text if summary_text.endswith("\n") else summary_text + "\n"
     if summary_text.lstrip().startswith(FAILED_PREFIX):
-        return report + "\n" + diagnosis(messages), EXIT_RUN_FAILED
+        return report + "\n" + diagnosis(messages, unreadable_reason), EXIT_RUN_FAILED
     return report, EXIT_OK
 
 
@@ -182,8 +206,14 @@ def main(argv: list[str] | None = None) -> int:
 
     summary_text = args.summary.read_text(encoding="utf-8") if args.summary.is_file() else None
     execution_file = Path(args.execution_file) if args.execution_file else None
-    messages = load_messages(execution_file)
-    report, code = build_report(summary_text, messages)
+    unreadable_reason = None
+    try:
+        messages = load_messages(execution_file)
+    except UnreadableExecutionFile as error:
+        # A recovery path: the report still names the run's outcome and says
+        # why the diagnosis is missing.
+        messages, unreadable_reason = None, str(error)
+    report, code = build_report(summary_text, messages, unreadable_reason)
     annotation = error_annotation(summary_text, messages)
     if annotation is not None:
         print(annotation)
