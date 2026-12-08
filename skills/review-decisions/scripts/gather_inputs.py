@@ -43,12 +43,12 @@ from urllib.parse import urlsplit
 
 import cli
 from discussion import (
-    DiscussionFormatError,
     Entry,
     azure_discussion,
     github_discussion,
     github_json_discussion,
 )
+from forge_input import ForgeError, json_field
 
 EXIT_OK, EXIT_NOT_GIT, EXIT_UNCHECKED = 0, 2, 3
 
@@ -67,10 +67,6 @@ AZURE_MERGE_STATUS = {"succeeded": "clean", "conflicts": "conflicts"}
 INPUTS = ("pr", "issue", "ci", "discussion")
 # A list endpoint returns at most this many entries per call; more are not read.
 PAGE = 100
-
-
-class ForgeError(Exception):
-    """A forge CLI is missing or a call failed; the message names which."""
 
 
 def run_cli(repo: Path, argv: list[str]) -> Any:
@@ -375,18 +371,6 @@ def gather(forge: GitHub | Azure, branch: str, pr_number: int | None, inputs: In
         inputs.write_discussion(discussion)
 
 
-def json_field(record: Any, name: str, expected: type | tuple[type, ...]) -> Any:
-    if not isinstance(record, dict) or name not in record or not isinstance(record[name], expected):
-        raise ForgeError(f"missing or invalid {name} field in --from-json")
-    value = record[name]
-    if isinstance(value, str):
-        try:
-            value.encode("utf-8")
-        except UnicodeEncodeError as err:
-            raise ForgeError(f"invalid Unicode in {name} field in --from-json") from err
-    return value
-
-
 def json_number(record: dict) -> int:
     number = json_field(record, "number", int)
     if isinstance(number, bool) or number < 1:
@@ -441,10 +425,7 @@ def json_checks(envelope: dict) -> list[dict]:
 def json_discussion(envelope: dict) -> list[Entry]:
     if "discussion" not in envelope:
         raise ForgeError("--from-json supplies no discussion")
-    try:
-        return github_json_discussion(json_field(envelope, "discussion", dict))
-    except DiscussionFormatError as err:
-        raise ForgeError(f"{err} in --from-json") from err
+    return github_json_discussion(json_field(envelope, "discussion", dict))
 
 
 def gather_json(source: Path, inputs: Inputs) -> None:

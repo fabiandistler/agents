@@ -7,10 +7,7 @@ lists or the Azure DevOps threads into entries the classifier can name by id.
 from __future__ import annotations
 
 from comments import COMMENT_FOOTER
-
-
-class DiscussionFormatError(Exception):
-    """The --from-json discussion object does not have the GitHub REST shape; names the field."""
+from forge_input import json_field
 
 
 class Entry:
@@ -98,9 +95,9 @@ def azure_discussion(threads: list[dict]) -> list[Entry]:
 
 def github_json_discussion(discussion: dict) -> list[Entry]:
     """Check the --from-json `discussion` object (GitHub REST shapes) and shape it like the API."""
-    review_comments: list = check(discussion, "review_comments", list)
-    reviews: list = check(discussion, "reviews", list)
-    issue_comments: list = check(discussion, "issue_comments", list)
+    review_comments: list = json_field(discussion, "review_comments", list)
+    reviews: list = json_field(discussion, "reviews", list)
+    issue_comments: list = json_field(discussion, "issue_comments", list)
     for records, body in (
         (review_comments, str),
         (reviews, (str, type(None))),
@@ -108,25 +105,12 @@ def github_json_discussion(discussion: dict) -> list[Entry]:
     ):
         for record in records:
             # A review without a body is a bare approval; discussion.md skips it.
-            check(record, "id", int)
-            check(check(record, "user", dict), "login", str)
-            check(record, "body", body)
+            json_field(record, "id", int)
+            json_field(json_field(record, "user", dict), "login", str)
+            json_field(record, "body", body)
     for comment in review_comments:
-        check(comment, "path", str)
+        json_field(comment, "path", str)
         for optional in ("line", "in_reply_to_id"):
             if comment.get(optional) is not None:
-                check(comment, optional, int)
+                json_field(comment, optional, int)
     return github_discussion(review_comments, reviews, issue_comments)
-
-
-def check(record: object, name: str, expected: type | tuple[type, ...]):
-    if not isinstance(record, dict) or not isinstance(record.get(name), expected):
-        raise DiscussionFormatError(f"missing or invalid discussion field {name}")
-    value = record[name]
-    if isinstance(value, str):
-        # discussion.md is written as UTF-8; a lone surrogate cannot be.
-        try:
-            value.encode("utf-8")
-        except UnicodeEncodeError as err:
-            raise DiscussionFormatError(f"invalid Unicode in discussion field {name}") from err
-    return value
