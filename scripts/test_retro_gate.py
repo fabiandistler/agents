@@ -339,3 +339,24 @@ def test_context_cli_writes_the_file(monkeypatch, tmp_path, capsys):
     assert retro_gate.main([*argv, "--output", str(output)]) == 0
     assert "Zusammenfassung" in output.read_text(encoding="utf-8")
     assert json.loads(capsys.readouterr().out)["pr"] == 50
+
+
+@pytest.mark.parametrize(
+    ("parts", "body"),
+    [
+        ([], "(none)"),
+        (["a"], "a"),
+        (["  a  ", "", "  ", "b\n"], "a\n\n---\n\nb"),
+        (["\n\n"], "(none)"),
+        (["x", "y", "z"], "x\n\n---\n\ny\n\n---\n\nz"),
+        (["a\n\n---\n\nb"], "a\n\n---\n\nb"),
+    ],
+)
+def test_section_joins_non_blank_parts(parts, body):
+    assert retro_gate.section("T", parts) == f"## T\n\n{body}\n"
+
+
+def test_consolidation_gate_shares_the_section_helper():
+    import consolidation_gate
+
+    assert consolidation_gate.section is retro_gate.section

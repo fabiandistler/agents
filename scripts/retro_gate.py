@@ -257,7 +257,8 @@ def run_gate(client: GateClient, repo: str, every: int) -> Selection:
 # --- Context -----------------------------------------------------------------
 
 
-def _section(title: str, parts: list[str]) -> str:
+def section(title: str, parts: list[str]) -> str:
+    """A `## title` block of the non-blank parts, or `(none)` when all are blank."""
     text = "\n\n---\n\n".join(part.strip() for part in parts if part.strip())
     return f"## {title}\n\n{text or '(none)'}\n"
 
@@ -310,15 +311,15 @@ def build_context(
     )
     sections = [
         header,
-        _section("Pull request body", [_body(pull)]),
-        _section("Commits", commit_lines),
-        _section("Diff stat", ["\n".join(stat)]),
-        _section(f"Issue contract (#{merged.issue})", [contract or ""]),
-        _section("Review comment (sticky, by the review bot)", sticky),
-        _section("Rework rounds (by the review bot)", rework),
-        _section("Replies by the Claude GitHub App", app_replies),
-        _section("Comments by people with write access", trusted),
-        _section("Implementer run summary", [run_summary or ""]),
+        section("Pull request body", [_body(pull)]),
+        section("Commits", commit_lines),
+        section("Diff stat", ["\n".join(stat)]),
+        section(f"Issue contract (#{merged.issue})", [contract or ""]),
+        section("Review comment (sticky, by the review bot)", sticky),
+        section("Rework rounds (by the review bot)", rework),
+        section("Replies by the Claude GitHub App", app_replies),
+        section("Comments by people with write access", trusted),
+        section("Implementer run summary", [run_summary or ""]),
     ]
     return "\n".join(sections)
 
