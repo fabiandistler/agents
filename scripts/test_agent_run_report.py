@@ -1,6 +1,7 @@
 """Tests for agent_run_report.py: the report of one claude-code-action run."""
 
 import json
+import re
 from pathlib import Path
 
 import agent_run_report as report
@@ -95,13 +96,61 @@ def test_the_last_message_is_capped():
     assert "x" * (report.MAX_LAST_MESSAGE + 1) not in text
 
 
-def test_an_unreadable_execution_file_reads_as_none(tmp_path):
-    broken = tmp_path / "broken.json"
-    broken.write_text("{not json", encoding="utf-8")
-    assert report.load_messages(broken) is None
-    assert report.load_messages(_write_execution(tmp_path, {"a": 1})) is None
+def test_an_absent_execution_file_reads_as_none(tmp_path):
     assert report.load_messages(tmp_path / "missing.json") is None
     assert report.load_messages(None) is None
+
+
+UNREADABLE_CASES = [
+    pytest.param(b"{not json", "not valid JSON (line 1, column 2)", id="corrupt-json"),
+    pytest.param(b'{"a": 1}', "a JSON dict, not a list", id="non-list-json"),
+    pytest.param(b"[\xff\xfe]", "not UTF-8 text (byte offset 1)", id="undecodable-bytes"),
+]
+
+
+@pytest.mark.parametrize(("content", "reason"), UNREADABLE_CASES)
+def test_an_unreadable_execution_file_raises_with_its_reason(tmp_path, content, reason):
+    broken = tmp_path / "broken.json"
+    broken.write_bytes(content)
+    with pytest.raises(report.UnreadableExecutionFile, match=re.escape(reason)):
+        report.load_messages(broken)
+
+
+@pytest.mark.parametrize("summary_text", [None, "RUN FAILED: tests red\n"])
+@pytest.mark.parametrize(("content", "reason"), UNREADABLE_CASES)
+def test_main_reports_an_unreadable_execution_file_distinctly(
+    tmp_path, capsys, summary_text, content, reason
+):
+    summary = tmp_path / "run-summary.md"
+    if summary_text is not None:
+        summary.write_text(summary_text, encoding="utf-8")
+    execution = tmp_path / "claude-execution-output.json"
+    execution.write_bytes(content)
+    output = tmp_path / "step-summary.md"
+    argv = ["--summary", str(summary), "--execution-file", str(execution), "--output", str(output)]
+
+    assert report.main(argv) == report.EXIT_RUN_FAILED
+
+    text = output.read_text(encoding="utf-8")
+    assert f"The execution file exists but cannot be read: {reason}." in text
+    assert "No execution file" not in text
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_main_still_reports_a_missing_execution_file(tmp_path):
+    output = tmp_path / "step-summary.md"
+    argv = [
+        "--summary",
+        str(tmp_path / "absent.md"),
+        "--execution-file",
+        str(tmp_path / "missing.json"),
+        "--output",
+        str(output),
+    ]
+    assert report.main(argv) == report.EXIT_RUN_FAILED
+    text = output.read_text(encoding="utf-8")
+    assert "No execution file: the model step did not start or did not finish." in text
+    assert "cannot be read" not in text
 
 
 def test_main_appends_to_the_output_and_returns_the_exit_code(tmp_path):
