@@ -171,6 +171,6 @@ implementer (`docs/adr/0020-audit-finding-issues.md`).
 
 ### Consolidation
 
-`.github/workflows/consolidation.yml` (manual dispatch until the first run looks right, then weekly) calls the reusable `factory-consolidation.yml`: the model-free `scripts/consolidation_gate.py` picks the instruction file with the most dead references and signals, and the model shortens or corrects it in one `agent/consolidation-<date>` PR, each change citing one piece of evidence. The maintainer merges it by hand. Runbook and PR body format: `docs/agents/consolidation.md`; spec #1201.
+`.github/workflows/consolidation.yml` (weekly, Mondays 05:41 Europe/Berlin; manual dispatch still possible) calls the reusable `factory-consolidation.yml`: the model-free `scripts/consolidation_gate.py` picks the instruction file with the most dead references and signals, and the model shortens or corrects it in one `agent/consolidation-<date>` PR, each change citing one piece of evidence. The maintainer merges it by hand. Runbook and PR body format: `docs/agents/consolidation.md`; spec #1201.
 
 `task-allowlist.yml` runs `scripts/check_task_allowlist.py` on every PR: an `agent/retro-*` or `agent/consolidation-*` PR fails when its diff leaves its caller's editable paths, and an `agent/consolidation-*` PR also when it changes more than one instruction file or skill.
