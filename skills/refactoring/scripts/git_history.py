@@ -10,6 +10,7 @@ documents. Every git failure surfaces as `GitError`.
 from __future__ import annotations
 
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -81,10 +82,15 @@ def has_commits(root: Path) -> bool:
 
 
 def is_shallow(root: Path) -> bool:
-    """True when git reports a truncated history; also true inside worktrees."""
+    """True when git reports a truncated history; also true inside worktrees.
+
+    A git that cannot answer (one older than 2.15 lacks the flag) counts as not
+    shallow, with its error on stderr so the missing truncation warning is visible.
+    """
     try:
         return run_git(root, ["rev-parse", "--is-shallow-repository"]).strip() == "true"
-    except GitError:
+    except GitError as exc:
+        sys.stderr.write(f"warning: cannot tell whether history is shallow: {exc}\n")
         return False
 
 
