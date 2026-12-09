@@ -36,7 +36,9 @@ state as `pr-review/verdict: …`.
   run whose assessment failed skips `publish`. A run that aborts
   (`head_sha_changed`, `pull_request_closed`) writes nothing. When an earlier
   write of the same run fails, `publish` withholds `success` and goes red;
-  `gh run rerun <run-id> --failed` sets it.
+  `gh run rerun <run-id> --failed` sets it. A refused auto-merge enable is
+  the exception: it leaves auto-merge off, so `publish` still sets the
+  status and goes red for the refusal alone.
 - **Only this context.** `publish` and `release` hold `statuses: write`,
   which could set any status. The writer (`scripts/pr_actions.py`) refuses
   any other context and any commit but the assessed head, so neither job can
