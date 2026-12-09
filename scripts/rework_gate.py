@@ -76,16 +76,16 @@ examples:
 """
 
 
-def _uploaded_review(client: ReadClient, repo: str, run_id: int) -> bool:
-    """Whether the run still holds a `pr-review` artifact; a do-not-merge run uploads none."""
+def _uploaded(client: ReadClient, repo: str, run_id: int, name: str) -> bool:
+    """Whether the run still holds the artifact `name`; a do-not-merge run uploads no review."""
     path = f"/repos/{repo}/actions/runs/{run_id}/artifacts"
-    listing = get_json(client, path, params={"name": REVIEW_ARTIFACT})
+    listing = get_json(client, path, params={"name": name})
     artifacts = listing.get("artifacts") if isinstance(listing, dict) else None
     if not isinstance(artifacts, list):
         raise FetchError(f"GitHub API returned an unexpected payload for {path}")
     return any(
         isinstance(artifact, dict)
-        and artifact.get("name") == REVIEW_ARTIFACT
+        and artifact.get("name") == name
         and artifact.get("expired") is False
         for artifact in artifacts
     )
@@ -118,7 +118,7 @@ def locate_run(client: ReadClient, repo: str, pr: int) -> int:
         if isinstance(run, dict) and run.get("conclusion") == "success"
     ]
     for run_id in sorted((run_id for run_id in ids if isinstance(run_id, int)), reverse=True):
-        if _uploaded_review(client, repo, run_id):
+        if _uploaded(client, repo, run_id, REVIEW_ARTIFACT):
             return run_id
     raise FetchError(f"GitHub API lists no successful review run with a review in {path}")
 
