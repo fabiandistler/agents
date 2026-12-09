@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
-from agent_brief import is_trusted
+from agent_brief import is_trusted, item_body
 from consolidation_attribution import IMPLEMENTER_FILES, REVIEW_PROMPT, TRIAGE_PROMPT, attribute
 from consolidation_overrides import issue_overrides
 from factory_handoff import (
@@ -93,11 +93,6 @@ def human_trusted(item: dict) -> bool:
     return is_trusted(item) and not bot
 
 
-def _text(item: dict) -> str:
-    body = item.get("body")
-    return body if isinstance(body, str) else ""
-
-
 def label_names(item: dict) -> frozenset[str]:
     """The label names of an issue or pull request as the REST API lists it."""
     labels = item.get("labels")
@@ -156,11 +151,11 @@ def merged_retro_pulls(client: ReadClient, view: GateView) -> list[Signal]:
                 url=str(item.get("html_url") or url),
                 author=author_login(item) or "",
                 at=merged,
-                text=_text(item),
+                text=item_body(item),
                 counts=False,
             )
             for item in items
-            if trusted(item) and _text(item).strip()
+            if trusted(item) and item_body(item).strip()
         )
     return signals
 
@@ -212,7 +207,7 @@ def review_findings(client: ReadClient, view: GateView) -> list[Signal]:
     for pull, merged in _merged_since(view):
         flagged = bool(label_names(pull) & FINDING_VERDICTS)
         for item in _comments(client, view, pull):
-            body = _text(item)
+            body = item_body(item)
             if not is_sticky_comment(comment_entry(item)):
                 continue
             if not (flagged or "**Findings**" in body):
@@ -242,7 +237,7 @@ def rework_markers(client: ReadClient, view: GateView) -> list[Signal]:
             if not rounds:
                 continue
             seen |= rounds
-            body = _text(item)
+            body = item_body(item)
             files = attribute(body, view.candidates, (REVIEW_PROMPT,))
             source = {
                 "url": item.get("html_url") or _pull_url(view, pull),
@@ -298,18 +293,20 @@ def _closing_comment(client: ReadClient, repo: str, number: int, closed: datetim
         item
         for item in paginate(client, f"/repos/{repo}/issues/{number}/comments")
         if human_trusted(item)
-        and _text(item).strip()
+        and item_body(item).strip()
         and timestamp(item.get("created_at"), "comment time") <= closed
     ]
     return before[-1] if before else None
 
 
 def _rejection_text(pull: dict, closing: dict | None) -> str:
-    proposal = _text(pull) if trusted(pull) else "(proposal text by an untrusted author left out)"
+    proposal = (
+        item_body(pull) if trusted(pull) else "(proposal text by an untrusted author left out)"
+    )
     if closing is None:
         return f"Proposal:\n\n{proposal}\n\nClosed without a comment."
     by = author_login(closing) or ""
-    return f"Proposal:\n\n{proposal}\n\nClosing comment by @{by}:\n\n{_text(closing)}"
+    return f"Proposal:\n\n{proposal}\n\nClosing comment by @{by}:\n\n{item_body(closing)}"
 
 
 def rejected_proposals(client: ReadClient, view: GateView) -> list[Signal]:
@@ -364,7 +361,7 @@ def triage_overrides(client: ReadClient, view: GateView) -> list[Signal]:
     time = partial(timestamp, what="event or comment time")
     signals = []
     for found in issue_overrides(client, view.repo, view.since, time):
-        said = [_text(item) for item in found.comments if trusted(item)]
+        said = [item_body(item) for item in found.comments if trusted(item)]
         files = attribute("\n".join(said), view.candidates, (TRIAGE_PROMPT,))
         source = {"url": found.url, "author": found.override.login}
         text = "\n\n".join([found.override.describe(), *said])
