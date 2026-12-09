@@ -124,15 +124,11 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           PR: ${{ inputs.pr }}
         run: |
-          if [ -n "$RUN_ID" ]; then
-            python3 "$FACTORY_DIR/scripts/rework_gate.py" locate --repo "$GITHUB_REPOSITORY" \
-              --run-id "$RUN_ID" --outputs "$GITHUB_OUTPUT"
-          else
-            python3 "$FACTORY_DIR/scripts/rework_gate.py" locate --repo "$GITHUB_REPOSITORY" \
-              --pr "$PR" --outputs "$GITHUB_OUTPUT"
-          fi
+          python3 "$FACTORY_DIR/scripts/rework_gate.py" locate --repo "$GITHUB_REPOSITORY" \
+            ${RUN_ID:+--run-id "$RUN_ID"} ${PR:+--pr "$PR"} --outputs "$GITHUB_OUTPUT"
 
       - name: Download the review
+        if: steps.locate.outputs.action != 'stop'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         # pr-review uploads no review for a draft or a fork; the gate stops then.
         continue-on-error: true
@@ -143,6 +139,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Download the context
+        if: steps.locate.outputs.action != 'stop'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: pr-context
@@ -151,6 +148,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Decide the round
+        if: steps.locate.outputs.action != 'stop'
         id: decide
         env:
           GITHUB_TOKEN: ${{ github.token }}

@@ -4,6 +4,7 @@
 `locate` names the pr-review run whose artifacts the gate reads: the
 triggering run of a `workflow_run` event, or for a manual run the latest
 successful review run of the pull request's live head that uploaded a review.
+It stops when that run uploaded no `pr-context`, so the gate downloads nothing.
 `decide` reads that run, its `pr-review` and `pr-context` artifacts, the live
 pull request, its linked issue and its comments, and applies
 ``rework_policy.decide``. On `proceed` it
@@ -48,6 +49,8 @@ REWORK_JOB = "rework"
 NEXT_JOB = "next"  # runs after every gate; the capacity check does not count it
 MAX_WORKING_REWORK_RUNS = 1
 REVIEW_ARTIFACT = "pr-review"
+CONTEXT_ARTIFACT = "pr-context"
+READ = "read"
 
 NO_REVIEW = rework_policy.Decision(rework_policy.STOP, "the review job did not run")
 
@@ -56,8 +59,10 @@ EXIT_FAILED = 1
 EXIT_USAGE = 2
 
 HELP_EPILOG = """\
-stdout: locate {"run_id"}; decide {"action", "reason", "pull_request", "issue", "branch", "round"};
+stdout: locate {"run_id", "action", "reason"};
+  decide {"action", "reason", "pull_request", "issue", "branch", "round"};
   next {"action", "pull_request"}.
+locate actions: read, stop (the run uploaded no pr-context).
 decide actions: proceed (with --write: findings file written, marker posted),
   handoff (with --write: ready-for-human on any issue, then the comment), stop (with
   --write: a queue comment only if another rework run works).
@@ -76,16 +81,16 @@ examples:
 """
 
 
-def _uploaded_review(client: ReadClient, repo: str, run_id: int) -> bool:
-    """Whether the run still holds a `pr-review` artifact; a do-not-merge run uploads none."""
+def _uploaded(client: ReadClient, repo: str, run_id: int, name: str) -> bool:
+    """Whether the run still holds the artifact `name`; a do-not-merge run uploads no review."""
     path = f"/repos/{repo}/actions/runs/{run_id}/artifacts"
-    listing = get_json(client, path, params={"name": REVIEW_ARTIFACT})
+    listing = get_json(client, path, params={"name": name})
     artifacts = listing.get("artifacts") if isinstance(listing, dict) else None
     if not isinstance(artifacts, list):
         raise FetchError(f"GitHub API returned an unexpected payload for {path}")
     return any(
         isinstance(artifact, dict)
-        and artifact.get("name") == REVIEW_ARTIFACT
+        and artifact.get("name") == name
         and artifact.get("expired") is False
         for artifact in artifacts
     )
@@ -118,9 +123,23 @@ def locate_run(client: ReadClient, repo: str, pr: int) -> int:
         if isinstance(run, dict) and run.get("conclusion") == "success"
     ]
     for run_id in sorted((run_id for run_id in ids if isinstance(run_id, int)), reverse=True):
-        if _uploaded_review(client, repo, run_id):
+        if _uploaded(client, repo, run_id, REVIEW_ARTIFACT):
             return run_id
     raise FetchError(f"GitHub API lists no successful review run with a review in {path}")
+
+
+def locate_artifacts(client: ReadClient, repo: str, run_id: int) -> dict:
+    """Read the run's artifacts, or stop when it uploaded no context.
+
+    A run of pr-review's release job alone (`human:released`) uploads none.
+    """
+    if _uploaded(client, repo, run_id, CONTEXT_ARTIFACT):
+        return {"run_id": run_id, "action": READ, "reason": None}
+    return {
+        "run_id": run_id,
+        "action": rework_policy.STOP,
+        "reason": "review run uploaded no context",
+    }
 
 
 def _read_artifact(path: Path) -> dict:
@@ -329,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
         own_run_id = os.environ.get("GITHUB_RUN_ID", "")
         if args.command == "locate":
             run_id = args.run_id or locate_run(client, args.repo, args.pr)
-            fields: dict = {"run_id": run_id}
+            fields: dict = locate_artifacts(client, args.repo, run_id)
         elif not own_run_id.isdecimal():
             raise FetchError("GITHUB_RUN_ID is not a positive integer")
         elif args.command == "next":
