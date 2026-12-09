@@ -58,7 +58,7 @@ entry = next(h for h in handlers if h.get("if") == "Bash(uv init*)")
 assert "python_init_context.py" in entry["command"]
 PY
   hook_output="$(printf '%s' '{"tool_name":"Bash","tool_input":{"command":"uv init --package demo"}}' |
-    (cd /tmp && HOME="$HOME_INS" "$PYTHON" "$HOME_INS/.agents/instructions/python_init_context.py"))"
+    (cd /tmp && HOME="$HOME_INS" "$PYTHON" "$HOME_INS/.agents/instructions/python_init_context.py") )"
   grep -q 'New project baseline' <<<"$hook_output" || fail "installed uv-init hook did not inject the Python baseline"
   cp "$CLAUDE_MD" "$HOME_INS/claude-once.md"
   cp "$HOME_INS/.claude/settings.json" "$HOME_INS/settings-once.json"

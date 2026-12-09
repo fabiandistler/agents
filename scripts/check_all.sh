@@ -302,7 +302,7 @@ for name in ${only//,/ } ${skip//,/ }; do
 done
 
 selected() {
-  if [ -n "$only" ]; then case ",$only," in *",$1,"*) ;; *) return 1 ;; esac fi
+  if [ -n "$only" ]; then case ",$only," in *",$1,"*) ;; *) return 1 ;; esac; fi
   case ",$skip," in *",$1,"*) return 1 ;; esac
 }
 
