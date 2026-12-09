@@ -108,8 +108,9 @@ def plan_auto_merge(
 
     ``kept`` and ``human`` need no write: the bot's auto-merge stays as it is,
     and a human's is left alone. ``refused`` means GitHub just refused to arm
-    auto-merge because the pull request is already mergeable; the state that
-    would enable it again becomes ``refused`` and waits for a human merge.
+    auto-merge because the pull request is already mergeable or has a failing
+    check; the state that would enable it again becomes ``refused`` and waits
+    for a human merge.
     """
     state = _state(context, _gates(context, risk, review, variable_enabled(variable)))
     if refused and state == "enabled":

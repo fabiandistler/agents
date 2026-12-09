@@ -83,6 +83,9 @@ CLEAN_REFUSAL = {
     "path": ["enablePullRequestAutoMerge"],
     "message": "Pull request Pull request is in clean status",
 }
+# The same refusal while a check of the pull request fails (mergeStateStatus
+# UNSTABLE), from repo-maintenance run 48152783564.
+UNSTABLE_REFUSAL = {**CLEAN_REFUSAL, "message": "Pull request Pull request is in unstable status"}
 
 
 def test_a_successful_enable_reports_auto_merge_as_armed():
@@ -92,18 +95,23 @@ def test_a_successful_enable_reports_auto_merge_as_armed():
 
 
 @pytest.mark.parametrize(
-    "error",
-    [CLEAN_REFUSAL, {"message": CLEAN_REFUSAL["message"]}],
-    ids=["with type", "message only"],
+    ("error", "reason"),
+    [
+        (CLEAN_REFUSAL, "already mergeable"),
+        ({"message": CLEAN_REFUSAL["message"]}, "already mergeable"),
+        (UNSTABLE_REFUSAL, "a failing check"),
+        ({"message": UNSTABLE_REFUSAL["message"]}, "a failing check"),
+    ],
+    ids=["clean with type", "clean message only", "unstable with type", "unstable message only"],
 )
-def test_a_clean_status_refusal_succeeds_without_arming(error):
+def test_a_status_refusal_succeeds_without_arming(error, reason):
     client = FakeClient(lambda *_: graphql_response({"data": None, "errors": [error]}))
 
     result = only_result(pr_apply.apply_plan(plan_with(ENABLE), client))
 
-    assert result["ok"] is True, "decision D: an already mergeable pull request is no failure"
+    assert result["ok"] is True, "decision D: a refused enable is no failure"
     assert result["armed"] is False
-    assert "already mergeable" in result["detail"]
+    assert reason in result["detail"]
 
 
 @pytest.mark.parametrize(
@@ -112,11 +120,20 @@ def test_a_clean_status_refusal_succeeds_without_arming(error):
         (ENABLE, [CLEAN_REFUSAL, {"message": "Something else went wrong"}]),
         (ENABLE, [{**CLEAN_REFUSAL, "type": "FORBIDDEN"}]),
         (ENABLE, [{**CLEAN_REFUSAL, "message": "Pull request is in clean status, and more"}]),
+        (ENABLE, [{**CLEAN_REFUSAL, "message": "Pull request Pull request is in blocked status"}]),
         (DISABLE, [CLEAN_REFUSAL]),
+        (DISABLE, [UNSTABLE_REFUSAL]),
     ],
-    ids=["a second error", "another type", "another message", "on disable"],
+    ids=[
+        "a second error",
+        "another type",
+        "another message",
+        "another status",
+        "clean on disable",
+        "unstable on disable",
+    ],
 )
-def test_anything_but_the_exact_clean_refusal_still_fails(action, errors):
+def test_anything_but_an_exact_status_refusal_still_fails(action, errors):
     client = FakeClient(lambda *_: graphql_response({"data": None, "errors": errors}))
 
     result = only_result(pr_apply.apply_plan(plan_with(action), client))

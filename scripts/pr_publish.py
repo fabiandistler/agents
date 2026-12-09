@@ -43,9 +43,10 @@ def publish_live(
 
     Without ``write`` the return value is the plan. With ``write`` it is the
     plan when the plan aborts, otherwise the results wrapper. When GitHub
-    refuses to arm auto-merge because the pull request is already mergeable,
-    the wrapper gains ``follow_up``: a replan from a third fetch that drops the
-    bot's label, asks for a human and says so in the comment (decision D).
+    refuses to arm auto-merge because the pull request is already mergeable or
+    has a failing check, the wrapper gains ``follow_up``: a replan from a third
+    fetch that drops the bot's label, asks for a human and says so in the
+    comment (decision D).
     ``client`` is a ``GitHubClient`` or a fake implementing
     ``get/post/patch/delete``; the fetches and the writes use it, so tests
     never touch the network. ``status_url`` is the run page the verdict status

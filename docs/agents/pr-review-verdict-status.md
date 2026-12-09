@@ -38,7 +38,9 @@ state as `pr-review/verdict: …`.
   write of the same run fails, `publish` withholds `success` and goes red;
   `gh run rerun <run-id> --failed` sets it. A refused auto-merge enable is
   the exception: it leaves auto-merge off, so `publish` still sets the
-  status and goes red for the refusal alone.
+  status. A refusal for a pull request that is already mergeable or has a
+  failing check keeps the run green ([decision D](pr-review-auto-merge.md#gates));
+  any other refusal turns it red alone.
 - **Only this context.** `publish` and `release` hold `statuses: write`,
   which could set any status. The writer (`scripts/pr_actions.py`) refuses
   any other context and any commit but the assessed head, so neither job can

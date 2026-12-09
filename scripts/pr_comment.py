@@ -179,7 +179,7 @@ def _input_notices(review: dict, auto_merge_state: str) -> list[str]:
             "",
             (
                 "> **Auto-merge could not be armed.** GitHub reports the pull request as "
-                "already mergeable, so it waits for a human merge."
+                "already mergeable or as having a failing check, so it waits for a human merge."
             ),
         ]
     return lines

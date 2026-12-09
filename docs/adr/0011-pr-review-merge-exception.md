@@ -5,7 +5,8 @@
 Accepted (2026-10-28) by the maintainer on #621, for the gated cases below
 only. Amended 2026-11-07 with decisions A–D, 2026-11-11 with the five
 required checks of decision A (#764), and 2026-11-15 with the low set and
-the write order of `auto-merge:bot` (#765). Noted 2026-12-06 that
+the write order of `auto-merge:bot` (#765), and 2026-12-09 with the
+unstable-status refusal under decision D (#1309). Noted 2026-12-06 that
 `allowlist / allowlist` is the sixth required check. Implemented in #635 and
 in force from merge, but inert until the maintainer sets `PR_AUTO_MERGE=true`
 at the end of the [rollout](../agents/pr-review-runbook.md#rollout). The
@@ -130,6 +131,21 @@ label write order keeps the ownership rule fail safe.
   Dependabot `gh pr merge --auto` workflow, reports `github-actions[bot]`, so
   in a repository that calls the reusable review (ADR-0018) the `hold` would
   disable it on every push.
+
+**Amendment of 2026-12-09 to decision D (#1309).** GitHub also refuses to
+arm auto-merge while a check of the pull request fails (*Pull request Pull
+request is in unstable status*, merge state `UNSTABLE`;
+fabiandistler/repo-maintenance#330). The publisher treats this refusal like
+the already-mergeable one: auto-merge stays off, the run stays green,
+`needs-review` is added and the comment says auto-merge could not be armed.
+
+- **Why green.** The refusal leaves auto-merge off, the safe side, and the
+  failing check already shows red on the pull request. A red `publish` only
+  repeated that signal, and the factory's Fix task filed each one as a
+  factory failure.
+- **Only the exact message.** Any other refusal of the enable still fails
+  the action and turns `publish` red; the verdict status is still set then
+  (#1308).
 
 ## Considered options
 
