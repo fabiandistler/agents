@@ -85,7 +85,7 @@ fresh_sandbox() {
   grep -Fqx '# managed-by: fabiandistler/agents install.sh' "$post_rewrite" ||
     fail "post-rewrite hook is missing its ownership marker"
   [[ "$(head -n 1 "$post_rewrite")" == '#!/bin/sh' &&
-  "$(sed -n '3p' "$post_rewrite")" == 'cat >/dev/null' ]] ||
+    "$(sed -n '3p' "$post_rewrite")" == 'cat >/dev/null' ]] ||
     fail "post-rewrite hook does not consume Git's rewrite list"
   [[ -f "$state_home/fabiandistler-agents/install.json" ]] ||
     fail "--git-hook install did not save replay state"
@@ -95,7 +95,7 @@ fresh_sandbox() {
     --target=codex --category=communication --git-hook
   [[ "$status" -eq 0 ]] || fail "reinstalling --git-hook failed: $output"
   [[ "$(cat "$post_merge")" == "$before_merge" &&
-  "$(cat "$post_rewrite")" == "$before_rewrite" ]] ||
+    "$(cat "$post_rewrite")" == "$before_rewrite" ]] ||
     fail "reinstalling --git-hook rewrote unchanged hooks"
   [[ "$output" == *"ok        $post_merge (Git hook)"* &&
     "$output" == *"ok        $post_rewrite (Git hook)"* ]] ||
@@ -202,12 +202,12 @@ PY
   run_hook_install "$foreign_home" "$foreign_state" "$foreign_git_dir" \
     --target=codex --category=communication --git-hook
   [[ "$status" -eq 0 && "$(cat "$foreign_merge")" == "$foreign_content" &&
-  -x "$foreign_rewrite" ]] ||
+    -x "$foreign_rewrite" ]] ||
     fail "--git-hook overwrote a foreign hook or failed to install the other hook: $output"
   run_hook_install "$foreign_home" "$foreign_state" "$foreign_git_dir" \
     --uninstall --git-hook
   [[ "$status" -eq 0 && "$(cat "$foreign_merge")" == "$foreign_content" &&
-  ! -e "$foreign_rewrite" ]] ||
+    ! -e "$foreign_rewrite" ]] ||
     fail "--uninstall --git-hook removed a foreign hook or kept its managed hook"
 }
 
