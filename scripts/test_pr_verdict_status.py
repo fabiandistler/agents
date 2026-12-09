@@ -247,6 +247,34 @@ def test_a_failed_earlier_action_withholds_a_green_status():
     assert not any("/statuses/" in call["path"] for call in client.calls)
 
 
+def _refuse_auto_merge(method: str, path: str, payload: dict | None):
+    # GitHub's refusal while other checks of the pull request are red
+    # (repo-maintenance run 48152783564).
+    if path == pr_actions.GRAPHQL_PATH:
+        message = "Pull request Pull request is in unstable status"
+        body = f'{{"data": null, "errors": [{{"message": "{message}"}}]}}'
+        return pr_github_client.Response(status=200, body=body.encode("utf-8"))
+    return pr_github_client.Response(status=201, body=b"{}")
+
+
+def test_a_refused_auto_merge_enable_still_publishes_the_verdict():
+    client = FakeClient(handler=_refuse_auto_merge)
+    enable = {
+        "kind": "enable_auto_merge",
+        "pull_request_id": "PR_kwDOtest42",
+        "method": "merge",
+        "expected_head_oid": HEAD_SHA,
+    }
+    plan = make_plan([enable, status_action()], head_sha=HEAD_SHA)
+
+    results = pr_apply.apply_plan(plan, client)
+
+    assert results[0]["ok"] is False
+    assert "unstable status" in results[0]["detail"]
+    assert results[1]["ok"] is True
+    assert ("POST", STATUS_PATH) in [(call["method"], call["path"]) for call in client.calls]
+
+
 @pytest.mark.parametrize("state", ["pending", "error"])
 def test_a_status_that_holds_the_merge_is_sent_even_after_a_failure(state):
     client = FakeClient(handler=_fail_labels)

@@ -192,14 +192,15 @@ def _withheld(action: dict, results: list[dict]) -> str | None:
 
     A green ``set_status`` and an auto-merge enable each let the merge go
     ahead, so a run that failed to publish its verdict sends neither; the red
-    job is the signal, and re-running it sends them. Removing
-    ``auto-merge:bot`` after a failed disable would leave an armed auto-merge
-    that every later run takes for a human's, so the label stays for the next
-    run to retry the disable.
+    job is the signal, and re-running it sends them. A refused enable leaves
+    auto-merge off, the safe side, so it does not withhold the status; it
+    stays a failed result. Removing ``auto-merge:bot`` after a failed disable
+    would leave an armed auto-merge that every later run takes for a human's,
+    so the label stays for the next run to retry the disable.
     """
     failed = {result["kind"] for result in results if not result["ok"]}
     kind = action["kind"]
-    if failed and kind == "set_status" and action.get("state") == "success":
+    if failed - {"enable_auto_merge"} and kind == "set_status" and action.get("state") == "success":
         return "not set: an earlier action failed, so the verdict is not published"
     if failed and kind == "enable_auto_merge":
         return "not sent: an earlier action failed, so auto-merge stays off"
