@@ -180,6 +180,13 @@ def test_the_gate_writes_the_marker_before_the_model_job():
     assert "${{" not in decide["run"], "values reach the shell through env only"
 
 
+def test_the_gate_reads_the_artifacts_only_when_locate_found_the_context():
+    steps = {step.get("name"): step for step in _job("gate")["steps"]}
+    for name in ("Download the review", "Download the context", "Decide the round"):
+        assert steps[name]["if"] == "steps.locate.outputs.action != 'stop'"
+    assert "continue-on-error" not in steps["Download the context"]
+
+
 def test_findings_reach_the_model_as_a_file_artifact():
     upload = next(
         step for step in _job("gate")["steps"] if "upload-artifact" in step.get("uses", "")

@@ -4,6 +4,7 @@
 `locate` names the pr-review run whose artifacts the gate reads: the
 triggering run of a `workflow_run` event, or for a manual run the latest
 successful review run of the pull request's live head that uploaded a review.
+It stops when that run uploaded no `pr-context`, so the gate downloads nothing.
 `decide` reads that run, its `pr-review` and `pr-context` artifacts, the live
 pull request, its linked issue and its comments, and applies
 ``rework_policy.decide``. On `proceed` it
@@ -48,6 +49,8 @@ REWORK_JOB = "rework"
 NEXT_JOB = "next"  # runs after every gate; the capacity check does not count it
 MAX_WORKING_REWORK_RUNS = 1
 REVIEW_ARTIFACT = "pr-review"
+CONTEXT_ARTIFACT = "pr-context"
+READ = "read"
 
 NO_REVIEW = rework_policy.Decision(rework_policy.STOP, "the review job did not run")
 
@@ -56,8 +59,10 @@ EXIT_FAILED = 1
 EXIT_USAGE = 2
 
 HELP_EPILOG = """\
-stdout: locate {"run_id"}; decide {"action", "reason", "pull_request", "issue", "branch", "round"};
+stdout: locate {"run_id", "action", "reason"};
+  decide {"action", "reason", "pull_request", "issue", "branch", "round"};
   next {"action", "pull_request"}.
+locate actions: read, stop (the run uploaded no pr-context).
 decide actions: proceed (with --write: findings file written, marker posted),
   handoff (with --write: ready-for-human on any issue, then the comment), stop (with
   --write: a queue comment only if another rework run works).
@@ -121,6 +126,20 @@ def locate_run(client: ReadClient, repo: str, pr: int) -> int:
         if _uploaded(client, repo, run_id, REVIEW_ARTIFACT):
             return run_id
     raise FetchError(f"GitHub API lists no successful review run with a review in {path}")
+
+
+def locate_artifacts(client: ReadClient, repo: str, run_id: int) -> dict:
+    """Read the run's artifacts, or stop when it uploaded no context.
+
+    A run of pr-review's release job alone (`human:released`) uploads none.
+    """
+    if _uploaded(client, repo, run_id, CONTEXT_ARTIFACT):
+        return {"run_id": run_id, "action": READ, "reason": None}
+    return {
+        "run_id": run_id,
+        "action": rework_policy.STOP,
+        "reason": "review run uploaded no context",
+    }
 
 
 def _read_artifact(path: Path) -> dict:
@@ -329,7 +348,7 @@ def main(argv: list[str] | None = None) -> int:
         own_run_id = os.environ.get("GITHUB_RUN_ID", "")
         if args.command == "locate":
             run_id = args.run_id or locate_run(client, args.repo, args.pr)
-            fields: dict = {"run_id": run_id}
+            fields: dict = locate_artifacts(client, args.repo, run_id)
         elif not own_run_id.isdecimal():
             raise FetchError("GITHUB_RUN_ID is not a positive integer")
         elif args.command == "next":

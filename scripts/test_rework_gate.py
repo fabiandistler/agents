@@ -343,6 +343,30 @@ def test_locate_fails_when_no_successful_run_uploaded_a_review():
         rework_gate.locate_run(cast(GitHubClient, fake), REPO, PR)
 
 
+def _cli_locate(monkeypatch, tmp_path, uploaded: list[str]) -> tuple[int, set[str], list]:
+    fake = FakeGitHub(run_artifacts={REVIEW_RUN: uploaded})
+    monkeypatch.setattr(rework_gate, "GitHubClient", lambda token: fake)
+    monkeypatch.setenv("GITHUB_TOKEN", "token")
+    outputs = tmp_path / "outputs"
+    arguments = ["locate", "--repo", REPO, "--run-id", str(REVIEW_RUN), "--outputs", str(outputs)]
+    code = rework_gate.main(arguments)
+    lines = set(outputs.read_text(encoding="utf-8").splitlines())
+    return code, lines, fake.writes
+
+
+def test_cli_locate_stops_without_writes_when_the_run_uploaded_no_context(monkeypatch, tmp_path):
+    # A run of the release job alone (human:released) uploads no artifact (#1278).
+    code, lines, writes = _cli_locate(monkeypatch, tmp_path, [])
+    assert code == rework_gate.EXIT_OK and writes == []
+    assert {"action=stop", "reason=review run uploaded no context"} <= lines
+
+
+def test_cli_locate_reads_a_run_that_uploaded_its_context(monkeypatch, tmp_path):
+    code, lines, _ = _cli_locate(monkeypatch, tmp_path, ["pr-context"])
+    assert code == rework_gate.EXIT_OK
+    assert {f"run_id={REVIEW_RUN}", "action=read", "reason="} <= lines
+
+
 def test_cli_decide_reports_and_writes_outputs(monkeypatch, tmp_path, capsys):
     fake = FakeGitHub()
     monkeypatch.setattr(rework_gate, "GitHubClient", lambda token: fake)
