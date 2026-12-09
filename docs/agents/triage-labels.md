@@ -208,7 +208,7 @@ either and the old label stays; the merge signal is the head-bound
 
 | Label | Set by | Meaning |
 | --- | --- | --- |
-| `needs-review` | `publish` | The maintainer should look: medium or high risk, a non-pass or unavailable verdict, a self-authored pull request, or auto-merge refused because the pull request was already mergeable |
+| `needs-review` | `publish` | The maintainer should look: medium or high risk, a non-pass or unavailable verdict, a self-authored pull request, or auto-merge refused because the pull request was already mergeable or had a failing check |
 | `do-not-merge` | the maintainer | Hard veto: disables any auto-merge, including a human's, and blocks enabling it |
 | `auto-merge:bot` | `publish` | Marks an auto-merge the bot enabled; only that one may it disable later. Never add or remove it by hand |
 | `human:released` | the maintainer; a push takes it off | Releases a `concerns` or `block` verdict on a reach path for the current head ([review gate](pr-review-verdict-status.md#review-gate)); adding it re-evaluates `pr-review/verdict` at once, without a new review; a label set by a bot, the App or anyone else releases nothing. Created once, in a target at [onboarding](factory-onboarding.md#manual-steps-in-order); `publish` never creates it |

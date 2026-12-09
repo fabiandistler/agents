@@ -299,10 +299,10 @@ def plan_publish(
     ``auto_merge`` is the repository variable: only ``True`` or the string
     ``"true"`` enables auto-merge planning; ``None`` (unset) keeps it off.
     ``auto_merge_refused`` replans after GitHub refused to arm auto-merge on an
-    already mergeable pull request (decision D). ``status_url`` is the run the
-    verdict status links to. The status comes last: after the labels and the
-    comment that publish the verdict, and after the auto-merge decision. A head
-    branch that starts with one of ``skip_prefixes`` aborts with
+    already mergeable pull request or one with a failing check (decision D).
+    ``status_url`` is the run the verdict status links to. The status comes
+    last: after the labels and the comment that publish the verdict, and after
+    the auto-merge decision. A head branch that starts with one of ``skip_prefixes`` aborts with
     ``head_skipped``: another process reviews it (``pr_skip.py``).
     A context whose ``human_released`` is true carries the maintainer's
     release (``pr_release.py``); it turns a gated verdict status green.

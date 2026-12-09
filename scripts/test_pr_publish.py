@@ -236,12 +236,15 @@ CLEAN_REFUSAL = {
     "type": "UNPROCESSABLE",
     "message": "Pull request Pull request is in clean status",
 }
+# repo-maintenance run 48152783564: a check of the pull request was red.
+UNSTABLE_REFUSAL = {"message": "Pull request Pull request is in unstable status"}
 
 
-def test_a_clean_status_refusal_leaves_the_pull_request_to_a_human(monkeypatch):
+@pytest.mark.parametrize("refusal", [CLEAN_REFUSAL, UNSTABLE_REFUSAL], ids=["clean", "unstable"])
+def test_a_status_refusal_leaves_the_pull_request_to_a_human(monkeypatch, refusal):
     monkeypatch.setenv("PR_AUTO_MERGE", "true")
     fake = FakeGitHub([SHA, SHA, SHA])
-    fake.graphql_errors = [CLEAN_REFUSAL]
+    fake.graphql_errors = [refusal]
 
     payload = pr_publish.publish_live(
         REPO,
