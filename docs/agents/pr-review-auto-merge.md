@@ -51,7 +51,8 @@ verdict or any failed gate disables the bot's auto-merge and removes
 enables nor disables.
 
 **Already mergeable (decision D).** GitHub refuses to arm auto-merge on a pull
-request whose checks are already done. `publish` treats the refusal as "not
+request whose checks are already done, and on one with a failing check
+(amendment of 2026-12-09 in ADR-0011). `publish` treats either refusal as "not
 enabled": the run stays green, `needs-review` is added and the sticky comment
 says auto-merge could not be armed. The maintainer merges by hand. The bot
 never merges directly.

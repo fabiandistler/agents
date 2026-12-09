@@ -248,10 +248,9 @@ def test_a_failed_earlier_action_withholds_a_green_status():
 
 
 def _refuse_auto_merge(method: str, path: str, payload: dict | None):
-    # GitHub's refusal while other checks of the pull request are red
-    # (repo-maintenance run 48152783564).
+    # A refusal that is not decision D's, so the enable fails.
     if path == pr_actions.GRAPHQL_PATH:
-        message = "Pull request Pull request is in unstable status"
+        message = "Pull request Auto merge is not allowed for this repository"
         body = f'{{"data": null, "errors": [{{"message": "{message}"}}]}}'
         return pr_github_client.Response(status=200, body=body.encode("utf-8"))
     return pr_github_client.Response(status=201, body=b"{}")
@@ -270,7 +269,7 @@ def test_a_refused_auto_merge_enable_still_publishes_the_verdict():
     results = pr_apply.apply_plan(plan, client)
 
     assert results[0]["ok"] is False
-    assert "unstable status" in results[0]["detail"]
+    assert "not allowed" in results[0]["detail"]
     assert results[1]["ok"] is True
     assert ("POST", STATUS_PATH) in [(call["method"], call["path"]) for call in client.calls]
 

@@ -207,7 +207,7 @@ LOW_RISK_LINES = (
     "",
     (
         "> **Auto-merge could not be armed.** GitHub reports the pull request as already "
-        "mergeable, so it waits for a human merge."
+        "mergeable or as having a failing check, so it waits for a human merge."
     ),
     "",
     "**Risk reasons**",
