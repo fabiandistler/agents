@@ -37,8 +37,8 @@ HEADER = (
     "# Every published page and page#anchor;"
     " `python3 scripts/check_doc_urls.py --write` adds new ones."
 )
-# The first slice of #1155 lists the pages a reader browses; these follow.
-NOT_YET_LISTED = ("docs/adr/", "docs/agents/", "docs/factory/", "docs/wiki/")
+# The first slice of #1155 listed the pages a reader browses; #1237 adds the factory docs.
+NOT_YET_LISTED = ("docs/adr/", "docs/wiki/")
 
 USAGE = """usage: check_doc_urls.py [--write] [--root DIR] [--help]
 

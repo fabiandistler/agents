@@ -339,6 +339,24 @@ run. Here the ticket tracker and the git host are both GitHub.
 
 _Avoid_: session
 
+## Rework
+
+The task that fixes a `concerns` or `block` review on a same-repository
+`agent/` pull request: one model run fixes only the handed findings and
+pushes, which starts a new review. After two rounds the pull request goes to
+a person ([ADR-0015](docs/adr/0015-rework-task.md),
+[ADR-0026](docs/adr/0026-rework-serves-all-agent-branches.md)).
+
+Not a synonym for a review round of `review-decisions`, which a person runs.
+
+## Fix task
+
+The model-free task that files each failed or timed-out factory run as one
+`factory-failure` issue, deduplicated by a failure signature; a repeat
+comments on the open issue ([ADR-0016](docs/adr/0016-fix-task.md)).
+
+Not a fix: it reports the failure; a person posts an agent brief to fix it.
+
 ## Retro
 
 The task that reads one merged agent pull request in about ten and proposes
@@ -371,3 +389,51 @@ skill. The gate's `--candidates` list, `GateView.candidates` and
 
 Not a synonym for a candidate of `improve-skill`: that is a proposed change
 to one place in a skill, this is a whole file the gate may pick.
+
+## Implementer claim
+
+The implementer run's first write: `scripts/implementer_claim.py` creates
+branch `agent/issue-<n>`, or recovers one left behind, and builds only on
+`claimed` or `reclaimed`. Its intake gates stop a run with no contract,
+open blockers or no capacity
+([outcomes](docs/agents/implementer-queue.md#implementer-claim)).
+
+Not a synonym for `ready-for-agent`: the label asks for a run, the claim is
+the run taking the issue.
+
+## Agent brief
+
+The latest comment on an issue by an owner, member or collaborator with a
+`## Agent Brief` heading. The implementer builds to it and the PR review
+checks the pull request against it (`scripts/agent_brief.py`).
+
+Not the triage bot's draft brief, which a person must post.
+
+## Reach path
+
+A path whose change reaches every installed agent or steers the factory:
+workflows, the review prompt and risk policy, the installer, instructions,
+the guards and `scripts/check_*`. `REACH_PATHS` in `scripts/pr_risk.py` is
+the list ([ADR-0032](docs/adr/0032-reach-concerns-human-release.md)).
+
+Not a synonym for `risk:high`: the risk label sorts every pull request; the
+reach list is a narrower set of paths.
+
+## Review gate
+
+The rule that keeps `pr-review/verdict` red when a pull request touching a
+reach path gets `concerns` or `block`, until the maintainer adds
+`human:released`; a push revokes the release
+([status](docs/agents/pr-review-verdict-status.md#review-gate),
+[ADR-0032](docs/adr/0032-reach-concerns-human-release.md)).
+
+Not a review: the gate holds a merge on the review's verdict.
+
+## Brake
+
+What stops a trigger from flooding the repository with changes: automated
+checks, automated review and human review. Each automated trigger is added
+throttled and every loop of runs is capped before a person
+([software-factory skill](.claude/skills/software-factory/SKILL.md#start-slow)).
+
+Not a guard: a guard blocks one tool call in one session.
