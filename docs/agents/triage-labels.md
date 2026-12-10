@@ -37,7 +37,7 @@ it looked in the code, and either questions or a draft agent brief.
 
 | The model recommends | The bot leaves | Who acts next |
 | --- | --- | --- |
-| Recommends `needs-info` | Sets `needs-info` | The reporter answers; the issue returns to `needs-triage` |
+| Recommends `needs-info` | Sets `needs-info` | The reporter answers; where the triage caller subscribes to `issue_comment` the issue returns to `needs-triage`, otherwise a person replaces `needs-info` with `needs-triage` |
 | Recommends `ready-for-human` | Sets `ready-for-human`; the draft brief in the comment is the brief | The maintainer works the issue |
 | Recommends `ready-for-agent` | Keeps `needs-triage` | The maintainer sets the state and posts the brief |
 | Recommends `wontfix` | Keeps `needs-triage` | The maintainer sets `wontfix` and closes |
