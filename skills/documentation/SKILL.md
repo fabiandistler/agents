@@ -33,6 +33,8 @@ Do **not** use for:
   announcement, or escalation is `stakeholder-update`, not a document.
 - **Self-contained HTML deliverables** — a comparison, timeline, or
   interactive page the reader keeps or shares is `html-artifacts`.
+- **Requirements documents** — a requirements list, acceptance criteria, a
+  Lastenheft or a Pflichtenheft (use `requirements-engineering`).
 
 ## Workflow
 
