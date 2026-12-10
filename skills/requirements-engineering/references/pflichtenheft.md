@@ -165,13 +165,11 @@ without anyone checking it.
 contractor's reading of the Lastenheft, and every difference surfaces as a
 dispute at the Abnahme.
 
-- Take the Pflichtenheft to the client once the checker passes and the review
-  is done. Implementation starts after the client has confirmed it.
-- Record the confirming person and the date in each confirmed entry's status,
-  as the rules in every mode require; an entry the client rejects is set to
-  rejected and keeps its ID.
-- The client's confirmation of the Pflichtenheft sets the baseline: from then
-  on, every change goes through the Change mode.
+Take the Pflichtenheft to the client once the checker passes and the model
+review is done, and validate it as [validation.md](validation.md) describes;
+that page also says how each confirmation is recorded and that the client's
+confirmation sets the baseline. Implementation starts only after the client
+has confirmed the Pflichtenheft.
 
 ## Source
 
