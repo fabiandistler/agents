@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Review stage 1: check the REQ-nnn entries of a requirements file or Pflichtenheft.
+
+Reads the German or English field labels of assets/requirements.md. Stdlib only; Python 3.9+.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# Exit 2 is argparse's own usage error.
+EXIT_OK, EXIT_FINDINGS, EXIT_IO, EXIT_WORD_LIST, EXIT_NO_ENTRIES = 0, 1, 3, 4, 5
+VAGUE_WORDS = Path(__file__).resolve().parent.parent / "assets" / "vague_words.json"
+
+# Field key -> (German label, English label), in the template's order.
+FIELDS = {
+    "kind": ("Art", "Kind"),
+    "statement": ("Anforderung", "Statement"),
+    "acceptance": ("Akzeptanz", "Acceptance"),
+    "rationale": ("Begründung", "Rationale"),
+    "source": ("Quelle", "Source"),
+    "status": ("Status", "Status"),
+    "priority": ("Priorität", "Priority"),
+    "depends_on": ("Hängt ab von", "Depends on"),
+}
+REQUIRED = [key for key in FIELDS if key != "depends_on"]
+LABEL_KEYS = {label: key for key, labels in FIELDS.items() for label in labels}
+GERMAN_ONLY = {de for de, en in FIELDS.values() if de != en}
+GERMAN, ENGLISH = 0, 1
+
+HEADING = re.compile(r"^#{1,6}\s")
+ENTRY_HEADING = re.compile(r"^#{1,6}\s+(REQ-\d+)\b")
+FIELD_LINE = re.compile(r"^- ([^:]+):(.*)$")
+CONTINUATION = re.compile(r"^\s+\S")
+ASSUMPTION_LINE = re.compile(r"^\s*[-*]\s+(A-\d+)\b", re.MULTILINE)
+CONFIRMED = re.compile(r"^(?:bestätigt|confirmed)\b", re.IGNORECASE)
+NAME_AND_DATE = re.compile(r"\(\s*[^,()\s][^,()]*,\s*\d{4}-\d{2}-\d{2}\s*\)$")
+QUALITY = re.compile(r"^(?:qualität|quality)\b", re.IGNORECASE)
+# A digit followed by a unit: a percent sign or a word ("1 s", "95 %", "3 Fehlversuche").
+MEASURED = re.compile(r"\d\s?(?:%|[^\W\d_])")
+BINDING_MODAL = re.compile(r"\b(?:muss|shall)\b", re.IGNORECASE)
+
+HELP_EPILOG = """\
+Findings go to stdout, one per line, tab-separated: requirement ID, rule, detail.
+Rules: missing-field, duplicate-id, confirmation-incomplete, quality-unmeasured,
+vague-word, several-binding-modals, unknown-dependency. A-nnn dependencies
+resolve against the list items in README.md next to FILE.
+
+examples, run from the skill directory:
+  python3 scripts/check_requirements.py ~/project/docs/requirements/requirements.md
+  python3 scripts/check_requirements.py ~/project/docs/requirements/pflichtenheft.md
+
+exit codes: 0 no findings, 1 findings (count on stderr), 2 usage error,
+  3 FILE or its README.md unreadable, 4 assets/vague_words.json missing or
+  malformed, 5 no REQ-nnn entry headings in FILE"""
+
+Finding = tuple[str, str, str]
+
+
+class UnreadableFile(Exception):
+    """FILE or the README next to it cannot be read as UTF-8 text."""
+
+
+class WordListError(ValueError):
+    """assets/vague_words.json is missing, unreadable or malformed."""
+
+
+@dataclass
+class Entry:
+    req_id: str
+    line: int
+    fields: dict[str, str] = field(default_factory=dict)
+    labels: dict[str, str] = field(default_factory=dict)  # field key -> label as written
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        vague = load_vague_words(VAGUE_WORDS)
+    except WordListError as exc:
+        sys.stderr.write(f"error: {VAGUE_WORDS.name}: {exc}\n")
+        return EXIT_WORD_LIST
+    try:
+        entries, language = parse_entries(read_utf8(args.file))
+        assumptions = read_assumptions(args.file.parent / "README.md")
+    except UnreadableFile as exc:
+        sys.stderr.write(f"error: {exc}\n")
+        return EXIT_IO
+    if not entries:
+        sys.stderr.write(f"error: no REQ-nnn entry headings in {args.file.name}\n")
+        return EXIT_NO_ENTRIES
+    findings = check_entries(entries, language, vague, assumptions)
+    for finding in findings:
+        print("\t".join(finding))
+    if findings:
+        sys.stderr.write(f"findings: {len(findings)}\n")
+        return EXIT_FINDINGS
+    return EXIT_OK
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Check the requirement entries of a requirements file or Pflichtenheft.",
+        epilog=HELP_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("file", type=Path, metavar="FILE", help="the requirements file")
+    return parser
+
+
+def check_entries(
+    entries: list[Entry], language: int, vague: re.Pattern[str], assumptions: set[str] | None
+) -> list[Finding]:
+    """Run every rule on every entry, in file order."""
+    known = {entry.req_id for entry in entries} | (assumptions or set())
+    findings: list[Finding] = []
+    seen: set[str] = set()
+    for entry in entries:
+        if entry.req_id in seen:
+            findings.append((entry.req_id, "duplicate-id", f"line {entry.line}"))
+        seen.add(entry.req_id)
+        findings.extend(missing_fields(entry, language))
+        findings.extend(incomplete_confirmation(entry))
+        findings.extend(unmeasured_quality(entry))
+        findings.extend(several_binding_modals(entry))
+        findings.extend(vague_words(entry, vague))
+        findings.extend(unknown_dependencies(entry, known, readme_missing=assumptions is None))
+    return findings
+
+
+def parse_entries(text: str) -> tuple[list[Entry], int]:
+    """Split the text into entries by their REQ heading; return them and the label language."""
+    entries: list[Entry] = []
+    entry: Entry | None = None
+    key: str | None = None
+    language = ENGLISH
+    for number, line in enumerate(text.splitlines(), start=1):
+        if HEADING.match(line):
+            heading = ENTRY_HEADING.match(line)
+            entry = Entry(heading.group(1), number) if heading else None
+            entries.extend([entry] if entry else [])
+            key = None
+            continue
+        field_line = FIELD_LINE.match(line)
+        if entry and field_line and field_line.group(1) in LABEL_KEYS:
+            key = LABEL_KEYS[field_line.group(1)]
+            entry.fields[key] = field_line.group(2).strip()
+            entry.labels[key] = field_line.group(1)
+            language = GERMAN if field_line.group(1) in GERMAN_ONLY else language
+        elif entry and key and CONTINUATION.match(line):
+            entry.fields[key] += "\n" + line.strip()
+        else:
+            key = None
+    return entries, language
+
+
+def read_assumptions(readme: Path) -> set[str] | None:
+    """Return the A-nnn IDs listed in the README, or None when there is no README."""
+    if not readme.is_file():
+        return None
+    return set(ASSUMPTION_LINE.findall(read_utf8(readme)))
+
+
+def read_utf8(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise UnreadableFile(f"cannot read {path.name}: {exc}") from exc
+
+
+def missing_fields(entry: Entry, language: int) -> Iterator[Finding]:
+    for key in REQUIRED:
+        if not entry.fields.get(key):
+            yield entry.req_id, "missing-field", FIELDS[key][language]
+
+
+def incomplete_confirmation(entry: Entry) -> Iterator[Finding]:
+    status = entry.fields.get("status", "")
+    if CONFIRMED.match(status) and not NAME_AND_DATE.search(status):
+        yield entry.req_id, "confirmation-incomplete", "Status needs (name, YYYY-MM-DD)"
+
+
+def unmeasured_quality(entry: Entry) -> Iterator[Finding]:
+    if not QUALITY.match(entry.fields.get("kind", "")):
+        return
+    for key in ("statement", "acceptance"):
+        text = entry.fields.get(key)
+        if text and not MEASURED.search(text):
+            yield entry.req_id, "quality-unmeasured", entry.labels[key]
+
+
+def several_binding_modals(entry: Entry) -> Iterator[Finding]:
+    if len(BINDING_MODAL.findall(entry.fields.get("statement", ""))) > 1:
+        yield entry.req_id, "several-binding-modals", entry.labels["statement"]
+
+
+def vague_words(entry: Entry, vague: re.Pattern[str]) -> Iterator[Finding]:
+    for key in ("statement", "acceptance"):
+        reported: set[str] = set()
+        for match in vague.finditer(entry.fields.get(key, "")):
+            if match.group(0).casefold() not in reported:
+                reported.add(match.group(0).casefold())
+                yield entry.req_id, "vague-word", f"{entry.labels[key]}: {match.group(0)}"
+
+
+def unknown_dependencies(entry: Entry, known: set[str], readme_missing: bool) -> Iterator[Finding]:
+    targets = (target.strip() for target in entry.fields.get("depends_on", "").split(","))
+    for target in targets:
+        if target and target not in known:
+            no_readme = readme_missing and target.startswith("A-")
+            note = " (no README.md next to the file)" if no_readme else ""
+            yield entry.req_id, "unknown-dependency", target + note
+
+
+def load_vague_words(path: Path) -> re.Pattern[str]:
+    """Compile every list in the data file into one case-insensitive pattern."""
+    try:
+        spec = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise WordListError(f"cannot read: {exc}") from exc
+    words = spec.get("words") if isinstance(spec, dict) else None
+    if not isinstance(words, dict) or not words or not all(map(is_word_list, words.values())):
+        raise WordListError("'words' must map each language to a non-empty list of words")
+    patterns = {word_pattern(word) for word_list in words.values() for word in word_list}
+    return re.compile("|".join(sorted(patterns, key=len, reverse=True)), re.IGNORECASE)
+
+
+def is_word_list(word_list: object) -> bool:
+    if not isinstance(word_list, list) or not word_list:
+        return False
+    return all(isinstance(word, str) and word.strip() for word in word_list)
+
+
+def word_pattern(word: str) -> str:
+    """Match the word or phrase whole; a trailing * also matches longer words."""
+    body = r"\s+".join(re.escape(part) for part in word.removesuffix("*").split())
+    tail = r"\w*" if word.endswith("*") else ""
+    return rf"(?<!\w){body}{tail}(?!\w)"
+
+
+if __name__ == "__main__":
+    sys.exit(main())
