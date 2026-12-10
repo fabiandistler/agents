@@ -43,7 +43,9 @@ The implementer may not:
      leaves open a decision that is expensive to reverse: a new or changed
      ADR, a public interface, a security or trust boundary, a data
      migration. Ask that decision as one specific question with the options
-     you see; the maintainer decides it.
+     you see; the maintainer decides it. Also when you cannot write a
+     specific, testable acceptance criterion for one of its requirements:
+     ask which observable result would show it is done.
    - `ready-for-agent`: the issue says what to build, its claim holds in the
      code, and no reason for a human below applies. A reversible design
      choice or judgement call is no such reason: the brief names it, and the
