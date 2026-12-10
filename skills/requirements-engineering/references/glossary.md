@@ -73,6 +73,12 @@ track** for fixed-price contracts, several teams or critical systems, the
 **story track** for time-and-material work and internal sprints.
 _Avoid_: branch, path, mode
 
+**Validation** (de: Validierung):
+Checking with the stakeholders that the documented requirements state what
+they need; the checker and the model review only check that the requirements
+are written well (verification).
+_Avoid_: verification, Abnahme (the client's acceptance of the built result)
+
 **Baseline** (de: Baseline):
 The agreed state of the **Pflichtenheft** once the client has confirmed it;
 from then on every change needs a **change request**.
