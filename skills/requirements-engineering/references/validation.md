@@ -319,8 +319,9 @@ When the user is the stakeholder who decides, for example the product owner,
 their agreement in the chat counts, with their name and that day's date.
 
 On the **Pflichtenheft track**, the client's confirmation of the whole
-Pflichtenheft sets the **baseline**; from then on, changes go through the
-Change mode.
+Pflichtenheft sets the **baseline**; record it as
+[change.md](change.md#the-baseline) describes. From then on, changes go
+through the Change mode.
 
 ## Handing over
 

@@ -29,7 +29,9 @@ with acceptance criteria; it creates no tickets.
 - Preparing a stakeholder interview, or turning meeting notes into
   requirements.
 - Checking requirements before they are built, or handling a change after the
-  client agreed to them.
+  client agreed to them: "Änderungsantrag", "Nachtrag zum Pflichtenheft",
+  "the product owner wants to change this story".
+- Catching up the requirements after a hotfix or an emergency code change.
 
 Do not use for:
 
@@ -81,8 +83,8 @@ run.
 <project>/
 ├── GLOSSARY.md            client domain terms
 └── docs/requirements/
-    ├── README.md          context check, track, stakeholders, assumptions,
-    │                      open questions, next step
+    ├── README.md          context check, track, baseline, stakeholders,
+    │                      assumptions, open questions, next step
     ├── requirements.md    story track: every requirement
     ├── pflichtenheft.md   Pflichtenheft track: requirements in its chapters
     └── changes.md         Pflichtenheft track, after the baseline
@@ -255,15 +257,26 @@ requirements file.
 apart, and on a fixed-price contract a change nobody recorded cannot be
 priced.
 
-- Story track: edit the entry directly; the product owner confirms the edit.
-- Pflichtenheft track, after the **baseline**: record a **change request** in
-  `docs/requirements/changes.md` with its cause and source, the affected
-  requirement IDs, the effort or cost, and the decision with name and date.
-  The changed requirement references it.
-- When code changed first, in an emergency, update the requirements in the
-  same session.
+Read [references/change.md](references/change.md) before the first change of
+a session.
 
-Result: updated entries; on the Pflichtenheft track also the change request.
+- Find the affected entries first: follow `Hängt ab von` / `Depends on` from
+  the changed IDs in both directions, and list every affected ID.
+- Story track: edit the entries directly. An edited entry is proposed until
+  the product owner confirms it with name and date. No changes file.
+- Pflichtenheft track before the **baseline**: edit as in the Write mode.
+- Pflichtenheft track after the baseline (the client's confirmation of the
+  Pflichtenheft): record a **change request** `CR-001`, `CR-002`, … in
+  `docs/requirements/changes.md`, created from
+  [assets/changes.md](assets/changes.md) with the first one: cause, source,
+  affected IDs, effort or cost, and the decision with name and date. Each
+  changed entry names its change request in its source and stays proposed
+  until the decision is recorded.
+- After an emergency code change (a hotfix, an incident fix), remind the user
+  to update the requirements in the same session, and do it with them.
+
+Result: updated entries; after the baseline also the change request, the
+basis for pricing a Nachtrag (orientation, not legal advice).
 
 ## 4. End every run in the README
 
