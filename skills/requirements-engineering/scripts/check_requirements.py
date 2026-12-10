@@ -19,6 +19,8 @@ from typing import NamedTuple
 # Exit 2 is argparse's own usage error.
 EXIT_OK, EXIT_FINDINGS, EXIT_IO, EXIT_WORD_LIST, EXIT_NO_ENTRIES = 0, 1, 3, 4, 5
 VAGUE_WORDS = Path(__file__).resolve().parent.parent / "assets" / "vague_words.json"
+# An agent's harness cuts long output silently; 50 short lines stay far below that.
+SHOWN = 50
 
 # In the template's order, so missing-field findings come in the order the fields appear.
 FIELDS = {
@@ -36,7 +38,8 @@ LABEL_KEYS = {label: key for key, labels in FIELDS.items() for label in labels}
 GERMAN_ONLY = {de for de, en in FIELDS.values() if de != en}
 
 HEADING = re.compile(r"^#{1,6}\s")
-ENTRY_HEADING = re.compile(r"^#{1,6}\s+(REQ-\d+)\b")
+# A story drafted for an epic appends a number to the epic's ID: REQ-005.1.
+ENTRY_HEADING = re.compile(r"^#{1,6}\s+(REQ-\d+(?:\.\d+)?)\b")
 FIELD_LINE = re.compile(r"^- ([^:]+):(.*)$")
 CONTINUATION = re.compile(r"^\s+\S")
 ASSUMPTION_LINE = re.compile(r"^\s*[-*]\s+(A-\d+)\b", re.MULTILINE)
@@ -45,21 +48,33 @@ NAME_AND_DATE = re.compile(r"\(\s*[^,()\s][^,()]*,\s*\d{4}-\d{2}-\d{2}\s*\)$")
 QUALITY = re.compile(r"^(?:qualität|quality)\b", re.IGNORECASE)
 # A digit followed by a unit: a percent sign or a word ("1 s", "95 %", "3 Fehlversuche").
 MEASURED = re.compile(r"\d\s?(?:%|[^\W\d_])")
+# Digits that name something instead of measuring it, removed before MEASURED looks.
+DESIGNATION = re.compile(
+    r"""
+    \b(?:REQ|A|CR)-\d+(?:\.\d+)?\b                         # REQ-002, REQ-005.1, A-001
+    | \b(?:ISO|IEC|IEEE|DIN|EN)(?:[\s/]+(?:ISO|IEC|IEEE|DIN|EN))*
+      \s*\d+(?:[-:.]\d+|\s\d{3}(?!\d))*                     # DIN EN ISO 9241-110, EN 301 549
+    | (?:§+|\bArt\.|\bArti(?:cle|kel)\b)\s*\d+\w*
+      (?:\s+(?:Abs\.|Satz|Nr\.)\s*\d+\w*)*                  # § 201 Abs. 1, Art. 32
+    | \b\d{4}-\d{2}-\d{2}\b                                 # 2026-12-01
+    """,
+    re.VERBOSE,
+)
 BINDING_MODAL = re.compile(r"\b(?:muss|shall)\b", re.IGNORECASE)
 
 HELP_EPILOG = """\
-Findings go to stdout, one per line, tab-separated: requirement ID, rule, detail.
-Rules: missing-field, duplicate-id, confirmation-incomplete, quality-unmeasured,
-vague-word, several-binding-modals, unknown-dependency. A-nnn dependencies
-resolve against the A-nnn list items in FILE and in README.md next to FILE.
+Findings go to stdout, at most 50, one per line, tab-separated: requirement ID,
+rule, detail. Rules: missing-field, duplicate-id, confirmation-incomplete,
+quality-unmeasured, vague-word, several-binding-modals, unknown-dependency.
+A-nnn dependencies resolve against A-nnn list items in FILE and its README.md.
 
 examples, run from the skill directory:
   python3 scripts/check_requirements.py ~/project/docs/requirements/requirements.md
-  python3 scripts/check_requirements.py ~/project/docs/requirements/pflichtenheft.md
+  python3 scripts/check_requirements.py --offset 50 ~/project/docs/requirements/pflichtenheft.md
 
 exit codes: 0 no findings, 1 findings (count on stderr), 2 usage error,
-  3 FILE or its README.md unreadable, 4 assets/vague_words.json missing or
-  malformed, 5 no REQ-nnn entry headings in FILE"""
+  3 FILE or its README.md unreadable, or --output unwritable,
+  4 assets/vague_words.json missing or malformed, 5 no REQ-nnn entry headings in FILE"""
 
 
 class Language(Enum):
@@ -110,12 +125,7 @@ def main() -> int:
         sys.stderr.write(f"error: no REQ-nnn entry headings in {args.file.name}\n")
         return EXIT_NO_ENTRIES
     findings = check_entries(entries, language, vague, assumptions, readme_missing)
-    for finding in findings:
-        print("\t".join(finding))
-    if findings:
-        sys.stderr.write(f"findings: {len(findings)}\n")
-        return EXIT_FINDINGS
-    return EXIT_OK
+    return report(findings, args.offset, args.output)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -125,7 +135,33 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("file", type=Path, metavar="FILE", help="the requirements file")
+    parser.add_argument(
+        "--offset", type=offset, default=0, metavar="N", help="skip the first N findings"
+    )
+    parser.add_argument(
+        "--output", type=Path, metavar="FILE", help="write every finding to FILE, not stdout"
+    )
     return parser
+
+
+def report(findings: list[Finding], skipped: int, output: Path | None) -> int:
+    """Write the findings after the skipped ones, and their count on stderr."""
+    lines = ["\t".join(finding) + "\n" for finding in findings[skipped:]]
+    if output is None:
+        shown = lines[:SHOWN]
+        sys.stdout.write("".join(shown))
+        note = page_note(len(findings), skipped, len(shown))
+    else:
+        try:
+            output.write_text("".join(lines), encoding="utf-8")
+        except OSError as exc:
+            sys.stderr.write(f"error: cannot write {output}: {exc}\n")
+            return EXIT_IO
+        note = f", written to {output}"
+    if not findings:
+        return EXIT_OK
+    sys.stderr.write(f"findings: {len(findings)}{note}\n")
+    return EXIT_FINDINGS
 
 
 def check_entries(
@@ -191,6 +227,22 @@ def known_assumptions(path: Path, text: str) -> tuple[set[str], bool]:
     return listed | set(ASSUMPTION_LINE.findall(read_utf8(readme))), False
 
 
+def offset(value: str) -> int:
+    if not value.isdigit():
+        raise argparse.ArgumentTypeError("must be 0 or more")
+    return int(value)
+
+
+def page_note(total: int, skipped: int, shown: int) -> str:
+    """Say which findings stdout holds, and how to get the rest."""
+    if skipped == 0 and shown == total:
+        return ""
+    note = f", shown {skipped + 1}-{skipped + shown}" if shown else f", none after {skipped}"
+    if skipped + shown < total:
+        note += f"; --offset {skipped + shown} or --output FILE for the rest"
+    return note
+
+
 def read_utf8(path: Path) -> str:
     try:
         return path.read_text(encoding="utf-8-sig")
@@ -215,7 +267,7 @@ def unmeasured_quality(entry: Entry) -> Iterator[Finding]:
         return
     for key in ("statement", "acceptance"):
         text = entry.fields.get(key)
-        if text and not MEASURED.search(text):
+        if text and not MEASURED.search(DESIGNATION.sub(" ", text)):
             yield Finding(entry.req_id, "quality-unmeasured", entry.labels[key])
 
 
