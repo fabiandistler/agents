@@ -2,7 +2,8 @@
 
 ## Status
 
-Proposed (2026-11-14). Builds on
+Accepted (2026-12-10) by the maintainer, since `retro.yml` runs daily;
+proposed 2026-11-14. Builds on
 [ADR-0014](0014-agent-runs-in-github-actions.md) (agent runs in GitHub
 Actions with the Claude GitHub App token) and
 [ADR-0011](0011-pr-review-merge-exception.md) (the review bot's auto-merge).

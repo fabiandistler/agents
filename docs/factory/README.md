@@ -40,7 +40,7 @@ flowchart TD
     opened([Issue opened]) --> label["triage-label adds needs-triage"]
     label --> triage["issue-triage comments a recommendation;<br/>sets needs-info or ready-for-human"]
     triage -->|needs-info| reply["Reporter answers"]
-    reply --> triage
+    reply -->|"issue_comment caller,<br/>or you relabel needs-triage"| triage
     triage -->|ready-for-human| person([A person takes it])
     triage -->|"needs-triage kept"| decide{"You decide"}
     decide -->|"brief posted,<br/>ready-for-agent added"| claim["implementer claims agent/issue-n"]
@@ -66,7 +66,10 @@ flowchart TD
 Text equivalent: a new issue gets `needs-triage` from the triage label task.
 The issue triage task comments with a category and a recommended state; it
 sets `needs-info` or `ready-for-human` itself and leaves every other state to
-you; the reporter's answer to `needs-info` sends the issue back to triage.
+you; the reporter's answer to `needs-info` sends the issue back to triage
+where the triage caller subscribes to `issue_comment` (this repository's
+does, a target's does not: there you replace `needs-info` with
+`needs-triage` after the answer).
 On an issue that keeps `needs-triage`, you post an agent brief and add
 `ready-for-agent`, which starts the implementer, or close it as `wontfix`. Its claim either stops the run or creates branch
 `agent/issue-<n>` and builds a ready-for-review pull request that closes

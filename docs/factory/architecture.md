@@ -291,7 +291,7 @@ auto-merge for gated low-risk pull requests ([0011](../adr/0011-pr-review-merge-
 [0025](../adr/0025-small-skill-edits-low-risk.md));
 Rework on `workflow_run`, two rounds ([0015](../adr/0015-rework-task.md)); a
 model-free Fix task that never starts a fix ([0016](../adr/0016-fix-task.md));
-Retro on a clock, Proposed as of 2026-11-14 ([0017](../adr/0017-retro-task.md));
+Retro on a daily clock ([0017](../adr/0017-retro-task.md));
 reusable workflows over copies ([0018](../adr/0018-reusable-factory-workflows.md));
 the review reading a base checkout ([0023](../adr/0023-pr-review-reads-the-base-tree.md));
 Rework for every `agent/` branch ([0026](../adr/0026-rework-serves-all-agent-branches.md))

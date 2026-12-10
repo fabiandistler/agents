@@ -216,11 +216,21 @@ def test_a_needs_info_comment_asks_the_reporter_and_says_the_bot_set_the_label()
     assert "Triage run" not in body
 
 
+def test_a_needs_info_comment_holds_whether_or_not_the_caller_subscribes_to_replies():
+    text = answer_text(state="needs-info", brief="", questions=["Which version?"])
+    body = render_comment(parse_answer(text), "reporter", None)
+    # Target callers leave out issue_comment (factory-onboarding.md), so a
+    # reply alone does not re-triage there.
+    assert "sends the issue back to triage" not in body
+    assert "where the triage workflow subscribes to `issue_comment`" in body
+    assert "replace `needs-info` with `needs-triage`" in body
+
+
 def test_a_ready_for_human_comment_says_the_bot_set_the_label_and_the_brief_stands():
     body = render_comment(parse_answer(answer_text(state="ready-for-human")), "reporter", None)
     assert "The bot set `ready-for-human`" in body
     assert "the draft brief above is the issue's brief" in body
-    assert "Answering here" not in body
+    assert "issue_comment" not in body
     assert "only the maintainer sets" not in body
 
 

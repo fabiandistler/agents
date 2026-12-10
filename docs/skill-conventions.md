@@ -165,10 +165,10 @@ How and why: *Router members* under
   above the new heading, so links from outside the repository keep working. CI
   enforces this with `python3 scripts/check_doc_links.py`.
 - `docs/urls.txt` lists every page and heading anchor of those docs, except
-  under `docs/adr/`, `docs/agents/`, `docs/factory/` and `docs/wiki/`. A new
-  page or heading needs `python3 scripts/check_doc_urls.py --write` and the
-  list staged; a URL that leaves the docs fails until a stub page or an
-  `<a id>` alias keeps it. `--write` never drops a URL.
+  under `docs/adr/` and `docs/wiki/`. A new page or heading needs
+  `python3 scripts/check_doc_urls.py --write` and the list staged; a URL
+  that leaves the docs fails until a stub page or an `<a id>` alias keeps
+  it. `--write` never drops a URL.
 - A GitHub step an agent executes names the operation (list open issues,
   read an issue with comments, create a PR), then uses this canonical
   sentence, keeping the `gh` command as the fallback for agents without the
