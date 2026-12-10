@@ -65,5 +65,21 @@ _Avoid_: SRS, Gesamtsystemspezifikation, functional specification
 
 **Context check** (de: Kontext-Check):
 The first step of every run: the questions about contract type, teams,
-criticality and stability that decide how much documentation the project
-needs.
+criticality and stability that decide the project's **track**.
+
+**Track** (de: Zweig):
+One of the two ways the skill documents a project: the **Pflichtenheft
+track** for fixed-price contracts, several teams or critical systems, the
+**story track** for time-and-material work and internal sprints.
+_Avoid_: branch, path, mode
+
+**Baseline** (de: Baseline):
+The agreed state of the **Pflichtenheft** once the client has confirmed it;
+from then on every change needs a **change request**.
+_Avoid_: freeze, sign-off
+
+**Change request** (de: Änderungsantrag):
+A recorded proposal to change a requirement after the **baseline**, with its
+cause, the requirements it affects, its cost and the decision on it.
+_Avoid_: change order, Nachtrag (the Nachtrag is the contract amendment a
+change request can lead to)
