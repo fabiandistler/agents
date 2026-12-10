@@ -2,8 +2,7 @@
 
 How to find out what stakeholders need: choosing a technique, preparing an
 interview, observation, stories and scenarios, the interview loop with the
-user, and turning meeting notes into entries. The Elicit mode opens this page;
-the entries it yields follow [writing.md](writing.md).
+user, and turning meeting notes into entries. The Elicit mode opens this page.
 
 ## Contents
 
@@ -134,8 +133,8 @@ Scenario: <title> (from the story of <stakeholder>, <meeting, date>)
 - End state: <what holds when the scenario has finished>
 ```
 
-Turn the parts into entries in the shape of [writing.md](writing.md), each
-with the story's source and status proposed:
+Turn the parts into entries, each with the story's source and status
+proposed:
 
 - Normal flow: one functional requirement per behaviour, as a user story on
   the story track, otherwise as an event-driven EARS sentence.
@@ -143,7 +142,7 @@ with the story's source and status proposed:
   then") or a failure scenario in the acceptance of the entry it belongs to.
 - Initial assumption: the "Gegeben sei" / "Given" of the acceptance; a fact
   about the environment that the system cannot ensure becomes an assumption
-  (`A-001`) in the README.
+  (`A-001`).
 - Other activities: requirements on concurrent use, and quality requirements
   such as time behaviour or capacity.
 - End state: the "Dann" / "Then" of the acceptance.
@@ -217,13 +216,13 @@ when they are written up later, nobody knows who said what and when.
 2. Read the notes or the transcript where the user provides them, in the chat
    or at a path outside the repository. Copy them nowhere.
 3. For each need, rule, number or complaint a participant stated, write one
-   proposed entry in the shape of [writing.md](writing.md). The statement is
+   proposed entry in the entry shape of the Write mode. The statement is
    the agent's wording, never a verbatim quote of a person. The source is
    `<meeting>, <date>, <timestamp>`, with the timestamp of the passage; notes
    without timestamps give the meeting and the date. A priority is proposed at
    most.
-4. A participant's statement about the environment becomes an assumption in
-   the README, with the same source.
+4. A participant's statement about the environment becomes an assumption,
+   with the same source.
 5. Contradictions, vague words without a number, and points left open become
    open questions in the README, each with the stakeholder to ask. A gap the
    agent notices itself is an open question too, not an entry, because it has
@@ -248,7 +247,7 @@ is personal data.
   notes the user wrote, and suggest asking the participants for consent at the
   start of the next meeting.
 
-Legal orientation, not legal advice:
+The legal background:
 
 - § 201 StGB makes it punishable to record another person's non-public spoken
   words without authorisation, or to use such a recording. Treat a meeting

@@ -22,17 +22,16 @@ in [../assets/changes.md](../assets/changes.md).
 marks as a change reads like part of the agreement, and the Abnahme is then
 checked against text the client never confirmed.
 
-- The client's confirmation of the whole Pflichtenheft sets the **baseline**;
-  [validation.md](validation.md) says how a confirmation is recorded. Record
-  in the README's Baseline section who confirmed, the date, and the commit
-  that holds the confirmed `pflichtenheft.md`. A diff of the Pflichtenheft
-  against that commit then shows every change since:
+- The client's confirmation of the whole Pflichtenheft sets the **baseline**.
+  Record in the README's Baseline section who confirmed, the date, and the
+  commit that holds the confirmed `pflichtenheft.md`. A diff of the
+  Pflichtenheft against that commit then shows every change since:
   `git diff <commit> -- docs/requirements/pflichtenheft.md`.
 - From then on, every change to an entry or to an assumption in chapter 5.1
   goes through a change request. Only a correction that changes no meaning,
   such as a typo, goes without one; when in doubt, it is a change.
 - Before the baseline there is nothing to change against: edit the entries
-  as in the Write mode, and an edited confirmed entry goes back to proposed.
+  as in the Write mode.
 - When the client confirms the whole Pflichtenheft again, for a new stage of
   the contract, record the new baseline the same way. Change request IDs run
   on.
@@ -54,8 +53,7 @@ links both ways, on both tracks:
 3. For each entry from step 2 that the change alters too, repeat step 2. An
    entry that stays as it is ends its chain.
 4. An assumption is followed the same way: when it breaks, every entry that
-   names it is affected. It lives in the README on the story track and in
-   chapter 5.1 on the Pflichtenheft track.
+   names it is affected.
 5. List every affected ID with what happens to it: changed, new, dropped, or
    checked and unchanged. The unchanged ones stay in the list: they show
    that the change was traced, and their re-test belongs in the effort.
@@ -70,10 +68,9 @@ interface, a data field or a screen with the changed one, and add the missing
 for free, and one nobody agreed to gets disputed at the Abnahme.
 
 This applies on the Pflichtenheft track after the baseline. On an agile fixed
-price, a story changes without a change request as long as it stays within
-its epic's acceptance criteria;
-[pflichtenheft.md](pflichtenheft.md#agile-fixed-price-epics-and-stories)
-says when it does not.
+price, a story changes in the backlog without a change request, however often
+the sprints change it; only behaviour outside its epic's acceptance criteria
+changes the epic, and that needs one.
 
 1. Create `docs/requirements/changes.md` from
    [../assets/changes.md](../assets/changes.md) with the first change
@@ -128,9 +125,6 @@ Until the decision, REQ-021 carries the new limit, its status is
 **Problem:** a change request that is accepted but never reaches the contract
 leaves the contractor building more than the fixed price pays for.
 
-This is orientation, not legal advice; say so when you explain it, and
-suggest someone qualified in contract law when a decision depends on it.
-
 - Under a Werkvertrag (§ 631 BGB) the contractor owes the promised result
   and the client the agreed payment. The Pflichtenheft at its baseline says
   what that result is, so a change request that changes the result changes
@@ -163,8 +157,7 @@ owner orders.
   `vorher` / `previously`, and add new entries with the next free `REQ-nnn`.
 - Every edited entry is proposed until the product owner confirms it:
   `bestätigt (<Name>, <Datum>)` with the product owner's name and the day
-  they agreed. When the user is the product owner, their agreement in the
-  chat counts.
+  they agreed.
 - Run the checker on the file.
 
 ## Code that changed first
@@ -198,10 +191,9 @@ Never hold up the fix itself; the requirements follow in the same session.
   linear approaches, the product backlog and its owner in iterative ones),
   and its glossary entry on change requests; paraphrased.
   https://hub.ireb.org/media/pages/resources/cpre-foundation-level-syllabus/9c084b1cfd-1787039954/cpre_foundationlevel_syllabus_en_v.3.3.0.pdf
-- Ian Sommerville, *Software Engineering*, chapter 4 (German edition): the
-  change process (analyse the problem, analyse and cost the change,
-  implement it) and the drift that follows when the system is changed before
-  its requirements.
+- Ian Sommerville, *Software Engineering* (German edition), chapter 4,
+  sections 4.2 to 4.6: the change process. Paraphrased from the maintainer's
+  notes on the chapter, not checked against the book.
 - § 631 and § 640 BGB, consolidated text of the Federal Ministry of Justice,
   for orientation only:
   https://www.gesetze-im-internet.de/bgb/__631.html,
