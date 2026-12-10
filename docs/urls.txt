@@ -19,8 +19,10 @@ AGENTS.md#triage-labels
 AGENTS.md#weekly-skill-audit
 GLOSSARY.md
 GLOSSARY.md#adr
+GLOSSARY.md#agent-brief
 GLOSSARY.md#auto-skill
 GLOSSARY.md#behavior-diff
+GLOSSARY.md#brake
 GLOSSARY.md#candidate
 GLOSSARY.md#check--ci-gate
 GLOSSARY.md#checkpoint-pause
@@ -29,10 +31,12 @@ GLOSSARY.md#consolidation
 GLOSSARY.md#consolidation-candidate
 GLOSSARY.md#decision-category
 GLOSSARY.md#distribution-channel
+GLOSSARY.md#fix-task
 GLOSSARY.md#forge
 GLOSSARY.md#glossary
 GLOSSARY.md#guard
 GLOSSARY.md#handoff-protocol
+GLOSSARY.md#implementer-claim
 GLOSSARY.md#install-surface
 GLOSSARY.md#instruction-block
 GLOSSARY.md#instruction-tier
@@ -44,10 +48,13 @@ GLOSSARY.md#member
 GLOSSARY.md#plugin
 GLOSSARY.md#plugin-namespace
 GLOSSARY.md#pr-context
+GLOSSARY.md#reach-path
 GLOSSARY.md#refresh
 GLOSSARY.md#retro
 GLOSSARY.md#review-decision
+GLOSSARY.md#review-gate
 GLOSSARY.md#review-round
+GLOSSARY.md#rework
 GLOSSARY.md#router
 GLOSSARY.md#rule-inventory
 GLOSSARY.md#run
