@@ -22,6 +22,10 @@ Requirements file: <requirements.md | pflichtenheft.md>
 
 - <name>, <role>: <what they decide or know>
 
+## Recording consent
+
+<not asked yet | yes: every participant agreed that the project's meetings are recorded and transcribed | no: transcripts and recordings are not used, notes only>; answered by <name>, <date>.
+
 ## Assumptions
 
 - A-001 <what the requirements hold true about the environment> (source: <person, meeting with date, or document>)

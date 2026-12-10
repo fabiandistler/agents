@@ -56,6 +56,10 @@ run.
   comes up in a session, using the glossary's definition.
 - **Source.** No requirement without a **source**: the person, the meeting
   with its date, or the document it comes from.
+- **Recording consent.** Meeting notes and transcripts may be sources. Before
+  a project's first transcript or recording is used, in any mode, ask once
+  whether every participant agreed to the recording, and record the answer in
+  the README; without consent, work from the user's own notes.
 - **Proposed until confirmed.** Everything the agent suggests (a requirement,
   a wording, a priority) is **proposed** until a named stakeholder **confirms**
   it. Record the stakeholder's name and the date; only a stakeholder confirms,
@@ -85,8 +89,9 @@ run.
 ```
 
 Exactly one file holds the requirement entries, chosen by the track. Raw notes,
-transcripts, interview guides and questionnaires stay out of the repository; a
-source points to them.
+transcripts, interview guides and questionnaires never go into the repository:
+print them in the chat, or write them to a path outside the repository that
+the user names. A source points to them.
 
 ## 1. Resume or start
 
@@ -149,15 +154,21 @@ names the document it results in; every mode ends with step 4.
 **Problem:** asked "what do you want?", stakeholders rarely name what they
 need, and requirements nobody asked about surface after the build.
 
-- Start each interview from a concrete case, a story or a prototype, and ask
-  after jargon and "obvious" domain knowledge.
+Read [references/elicitation.md](references/elicitation.md) before the first
+elicitation step of a session.
+
+- Prepare each stakeholder interview as a guide that starts from a concrete
+  case, a story or a prototype, and asks after jargon and "obvious" domain
+  knowledge. Say when observation would find what the interview misses.
+- Turn a stakeholder's story into a scenario, and the scenario into entries.
 - Interview the user in rounds of numbered questions, each with a recommended
   answer; use `grilling` if available.
-- For a stakeholder who answers in writing, draft a questionnaire; use
-  `to-questionnaire` if available. Hand it to the user; it stays out of the
-  repository.
-- Record each finding as a proposed requirement with its source, and each
-  unanswered point as an open question.
+- For a stakeholder who answers in writing, fill
+  [assets/questionnaire.md](assets/questionnaire.md); if `to-questionnaire` is
+  available, suggest the user run it instead, outside the repository.
+- From meeting notes or a transcript, add proposed entries whose source is the
+  meeting, its date and the timestamp; the consent rule above applies.
+- Record each unanswered point as an open question in the README.
 
 Result: proposed entries in the requirements file, open questions in the
 README.
