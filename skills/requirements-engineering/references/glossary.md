@@ -3,8 +3,8 @@
 The vocabulary of this skill. Use these terms exactly, in the user's chat and
 in the documents the skill writes. German equivalents follow in parentheses,
 because the documents are written in the project's language. The terms follow
-the IREB CPRE Foundation Level syllabus where it has one; where Sommerville's
-textbook uses another word, that word is listed under _Avoid_.
+the IREB CPRE Foundation Level syllabus where it has one; other words for the
+same concept, such as older textbook terms, are listed under _Avoid_.
 
 This file holds the skill's own terms. The client's domain terms go into the
 project's `GLOSSARY.md` instead.
@@ -73,6 +73,12 @@ track** for fixed-price contracts, several teams or critical systems, the
 **story track** for time-and-material work and internal sprints.
 _Avoid_: branch, path, mode
 
+**Validation** (de: Validierung):
+Checking with the stakeholders that the documented requirements state what
+they need; the checker and the model review only check that the requirements
+are written well (verification).
+_Avoid_: verification, Abnahme (the client's acceptance of the built result)
+
 **Baseline** (de: Baseline):
 The agreed state of the **Pflichtenheft** once the client has confirmed it;
 from then on every change needs a **change request**.
@@ -83,3 +89,12 @@ A recorded proposal to change a requirement after the **baseline**, with its
 cause, the requirements it affects, its cost and the decision on it.
 _Avoid_: change order, Nachtrag (the Nachtrag is the contract amendment a
 change request can lead to)
+
+## Source
+
+- IREB, *CPRE Foundation Level Syllabus* 3.3.0 and its glossary: the kinds of
+  requirement, source, validation, baseline and change request; paraphrased.
+  https://hub.ireb.org/media/pages/resources/cpre-foundation-level-syllabus/9c084b1cfd-1787039954/cpre_foundationlevel_syllabus_en_v.3.3.0.pdf
+- DIN 69901-5:2009, Lastenheft and Pflichtenheft, read through secondary
+  sources: https://de.wikipedia.org/wiki/Lastenheft,
+  https://de.wikipedia.org/wiki/Pflichtenheft

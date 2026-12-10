@@ -1,0 +1,29 @@
+{
+  "format": "Words that leave a requirement statement or acceptance criterion open to interpretation. An entry matches as a whole word or phrase, ignoring case; a trailing * also matches longer words. scripts/check_requirements.py applies every list to every entry.",
+  "words": {
+    "de": [
+      "schnell*", "zügig*", "zeitnah*", "einfach*", "benutzerfreundlich*", "nutzerfreundlich*",
+      "bedienerfreundlich*", "intuitiv*", "übersichtlich*", "flexibel", "flexible*", "robust*",
+      "performant*", "leistungsfähig*", "zuverlässig*", "modern*", "nahtlos*", "optimal*",
+      "sicher", "sichere", "sicheren", "sicherer", "sicheres",
+      "angemessen*", "ausreichend*", "hinreichend*", "geeignet*",
+      "möglichst", "wenn möglich", "falls möglich", "soweit möglich", "nach Möglichkeit",
+      "gegebenenfalls", "ggf.", "bei Bedarf", "in der Regel", "normalerweise", "üblicherweise",
+      "grundsätzlich", "im Allgemeinen",
+      "oft", "häufig*", "selten*", "regelmäßig*", "viele", "wenige", "einige", "mehrere", "manche",
+      "etwa", "ungefähr", "circa", "ca.", "usw.", "etc.", "und so weiter", "unter anderem", "u. a."
+    ],
+    "en": [
+      "fast", "quick*", "rapid*", "easy", "easily", "easier", "simple", "simply",
+      "user-friendly", "user friendly", "intuitive*", "flexible", "robust", "efficient*",
+      "seamless*", "reliable", "reliably", "secure", "securely", "modern", "optimal*",
+      "state of the art", "state-of-the-art",
+      "adequate*", "appropriate*", "sufficient*", "reasonable", "reasonably",
+      "as soon as possible", "as fast as possible", "if possible", "where possible",
+      "as appropriate", "as needed", "if needed", "when needed",
+      "usually", "normally", "generally", "typically",
+      "often", "frequently", "regularly", "occasionally", "some", "several", "many", "few",
+      "various", "approximately", "roughly", "etc.", "and so on"
+    ]
+  }
+}

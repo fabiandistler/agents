@@ -29,7 +29,9 @@ with acceptance criteria; it creates no tickets.
 - Preparing a stakeholder interview, or turning meeting notes into
   requirements.
 - Checking requirements before they are built, or handling a change after the
-  client agreed to them.
+  client agreed to them: "Änderungsantrag", "Nachtrag zum Pflichtenheft",
+  "the product owner wants to change this story".
+- Catching up the requirements after a hotfix or an emergency code change.
 
 Do not use for:
 
@@ -56,10 +58,17 @@ run.
   comes up in a session, using the glossary's definition.
 - **Source.** No requirement without a **source**: the person, the meeting
   with its date, or the document it comes from.
+- **Recording consent.** Meeting notes and transcripts may be sources. Before
+  a project's first transcript or recording is used, in any mode, ask once
+  whether every participant agreed to the recording, and record the answer in
+  the README; without consent, work from the user's own notes.
 - **Proposed until confirmed.** Everything the agent suggests (a requirement,
   a wording, a priority) is **proposed** until a named stakeholder **confirms**
   it. Record the stakeholder's name and the date; only a stakeholder confirms,
-  never the agent on their behalf.
+  never the agent on their behalf. When the user is the stakeholder who
+  decides, such as the product owner, their agreement in the chat counts, with
+  their name and that day's date. A confirmation covers the whole entry,
+  priority included: any change to a confirmed entry sets it back to proposed.
 - **Project language.** Write the documents in the project's language, field
   labels and headings included: a German client gets German documents. Take
   the language from the existing documents or the client's material, else ask
@@ -77,16 +86,17 @@ run.
 <project>/
 ├── GLOSSARY.md            client domain terms
 └── docs/requirements/
-    ├── README.md          context check, track, stakeholders, assumptions,
-    │                      open questions, next step
+    ├── README.md          context check, track, baseline, stakeholders,
+    │                      assumptions, open questions, next step
     ├── requirements.md    story track: every requirement
     ├── pflichtenheft.md   Pflichtenheft track: requirements in its chapters
     └── changes.md         Pflichtenheft track, after the baseline
 ```
 
 Exactly one file holds the requirement entries, chosen by the track. Raw notes,
-transcripts, interview guides and questionnaires stay out of the repository; a
-source points to them.
+transcripts, interview guides and questionnaires never go into the repository:
+print them in the chat, or write them to a path outside the repository that
+the user names. A source points to them.
 
 ## 1. Resume or start
 
@@ -122,7 +132,8 @@ the repository or the user's material suggests one:
 Pick the **track**, first match wins:
 
 1. Agile fixed price → **Pflichtenheft track** at epic level: the
-   **Pflichtenheft** holds the epics, stories carry the detail.
+   **Pflichtenheft** holds the epics; the stories that carry the detail stay
+   in the team's backlog, outside the repository and the Pflichtenheft.
 2. Fixed price or Werkvertrag → Pflichtenheft track. Under a Werkvertrag
    (§ 631 BGB) the contractor owes a result that the client accepts in the
    Abnahme (§ 640 BGB), so every owed result needs an acceptance criterion to
@@ -149,15 +160,25 @@ names the document it results in; every mode ends with step 4.
 **Problem:** asked "what do you want?", stakeholders rarely name what they
 need, and requirements nobody asked about surface after the build.
 
-- Start each interview from a concrete case, a story or a prototype, and ask
-  after jargon and "obvious" domain knowledge.
+Read [references/elicitation.md](references/elicitation.md) before the first
+elicitation step of a session, and [references/writing.md](references/writing.md)
+before the first entry it yields.
+
+- Prepare each stakeholder interview as a guide that starts from a concrete
+  case, a story or a prototype, and asks after jargon and "obvious" domain
+  knowledge. Say when observation would find what the interview misses.
+- Turn a stakeholder's story into a scenario, and the scenario into entries.
 - Interview the user in rounds of numbered questions, each with a recommended
   answer; use `grilling` if available.
-- For a stakeholder who answers in writing, draft a questionnaire; use
-  `to-questionnaire` if available. Hand it to the user; it stays out of the
-  repository.
-- Record each finding as a proposed requirement with its source, and each
-  unanswered point as an open question.
+- For a stakeholder who answers in writing, fill
+  [assets/questionnaire.md](assets/questionnaire.md); if `to-questionnaire` is
+  available, suggest the user run it instead, outside the repository.
+- From meeting notes or a transcript, add proposed entries whose source is the
+  meeting, its date and the timestamp; the consent rule above applies.
+- A **Lastenheft** from the client is a source document: cite it, and turn its
+  items into proposed entries as
+  [references/pflichtenheft.md](references/pflichtenheft.md) describes.
+- Record each unanswered point as an open question in the README.
 
 Result: proposed entries in the requirements file, open questions in the
 README.
@@ -167,17 +188,38 @@ README.
 **Problem:** a requirement that can be read two ways gets built the wrong way,
 and nobody notices before the acceptance or the sprint review.
 
-- One entry per requirement: ID (`REQ-001`, `REQ-002`, …), kind, statement,
-  acceptance, rationale, source, status, priority, dependencies.
-- A **functional requirement** states one testable behaviour, as a user story
-  on the story track. A quality requirement carries a measured value and its
-  unit. A **constraint** (a mandated platform, law or interface) is its own
-  kind.
-- Acceptance criteria take the form Given … When … Then ….
+Read [references/writing.md](references/writing.md) before the first entry of
+a session. On the story track, create `docs/requirements/requirements.md` from
+[assets/requirements.md](assets/requirements.md) if it is missing, in the
+variant of the project's language.
+
+On the Pflichtenheft track, read
+[references/pflichtenheft.md](references/pflichtenheft.md) as well, and create
+`docs/requirements/pflichtenheft.md` from
+[assets/pflichtenheft.md](assets/pflichtenheft.md) instead. It holds every
+entry in its chapters, each with an acceptance criterion, because the Abnahme
+is checked against them.
+
+- One entry per requirement, in the template's shape: ID (`REQ-001`,
+  `REQ-002`, …), kind, statement, acceptance, rationale, source, status,
+  priority, and dependencies when there are any.
+- Statement: a **functional requirement** states one testable behaviour, as a
+  user story on the story track and as an EARS sentence on the Pflichtenheft
+  track. A quality requirement or a **constraint** is always an EARS sentence.
+  An EARS sentence takes "muss"/"shall" when binding and "sollte"/"should"
+  when desirable.
+- A quality requirement's kind names its ISO/IEC 25010 characteristic, and its
+  statement and acceptance a measured value with its unit.
+- Acceptance: Given … When … Then …, in German "Gegeben sei … Wenn … Dann …".
+- Status: proposed, unless a named stakeholder confirmed the entry; then the
+  status carries the name and the date. Priority: MoSCoW, which the agent may
+  only propose; the product owner keeps the backlog order.
+- An **assumption** goes into the README's list as `A-001`, `A-002`, …, on
+  the Pflichtenheft track into its chapter 5.1; an entry that rests on it
+  lists it among its dependencies.
 - Write each settled client domain term into the project's `GLOSSARY.md`; use
-  `domain-modeling` if available, otherwise write it as `**Term**:` with a
-  one- or two-sentence definition and an `_Avoid_:` line for rejected
-  synonyms.
+  `domain-modeling` if available, otherwise follow the format in the writing
+  reference. The skill's own vocabulary stays out of that file.
 
 Result: entries in the requirements file, terms in `GLOSSARY.md`.
 
@@ -186,16 +228,37 @@ Result: entries in the requirements file, terms in `GLOSSARY.md`.
 **Problem:** a defect found in a requirement costs a conversation; found in
 code, it costs a rebuild.
 
-- Check every entry: all fields present, one testable statement, an
-  acceptance criterion, a source, no vague word such as "fast" or
-  "user-friendly". Report each finding with its requirement ID.
-- Take the findings and the proposed entries to the stakeholders: they decide
-  validity, not the model, and confirm entries as the rules above require.
-- When the review is done, suggest `to-tickets` if available; otherwise tell
-  the user the requirements are ready to transfer to their tracker.
+Three stages, in this order: the checker, the model review, the stakeholder
+**validation**. Read [references/validation.md](references/validation.md)
+before the model review; its completeness check of the set walks the
+ISO/IEC 25010 list in
+[references/writing.md](references/writing.md#quality-requirements).
 
-Result: a findings list for the user, confirmed entries in the requirements
-file.
+- Run the checker first, from the skill directory, with the absolute path of
+  the requirements file or the Pflichtenheft:
+  `python3 scripts/check_requirements.py <project>/docs/requirements/requirements.md`.
+  Exit 1 means findings, one per line with the requirement ID and the rule;
+  any other non-zero exit names its cause on stderr. Fix the findings with the
+  user and re-run until it exits 0 before the model review.
+- Model review: check each entry against the ISO/IEC/IEEE 29148
+  characteristics of a single requirement, then the file against those of a
+  set. Report each finding with its requirement ID (or "set") and the
+  characteristic, and propose a fix; apply it only when the user agrees.
+  Never set a status to confirmed.
+- Stakeholder validation: take the findings, the open questions and the
+  proposed entries to the stakeholders; they decide validity, not the model.
+  An entry becomes confirmed only when the user names the stakeholder who
+  agreed and the date; without both, it stays proposed.
+- On the Pflichtenheft track, the client's confirmation of the whole
+  Pflichtenheft sets the **baseline**: record it as
+  [references/change.md](references/change.md#the-baseline) describes.
+- Hand over when the review is done: suggest the user run `to-tickets` on the
+  confirmed entries if that skill is available; otherwise tell the user the
+  confirmed requirements are ready to transfer to their tracker. Create no
+  tickets yourself.
+
+Result: a findings list for the user, confirmed or rejected entries in the
+requirements file.
 
 ### Change
 
@@ -203,15 +266,26 @@ file.
 apart, and on a fixed-price contract a change nobody recorded cannot be
 priced.
 
-- Story track: edit the entry directly; the product owner confirms the edit.
-- Pflichtenheft track, after the **baseline**: record a **change request** in
-  `docs/requirements/changes.md` with its cause and source, the affected
-  requirement IDs, the effort or cost, and the decision with name and date.
-  The changed requirement references it.
-- When code changed first, in an emergency, update the requirements in the
-  same session.
+Read [references/change.md](references/change.md) before the first change of
+a session.
 
-Result: updated entries; on the Pflichtenheft track also the change request.
+- Find the affected entries first: follow `Hängt ab von` / `Depends on` from
+  the changed IDs in both directions, and list every affected ID.
+- Story track: edit the entries directly. An edited entry is proposed until
+  the product owner confirms it with name and date. No changes file.
+- Pflichtenheft track before the **baseline**: edit as in the Write mode.
+- Pflichtenheft track after the baseline (the client's confirmation of the
+  Pflichtenheft): record a **change request** `CR-001`, `CR-002`, … in
+  `docs/requirements/changes.md`, created from
+  [assets/changes.md](assets/changes.md) with the first one: cause, source,
+  affected IDs, effort or cost, and the decision with name and date. Each
+  changed entry names its change request in its source and stays proposed
+  until the decision is recorded.
+- After an emergency code change (a hotfix, an incident fix), remind the user
+  to update the requirements in the same session, and do it with them.
+
+Result: updated entries; after the baseline also the change request, the
+basis for pricing a Nachtrag.
 
 ## 4. End every run in the README
 
@@ -221,7 +295,7 @@ Before the run ends, update the README:
 
 - Open questions: add the new ones, each with the stakeholder who can answer
   it, and tick the answered ones.
-- Stakeholders and **assumptions** learned in this run.
+- Stakeholders and **assumptions** learned in this run, each in its list.
 - Next step: one action the next session can start without asking the user,
   naming the mode and the person or document it needs.
 
@@ -233,9 +307,13 @@ needs.
 - IREB, *CPRE Foundation Level Syllabus* 3.3.0: kinds of requirements,
   requirements sources, baselines, handling change.
   https://hub.ireb.org/media/pages/resources/cpre-foundation-level-syllabus/9c084b1cfd-1787039954/cpre_foundationlevel_syllabus_en_v.3.3.0.pdf
-- Ian Sommerville, *Software Engineering*, chapter 4 (German edition): the
-  requirements engineering spiral, interviews, stories and scenarios, the
-  change process.
+- ISO/IEC/IEEE 29148:2018: the characteristics the model review checks,
+  taken from secondary sources that the validation reference names.
+  https://www.iso.org/standard/72089.html
+- Ian Sommerville, *Software Engineering* (German edition), chapter 4,
+  sections 4.2 to 4.6: the requirements engineering spiral, interview rules,
+  observation, stories and scenarios, the change process. Paraphrased from the
+  maintainer's notes on the chapter, not checked against the book.
 - DIN 69901-5: Lastenheft and Pflichtenheft.
   https://www.dinmedia.de/en/standard/din-69901-5/113428752
 - BGB § 631 (Werkvertrag) and § 640 (Abnahme), for orientation only:

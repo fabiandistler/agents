@@ -18,11 +18,21 @@ Write it in the project's language, headings included.
 
 Requirements file: <requirements.md | pflichtenheft.md>
 
+## Baseline
+
+<On the story track, delete this section.> <not set yet | pflichtenheft.md confirmed by <name>, <date>; commit <hash>>
+
 ## Stakeholders
 
 - <name>, <role>: <what they decide or know>
 
+## Recording consent
+
+<not asked yet | yes: every participant agreed that the project's meetings are recorded and transcribed | no: transcripts and recordings are not used, notes only>; answered by <name>, <date>.
+
 ## Assumptions
+
+<On the Pflichtenheft track, replace the list with: "In pflichtenheft.md, chapter 5.1.">
 
 - A-001 <what the requirements hold true about the environment> (source: <person, meeting with date, or document>)
 
