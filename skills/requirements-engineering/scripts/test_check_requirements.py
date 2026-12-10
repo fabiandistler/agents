@@ -73,6 +73,14 @@ def test_each_rule_reports_its_findings(fixture, findings, assert_exit_cause):
     assert stderr == f"findings: {len(findings)}\n"
 
 
+def test_a_pflichtenheft_is_checked_like_a_requirements_file(assert_exit_cause):
+    # Entries sit in the outline's chapters; A-002 is listed only in its own appendix.
+    stdout, stderr = assert_exit_cause(check(FIXTURES / "pflichtenheft.md"), 1)
+
+    assert stdout.splitlines() == ["REQ-002\tmissing-field\tAkzeptanz"]
+    assert stderr == "findings: 1\n"
+
+
 def test_assumptions_without_a_readme_next_to_the_file_are_unknown(tmp_path, assert_exit_cause):
     requirements = shutil.copy(FIXTURES / "clean.md", tmp_path / "requirements.md")
 

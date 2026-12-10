@@ -220,7 +220,9 @@ and when one breaks, nobody knows which requirements fall with it.
 
 - An assumption goes into the README's list, not into the requirements file:
   `- A-001 Die Kundennummern im ERP sind eindeutig. (Quelle: Kim Weber, 2026-12-08)`.
-  IDs run `A-001`, `A-002`, … and are never reused.
+  IDs run `A-001`, `A-002`, … and are never reused. On the Pflichtenheft
+  track the list is the Pflichtenheft's chapter 5.1 instead, because the
+  client confirms the assumptions with it; see [pflichtenheft.md](pflichtenheft.md).
 - If the system has to make it true, it is a requirement; if the environment
   is expected to keep it true, it is an assumption.
 - Every entry that rests on an assumption lists its ID under `Hängt ab von` /

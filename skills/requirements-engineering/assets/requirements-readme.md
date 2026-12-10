@@ -28,6 +28,8 @@ Requirements file: <requirements.md | pflichtenheft.md>
 
 ## Assumptions
 
+<On the Pflichtenheft track, replace the list with: "In pflichtenheft.md, chapter 5.1.">
+
 - A-001 <what the requirements hold true about the environment> (source: <person, meeting with date, or document>)
 
 ## Open questions
