@@ -1,88 +1,85 @@
-# Glossary
+# Glossary: requirements engineering
 
-The vocabulary of this skill. Use these words in the conversation and in the
-documents (translated into the project's language), and explain each one the
-first time it comes up. They describe the method, so they stay out of the
-project's `GLOSSARY.md`, which holds the client's domain terms.
+The vocabulary of this skill. Use these terms exactly, in the user's chat and
+in the documents the skill writes. German equivalents follow in parentheses,
+because the documents are written in the project's language. The terms follow
+the IREB CPRE Foundation Level syllabus where it has one; where Sommerville's
+textbook uses another word, that word is listed under _Avoid_.
 
-## Kinds of requirements
+This file holds the skill's own terms. The client's domain terms go into the
+project's `GLOSSARY.md` instead.
 
-**Functional requirement**:
-A requirement about a result or behaviour that a function of the system
-provides, including its data and its interaction with the environment.
+## Kinds of requirement
 
-**Quality requirement**:
-A requirement about a quality concern the functional requirements do not
-cover, such as performance, security or reliability, stated with a measurable
-criterion.
-_Avoid_: non-functional requirement
+**Functional requirement** (de: funktionale Anforderung):
+A requirement about a result or a behaviour that a function of the system
+provides.
+_Avoid_: feature requirement
 
-**Constraint**:
-A requirement that narrows the solution space beyond what the functional and
-quality requirements need, such as a mandated platform, law or interface.
+**Quality requirement** (de: Qualitätsanforderung):
+A requirement about a quality concern that the **functional requirements** do
+not cover, such as performance, security or learnability, stated with a
+measurable criterion.
+_Avoid_: non-functional requirement, nichtfunktionale Anforderung, NFR
 
-**Assumption**:
-Something about the system's environment that the requirements hold true
-without proof; the requirements that rest on it fail when it breaks.
+**Constraint** (de: Randbedingung):
+A requirement that narrows the solution space beyond what the **functional
+requirements** and **quality requirements** need, such as a mandated platform,
+law or interface.
+_Avoid_: restriction, limitation
 
-## Origin and status
+**Assumption** (de: Annahme):
+Something about the system's environment that is held true without proof;
+requirements that rest on it fail when it turns out false.
+_Avoid_: using it for a requirement nobody has confirmed (that is **Proposed**)
 
-**Source**:
+## Provenance and status
+
+**Source** (de: Quelle):
 The person, meeting or document a requirement comes from.
+_Avoid_: origin, reference
 
-**Proposed**:
-The status of a requirement, priority or wording that no named stakeholder has
-agreed to yet; everything the agent suggests starts here.
+**Proposed** (de: vorgeschlagen):
+The status of a requirement that no named stakeholder has confirmed yet,
+including every requirement the agent suggested itself.
+_Avoid_: assumed, draft, Annahme
 
-**Confirmed**:
+**Confirmed** (de: bestätigt):
 The status of a requirement that a named stakeholder agreed to on a recorded
 date.
+_Avoid_: approved, accepted, freigegeben
 
-## Documents
+## Contract documents
 
-**Lastenheft**:
-The client's complete set of requirements for what the contractor delivers
-under a contract (DIN 69901-5).
+**Lastenheft** (en: client requirements specification):
+The client's statement of everything it requires from the contractor's
+deliveries and services within one contract (DIN 69901-5).
+_Avoid_: requirements document, Anforderungsdokument
 
-**Pflichtenheft**:
-The contractor's realisation specification, worked out from the client's
-Lastenheft (DIN 69901-5).
+**Pflichtenheft** (en: contractor specification):
+The contractor's specification of how it will realise the client's
+**Lastenheft** (DIN 69901-5).
+_Avoid_: SRS, Gesamtsystemspezifikation, functional specification
 
 ## Process
 
-**Context check**:
-The short set of questions on contract type, number of teams, criticality and
-stability that picks a project's track.
+**Context check** (de: Kontext-Check):
+The first step of every run: the questions about contract type, teams,
+criticality and stability that decide the project's **track**.
 
-**Track**:
-The documentation depth a project follows, chosen by the context check: the
-story track or the Pflichtenheft track.
-_Avoid_: branch, path
+**Track** (de: Zweig):
+One of the two ways the skill documents a project: the **Pflichtenheft
+track** for fixed-price contracts, several teams or critical systems, the
+**story track** for time-and-material work and internal sprints.
+_Avoid_: branch, path, mode
 
-**Story track**:
-The track for time-and-material work and internal sprints: requirements as
-user stories, with the quality requirements in the same requirements file.
+**Baseline** (de: Baseline):
+The agreed state of the **Pflichtenheft** once the client has confirmed it;
+from then on every change needs a **change request**.
+_Avoid_: freeze, sign-off
 
-**Pflichtenheft track**:
-The track for fixed-price contracts, several teams or critical systems: the
-requirements live in the chapters of a Pflichtenheft.
-
-**Baseline**:
-The confirmed, change-controlled state of the requirements that later changes
-are measured against; on the Pflichtenheft track the client's confirmation of
-the Pflichtenheft sets it.
-
-**Change request**:
-A recorded request to change requirements after the baseline, with its cause,
-source, affected requirements, effort and decision. The Nachtrag is the
-contract amendment it can lead to.
-
-## Source
-
-- IREB, *CPRE Foundation Level Syllabus* 3.3.0, sections 1.1 (kinds of
-  requirements), 4.1 (requirements sources), 6.4 (baselines) and 6.7
-  (handling change); paraphrased. The syllabus does not use the term
-  "non-functional requirement".
-  https://hub.ireb.org/media/pages/resources/cpre-foundation-level-syllabus/9c084b1cfd-1787039954/cpre_foundationlevel_syllabus_en_v.3.3.0.pdf
-- DIN 69901-5, definitions of Lastenheft and Pflichtenheft; paraphrased.
-  https://www.dinmedia.de/en/standard/din-69901-5/113428752
+**Change request** (de: Änderungsantrag):
+A recorded proposal to change a requirement after the **baseline**, with its
+cause, the requirements it affects, its cost and the decision on it.
+_Avoid_: change order, Nachtrag (the Nachtrag is the contract amendment a
+change request can lead to)
