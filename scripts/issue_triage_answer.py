@@ -237,7 +237,13 @@ def _next_step(recommended: str) -> str:
     if recommended == READY_FOR_HUMAN:
         return f"The bot set `{recommended}`: the draft brief above is the issue's brief."
     if target_state(recommended) == recommended:
-        return f"The bot set `{recommended}`. Answering here sends the issue back to triage."
+        # The caller may leave out issue_comment (factory-onboarding.md), so a
+        # reply alone re-triages only where it subscribes.
+        return (
+            f"The bot set `{recommended}`. A reply here is triaged again where the triage"
+            " workflow subscribes to `issue_comment`; otherwise, after answering, replace"
+            f" `{recommended}` with `needs-triage`."
+        )
     return f"The issue stays in `needs-triage`: only the maintainer sets `{recommended}`" + (
         " and closes it." if recommended == WONTFIX else "."
     )
