@@ -25,7 +25,8 @@ would refute it. An honest "entscheidungsreif" beats invented criticism.
 
 Not this skill: a raw idea the user wants developed into a stronger version
 (use blue-team); only wording or "klingt das nach KI?" (use ki-stil); a code
-diff to review for bugs.
+diff to review for bugs; requirements, a Lastenheft or a Pflichtenheft to
+check for ambiguity, gaps or testability (use requirements-engineering).
 
 Raw or finished: raw means the claim or core is not yet written down, or the
 user asks to develop it (blue-team). Finished means there is a text or

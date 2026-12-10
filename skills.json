@@ -296,6 +296,16 @@
       ]
     },
     {
+      "name": "requirements-engineering",
+      "summary": "Guides requirements engineering from a context check that picks a story or Pflichtenheft track to reviewed requirements with acceptance criteria.",
+      "category": "workflow",
+      "path": "skills/requirements-engineering/SKILL.md",
+      "environments": [
+        "coding"
+      ],
+      "version": "0.1"
+    },
+    {
       "name": "review-decisions",
       "summary": "Walks a reviewer through the review decisions in an agent-generated PR on GitHub or Azure DevOps, the choices only a human can settle, one card per turn.",
       "category": "workflow",
