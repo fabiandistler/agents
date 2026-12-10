@@ -127,7 +127,8 @@ the repository or the user's material suggests one:
 Pick the **track**, first match wins:
 
 1. Agile fixed price → **Pflichtenheft track** at epic level: the
-   **Pflichtenheft** holds the epics, stories carry the detail.
+   **Pflichtenheft** holds the epics, stories in the team's backlog carry the
+   detail.
 2. Fixed price or Werkvertrag → Pflichtenheft track. Under a Werkvertrag
    (§ 631 BGB) the contractor owes a result that the client accepts in the
    Abnahme (§ 640 BGB), so every owed result needs an acceptance criterion to
@@ -168,6 +169,9 @@ elicitation step of a session.
   available, suggest the user run it instead, outside the repository.
 - From meeting notes or a transcript, add proposed entries whose source is the
   meeting, its date and the timestamp; the consent rule above applies.
+- A **Lastenheft** from the client is a source document: cite it, and turn its
+  items into proposed entries as
+  [references/pflichtenheft.md](references/pflichtenheft.md) describes.
 - Record each unanswered point as an open question in the README.
 
 Result: proposed entries in the requirements file, open questions in the
@@ -183,6 +187,13 @@ a session. On the story track, create `docs/requirements/requirements.md` from
 [assets/requirements.md](assets/requirements.md) if it is missing, in the
 variant of the project's language.
 
+On the Pflichtenheft track, read
+[references/pflichtenheft.md](references/pflichtenheft.md) as well, and create
+`docs/requirements/pflichtenheft.md` from
+[assets/pflichtenheft.md](assets/pflichtenheft.md) instead. It holds every
+entry in its chapters, each with an acceptance criterion, because the Abnahme
+is checked against them.
+
 - One entry per requirement, in the template's shape: ID (`REQ-001`,
   `REQ-002`, …), kind, statement, acceptance, rationale, source, status,
   priority, and dependencies when there are any.
@@ -196,8 +207,9 @@ variant of the project's language.
 - Status: proposed, unless a named stakeholder confirmed the entry; then the
   status carries the name and the date. Priority: MoSCoW, which the agent may
   only propose; the product owner keeps the backlog order.
-- An **assumption** goes into the README's list as `A-001`, `A-002`, …; an
-  entry that rests on it lists it among its dependencies.
+- An **assumption** goes into the README's list as `A-001`, `A-002`, …, on
+  the Pflichtenheft track into its chapter 5.1; an entry that rests on it
+  lists it among its dependencies.
 - Write each settled client domain term into the project's `GLOSSARY.md`; use
   `domain-modeling` if available, otherwise follow the format in the writing
   reference. The skill's own vocabulary stays out of that file.
@@ -261,7 +273,8 @@ Before the run ends, update the README:
 
 - Open questions: add the new ones, each with the stakeholder who can answer
   it, and tick the answered ones.
-- Stakeholders and **assumptions** learned in this run.
+- Stakeholders and **assumptions** learned in this run (on the Pflichtenheft
+  track, assumptions go to its chapter 5.1).
 - Next step: one action the next session can start without asking the user,
   naming the mode and the person or document it needs.
 
