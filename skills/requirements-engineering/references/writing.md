@@ -3,8 +3,7 @@
 How to write the entries of the requirements file: the entry shape, the
 sentence patterns, acceptance criteria, quality requirements, constraints,
 assumptions, status and priority, and the client's terms. The Write mode opens
-this page; the entry shape itself is in
-[../assets/requirements.md](../assets/requirements.md).
+this page.
 
 ## Contents
 
@@ -24,22 +23,16 @@ this page; the entry shape itself is in
 **Problem:** requirements written each in a different shape get reviewed and
 traced differently, and a missing field goes unnoticed.
 
-Every requirement is one entry with these fields, labelled in the document's
-language (German / English):
+Every requirement is one entry with the fields and labels of
+[../assets/requirements.md](../assets/requirements.md), in the document's
+language. What the template's placeholders leave open:
 
-- `Art` / `Kind`: functional, quality with its ISO/IEC 25010 characteristic,
-  or constraint.
-- `Anforderung` / `Statement`: one requirement in one sentence. When it needs
+- The statement holds one requirement in one sentence. When it needs
   "und"/"and" to join two behaviours, write two entries.
-- `Akzeptanz` / `Acceptance`: how a tester shows that it is met.
-- `Begründung` / `Rationale`: why the stakeholder needs it, in one sentence;
-  it lets the team judge trade-offs later.
-- `Quelle` / `Source`: the meeting with date and timestamp, the person, or the
-  document with its section. It points to the raw notes; it never copies them.
-- `Status`, `Priorität` / `Priority`: see
-  [Status and priority](#status-and-priority).
-- `Hängt ab von` / `Depends on`: the requirement and assumption IDs this entry
-  rests on, only when there are any.
+- The rationale says in one sentence why the stakeholder needs it; it lets
+  the team judge trade-offs later.
+- The source names the document with its section, and points to raw notes
+  without copying them.
 
 A German story-track example, one functional and one quality requirement:
 
@@ -210,19 +203,16 @@ traded away in planning; as a kind of its own, it stays fixed.
 - Source: whoever mandates it, with the document (IT policy, interface
   contract, law and paragraph).
 - Acceptance: how compliance is checked, by a test of the interface, an
-  inspection or a document. A constraint from a law is orientation, not legal
-  advice.
+  inspection or a document.
 
 ## Assumptions
 
 **Problem:** requirements rest on facts about the environment nobody checked,
 and when one breaks, nobody knows which requirements fall with it.
 
-- An assumption goes into the README's list, not into the requirements file:
+- An assumption goes into the assumption list, never among the entries:
   `- A-001 Die Kundennummern im ERP sind eindeutig. (Quelle: Kim Weber, 2026-12-08)`.
-  IDs run `A-001`, `A-002`, … and are never reused. On the Pflichtenheft
-  track the list is the Pflichtenheft's chapter 5.1 instead, because the
-  client confirms the assumptions with it; see [pflichtenheft.md](pflichtenheft.md).
+  IDs run `A-001`, `A-002`, … and are never reused.
 - If the system has to make it true, it is a requirement; if the environment
   is expected to keep it true, it is an assumption.
 - Every entry that rests on an assumption lists its ID under `Hängt ab von` /
@@ -243,8 +233,6 @@ Status:
   they agreed. Never on the agent's own judgement.
 - `verworfen` / `rejected`: the stakeholder decided against it. The entry
   stays, so its ID and its rationale remain traceable.
-- The status covers the whole entry, priority included. A changed statement,
-  acceptance or priority sets a confirmed entry back to proposed.
 
 Priority uses MoSCoW, which sorts requirements into scope for one release or
 timebox:
@@ -256,12 +244,12 @@ timebox:
 - Won't: agreed not to deliver this time, and recorded so it does not creep
   back in.
 
-Keep the Musts to about 60 % of the effort, so that Should and Could leave room
-when estimates slip. Priorities hold for one timeframe; review them at the end
-of each timebox or release. The agent proposes a priority with its reason, and a
-stakeholder confirms it with the entry. MoSCoW decides what is in scope; the
-order of the backlog is the product owner's decision, and the agent never
-reorders it.
+The DSDM handbook advises keeping the Musts to at most about 60 % of the
+effort, so that Should and Could leave room when estimates slip. Priorities
+hold for one timeframe; review them at the end of each timebox or release. The
+agent proposes a priority with its reason, and a stakeholder confirms it with
+the entry. MoSCoW decides what is in scope; the order of the backlog is the
+product owner's decision, and the agent never reorders it.
 
 ## Client terms in GLOSSARY.md
 
@@ -288,7 +276,7 @@ _Avoid_: Kunden-ID, Debitorennummer
 - One term per concept; list the rejected synonyms under `_Avoid_`.
 - One or two sentences saying what the term is, in the project's language.
 - Only the client's domain terms. The skill's own vocabulary (requirement,
-  source, track, baseline) stays out; it lives in [glossary.md](glossary.md).
+  source, track, baseline) stays out.
 - Use the settled term in every entry, never one of its `_Avoid_` synonyms.
 
 ## Source

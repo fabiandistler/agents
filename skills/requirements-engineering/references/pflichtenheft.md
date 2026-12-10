@@ -3,8 +3,7 @@
 How to write the Pflichtenheft on the Pflichtenheft track: why every entry
 needs an acceptance criterion, the outline and where each entry goes, the epic
 level for an agile fixed price, a client's Lastenheft as a source, and the
-client's confirmation. The Write mode opens this page; the entries follow
-[writing.md](writing.md), and the skeleton is
+client's confirmation. The Write mode opens this page; the skeleton is
 [../assets/pflichtenheft.md](../assets/pflichtenheft.md).
 
 ## Contents
@@ -22,9 +21,6 @@ client's confirmation. The Write mode opens this page; the entries follow
 **Problem:** under a fixed-price contract the client accepts a result, not
 effort, and a requirement without an acceptance criterion leaves the
 acceptance to whoever argues best.
-
-This is orientation, not legal advice; say so when you explain it, and suggest
-someone qualified in contract law when a decision depends on it.
 
 - A Werkvertrag (§ 631 BGB) obliges the contractor to deliver the promised
   result and the client to pay for it; fixed-price software projects are
@@ -93,7 +89,6 @@ who checks that chapter, typically the client's specialist for it.
 
 Entry headings and IDs follow the template. With many entries in a section,
 add numbered subheadings (3.2.1, 3.2.2) and put the entries one level below.
-On this track every functional statement is an EARS sentence, not a user story.
 
 - 3.1 Schnittstellen / External interfaces (9.6.11): every input and output
   of the system, to users, hardware, other software and networks; a
@@ -126,13 +121,21 @@ front defeats the sprints, specifying none leaves the Abnahme nothing to check.
 - Quality requirements, constraints and interfaces stay at full detail in
   their chapters: they apply to every story, and the Abnahme measures them.
 - The stories live in the team's product backlog, not in the repository, and
-  the Pflichtenheft never lists them. Each story names its epic's ID and adds
-  detail without restating the epic, so no requirement has two homes. Its
-  acceptance criteria are the sprint review's check; the epic's are the
-  Abnahme's.
-- Draft stories in the story-track shape of [writing.md](writing.md). They
-  reach the backlog through `to-tickets` if available, otherwise through the
-  user; the product owner orders them.
+  the Pflichtenheft never lists them. A story adds detail without restating
+  its epic, so no requirement has two homes. Its acceptance criteria are the
+  sprint review's check; the epic's are the Abnahme's.
+- Draft each story as a story-track entry whose ID is its epic's ID plus a
+  number, `REQ-005.1`, `REQ-005.2`, …, and whose source is the person or
+  meeting it comes from. It stays proposed until the product owner confirms
+  it with name and date.
+- Keep the drafts in a file at a path outside the repository that the user
+  names, as for a questionnaire, and run the checker on that file. It reads
+  the file alone, so a story lists no epic or assumption under `Hängt ab von`
+  / `Depends on`: the ID names the epic, and the epic carries the
+  assumptions.
+- Once the checker exits 0 on the file, hand the confirmed stories over as
+  the Review mode hands over confirmed entries; the product owner orders the
+  backlog.
 - A story that needs behaviour outside its epic's acceptance criteria changes
   the contract; once the client has confirmed the Pflichtenheft, take it to
   the Change mode.
@@ -146,9 +149,8 @@ without anyone checking it.
 - Record the Lastenheft as a source: list it in chapter 2 with title, version
   and date. It stays the client's document; cite it, do not copy it into the
   repository.
-- Turn each item into one or more entries, rewritten by the rules in
-  [writing.md](writing.md): split bundled items, give vague words a measured
-  value, add acceptance criteria.
+- Turn each item into one or more entries, and rewrite it on the way: split
+  bundled items, give vague words a measured value, add acceptance criteria.
 - Each entry's source names the Lastenheft, its version and the section,
   `Quelle: Lastenheft Kundenportal, Version 1.2, Abschnitt 4.3`.
 - Every such entry starts as proposed, though the client wrote the item: the
@@ -166,10 +168,10 @@ contractor's reading of the Lastenheft, and every difference surfaces as a
 dispute at the Abnahme.
 
 Take the Pflichtenheft to the client once the checker passes and the model
-review is done, and validate it as [validation.md](validation.md) describes;
-that page also says how each confirmation is recorded and that the client's
-confirmation sets the baseline. Implementation starts only after the client
-has confirmed the Pflichtenheft.
+review is done, and walk it with them as in any stakeholder validation. Ask
+for the confirmation before implementation starts: DIN 69901-5 has the work
+follow the client's acceptance of the Pflichtenheft, and only the confirmed
+text is what the Abnahme checks.
 
 ## Source
 

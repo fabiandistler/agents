@@ -22,9 +22,7 @@ before the model review; the entry shape is in
 **Problem:** each kind of check finds a different kind of defect, and a stage
 that runs too early spends its attention on what a cheaper one finds by rule.
 
-1. The checker finds defects of form: missing fields, duplicate IDs,
-   confirmations without name or date, unmeasured quality requirements, words
-   from its vague-word list, several "muss"/"shall", unknown dependencies.
+1. The checker finds defects of form, by the rules its `--help` lists.
 2. The model review finds defects of meaning that no rule sees: two readings
    of one sentence, a missing condition, two behaviours in one entry, two
    entries that contradict each other.
@@ -84,12 +82,10 @@ characteristics 29148 names for a set, again after secondary sources:
 
 - **Complete** (vollständig): the set covers what the system needs. Walk the
   README's stakeholders, the "what can go wrong" of each scenario, and the
-  ISO/IEC 25010 characteristics from [writing.md](writing.md); name what no
-  entry covers.
+  ISO/IEC 25010 characteristics; name what no entry covers.
 - **Consistent** (konsistent): no two entries contradict each other, and
   each term means one thing throughout.
-- **Feasible** (machbar): the set as a whole fits budget and schedule; the
-  Musts stay near 60 % of the effort.
+- **Feasible** (machbar): the set as a whole fits budget and schedule.
 - **Comprehensible** (verständlich): its readers, client, team and testers,
   understand what is expected and how the entries relate.
 - **Able to be validated** (validierbar): every entry has a source and a
@@ -281,8 +277,7 @@ set      consistent: REQ-005 and REQ-033 … Question for <stakeholder>: …
 No finding: REQ-001, REQ-002, …
 ```
 
-Apply a proposed fix only when the user agrees. A fix to a confirmed entry
-sets it back to proposed. Then run the checker again.
+Apply a proposed fix only when the user agrees, then run the checker again.
 
 ## Stakeholder validation
 
@@ -314,14 +309,6 @@ only the stakeholders know whether it is the one they need.
    - No answer yet: keep it proposed, with an open question in the README.
 6. Run the checker again: it reports a confirmation without a name or a
    date.
-
-When the user is the stakeholder who decides, for example the product owner,
-their agreement in the chat counts, with their name and that day's date.
-
-On the **Pflichtenheft track**, the client's confirmation of the whole
-Pflichtenheft sets the **baseline**; record it as
-[change.md](change.md#the-baseline) describes. From then on, changes go
-through the Change mode.
 
 ## Handing over
 

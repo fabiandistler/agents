@@ -18,7 +18,7 @@ metadata:
 
 Use this on explicit request to take a greenfield PoC to production readiness through the two gated phases — e.g. "poc-spec-loop", "PoC-Loop starten", "Spec-Loop für das neue Repo", or "Loop freigegeben, weiter".
 
-Not for existing codebases, not for a single bugfix or TDD without the loop (use the `tdd` skill instead), not for throwaway prototypes exploring a design question (use the `prototype` skill instead), not for pure code reviews (use the `code-review` skill instead), and not for eliciting, writing or reviewing requirements with stakeholders, such as a Lastenheft or Pflichtenheft (use requirements-engineering).
+Not for existing codebases, not for a single bugfix or TDD without the loop (use the `tdd` skill instead), not for throwaway prototypes exploring a design question (use the `prototype` skill instead), not for pure code reviews (use the `code-review` skill instead), and not for eliciting, writing or reviewing requirements with stakeholders, such as a Lastenheft or Pflichtenheft (use the `requirements-engineering` skill instead).
 
 ## Preconditions — verify, then stop on the first failure
 
