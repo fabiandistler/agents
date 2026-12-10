@@ -18,6 +18,10 @@ Write it in the project's language, headings included.
 
 Requirements file: <requirements.md | pflichtenheft.md>
 
+## Baseline
+
+<On the story track, delete this section.> <not set yet | pflichtenheft.md confirmed by <name>, <date>; commit <hash>>
+
 ## Stakeholders
 
 - <name>, <role>: <what they decide or know>
