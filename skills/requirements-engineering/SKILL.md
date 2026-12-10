@@ -209,9 +209,16 @@ Result: entries in the requirements file, terms in `GLOSSARY.md`.
 **Problem:** a defect found in a requirement costs a conversation; found in
 code, it costs a rebuild.
 
-- Check every entry: all fields present, one testable statement, an
-  acceptance criterion, a source, no vague word such as "fast" or
-  "user-friendly". Report each finding with its requirement ID.
+- Run the checker first, from the skill directory, with the absolute path of
+  the requirements file or the Pflichtenheft:
+  `python3 scripts/check_requirements.py <project>/docs/requirements/requirements.md`.
+  Exit 1 means findings, one per line with the requirement ID and the rule;
+  any other non-zero exit names its cause on stderr. Fix the findings with the
+  user and re-run until it exits 0 before the model review; a fix to a
+  confirmed entry sets it back to proposed.
+- Then review what the checker cannot see: one testable statement, an
+  acceptance criterion that shows the requirement is met, a source that can
+  confirm it. Report each finding with its requirement ID.
 - Take the findings and the proposed entries to the stakeholders: they decide
   validity, not the model, and confirm entries as the rules above require.
 - When the review is done, suggest `to-tickets` if available; otherwise tell
