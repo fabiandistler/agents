@@ -1,0 +1,246 @@
+---
+name: requirements-engineering
+category: workflow
+activation: auto
+environments: coding
+description: Guides requirements engineering from a context check that picks a story or Pflichtenheft track to reviewed requirements with acceptance criteria. Use when eliciting, writing, reviewing or changing requirements, user stories or a Lastenheft.
+metadata:
+  version: "0.1"
+---
+
+# Requirements engineering
+
+Guides the user through finding out what stakeholders need, writing it down so
+that nobody can misread it, checking it before anything is built, and handling
+changes without losing track. Every run reads where the project stands, then
+works in one of four modes (Elicit, Write, Review, Change), for as many rounds
+of this spiral as the project needs. The skill ends at reviewed requirements
+with acceptance criteria; it creates no tickets.
+
+## When to use
+
+- Requirements for a client project, a sprint or an internal tool:
+  "Anforderungen aufnehmen", "Anforderungen formulieren", "help me write the
+  requirements for this feature".
+- A Lastenheft arrives from the client, or a Pflichtenheft is owed: "der Kunde
+  hat ein Lastenheft geschickt", "ich muss ein Pflichtenheft schreiben".
+- Acceptance criteria or user stories: "Akzeptanzkriterien für diese User
+  Story", "write acceptance criteria for these stories".
+- Preparing a stakeholder interview, or turning meeting notes into
+  requirements.
+- Checking requirements before they are built, or handling a change after the
+  client agreed to them.
+
+Do not use for:
+
+- A README, runbook or API reference (use `documentation`).
+- Planning a project's purpose, outcome and next actions (use
+  `natural-planning`).
+- Attacking a finished proposal, ADR or decision before it goes out (use
+  `red-team`).
+- Taking a greenfield PoC to production through a spec and a TDD loop:
+  suggest the user run the `poc-spec-loop` command.
+
+## Vocabulary
+
+[references/glossary.md](references/glossary.md) defines the RE terms this
+skill uses; the bold terms below are defined there. Read it at the start of a
+run.
+
+## Rules in every mode
+
+- **Problem first.** Open every step with one sentence on the problem it
+  solves, then say what to do and which document results. Each step below
+  starts with that sentence.
+- **Explain terms.** Explain each RE term in plain words the first time it
+  comes up in a session, using the glossary's definition.
+- **Source.** No requirement without a **source**: the person, the meeting
+  with its date, or the document it comes from.
+- **Proposed until confirmed.** Everything the agent suggests (a requirement,
+  a wording, a priority) is **proposed** until a named stakeholder **confirms**
+  it. Record the stakeholder's name and the date; only a stakeholder confirms,
+  never the agent on their behalf.
+- **Project language.** Write the documents in the project's language, field
+  labels and headings included: a German client gets German documents. Take
+  the language from the existing documents or the client's material, else ask
+  once during the context check.
+- **Legal points are orientation.** Statements about Werkvertrag, Abnahme or
+  other law are orientation, not legal advice; say so, and suggest involving
+  someone qualified when a decision depends on them.
+- **Other skills if available.** The skill works on its own. It uses
+  `grilling`, `to-questionnaire`, `domain-modeling` and `to-tickets` only if
+  available, at the steps that name them.
+
+## Project files
+
+```text
+<project>/
+├── GLOSSARY.md            client domain terms
+└── docs/requirements/
+    ├── README.md          context check, track, stakeholders, assumptions,
+    │                      open questions, next step
+    ├── requirements.md    story track: every requirement
+    ├── pflichtenheft.md   Pflichtenheft track: requirements in its chapters
+    └── changes.md         Pflichtenheft track, after the baseline
+```
+
+Exactly one file holds the requirement entries, chosen by the track. Raw notes,
+transcripts, interview guides and questionnaires stay out of the repository; a
+source points to them.
+
+## 1. Resume or start
+
+**Problem:** without a record of where the last session stopped, each session
+starts from scratch and earlier decisions get lost.
+
+1. Read `docs/requirements/README.md` if it exists. Tell the user the recorded
+   track and next step in two lines, then continue from that next step unless
+   the user asks for something else. When the user reports that the contract,
+   the teams or the criticality changed, run the context check again.
+2. Without that README, run the **context check** (step 2), then create the
+   README from [assets/requirements-readme.md](assets/requirements-readme.md)
+   in the project's language, filled with the result.
+
+Done when the README exists and records the track and a next step.
+
+## 2. Context check and track
+
+**Problem:** a contract document nobody reads wastes a sprint, while a missing
+one leaves a fixed-price acceptance with nothing to check against; the
+documentation depth has to fit the project.
+
+Ask in one round of numbered questions, each with a recommended answer where
+the repository or the user's material suggests one:
+
+1. Contract type: fixed price or Werkvertrag, agile fixed price, time and
+   material or Dienstvertrag, or an internal sprint?
+2. How many teams work on the system?
+3. Criticality: is the system critical or regulated (safety, health, finance,
+   a law that names it), or long-lived and shared by several companies?
+4. Stability: are the requirements expected to hold, or to change often?
+
+Pick the **track**, first match wins:
+
+1. Agile fixed price → **Pflichtenheft track** at epic level: the
+   **Pflichtenheft** holds the epics, stories carry the detail.
+2. Fixed price or Werkvertrag → Pflichtenheft track. Under a Werkvertrag
+   (§ 631 BGB) the contractor owes a result that the client accepts in the
+   Abnahme (§ 640 BGB), so every owed result needs an acceptance criterion to
+   check against.
+3. Several teams, a critical or regulated system, or a long-lived system shared
+   by several companies → Pflichtenheft track, whatever the contract.
+4. Otherwise (time and material, Dienstvertrag, internal sprint) → **story
+   track**: requirements as user stories, with the **quality requirements** in
+   the same requirements file.
+
+Stability does not pick the track; record it, because unstable requirements
+mean more rounds of the Change mode.
+
+Tell the user the track and its reason in one sentence, and let them overrule
+it. Record the answers, the track and the reason in the README.
+
+## 3. Work in one mode
+
+Take the mode from the README's next step or from the user's request. Each mode
+names the document it results in; every mode ends with step 4.
+
+### Elicit
+
+**Problem:** asked "what do you want?", stakeholders rarely name what they
+need, and requirements nobody asked about surface after the build.
+
+- Start each interview from a concrete case, a story or a prototype, and ask
+  after jargon and "obvious" domain knowledge.
+- Interview the user in rounds of numbered questions, each with a recommended
+  answer; use `grilling` if available.
+- For a stakeholder who answers in writing, draft a questionnaire; use
+  `to-questionnaire` if available. Hand it to the user; it stays out of the
+  repository.
+- Record each finding as a proposed requirement with its source, and each
+  unanswered point as an open question.
+
+Result: proposed entries in the requirements file, open questions in the
+README.
+
+### Write
+
+**Problem:** a requirement that can be read two ways gets built the wrong way,
+and nobody notices before the acceptance or the sprint review.
+
+- One entry per requirement: ID (`REQ-001`, `REQ-002`, …), kind, statement,
+  acceptance, rationale, source, status, priority, dependencies.
+- A **functional requirement** states one testable behaviour, as a user story
+  on the story track. A quality requirement carries a measured value and its
+  unit. A **constraint** (a mandated platform, law or interface) is its own
+  kind.
+- Acceptance criteria take the form Given … When … Then ….
+- Write each settled client domain term into the project's `GLOSSARY.md`; use
+  `domain-modeling` if available, otherwise write it as `**Term**:` with a
+  one- or two-sentence definition and an `_Avoid_:` line for rejected
+  synonyms.
+
+Result: entries in the requirements file, terms in `GLOSSARY.md`.
+
+### Review
+
+**Problem:** a defect found in a requirement costs a conversation; found in
+code, it costs a rebuild.
+
+- Check every entry: all fields present, one testable statement, an
+  acceptance criterion, a source, no vague word such as "fast" or
+  "user-friendly". Report each finding with its requirement ID.
+- Take the findings and the proposed entries to the stakeholders: they decide
+  validity, not the model, and confirm entries as the rules above require.
+- When the review is done, suggest `to-tickets` if available; otherwise tell
+  the user the requirements are ready to transfer to their tracker.
+
+Result: a findings list for the user, confirmed entries in the requirements
+file.
+
+### Change
+
+**Problem:** an unrecorded change lets the documents and the system drift
+apart, and on a fixed-price contract a change nobody recorded cannot be
+priced.
+
+- Story track: edit the entry directly; the product owner confirms the edit.
+- Pflichtenheft track, after the **baseline**: record a **change request** in
+  `docs/requirements/changes.md` with its cause and source, the affected
+  requirement IDs, the effort or cost, and the decision with name and date.
+  The changed requirement references it.
+- When code changed first, in an emergency, update the requirements in the
+  same session.
+
+Result: updated entries; on the Pflichtenheft track also the change request.
+
+## 4. End every run in the README
+
+**Problem:** the next session cannot ask this one what it learned.
+
+Before the run ends, update the README:
+
+- Open questions: add the new ones, each with the stakeholder who can answer
+  it, and tick the answered ones.
+- Stakeholders and **assumptions** learned in this run.
+- Next step: one action the next session can start without asking the user,
+  naming the mode and the person or document it needs.
+
+Done when the README's next step names a mode, an action and who or what it
+needs.
+
+## Source
+
+- IREB, *CPRE Foundation Level Syllabus* 3.3.0: kinds of requirements,
+  requirements sources, baselines, handling change.
+  https://hub.ireb.org/media/pages/resources/cpre-foundation-level-syllabus/9c084b1cfd-1787039954/cpre_foundationlevel_syllabus_en_v.3.3.0.pdf
+- Ian Sommerville, *Software Engineering*, chapter 4 (German edition): the
+  requirements engineering spiral, interviews, stories and scenarios, the
+  change process.
+- DIN 69901-5: Lastenheft and Pflichtenheft.
+  https://www.dinmedia.de/en/standard/din-69901-5/113428752
+- BGB § 631 (Werkvertrag) and § 640 (Abnahme), for orientation only:
+  https://www.gesetze-im-internet.de/bgb/__631.html,
+  https://www.gesetze-im-internet.de/bgb/__640.html
+
+As of 2026-12-10, the vocabulary follows the CPRE Foundation Level syllabus
+3.3.0, released 2026-04-01.

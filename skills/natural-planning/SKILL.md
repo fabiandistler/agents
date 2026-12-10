@@ -23,6 +23,8 @@ David Allen's *Getting Things Done* (GTD) uses five phases to clarify new, vague
 Not for:
 - Triaging an inbox or processing loose inputs into a task manager.
 - Picking what to work on today from existing next actions.
+- Finding out, writing down or reviewing a project's requirements (use
+  requirements-engineering).
 
 ## The five phases
 

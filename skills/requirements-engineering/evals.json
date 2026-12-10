@@ -1,0 +1,16 @@
+{
+  "should_trigger": [
+    "Der Kunde hat uns sein Lastenheft geschickt. Hilf mir, daraus die Anforderungen für unser Angebot abzuleiten.",
+    "Wir haben einen Festpreisvertrag unterschrieben und ich muss jetzt ein Pflichtenheft schreiben. Wo fange ich an?",
+    "Help me write acceptance criteria for the user stories in our next sprint.",
+    "I have notes from yesterday's stakeholder meeting. Turn them into requirements I can review with the client.",
+    "Formuliere die Anforderungen an das neue Reporting so, dass sie niemand missverstehen kann."
+  ],
+  "should_not_trigger": [
+    "Write a README for this repository.",
+    "Help me plan this project: purpose, outcome and next actions.",
+    "Red team this ADR before I send it to the architecture board.",
+    "Take this greenfield Python PoC to production readiness."
+  ],
+  "expected_behavior": "The run starts with the context check: it reads docs/requirements/README.md and, when that records a context check, continues from its next step; otherwise it asks about contract type, number of teams, criticality and stability, names the track (Pflichtenheft track for fixed price, Werkvertrag, several teams or a critical or regulated system, story track otherwise) with its reason, and creates the README from the template. Each step opens with the problem it solves, RE terms are explained on first use, every requirement it suggests has a source and stays proposed until a named stakeholder confirms it with a date, and the run ends by updating the open questions and the next step in the README."
+}
