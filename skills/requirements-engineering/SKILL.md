@@ -221,6 +221,10 @@ Result: entries in the requirements file, terms in `GLOSSARY.md`.
 **Problem:** a defect found in a requirement costs a conversation; found in
 code, it costs a rebuild.
 
+Three stages, in this order: the checker, the model review, the stakeholder
+**validation**. Read [references/validation.md](references/validation.md)
+before the model review.
+
 - Run the checker first, from the skill directory, with the absolute path of
   the requirements file or the Pflichtenheft:
   `python3 scripts/check_requirements.py <project>/docs/requirements/requirements.md`.
@@ -228,16 +232,22 @@ code, it costs a rebuild.
   any other non-zero exit names its cause on stderr. Fix the findings with the
   user and re-run until it exits 0 before the model review; a fix to a
   confirmed entry sets it back to proposed.
-- Then review what the checker cannot see: one testable statement, an
-  acceptance criterion that shows the requirement is met, a source that can
-  confirm it. Report each finding with its requirement ID.
-- Take the findings and the proposed entries to the stakeholders: they decide
-  validity, not the model, and confirm entries as the rules above require.
-- When the review is done, suggest `to-tickets` if available; otherwise tell
-  the user the requirements are ready to transfer to their tracker.
+- Model review: check each entry against the ISO/IEC/IEEE 29148
+  characteristics of a single requirement, then the file against those of a
+  set. Report each finding with its requirement ID (or "set") and the
+  characteristic, and propose a fix; apply it only when the user agrees.
+  Never set a status to confirmed.
+- Stakeholder validation: take the findings, the open questions and the
+  proposed entries to the stakeholders; they decide validity, not the model.
+  An entry becomes confirmed only when the user names the stakeholder who
+  agreed and the date; without both, it stays proposed.
+- Hand over when the review is done: suggest the user run `to-tickets` on the
+  confirmed entries if that skill is available; otherwise tell the user the
+  confirmed requirements are ready to transfer to their tracker. Create no
+  tickets yourself.
 
-Result: a findings list for the user, confirmed entries in the requirements
-file.
+Result: a findings list for the user, confirmed or rejected entries in the
+requirements file.
 
 ### Change
 
@@ -276,6 +286,9 @@ needs.
 - IREB, *CPRE Foundation Level Syllabus* 3.3.0: kinds of requirements,
   requirements sources, baselines, handling change.
   https://hub.ireb.org/media/pages/resources/cpre-foundation-level-syllabus/9c084b1cfd-1787039954/cpre_foundationlevel_syllabus_en_v.3.3.0.pdf
+- ISO/IEC/IEEE 29148:2018: the characteristics the model review checks,
+  taken from secondary sources that the validation reference names.
+  https://www.iso.org/standard/72089.html
 - Ian Sommerville, *Software Engineering*, chapter 4 (German edition): the
   requirements engineering spiral, interviews, stories and scenarios, the
   change process.
