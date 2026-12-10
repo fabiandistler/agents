@@ -4,12 +4,6 @@ Auftraggeber: Muster GmbH. Auftragnehmer: Beispiel AG. Vertrag: Werkvertrag vom 
 
 ## 1 Einleitung
 
-### 1.1 Zweck
-
-Dieses Pflichtenheft beschreibt, wie die Beispiel AG das Kundenportal aus dem Lastenheft umsetzt.
-
-### 1.2 Umfang
-
 Das Kundenportal beantwortet Rückfragen zu Kunden; die Rechnungsstellung bleibt im ERP.
 
 ## 2 Referenzen
