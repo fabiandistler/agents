@@ -4,7 +4,8 @@
     "Wir haben einen Festpreisvertrag unterschrieben und ich muss jetzt ein Pflichtenheft schreiben. Wo fange ich an?",
     "Help me write acceptance criteria for the user stories in our next sprint.",
     "I have notes from yesterday's stakeholder meeting. Turn them into requirements I can review with the client.",
-    "Formuliere die Anforderungen an das neue Reporting so, dass sie niemand missverstehen kann."
+    "Formuliere die Anforderungen an das neue Reporting so, dass sie niemand missverstehen kann.",
+    "Für die neue Kundensuche im Sprint: Nutzer sollen nach Kundennummer suchen können, und die Suche soll schnell sein. Schreib das als Anforderungen in unsere requirements.md."
   ],
   "should_not_trigger": [
     "Write a README for this repository.",
@@ -12,5 +13,5 @@
     "Red team this ADR before I send it to the architecture board.",
     "Take this greenfield Python PoC to production readiness."
   ],
-  "expected_behavior": "The run starts with the context check: it reads docs/requirements/README.md and, when that records a context check, continues from its next step; otherwise it asks about contract type, number of teams, criticality and stability, names the track (Pflichtenheft track for fixed price, Werkvertrag, several teams or a critical or regulated system, story track otherwise) with its reason, and creates the README from the template. Each step opens with the problem it solves, RE terms are explained on first use, every requirement it suggests has a source and stays proposed until a named stakeholder confirms it with a date, and the run ends by updating the open questions and the next step in the README."
+  "expected_behavior": "The run starts with the context check: it reads docs/requirements/README.md and, when that records a context check, continues from its next step; otherwise it asks about contract type, number of teams, criticality and stability, names the track (Pflichtenheft track for fixed price, Werkvertrag, several teams or a critical or regulated system, story track otherwise) with its reason, and creates the README from the template. Each step opens with the problem it solves, RE terms are explained on first use, every requirement it suggests has a source and stays proposed until a named stakeholder confirms it with a date, and the run ends by updating the open questions and the next step in the README. In a Write run on the story track, each requirement becomes one entry in docs/requirements/requirements.md in the template's shape (ID, kind, statement, acceptance, rationale, source, status, priority, dependencies when present): functional requirements as user stories with Given/When/Then acceptance (German: Gegeben sei … Wenn … Dann …), a quality requirement such as 'schnell' turned into an ISO/IEC 25010 characteristic with a measured value and unit, a MoSCoW priority the agent only proposes, and status proposed unless a named stakeholder confirmed it with a date; a settled client term goes into the project's GLOSSARY.md."
 }

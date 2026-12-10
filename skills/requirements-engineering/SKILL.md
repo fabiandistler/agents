@@ -167,17 +167,29 @@ README.
 **Problem:** a requirement that can be read two ways gets built the wrong way,
 and nobody notices before the acceptance or the sprint review.
 
-- One entry per requirement: ID (`REQ-001`, `REQ-002`, …), kind, statement,
-  acceptance, rationale, source, status, priority, dependencies.
-- A **functional requirement** states one testable behaviour, as a user story
-  on the story track. A quality requirement carries a measured value and its
-  unit. A **constraint** (a mandated platform, law or interface) is its own
-  kind.
-- Acceptance criteria take the form Given … When … Then ….
+Read [references/writing.md](references/writing.md) before the first entry of
+a session. On the story track, create `docs/requirements/requirements.md` from
+[assets/requirements.md](assets/requirements.md) if it is missing, in the
+variant of the project's language.
+
+- One entry per requirement, in the template's shape: ID (`REQ-001`,
+  `REQ-002`, …), kind, statement, acceptance, rationale, source, status,
+  priority, and dependencies when there are any.
+- Statement: a **functional requirement** states one testable behaviour, as a
+  user story on the story track. A quality requirement or a **constraint** is
+  an EARS sentence, with "muss"/"shall" when binding and "sollte"/"should"
+  when desirable.
+- A quality requirement's kind names its ISO/IEC 25010 characteristic, and its
+  statement and acceptance a measured value with its unit.
+- Acceptance: Given … When … Then …, in German "Gegeben sei … Wenn … Dann …".
+- Status: proposed, unless a named stakeholder confirmed the entry; then the
+  status carries the name and the date. Priority: MoSCoW, which the agent may
+  only propose; the product owner keeps the backlog order.
+- An **assumption** goes into the README's list as `A-001`, `A-002`, …; an
+  entry that rests on it lists it among its dependencies.
 - Write each settled client domain term into the project's `GLOSSARY.md`; use
-  `domain-modeling` if available, otherwise write it as `**Term**:` with a
-  one- or two-sentence definition and an `_Avoid_:` line for rejected
-  synonyms.
+  `domain-modeling` if available, otherwise follow the format in the writing
+  reference. The skill's own vocabulary stays out of that file.
 
 Result: entries in the requirements file, terms in `GLOSSARY.md`.
 
