@@ -40,7 +40,7 @@ flowchart TD
     opened([Issue opened]) --> label["triage-label adds needs-triage"]
     label --> triage["issue-triage comments a recommendation;<br/>sets needs-info or ready-for-human"]
     triage -->|needs-info| reply["Reporter answers"]
-    reply --> triage
+    reply -->|"issue_comment caller,<br/>or you relabel needs-triage"| triage
     triage -->|ready-for-human| person([A person takes it])
     triage -->|"needs-triage kept"| decide{"You decide"}
     decide -->|"brief posted,<br/>ready-for-agent added"| claim["implementer claims agent/issue-n"]
