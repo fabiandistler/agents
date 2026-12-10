@@ -65,7 +65,10 @@ run.
 - **Proposed until confirmed.** Everything the agent suggests (a requirement,
   a wording, a priority) is **proposed** until a named stakeholder **confirms**
   it. Record the stakeholder's name and the date; only a stakeholder confirms,
-  never the agent on their behalf.
+  never the agent on their behalf. When the user is the stakeholder who
+  decides, such as the product owner, their agreement in the chat counts, with
+  their name and that day's date. A confirmation covers the whole entry,
+  priority included: any change to a confirmed entry sets it back to proposed.
 - **Project language.** Write the documents in the project's language, field
   labels and headings included: a German client gets German documents. Take
   the language from the existing documents or the client's material, else ask
@@ -129,8 +132,8 @@ the repository or the user's material suggests one:
 Pick the **track**, first match wins:
 
 1. Agile fixed price → **Pflichtenheft track** at epic level: the
-   **Pflichtenheft** holds the epics, stories in the team's backlog carry the
-   detail.
+   **Pflichtenheft** holds the epics; the stories that carry the detail stay
+   in the team's backlog, outside the repository and the Pflichtenheft.
 2. Fixed price or Werkvertrag → Pflichtenheft track. Under a Werkvertrag
    (§ 631 BGB) the contractor owes a result that the client accepts in the
    Abnahme (§ 640 BGB), so every owed result needs an acceptance criterion to
@@ -158,7 +161,8 @@ names the document it results in; every mode ends with step 4.
 need, and requirements nobody asked about surface after the build.
 
 Read [references/elicitation.md](references/elicitation.md) before the first
-elicitation step of a session.
+elicitation step of a session, and [references/writing.md](references/writing.md)
+before the first entry it yields.
 
 - Prepare each stakeholder interview as a guide that starts from a concrete
   case, a story or a prototype, and asks after jargon and "obvious" domain
@@ -200,8 +204,9 @@ is checked against them.
   `REQ-002`, …), kind, statement, acceptance, rationale, source, status,
   priority, and dependencies when there are any.
 - Statement: a **functional requirement** states one testable behaviour, as a
-  user story on the story track. A quality requirement or a **constraint** is
-  an EARS sentence, with "muss"/"shall" when binding and "sollte"/"should"
+  user story on the story track and as an EARS sentence on the Pflichtenheft
+  track. A quality requirement or a **constraint** is always an EARS sentence.
+  An EARS sentence takes "muss"/"shall" when binding and "sollte"/"should"
   when desirable.
 - A quality requirement's kind names its ISO/IEC 25010 characteristic, and its
   statement and acceptance a measured value with its unit.
@@ -225,15 +230,16 @@ code, it costs a rebuild.
 
 Three stages, in this order: the checker, the model review, the stakeholder
 **validation**. Read [references/validation.md](references/validation.md)
-before the model review.
+before the model review; its completeness check of the set walks the
+ISO/IEC 25010 list in
+[references/writing.md](references/writing.md#quality-requirements).
 
 - Run the checker first, from the skill directory, with the absolute path of
   the requirements file or the Pflichtenheft:
   `python3 scripts/check_requirements.py <project>/docs/requirements/requirements.md`.
   Exit 1 means findings, one per line with the requirement ID and the rule;
   any other non-zero exit names its cause on stderr. Fix the findings with the
-  user and re-run until it exits 0 before the model review; a fix to a
-  confirmed entry sets it back to proposed.
+  user and re-run until it exits 0 before the model review.
 - Model review: check each entry against the ISO/IEC/IEEE 29148
   characteristics of a single requirement, then the file against those of a
   set. Report each finding with its requirement ID (or "set") and the
@@ -243,6 +249,9 @@ before the model review.
   proposed entries to the stakeholders; they decide validity, not the model.
   An entry becomes confirmed only when the user names the stakeholder who
   agreed and the date; without both, it stays proposed.
+- On the Pflichtenheft track, the client's confirmation of the whole
+  Pflichtenheft sets the **baseline**: record it as
+  [references/change.md](references/change.md#the-baseline) describes.
 - Hand over when the review is done: suggest the user run `to-tickets` on the
   confirmed entries if that skill is available; otherwise tell the user the
   confirmed requirements are ready to transfer to their tracker. Create no
@@ -276,7 +285,7 @@ a session.
   to update the requirements in the same session, and do it with them.
 
 Result: updated entries; after the baseline also the change request, the
-basis for pricing a Nachtrag (orientation, not legal advice).
+basis for pricing a Nachtrag.
 
 ## 4. End every run in the README
 
@@ -286,8 +295,7 @@ Before the run ends, update the README:
 
 - Open questions: add the new ones, each with the stakeholder who can answer
   it, and tick the answered ones.
-- Stakeholders and **assumptions** learned in this run (on the Pflichtenheft
-  track, assumptions go to its chapter 5.1).
+- Stakeholders and **assumptions** learned in this run, each in its list.
 - Next step: one action the next session can start without asking the user,
   naming the mode and the person or document it needs.
 
@@ -302,9 +310,10 @@ needs.
 - ISO/IEC/IEEE 29148:2018: the characteristics the model review checks,
   taken from secondary sources that the validation reference names.
   https://www.iso.org/standard/72089.html
-- Ian Sommerville, *Software Engineering*, chapter 4 (German edition): the
-  requirements engineering spiral, interviews, stories and scenarios, the
-  change process.
+- Ian Sommerville, *Software Engineering* (German edition), chapter 4,
+  sections 4.2 to 4.6: the requirements engineering spiral, interview rules,
+  observation, stories and scenarios, the change process. Paraphrased from the
+  maintainer's notes on the chapter, not checked against the book.
 - DIN 69901-5: Lastenheft and Pflichtenheft.
   https://www.dinmedia.de/en/standard/din-69901-5/113428752
 - BGB § 631 (Werkvertrag) and § 640 (Abnahme), for orientation only:
