@@ -50,7 +50,7 @@ HELP_EPILOG = """\
 Findings go to stdout, one per line, tab-separated: requirement ID, rule, detail.
 Rules: missing-field, duplicate-id, confirmation-incomplete, quality-unmeasured,
 vague-word, several-binding-modals, unknown-dependency. A-nnn dependencies
-resolve against the list items in README.md next to FILE.
+resolve against the A-nnn list items in FILE and in README.md next to FILE.
 
 examples, run from the skill directory:
   python3 scripts/check_requirements.py ~/project/docs/requirements/requirements.md
@@ -87,7 +87,8 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"error: {VAGUE_WORDS.name}: {exc}\n")
         return EXIT_WORD_LIST
     try:
-        entries, language = parse_entries(read_utf8(args.file))
+        text = read_utf8(args.file)
+        entries, language = parse_entries(text)
         assumptions = read_assumptions(args.file.parent / "README.md")
     except UnreadableFile as exc:
         sys.stderr.write(f"error: {exc}\n")
@@ -95,7 +96,8 @@ def main(argv: list[str] | None = None) -> int:
     if not entries:
         sys.stderr.write(f"error: no REQ-nnn entry headings in {args.file.name}\n")
         return EXIT_NO_ENTRIES
-    findings = check_entries(entries, language, vague, assumptions)
+    listed = set(ASSUMPTION_LINE.findall(text))
+    findings = check_entries(entries, language, vague, assumptions, listed)
     for finding in findings:
         print("\t".join(finding))
     if findings:
@@ -115,10 +117,18 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def check_entries(
-    entries: list[Entry], language: int, vague: re.Pattern[str], assumptions: set[str] | None
+    entries: list[Entry],
+    language: int,
+    vague: re.Pattern[str],
+    assumptions: set[str] | None,
+    listed: set[str],
 ) -> list[Finding]:
-    """Run every rule on every entry, in file order."""
-    known = {entry.req_id for entry in entries} | (assumptions or set())
+    """Run every rule on every entry, in file order.
+
+    A-nnn IDs resolve against the README's list (None: no README) and the file's own list,
+    such as a Pflichtenheft's assumptions chapter.
+    """
+    known = {entry.req_id for entry in entries} | (assumptions or set()) | listed
     findings: list[Finding] = []
     seen: set[str] = set()
     for entry in entries:
