@@ -12,13 +12,15 @@ import re
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from enum import Enum
 from pathlib import Path
+from typing import NamedTuple
 
 # Exit 2 is argparse's own usage error.
 EXIT_OK, EXIT_FINDINGS, EXIT_IO, EXIT_WORD_LIST, EXIT_NO_ENTRIES = 0, 1, 3, 4, 5
 VAGUE_WORDS = Path(__file__).resolve().parent.parent / "assets" / "vague_words.json"
 
-# Field key -> (German label, English label), in the template's order.
+# In the template's order, so missing-field findings come in the order the fields appear.
 FIELDS = {
     "kind": ("Art", "Kind"),
     "statement": ("Anforderung", "Statement"),
@@ -32,7 +34,6 @@ FIELDS = {
 REQUIRED = [key for key in FIELDS if key != "depends_on"]
 LABEL_KEYS = {label: key for key, labels in FIELDS.items() for label in labels}
 GERMAN_ONLY = {de for de, en in FIELDS.values() if de != en}
-GERMAN, ENGLISH = 0, 1
 
 HEADING = re.compile(r"^#{1,6}\s")
 ENTRY_HEADING = re.compile(r"^#{1,6}\s+(REQ-\d+)\b")
@@ -60,7 +61,18 @@ exit codes: 0 no findings, 1 findings (count on stderr), 2 usage error,
   3 FILE or its README.md unreadable, 4 assets/vague_words.json missing or
   malformed, 5 no REQ-nnn entry headings in FILE"""
 
-Finding = tuple[str, str, str]
+
+class Language(Enum):
+    """A label language; its value is the label's position in FIELDS."""
+
+    GERMAN = 0
+    ENGLISH = 1
+
+
+class Finding(NamedTuple):
+    req_id: str
+    rule: str
+    detail: str
 
 
 class UnreadableFile(Exception):
@@ -76,11 +88,12 @@ class Entry:
     req_id: str
     line: int
     fields: dict[str, str] = field(default_factory=dict)
-    labels: dict[str, str] = field(default_factory=dict)  # field key -> label as written
+    # Findings quote the entry's own label, which differs per entry in a mixed-language file.
+    labels: dict[str, str] = field(default_factory=dict)
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+def main() -> int:
+    args = build_parser().parse_args()
     try:
         vague = load_vague_words(VAGUE_WORDS)
     except WordListError as exc:
@@ -89,15 +102,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         text = read_utf8(args.file)
         entries, language = parse_entries(text)
-        assumptions = read_assumptions(args.file.parent / "README.md")
+        assumptions, readme_missing = known_assumptions(args.file, text)
     except UnreadableFile as exc:
         sys.stderr.write(f"error: {exc}\n")
         return EXIT_IO
     if not entries:
         sys.stderr.write(f"error: no REQ-nnn entry headings in {args.file.name}\n")
         return EXIT_NO_ENTRIES
-    listed = set(ASSUMPTION_LINE.findall(text))
-    findings = check_entries(entries, language, vague, assumptions, listed)
+    findings = check_entries(entries, language, vague, assumptions, readme_missing)
     for finding in findings:
         print("\t".join(finding))
     if findings:
@@ -118,38 +130,34 @@ def build_parser() -> argparse.ArgumentParser:
 
 def check_entries(
     entries: list[Entry],
-    language: int,
+    language: Language,
     vague: re.Pattern[str],
-    assumptions: set[str] | None,
-    listed: set[str],
+    assumptions: set[str],
+    readme_missing: bool,
 ) -> list[Finding]:
-    """Run every rule on every entry, in file order.
-
-    A-nnn IDs resolve against the README's list (None: no README) and the file's own list,
-    such as a Pflichtenheft's assumptions chapter.
-    """
-    known = {entry.req_id for entry in entries} | (assumptions or set()) | listed
+    """Run every rule on every entry, in file order."""
+    known = {entry.req_id for entry in entries} | assumptions
     findings: list[Finding] = []
     seen: set[str] = set()
     for entry in entries:
         if entry.req_id in seen:
-            findings.append((entry.req_id, "duplicate-id", f"line {entry.line}"))
+            findings.append(Finding(entry.req_id, "duplicate-id", f"line {entry.line}"))
         seen.add(entry.req_id)
         findings.extend(missing_fields(entry, language))
         findings.extend(incomplete_confirmation(entry))
         findings.extend(unmeasured_quality(entry))
         findings.extend(several_binding_modals(entry))
         findings.extend(vague_words(entry, vague))
-        findings.extend(unknown_dependencies(entry, known, readme_missing=assumptions is None))
+        findings.extend(unknown_dependencies(entry, known, readme_missing))
     return findings
 
 
-def parse_entries(text: str) -> tuple[list[Entry], int]:
+def parse_entries(text: str) -> tuple[list[Entry], Language]:
     """Split the text into entries by their REQ heading; return them and the label language."""
     entries: list[Entry] = []
     entry: Entry | None = None
     key: str | None = None
-    language = ENGLISH
+    language = Language.ENGLISH
     for number, line in enumerate(text.splitlines(), start=1):
         if HEADING.match(line):
             heading = ENTRY_HEADING.match(line)
@@ -162,7 +170,7 @@ def parse_entries(text: str) -> tuple[list[Entry], int]:
             key = LABEL_KEYS[field_line.group(1)]
             entry.fields[key] = field_line.group(2).strip()
             entry.labels[key] = field_line.group(1)
-            language = GERMAN if field_line.group(1) in GERMAN_ONLY else language
+            language = Language.GERMAN if field_line.group(1) in GERMAN_ONLY else language
         elif entry and key and CONTINUATION.match(line):
             entry.fields[key] += "\n" + line.strip()
         else:
@@ -170,11 +178,17 @@ def parse_entries(text: str) -> tuple[list[Entry], int]:
     return entries, language
 
 
-def read_assumptions(readme: Path) -> set[str] | None:
-    """Return the A-nnn IDs listed in the README, or None when there is no README."""
+def known_assumptions(path: Path, text: str) -> tuple[set[str], bool]:
+    """Return the A-nnn IDs listed in the file and in the README next to it.
+
+    The file's own list is a Pflichtenheft's assumptions chapter. The flag is True when
+    there is no README, so an unknown A-nnn can say why.
+    """
+    listed = set(ASSUMPTION_LINE.findall(text))
+    readme = path.parent / "README.md"
     if not readme.is_file():
-        return None
-    return set(ASSUMPTION_LINE.findall(read_utf8(readme)))
+        return listed, True
+    return listed | set(ASSUMPTION_LINE.findall(read_utf8(readme))), False
 
 
 def read_utf8(path: Path) -> str:
@@ -184,16 +198,16 @@ def read_utf8(path: Path) -> str:
         raise UnreadableFile(f"cannot read {path.name}: {exc}") from exc
 
 
-def missing_fields(entry: Entry, language: int) -> Iterator[Finding]:
+def missing_fields(entry: Entry, language: Language) -> Iterator[Finding]:
     for key in REQUIRED:
         if not entry.fields.get(key):
-            yield entry.req_id, "missing-field", FIELDS[key][language]
+            yield Finding(entry.req_id, "missing-field", FIELDS[key][language.value])
 
 
 def incomplete_confirmation(entry: Entry) -> Iterator[Finding]:
     status = entry.fields.get("status", "")
     if CONFIRMED.match(status) and not NAME_AND_DATE.search(status):
-        yield entry.req_id, "confirmation-incomplete", "Status needs (name, YYYY-MM-DD)"
+        yield Finding(entry.req_id, "confirmation-incomplete", "Status needs (name, YYYY-MM-DD)")
 
 
 def unmeasured_quality(entry: Entry) -> Iterator[Finding]:
@@ -202,12 +216,12 @@ def unmeasured_quality(entry: Entry) -> Iterator[Finding]:
     for key in ("statement", "acceptance"):
         text = entry.fields.get(key)
         if text and not MEASURED.search(text):
-            yield entry.req_id, "quality-unmeasured", entry.labels[key]
+            yield Finding(entry.req_id, "quality-unmeasured", entry.labels[key])
 
 
 def several_binding_modals(entry: Entry) -> Iterator[Finding]:
     if len(BINDING_MODAL.findall(entry.fields.get("statement", ""))) > 1:
-        yield entry.req_id, "several-binding-modals", entry.labels["statement"]
+        yield Finding(entry.req_id, "several-binding-modals", entry.labels["statement"])
 
 
 def vague_words(entry: Entry, vague: re.Pattern[str]) -> Iterator[Finding]:
@@ -216,7 +230,7 @@ def vague_words(entry: Entry, vague: re.Pattern[str]) -> Iterator[Finding]:
         for match in vague.finditer(entry.fields.get(key, "")):
             if match.group(0).casefold() not in reported:
                 reported.add(match.group(0).casefold())
-                yield entry.req_id, "vague-word", f"{entry.labels[key]}: {match.group(0)}"
+                yield Finding(entry.req_id, "vague-word", f"{entry.labels[key]}: {match.group(0)}")
 
 
 def unknown_dependencies(entry: Entry, known: set[str], readme_missing: bool) -> Iterator[Finding]:
@@ -225,7 +239,7 @@ def unknown_dependencies(entry: Entry, known: set[str], readme_missing: bool) ->
         if target and target not in known:
             no_readme = readme_missing and target.startswith("A-")
             note = " (no README.md next to the file)" if no_readme else ""
-            yield entry.req_id, "unknown-dependency", target + note
+            yield Finding(entry.req_id, "unknown-dependency", target + note)
 
 
 def load_vague_words(path: Path) -> re.Pattern[str]:

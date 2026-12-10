@@ -112,7 +112,7 @@ def test_each_exit_code_names_its_cause(args, code, cause, assert_exit_cause):
 def test_a_malformed_vague_word_list_names_its_cause(tmp_path, assert_exit_cause):
     (tmp_path / "scripts").mkdir()
     (tmp_path / "assets").mkdir()
-    script = shutil.copy(SCRIPT, tmp_path / "scripts")
+    script = Path(shutil.copy(SCRIPT, tmp_path / "scripts"))
     (tmp_path / "assets" / "vague_words.json").write_text('{"words": ["fast"]}', encoding="utf-8")
 
     stdout, stderr = assert_exit_cause(check(FIXTURES / "clean.md", script=script), 4)
