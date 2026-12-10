@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import factory_onboarding_check
@@ -59,6 +60,40 @@ def test_inputs_page_names_every_input_and_secret(name):
     assert f"`{name}`" in INPUTS
     absent = [item for item in names if f"`{item}`" not in INPUTS]
     assert absent == [], f"{name}: {absent}"
+
+
+def test_tuples_list_every_factory_workflow():
+    on_disk = {path.name for path in WORKFLOWS.glob("factory-*.yml")}
+    listed = TEMPLATE_FILES + AGENTS_ONLY_FACTORY_FILES
+
+    assert len(listed) == len(set(listed)), "a file is listed twice"
+    assert on_disk == set(listed)
+
+
+def inputs_page_rows() -> list[tuple[tuple[str, ...], str, str]]:
+    """(workflows the section names, "inputs" or "secrets", name) per table row."""
+    rows, section = [], ()
+    for line in INPUTS.splitlines():
+        if not line.startswith("|"):
+            named = tuple(re.findall(r"`(factory-[\w-]+\.yml)`", line))
+            section = named or section
+            continue
+        match = re.match(r"\| (secret )?`([^`]+)` \|", line)
+        if match:
+            rows.append((section, "secrets" if match[1] else "inputs", match[2]))
+    return rows
+
+
+def test_every_inputs_page_row_names_a_real_input_or_secret():
+    rows = inputs_page_rows()
+    assert rows, "the inputs page has no table rows"
+
+    unknown = [
+        (section, kind, name)
+        for section, kind, name in rows
+        if not any(name in (workflow_call(file).get(kind) or {}) for file in section)
+    ]
+    assert unknown == []
 
 
 def test_runbook_and_inputs_page_link_each_other():
