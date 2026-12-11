@@ -137,6 +137,12 @@ PATH_CASES = [
     ("ty.toml", "high", "lint-config"),
     (".gitattributes", "high", "project-config"),
     (".gitignore", "high", "project-config"),
+    # high: release files, named instead of unknown (#1357)
+    ("VERSION", "high", "release"),
+    ("CHANGELOG.md", "high", "changelog"),
+    # only the root files; elsewhere they stay unknown
+    ("scripts/VERSION", "high", "unknown"),
+    ("site/CHANGELOG.md", "high", "unknown"),
     # high: unknown paths
     ("scripts/random.py", "high", "unknown"),
     ("AGENTS.markdown", "high", "unknown"),
@@ -185,3 +191,13 @@ def test_path_classes_do_not_depend_on_file_order():
     assert forward["risk"] == "high"
     assert backward["risk"] == "high"
     assert set(forward["reasons"]) == set(backward["reasons"])
+
+
+def test_a_release_pr_names_both_release_files_and_is_never_auto_merged():
+    decision = pr_risk.classify_pull_request(
+        make_context(files=[file_entry("VERSION"), file_entry("CHANGELOG.md")])
+    )
+
+    assert decision["risk"] == "high"
+    assert decision["reasons"] == ["release: VERSION", "changelog: CHANGELOG.md"]
+    assert decision["auto_merge_eligible"] is False
