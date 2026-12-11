@@ -15,6 +15,9 @@ checker reads the file line by line:
 - A further acceptance scenario goes on its own indented line, `  - `, right
   below the acceptance field.
 - Dates are written `YYYY-MM-DD`.
+- On the short path, a line `Weg: kurz` / `Path: short` follows the title
+  sentence, and each entry needs only the statement, acceptance, source and
+  status fields; the others may stay out.
 
 ## German
 
