@@ -4,10 +4,14 @@
 # .pre-commit-config.yaml and run through prek. The exception: habit-hooks
 # and ruff serve the Stop hook scripts/habit_on_stop.py, which runs ruff on
 # stdin, outside prek. ruff stays at the rev in .pre-commit-config.yaml
-# (scripts/test_habit_on_stop.py checks it).
+# (scripts/test_habit_on_stop.py checks it). uv lands next to prek, which
+# uses it before any uv on PATH to build the Python hooks: ty-pre-commit
+# v0.0.112 declares hashed build constraints that an older uv cannot parse,
+# such as the cloud image's 0.11.32 (#1354; scripts/test_hook_uv_pin.py).
 habit-hooks[python]==1.5.0
 prek==0.6.0
 pytest==9.2.0
 pyyaml==6.0.4
 ruff==0.17.6
+uv==0.13.9
 zizmor==1.33.1

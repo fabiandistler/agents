@@ -20,7 +20,8 @@ persist_path() {
   [ -z "${CLAUDE_ENV_FILE:-}" ] || echo "export PATH=\"$1:\$PATH\"" >>"$CLAUDE_ENV_FILE"
 }
 
-# 1. Python tools (prek, pytest, pyyaml), pinned in one file shared with CI.
+# 1. Python tools (prek, pytest, pyyaml, and the uv prek builds the ty hook
+# with instead of the image's older one), pinned in one file shared with CI.
 # A venv, because the image's Debian-owned PyYAML cannot be upgraded in place;
 # its bin/ goes first on PATH, so `python3` there is the one with the tools.
 reqs=scripts/check_all.requirements.txt

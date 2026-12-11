@@ -94,6 +94,11 @@ PATH_RULES = (
         "lint-config",
     ),
     (re.compile(r"^(?:pyproject\.toml|\.gitattributes|\.gitignore)$"), HIGH, "project-config"),
+    # Release files: merging a change to VERSION tags and releases (ADR-0034),
+    # so a release PR waits for a human merge. CHANGELOG.md stays high too
+    # until a decision lowers a changelog-only follow-up (issue #1357).
+    (re.compile(r"^VERSION$"), HIGH, "release"),
+    (re.compile(r"^CHANGELOG\.md$"), HIGH, "changelog"),
     (
         re.compile(r"(?:^|/)[^/]*\.requirements\.txt$|^(?:package|package-lock)\.json$"),
         HIGH,
