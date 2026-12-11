@@ -72,9 +72,16 @@ _Avoid_: SRS, Gesamtsystemspezifikation, functional specification
 ## Process
 
 **Context check** (de: Kontext-Check):
-The first step of every run: the questions about contract type, teams,
-criticality, stability and size that decide the project's **track** and
-whether the **short path** applies.
+The first step of every run: the question for the subject and where it
+lives, then the questions about contract type, teams, criticality, stability
+and size that decide the project's **track** and whether the **short path**
+applies.
+
+**Subject** (de: Gegenstand):
+What the requirements are about, in one sentence (a feature, an issue, a
+change), and where it lives. A repository, a product or a catalogue alone is
+not a subject.
+_Avoid_: scope, topic
 
 **Track** (de: Zweig):
 One of the two ways the skill documents a project: the **Pflichtenheft

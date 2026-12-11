@@ -70,9 +70,10 @@ run.
   their name and that day's date. A confirmation covers the whole entry,
   priority included: any change to a confirmed entry sets it back to proposed.
 - **Project language.** Write the documents in the project's language, field
-  labels and headings included: a German client gets German documents. Take
-  the language from the existing documents or the client's material, else ask
-  once during the context check.
+  labels and headings included: a German client gets German documents. Settle
+  it only once the subject is known, and recommend no language before then.
+  Take it from the existing documents or the client's material, else ask once
+  during the context check.
 - **Legal points are orientation.** Statements about Werkvertrag, Abnahme or
   other law are orientation, not legal advice; say so, and suggest involving
   someone qualified when a decision depends on them.
@@ -120,8 +121,15 @@ Done when the README exists and records the track and a next step.
 one leaves a fixed-price acceptance with nothing to check against; the
 documentation depth has to fit the project.
 
-Ask in one round of numbered questions, each with a recommended answer where
-the repository or the user's material suggests one:
+First ask for the **subject** on its own: what the requirements are about, in
+one sentence (a feature, an issue, a change), and where it lives (the
+repository, directory, issue or document). A request that names only a
+repository, a product or a catalogue has no subject yet; ask before anything
+else. Recommend no document language until the subject is known; then take it
+from that project's files, as the language rule above says.
+
+Once the subject is known, ask in one round of numbered questions, each with
+a recommended answer where the repository or the user's material suggests one:
 
 1. Contract type: fixed price or Werkvertrag, agile fixed price, time and
    material or Dienstvertrag, or an internal sprint?
@@ -173,8 +181,8 @@ only the kept fields; drop it, and add the missing fields, once the subject
 outgrows one ticket or gains a second stakeholder.
 
 Tell the user the track and its reason in one sentence, and whether the short
-path applies, and let them overrule both. Record the answers, the track, the
-path and the reason in the README.
+path applies, and let them overrule both. Record the subject, the document
+language, the answers, the track, the path and the reason in the README.
 
 ## 3. Work in one mode
 

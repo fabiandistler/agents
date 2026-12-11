@@ -6,6 +6,9 @@ Write it in the project's language, headings included.
 
 ## Context check
 
+- Subject: <what the requirements are about, in one sentence: a feature, an issue or a change>
+- Location: <repository, directory, issue or document where the subject lives>
+- Document language: <language, taken from the project's files or the client's material>
 - Contract type: <fixed price | Werkvertrag | agile fixed price | time and material | Dienstvertrag | internal sprint>
 - Teams: <number>
 - Criticality: <normal | critical: why | regulated: which regulation | long-lived, shared by several companies>
