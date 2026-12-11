@@ -198,6 +198,12 @@ Read [references/elicitation.md](references/elicitation.md) before the first
 elicitation step of a session, and [references/writing.md](references/writing.md)
 before the first entry it yields.
 
+- When the subject is an existing issue, document or system, check each
+  claim the elicitation relies on against the current state (code, merged
+  pull requests, the document) before the first round, and cite the evidence
+  for each; search with a second pattern before calling a claim unconfirmed.
+  A claim that cannot be checked goes into the README's open questions, not
+  into an entry.
 - Prepare each stakeholder interview as a guide that starts from a concrete
   case, a story or a prototype, and asks after jargon and "obvious" domain
   knowledge. Say when observation would find what the interview misses.
