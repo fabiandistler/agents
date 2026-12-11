@@ -254,7 +254,9 @@ into the open release PR, or the branch is rebased onto it: version and
 heading still agree, but the section can miss the changes that came in.
 The release notes are published from that section, so before the merge:
 
-1. `git fetch origin` and list the commits the release now carries:
+1. Bring the local branch up to date, since the default branch may have
+   been merged into the PR on the forge: `git fetch origin && git pull
+   --ff-only`. Then list the commits the release now carries:
    `git log --no-merges <last_tag>..HEAD` (with no tag yet,
    `git log --no-merges HEAD`).
 2. Compare them with the section (`release_state.py --section X.Y.Z`).
