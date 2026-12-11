@@ -20,6 +20,16 @@ can hold changes that no release lists yet.
   every change as a `CR-nnn` change request. Its glossary defines track,
   baseline and change request; four sibling skills point to it (#1320–#1326,
   #1329, #1330–#1338).
+- requirements-engineering: the context check asks first for the subject
+  and where it lives, and settles the document language once the subject
+  is known. Before the first round, Elicit checks each claim about an
+  existing issue, document or system against its current state, cites the
+  evidence, and records a claim it cannot check as an open question. A
+  subject that fits one ticket, with the user as the only deciding
+  stakeholder, takes a short path: entries keep statement, acceptance,
+  source and status, and the checker requires only those fields when the
+  file says `Path: short` / `Weg: kurz`. A Pflichtenheft always keeps the
+  full field set (#1340–#1343, #1345–#1348).
 - review-decisions: `gather_inputs.py` writes `discussion.md` with the
   comments and threads already on the pull request (GitHub REST and Azure
   DevOps; `--from-json` takes an optional `discussion` field). A card whose
