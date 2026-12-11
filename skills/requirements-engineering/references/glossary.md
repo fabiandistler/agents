@@ -9,6 +9,14 @@ same concept, such as older textbook terms, are listed under _Avoid_.
 This file holds the skill's own terms. The client's domain terms go into the
 project's `GLOSSARY.md` instead.
 
+## Contents
+
+- [Kinds of requirement](#kinds-of-requirement)
+- [Provenance and status](#provenance-and-status)
+- [Contract documents](#contract-documents)
+- [Process](#process)
+- [Source](#source)
+
 ## Kinds of requirement
 
 **Functional requirement** (de: funktionale Anforderung):
@@ -64,8 +72,15 @@ _Avoid_: SRS, Gesamtsystemspezifikation, functional specification
 ## Process
 
 **Context check** (de: Kontext-Check):
-The first step of every run: the questions about contract type, teams,
-criticality and stability that decide the project's **track**.
+The first step of every run: the question for the subject and where it
+lives, then the questions about contract type, teams, criticality and
+stability that decide the project's **track**.
+
+**Subject** (de: Gegenstand):
+What the requirements are about, in one sentence (a feature, an issue, a
+change), and where it lives. A repository, a product or a catalogue alone is
+not a subject.
+_Avoid_: scope, topic
 
 **Track** (de: Zweig):
 One of the two ways the skill documents a project: the **Pflichtenheft
