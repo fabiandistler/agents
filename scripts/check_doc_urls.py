@@ -20,7 +20,7 @@ rename shows up as a diff in review, and compares it with the docs:
   removing a line from the list is a hand edit a reviewer sees.
 
 It reads the pages and anchors the way check_doc_links.py does, minus the
-directories in NOT_YET_LISTED. Stdlib-only, matching the other
+directories in UNLISTED (only docs/wiki/, for good). Stdlib-only, matching the other
 scripts/check_*.py gates.
 """
 
@@ -37,13 +37,15 @@ HEADER = (
     "# Every published page and page#anchor;"
     " `python3 scripts/check_doc_urls.py --write` adds new ones."
 )
-# The first slice of #1155 listed the pages a reader browses; #1237 adds the factory docs.
-NOT_YET_LISTED = ("docs/adr/", "docs/wiki/")
+# docs/wiki/ stays out for good: it is a historical log ("nothing here describes the
+# present"), so a broken link to an old wiki anchor costs less than a --write step in
+# every chief-of-staff session that adds a page. ADRs are listed (#1339).
+UNLISTED = ("docs/wiki/",)
 
 USAGE = """usage: check_doc_urls.py [--write] [--root DIR] [--help]
 
 Compare docs/urls.txt with the pages and heading anchors of README.md,
-AGENTS.md, GLOSSARY.md, MAINTENANCE.md and docs/**/*.md.
+AGENTS.md, GLOSSARY.md, MAINTENANCE.md and docs/**/*.md, except docs/wiki/.
 
   --write     add the docs' new URLs to docs/urls.txt (never drops one)
   --root DIR  repository root (default: this script's repo)
@@ -62,7 +64,7 @@ def published_urls(root: Path) -> list[str]:
     urls = []
     for path in doc_files(root):
         page = path.relative_to(root).as_posix()
-        if page.startswith(NOT_YET_LISTED):
+        if page.startswith(UNLISTED):
             continue
         urls.append(page)
         urls.extend(f"{page}#{anchor}" for anchor in anchors(path))
