@@ -134,6 +134,19 @@ def test_a_pflichtenheft_is_checked_like_a_requirements_file(assert_exit_cause):
     assert stderr == "findings: 1\n"
 
 
+def test_a_pflichtenheft_ignores_the_short_path_marker(tmp_path, assert_exit_cause):
+    text = (FIXTURES / "pflichtenheft.md").read_text(encoding="utf-8")
+    title, rest = text.split("\n", 1)
+    # REQ-001 loses its kind, which the short path would let pass.
+    rest = rest.replace("- Art: funktional\n", "", 1)
+    marked = tmp_path / "pflichtenheft.md"
+    marked.write_text(f"{title}\n\nWeg: kurz\n{rest}", encoding="utf-8")
+
+    stdout, _ = assert_exit_cause(check(marked), 1)
+
+    assert "REQ-001\tmissing-field\tArt" in stdout.splitlines()
+
+
 def test_stories_of_an_epic_are_checked_at_a_path_outside_the_repository(tmp_path):
     # Each story's ID is its epic's ID plus a number; no README lies next to the file.
     stories = shutil.copy(FIXTURES / "stories.md", tmp_path / "stories.md")

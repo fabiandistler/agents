@@ -106,7 +106,8 @@ starts from scratch and earlier decisions get lost.
 1. Read `docs/requirements/README.md` if it exists. Tell the user the recorded
    track and next step in two lines, then continue from that next step unless
    the user asks for something else. When the user reports that the contract,
-   the teams or the criticality changed, run the context check again.
+   the teams, the criticality or the size (a second ticket or a second
+   deciding stakeholder) changed, run the context check again.
 2. Without that README, run the **context check** (step 2), then create the
    README from [assets/requirements-readme.md](assets/requirements-readme.md)
    in the project's language, filled with the result.
@@ -227,7 +228,9 @@ is checked against them.
 
 - One entry per requirement, in the template's shape: ID (`REQ-001`,
   `REQ-002`, …), kind, statement, acceptance, rationale, source, status,
-  priority, and dependencies when there are any.
+  priority, and dependencies when there are any. On the short path (step 2),
+  kind, rationale, priority and `GLOSSARY.md` entries are optional; a quality
+  requirement keeps its kind.
 - Statement: a **functional requirement** states one testable behaviour, as a
   user story on the story track and as an EARS sentence on the Pflichtenheft
   track. A quality requirement or a **constraint** is always an EARS sentence.

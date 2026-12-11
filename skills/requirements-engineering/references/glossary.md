@@ -80,7 +80,7 @@ whether the **short path** applies.
 One of the two ways the skill documents a project: the **Pflichtenheft
 track** for fixed-price contracts, several teams or critical systems, the
 **story track** for time-and-material work and internal sprints.
-_Avoid_: branch, path, mode
+_Avoid_: branch, path (the **short path** is a shape within the story track), mode
 
 **Short path** (de: kurzer Weg):
 A reduced shape within the **story track**, not a third track: for a subject

@@ -34,7 +34,9 @@ FIELDS = {
     "depends_on": ("Hängt ab von", "Depends on"),
 }
 REQUIRED = [key for key in FIELDS if key != "depends_on"]
-# A file written on the short path says so in a line of its own; it keeps these fields.
+# A requirements file written on the short path says so in a line of its own; it keeps
+# these fields. A Pflichtenheft is a contract document and always needs every field.
+PFLICHTENHEFT = "pflichtenheft.md"
 SHORT_PATH = re.compile(r"^(?:Weg: kurz|Path: short)[ \t]*$", re.MULTILINE)
 REQUIRED_SHORT = ["statement", "acceptance", "source", "status"]
 LABEL_KEYS = {label: key for key, labels in FIELDS.items() for label in labels}
@@ -70,7 +72,7 @@ Findings go to stdout, at most 50, one per line, tab-separated: requirement ID,
 rule, detail. Rules: missing-field, duplicate-id, confirmation-incomplete,
 quality-unmeasured, vague-word, several-binding-modals, unknown-dependency.
 A-nnn dependencies resolve against A-nnn list items in FILE and its README.md.
-"Path: short" / "Weg: kurz" (requirements.md only): statement, acceptance, source, status.
+"Path: short" / "Weg: kurz" (not in pflichtenheft.md): statement, acceptance, source, status.
 
 examples, run from the skill directory:
   python3 scripts/check_requirements.py ~/project/docs/requirements/requirements.md
@@ -128,7 +130,8 @@ def main() -> int:
     if not entries:
         sys.stderr.write(f"error: no REQ-nnn entry headings in {args.file.name}\n")
         return EXIT_NO_ENTRIES
-    required = REQUIRED_SHORT if SHORT_PATH.search(text) else REQUIRED
+    short_path = args.file.name != PFLICHTENHEFT and SHORT_PATH.search(text)
+    required = REQUIRED_SHORT if short_path else REQUIRED
     required_labels = {key: FIELDS[key][language.value] for key in required}
     findings = check_entries(entries, required_labels, vague, assumptions, readme_missing)
     return report(findings, args.offset, args.output)
