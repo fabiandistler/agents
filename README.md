@@ -208,6 +208,9 @@ still listed here.
 | `.claude-plugin/` | The plugin marketplace manifest (`marketplace.json`) |
 | `plugins/` | The same skills packaged as Claude plugins, one per category, some with subagents, plus the hook-only `merge-guard` and `secret-guard` plugins; one entry each in [`docs/plugins.md`](docs/plugins.md) |
 | `scripts/` | Repo tooling: manifest generator, router generator, consistency checks |
+| `test/` | Bats suites for the shell scripts, run by the `bats` check of `scripts/check_all.sh`; `bats/` holds the pinned bats-core, bats-support and bats-assert submodules |
+| `site/` | Homepage source that `scripts/build_site.py` builds and `pages.yml` deploys (see [`docs/maintainers/homepage.md`](docs/maintainers/homepage.md)) |
+| `.habit-hooks/` | Config and accepted findings of the `new-smells` check (see [`docs/contributing.md`](docs/contributing.md)) |
 | `maintenance/` | Run records (`runs/`) and reports (`reports/`) from the scheduled maintenance rotation described in [`MAINTENANCE.md`](MAINTENANCE.md) |
 | `vendor/` | Lock file and license of code vendored from other repositories: `repo-maintenance/` pins the maintenance scanner and the instruction-unicode check in `scripts/` (see [`MAINTENANCE.md`](MAINTENANCE.md)) |
 | `docs/` | Documentation beyond this README — start at [`docs/README.md`](docs/README.md) |
