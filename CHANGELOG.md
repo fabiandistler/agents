@@ -5,6 +5,73 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Releases are periodic, so `main`
 can hold changes that no release lists yet.
 
+## [0.3.0] - 2026-12-11
+
+### Added
+
+- requirements-engineering: a new workflow skill that takes requirements from
+  a context check, which picks a story track or a Pflichtenheft track, to
+  reviewed requirements with acceptance criteria. It elicits with interviews,
+  rounds, questionnaires and meeting notes; writes requirement entries or a
+  Pflichtenheft in the ISO/IEC/IEEE 29148 outline; checks entries, the
+  Pflichtenheft and its listed assumptions with a script before the model
+  review; validates with stakeholders and hands over. After the client
+  confirms the Pflichtenheft, a change mode records a baseline and handles
+  every change as a `CR-nnn` change request. Its glossary defines track,
+  baseline and change request; four sibling skills point to it (#1320–#1326,
+  #1329, #1330–#1338).
+- review-decisions: `gather_inputs.py` writes `discussion.md` with the
+  comments and threads already on the pull request (GitHub REST and Azure
+  DevOps; `--from-json` takes an optional `discussion` field). A card whose
+  decision a comment already raises names that thread, the overview counts
+  such cards, and the publish preview flags a change draft whose thread may
+  still be open. A comment informs a card and never drops one (#1281, #1282).
+- merge-guard: blocks an agent from adding the `human:released` label to an
+  issue or pull request through `gh pr|issue edit --add-label`,
+  `gh pr create --label`, `gh api` or curl label writes, and tool calls whose
+  `labels` names it. Removing the label, other labels and the label
+  definition stay allowed; GraphQL `addLabelsToLabelable` stays a documented
+  gap (ADR-0032, #1232, #1274).
+- Implementer queue: an issue whose latest implementer run failed on the
+  usage limit (HTTP 429) is dispatched again once, 5 hours after the run
+  ended, instead of waiting for a person. A second failure waits for a
+  person as `run-failed` (ADR-0035, #1276, #1279).
+- Consolidation: the task runs weekly, Mondays 05:41 Europe/Berlin; manual
+  dispatch stays possible (#1280, #1296).
+- Triage: when no testable criterion fits an issue, triage asks for the
+  observable result (#1312, #1313).
+
+### Fixed
+
+- Triage: the `needs-info` comment promises that a reply is triaged again
+  only where the caller subscribes to `issue_comment`; elsewhere it asks the
+  reader to replace `needs-info` with `needs-triage` (#1318, #1319).
+- PR review: a refused auto-merge enable, for a clean or an unstable status,
+  no longer withholds the green `pr-review/verdict` status; auto-merge stays
+  off and `needs-review` is added (ADR-0011 amendment, #1307, #1308, #1309,
+  #1310).
+- PR review: a manual dry run gets its own concurrency group, so it no
+  longer cancels a review in progress and publishes `review:unavailable`
+  (#1223, #1273).
+- Rework: the gate stops green with "review run uploaded no context" when
+  the review run was the `human:released` release job alone, instead of
+  failing at the download (#1278, #1311).
+- Implementer: a `---` thematic break ends the `## Blocked by` section, so
+  an agent-written ticket's footer no longer keeps it blocked (#1294, #1295).
+- Implementer queue: an `agent/issue-<n>` branch with no commits of its own
+  no longer holds the issue back (#1276, #1277).
+- agent-run-report: an execution file that exists but cannot be read is
+  reported with its reason instead of as "No execution file" (#1288, #1301).
+- refactoring: `churn.py` warns on stderr when it cannot tell whether the
+  clone is shallow, instead of dropping the truncated-history warning
+  silently (#1290, #1303).
+
+### Changed
+
+- repo-maintenance (vendored) at `ff1d5f1`: the mutation scan splits its
+  budget per language, records deferred red results and treats exit 127 as
+  blocked (#1287, #1300).
+
 ## [0.2.0] - 2026-12-07
 
 ### Added
@@ -180,5 +247,6 @@ not the history before it.
     Retro, the PR issue-link check, hand-applied follow-up issues and the
     review retry (`docs/agents/factory-onboarding-optional.md`).
 
+[0.3.0]: https://github.com/fabiandistler/agents/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/fabiandistler/agents/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/fabiandistler/agents/releases/tag/v0.1.0
