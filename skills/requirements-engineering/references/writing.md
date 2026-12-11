@@ -234,6 +234,17 @@ Status:
 - `verworfen` / `rejected`: the stakeholder decided against it. The entry
   stays, so its ID and its rationale remain traceable.
 
+Example: in an interview round, Kim Weber answers "take the recommendations".
+That settles the decisions, not the entries the agent then words from them:
+
+```markdown
+- Quelle: Kim Weber, Interviewrunde 2 Kundensuche, 2026-12-10
+- Status: vorgeschlagen
+```
+
+The entry becomes `bestätigt (Kim Weber, <Datum>)` only once Kim Weber has
+read the worded entry and confirmed it, with name and date.
+
 Priority uses MoSCoW, which sorts requirements into scope for one release or
 timebox:
 
