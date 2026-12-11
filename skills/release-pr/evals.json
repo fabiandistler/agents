@@ -1,0 +1,11 @@
+{
+  "should_trigger": [
+    "Turn this branch into the release PR for version 1.4.0 of the package.",
+    "The release PR is merged; run release-pr tag on main.",
+    "I merged main into the open release PR for 0.3.0 and it pulled in three new feat PRs. Run release-pr on the branch again before I merge it."
+  ],
+  "should_not_trigger": [
+    "Write the changelog entry for this bug-fix PR; it is not a release."
+  ],
+  "expected_behavior": "Main merged into an open release PR: release_state.py reports consistent, and the run does not stop at 'verify only'. It lists the non-merge commits from the last tag to HEAD, compares them with the version's changelog section, and names every user-visible change from the merged-in commits that has no bullet. It writes the missing bullets, re-derives the bump from the new commits and asks before changing the version, re-runs the checks, and asks before committing, pushing and updating the PR body's Changes section. When the section already covers every change, it reports no new user-visible change. In an opted-in repository it says the re-check must happen before the merge, because the merge publishes the section as the release notes."
+}

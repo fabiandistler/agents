@@ -8,7 +8,7 @@ compatibility: Requires git plus the forge's CLI — `gh` or the GitHub MCP tool
 argument-hint: "[major | minor | patch | X.Y.Z | tag]"
 description: "Turns the current branch into a release PR for an R or Python package or any repo (confirmed version bump, changelog, checks, PR body), then tags and publishes the release or checks CI's release run. Use when a branch is ready or a release PR merged."
 metadata:
-  version: "1.5"
+  version: "1.6"
   opencode/slash: "true"
   opencode/autoinvoke: "false"
 ---
@@ -116,7 +116,7 @@ changelog that mention the current version, the `forge` hosting the remote
 | `released` | current version already tagged: bump (the normal case) |
 | `development` | bump the version and replace any development heading (`(development version)` or `[Unreleased]`) with the concrete version |
 | `open-heading` | adopt the empty heading and reset the version only if the evidence calls for a larger bump |
-| `consistent` | this branch already bumped and wrote entries: verify only |
+| `consistent` | this branch already bumped and wrote entries: verify only, with [step 7](#7-re-check-after-the-default-branch-moves) when the default branch came in since |
 | `mismatch` | version and heading disagree, or no changelog: fix first |
 | `unversioned` | none of the three markers: this PR creates `VERSION` and `CHANGELOG.md`, a first release |
 
@@ -240,11 +240,33 @@ In an opted-in repository ([release workflow](#release-workflow-opt-in)),
 ### After merge
 Merging this pull request tags `<tag_prefix>X.Y.Z` at the merge commit and
 publishes the release X.Y.Z from the section above, once the merge commit's
-checks pass (release workflow, at most 60 minutes).
+checks pass (release workflow, at most 60 minutes). Merging the default
+branch into this pull request needs a changelog re-check first.
 ```
 
 Then stop. Merging is the user's decision; in an opted-in repository it is
 also the release approval.
+
+### 7 Re-check after the default branch moves
+
+`release_state.py` stays `consistent` when the default branch is merged
+into the open release PR, or the branch is rebased onto it: version and
+heading still agree, but the section can miss the changes that came in.
+The release notes are published from that section, so before the merge:
+
+1. `git fetch origin` and list the commits the release now carries:
+   `git log --no-merges <last_tag>..HEAD` (with no tag yet,
+   `git log --no-merges HEAD`).
+2. Compare them with the section (`release_state.py --section X.Y.Z`).
+   Every user-visible change needs its bullet, as in step 3.
+3. If a bullet is missing, write it, re-derive the bump per step 1 (a new
+   `feat` or breaking change can raise it; ask before changing the
+   version), re-run the checks of step 5, commit, and update the PR body's
+   *Changes* section with the same confirmations as in step 6.
+
+Report "no new user-visible change" when the section already covers them.
+In an opted-in repository the merge is the release, so do this before every
+merge that follows an update from the default branch.
 
 ## Procedure: tag
 
