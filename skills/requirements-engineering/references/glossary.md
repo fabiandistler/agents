@@ -73,8 +73,9 @@ _Avoid_: SRS, Gesamtsystemspezifikation, functional specification
 
 **Context check** (de: Kontext-Check):
 The first step of every run: the question for the subject and where it
-lives, then the questions about contract type, teams, criticality and
-stability that decide the project's **track**.
+lives, then the questions about contract type, teams, criticality, stability
+and size that decide the project's **track** and whether the **short path**
+applies.
 
 **Subject** (de: Gegenstand):
 What the requirements are about, in one sentence (a feature, an issue, a
@@ -86,7 +87,13 @@ _Avoid_: scope, topic
 One of the two ways the skill documents a project: the **Pflichtenheft
 track** for fixed-price contracts, several teams or critical systems, the
 **story track** for time-and-material work and internal sprints.
-_Avoid_: branch, path, mode
+_Avoid_: branch, path (the **short path** is a shape within the story track), mode
+
+**Short path** (de: kurzer Weg):
+A reduced shape within the **story track**, not a third track: for a subject
+that fits in one ticket and has the user as its only deciding stakeholder,
+each entry needs only statement, acceptance, **source** and status.
+_Avoid_: light mode, lite track
 
 **Validation** (de: Validierung):
 Checking with the stakeholders that the documented requirements state what

@@ -96,12 +96,55 @@ def test_an_entry_with_the_template_labels_has_every_field(variant, tmp_path):
     assert run.stdout == "REQ-001\tunknown-dependency\tx\n"
 
 
+def test_the_short_path_requires_only_statement_acceptance_source_and_status(
+    tmp_path, assert_exit_cause
+):
+    stdout, _ = assert_exit_cause(check(FIXTURES / "short_path.md"), 1)
+    # REQ-001 lacks kind, rationale and priority and passes; REQ-002 lacks a source.
+    assert stdout.splitlines() == ["REQ-002\tmissing-field\tSource"]
+    full_path = tmp_path / "requirements.md"
+    full_path.write_text(
+        (FIXTURES / "short_path.md").read_text(encoding="utf-8").replace("Path: short\n", ""),
+        encoding="utf-8",
+    )
+    stdout, _ = assert_exit_cause(check(full_path), 1)
+    assert "REQ-001\tmissing-field\tKind" in stdout.splitlines()
+
+
+def test_the_german_short_path_marker_is_read_too(tmp_path):
+    german = tmp_path / "requirements.md"
+    german.write_text(
+        "# Anforderungen: Export\n\nWeg: kurz\n\n### REQ-001 CSV-Export\n\n"
+        "- Anforderung: Als Buchhalterin möchte ich die Rechnungsliste als CSV exportieren.\n"
+        "- Akzeptanz: Gegeben seien 12 Rechnungen, wenn ich exportiere, "
+        "dann hat die Datei 12 Zeilen.\n"
+        "- Quelle: Sam Ortiz, Chat, 2026-12-10\n"
+        "- Status: vorgeschlagen\n",
+        encoding="utf-8",
+    )
+    run = check(german)
+    assert (run.returncode, run.stdout) == (0, ""), run.stderr
+
+
 def test_a_pflichtenheft_is_checked_like_a_requirements_file(assert_exit_cause):
     # Entries sit in the outline's chapters; A-002 is listed only in its own appendix.
     stdout, stderr = assert_exit_cause(check(FIXTURES / "pflichtenheft.md"), 1)
 
     assert stdout.splitlines() == ["REQ-002\tmissing-field\tAkzeptanz"]
     assert stderr == "findings: 1\n"
+
+
+def test_a_pflichtenheft_ignores_the_short_path_marker(tmp_path, assert_exit_cause):
+    text = (FIXTURES / "pflichtenheft.md").read_text(encoding="utf-8")
+    title, rest = text.split("\n", 1)
+    # REQ-001 loses its kind, which the short path would let pass.
+    rest = rest.replace("- Art: funktional\n", "", 1)
+    marked = tmp_path / "pflichtenheft.md"
+    marked.write_text(f"{title}\n\nWeg: kurz\n{rest}", encoding="utf-8")
+
+    stdout, _ = assert_exit_cause(check(marked), 1)
+
+    assert "REQ-001\tmissing-field\tArt" in stdout.splitlines()
 
 
 def test_stories_of_an_epic_are_checked_at_a_path_outside_the_repository(tmp_path):
