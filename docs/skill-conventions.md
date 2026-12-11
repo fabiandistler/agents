@@ -164,8 +164,11 @@ How and why: *Router members* under
   that other pages link to, keep its old anchor as `<a id="old-anchor"></a>`
   above the new heading, so links from outside the repository keep working. CI
   enforces this with `python3 scripts/check_doc_links.py`.
-- `docs/urls.txt` lists every page and heading anchor of those docs, except
-  under `docs/adr/` and `docs/wiki/`. A new page or heading needs
+- `docs/urls.txt` lists every page and heading anchor of those docs, ADRs
+  included. The only exception is `docs/wiki/`, and it is permanent: the
+  wiki is a historical log ("nothing here describes the present"), so a
+  broken link to an old wiki anchor costs less than a `--write` step in
+  every chief-of-staff session. A new page or heading needs
   `python3 scripts/check_doc_urls.py --write` and the list staged; a URL
   that leaves the docs fails until a stub page or an `<a id>` alias keeps
   it. `--write` never drops a URL.

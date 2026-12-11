@@ -43,7 +43,9 @@ The list and the paraphrases follow secondary sources, not the standard's
 text (see [Source](#source)); the German names are this skill's rendering.
 
 - **Necessary** (notwendig): without it the system would have a gap a
-  stakeholder cares about. Check that the rationale names that gap.
+  stakeholder cares about. Check that the rationale names that gap; on the
+  short path, an entry without a rationale takes the necessity question to
+  the stakeholder.
 - **Appropriate** (angemessen): the detail fits the level it describes; it
   states what the system does, not how it is built, unless a **constraint**
   mandates the how.
@@ -76,6 +78,8 @@ team have: raise them as questions, never as verdicts.
 
 **Problem:** every entry can be well written while the file as a whole
 contradicts itself or leaves out half the system.
+
+On the short path, skip this section unless the user asks for it.
 
 After the entries, review the file as a whole against the five
 characteristics 29148 names for a set, again after secondary sources:

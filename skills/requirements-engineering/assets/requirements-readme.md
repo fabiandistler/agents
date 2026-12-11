@@ -6,10 +6,14 @@ Write it in the project's language, headings included.
 
 ## Context check
 
+- Subject: <what the requirements are about, in one sentence: a feature, an issue or a change>
+- Location: <repository, directory, issue or document where the subject lives>
+- Document language: <language, taken from the project's files or the client's material>
 - Contract type: <fixed price | Werkvertrag | agile fixed price | time and material | Dienstvertrag | internal sprint>
 - Teams: <number>
 - Criticality: <normal | critical: why | regulated: which regulation | long-lived, shared by several companies>
 - Stability: <requirements expected to hold | expected to change often>
+- Size: <fits in one ticket, user is the only stakeholder who decides | larger>
 - Answered by: <name>, <date>
 
 ## Track
@@ -17,6 +21,8 @@ Write it in the project's language, headings included.
 <Story track | Pflichtenheft track | Pflichtenheft track at epic level plus stories>, because <reason from the context check>.
 
 Requirements file: <requirements.md | pflichtenheft.md>
+
+<On the short path, add: "Short path: one ticket, <name> is the only stakeholder who decides.">
 
 ## Baseline
 

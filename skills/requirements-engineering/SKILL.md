@@ -70,9 +70,10 @@ run.
   their name and that day's date. A confirmation covers the whole entry,
   priority included: any change to a confirmed entry sets it back to proposed.
 - **Project language.** Write the documents in the project's language, field
-  labels and headings included: a German client gets German documents. Take
-  the language from the existing documents or the client's material, else ask
-  once during the context check.
+  labels and headings included: a German client gets German documents. Settle
+  it only once the subject is known, and recommend no language before then.
+  Take it from the existing documents or the client's material, else ask once
+  during the context check.
 - **Legal points are orientation.** Statements about Werkvertrag, Abnahme or
   other law are orientation, not legal advice; say so, and suggest involving
   someone qualified when a decision depends on them.
@@ -106,7 +107,8 @@ starts from scratch and earlier decisions get lost.
 1. Read `docs/requirements/README.md` if it exists. Tell the user the recorded
    track and next step in two lines, then continue from that next step unless
    the user asks for something else. When the user reports that the contract,
-   the teams or the criticality changed, run the context check again.
+   the teams, the criticality or the size (a second ticket or a second
+   deciding stakeholder) changed, run the context check again.
 2. Without that README, run the **context check** (step 2), then create the
    README from [assets/requirements-readme.md](assets/requirements-readme.md)
    in the project's language, filled with the result.
@@ -119,8 +121,15 @@ Done when the README exists and records the track and a next step.
 one leaves a fixed-price acceptance with nothing to check against; the
 documentation depth has to fit the project.
 
-Ask in one round of numbered questions, each with a recommended answer where
-the repository or the user's material suggests one:
+First ask for the **subject** on its own: what the requirements are about, in
+one sentence (a feature, an issue, a change), and where it lives (the
+repository, directory, issue or document). A request that names only a
+repository, a product or a catalogue has no subject yet; ask before anything
+else. Recommend no document language until the subject is known; then take it
+from that project's files, as the language rule above says.
+
+Once the subject is known, ask in one round of numbered questions, each with
+a recommended answer where the repository or the user's material suggests one:
 
 1. Contract type: fixed price or Werkvertrag, agile fixed price, time and
    material or Dienstvertrag, or an internal sprint?
@@ -128,6 +137,8 @@ the repository or the user's material suggests one:
 3. Criticality: is the system critical or regulated (safety, health, finance,
    a law that names it), or long-lived and shared by several companies?
 4. Stability: are the requirements expected to hold, or to change often?
+5. Size: does the subject fit in one ticket, with the user as the only
+   stakeholder who decides?
 
 Pick the **track**, first match wins:
 
@@ -147,8 +158,31 @@ Pick the **track**, first match wins:
 Stability does not pick the track; record it, because unstable requirements
 mean more rounds of the Change mode.
 
-Tell the user the track and its reason in one sentence, and let them overrule
-it. Record the answers, the track and the reason in the README.
+**Short path.** A subject takes the short path when it is on the story track,
+fits in one ticket, and has the user as its only stakeholder who decides.
+The full shape (every field, assumption lists, a review of the whole set) costs
+more than a change of a few dozen lines is worth, but the review still finds
+real defects, so the short path drops fields, not the review. It keeps:
+
+- the statement and its acceptance criterion (Given … When … Then …);
+- the source;
+- the status, with the confirmation by name and date;
+- the Review mode's checker and the model review of each entry, which finds
+  what the checker cannot, such as an assumption the evidence contradicts.
+
+It makes optional: the kind, rationale and priority fields, the assumptions
+list (an entry that rests on an assumption still lists it), the `GLOSSARY.md`
+entries, the interview guide and questionnaire, and the set-level review with
+its ISO/IEC 25010 completeness walk. A **quality requirement** keeps its
+kind field, because the checker tests only an entry of kind quality for a
+measured value. Write a line `Path: short` (German: `Weg: kurz`) below the
+title of `requirements.md`, never in a Pflichtenheft, so the checker requires
+only the kept fields; drop it, and add the missing fields, once the subject
+outgrows one ticket or gains a second stakeholder.
+
+Tell the user the track and its reason in one sentence, and whether the short
+path applies, and let them overrule both. Record the subject, the document
+language, the answers, the track, the path and the reason in the README.
 
 ## 3. Work in one mode
 
@@ -164,6 +198,12 @@ Read [references/elicitation.md](references/elicitation.md) before the first
 elicitation step of a session, and [references/writing.md](references/writing.md)
 before the first entry it yields.
 
+- When the subject is an existing issue, document or system, check each
+  claim the elicitation relies on against the current state (code, merged
+  pull requests, the document) before the first round, and cite the evidence
+  for each; search with a second pattern before calling a claim unconfirmed.
+  A claim that cannot be checked goes into the README's open questions, not
+  into an entry.
 - Prepare each stakeholder interview as a guide that starts from a concrete
   case, a story or a prototype, and asks after jargon and "obvious" domain
   knowledge. Say when observation would find what the interview misses.
@@ -202,7 +242,9 @@ is checked against them.
 
 - One entry per requirement, in the template's shape: ID (`REQ-001`,
   `REQ-002`, …), kind, statement, acceptance, rationale, source, status,
-  priority, and dependencies when there are any.
+  priority, and dependencies when there are any. On the short path (step 2),
+  kind, rationale, priority and `GLOSSARY.md` entries are optional; a quality
+  requirement keeps its kind.
 - Statement: a **functional requirement** states one testable behaviour, as a
   user story on the story track and as an EARS sentence on the Pflichtenheft
   track. A quality requirement or a **constraint** is always an EARS sentence.
@@ -244,7 +286,8 @@ ISO/IEC 25010 list in
   characteristics of a single requirement, then the file against those of a
   set. Report each finding with its requirement ID (or "set") and the
   characteristic, and propose a fix; apply it only when the user agrees.
-  Never set a status to confirmed.
+  Never set a status to confirmed. On the short path, the per-entry check is
+  the whole model review.
 - Stakeholder validation: take the findings, the open questions and the
   proposed entries to the stakeholders; they decide validity, not the model.
   An entry becomes confirmed only when the user names the stakeholder who

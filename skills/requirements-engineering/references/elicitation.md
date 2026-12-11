@@ -7,6 +7,7 @@ user, and turning meeting notes into entries. The Elicit mode opens this page.
 ## Contents
 
 - [Choose the technique](#choose-the-technique)
+- [Check the subject against the current state](#check-the-subject-against-the-current-state)
 - [Interview guide](#interview-guide)
 - [Observation](#observation)
 - [Stories and scenarios](#stories-and-scenarios)
@@ -37,6 +38,32 @@ drafts guides, asks the user and proposes wordings; it never invents what a
 stakeholder would answer. LLM-generated user stories are less diverse than
 those people write, so a gap in the stakeholders' answers stays an open
 question until a stakeholder fills it.
+
+## Check the subject against the current state
+
+**Problem:** an issue, a document or a system description ages; findings get
+fixed by later changes, so an Elicit round built on a stale or wrongly
+checked claim produces requirements for work that is already done.
+
+When the subject is an existing issue, document or system, do this before the
+first interview round:
+
+1. List each claim the elicitation would rely on: a finding, a defect, a
+   missing feature, a number, a "still open".
+2. Check each one against the current state: the code, the merged pull
+   requests and commits since the subject was written, and the current
+   version of the document it names.
+3. Before calling a claim unconfirmed, search with a second pattern: another
+   spelling, notation or abbreviation of the same thing (`ADR-0026` versus
+   `[0026]` or `0026-`), or a search by file instead of by text. One search
+   that finds nothing is not evidence.
+4. Tell the user, per claim, one of: confirmed, already fixed, or partly
+   fixed, each with its evidence (file and line, commit, pull request, or the
+   document's section). Build the interview only on the confirmed and the
+   still-open parts.
+5. A claim neither search can confirm or refute is not an entry: record it
+   in the README's open questions, with the stakeholder or document that can
+   settle it.
 
 ## Interview guide
 
