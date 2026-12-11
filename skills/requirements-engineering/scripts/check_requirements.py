@@ -34,6 +34,9 @@ FIELDS = {
     "depends_on": ("Hängt ab von", "Depends on"),
 }
 REQUIRED = [key for key in FIELDS if key != "depends_on"]
+# A file written on the short path says so in a line of its own; it keeps these fields.
+SHORT_PATH = re.compile(r"^(?:Weg: kurz|Path: short)[ \t]*$", re.MULTILINE)
+REQUIRED_SHORT = ["statement", "acceptance", "source", "status"]
 LABEL_KEYS = {label: key for key, labels in FIELDS.items() for label in labels}
 GERMAN_ONLY = {de for de, en in FIELDS.values() if de != en}
 
@@ -67,6 +70,7 @@ Findings go to stdout, at most 50, one per line, tab-separated: requirement ID,
 rule, detail. Rules: missing-field, duplicate-id, confirmation-incomplete,
 quality-unmeasured, vague-word, several-binding-modals, unknown-dependency.
 A-nnn dependencies resolve against A-nnn list items in FILE and its README.md.
+A "Path: short" / "Weg: kurz" line: only statement, acceptance, source, status.
 
 examples, run from the skill directory:
   python3 scripts/check_requirements.py ~/project/docs/requirements/requirements.md
@@ -124,7 +128,9 @@ def main() -> int:
     if not entries:
         sys.stderr.write(f"error: no REQ-nnn entry headings in {args.file.name}\n")
         return EXIT_NO_ENTRIES
-    findings = check_entries(entries, language, vague, assumptions, readme_missing)
+    required = REQUIRED_SHORT if SHORT_PATH.search(text) else REQUIRED
+    required_labels = {key: FIELDS[key][language.value] for key in required}
+    findings = check_entries(entries, required_labels, vague, assumptions, readme_missing)
     return report(findings, args.offset, args.output)
 
 
@@ -166,7 +172,7 @@ def report(findings: list[Finding], skipped: int, output: Path | None) -> int:
 
 def check_entries(
     entries: list[Entry],
-    language: Language,
+    required_labels: dict[str, str],
     vague: re.Pattern[str],
     assumptions: set[str],
     readme_missing: bool,
@@ -179,7 +185,7 @@ def check_entries(
         if entry.req_id in seen:
             findings.append(Finding(entry.req_id, "duplicate-id", f"line {entry.line}"))
         seen.add(entry.req_id)
-        findings.extend(missing_fields(entry, language))
+        findings.extend(missing_fields(entry, required_labels))
         findings.extend(incomplete_confirmation(entry))
         findings.extend(unmeasured_quality(entry))
         findings.extend(several_binding_modals(entry))
@@ -250,10 +256,11 @@ def read_utf8(path: Path) -> str:
         raise UnreadableFile(f"cannot read {path.name}: {exc}") from exc
 
 
-def missing_fields(entry: Entry, language: Language) -> Iterator[Finding]:
-    for key in REQUIRED:
+def missing_fields(entry: Entry, required_labels: dict[str, str]) -> Iterator[Finding]:
+    """Name each required field the entry lacks, by its label in the file's language."""
+    for key, label in required_labels.items():
         if not entry.fields.get(key):
-            yield Finding(entry.req_id, "missing-field", FIELDS[key][language.value])
+            yield Finding(entry.req_id, "missing-field", label)
 
 
 def incomplete_confirmation(entry: Entry) -> Iterator[Finding]:

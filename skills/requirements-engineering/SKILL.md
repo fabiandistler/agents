@@ -128,6 +128,8 @@ the repository or the user's material suggests one:
 3. Criticality: is the system critical or regulated (safety, health, finance,
    a law that names it), or long-lived and shared by several companies?
 4. Stability: are the requirements expected to hold, or to change often?
+5. Size: does the subject fit in one ticket, with the user as the only
+   stakeholder who decides?
 
 Pick the **track**, first match wins:
 
@@ -147,8 +149,29 @@ Pick the **track**, first match wins:
 Stability does not pick the track; record it, because unstable requirements
 mean more rounds of the Change mode.
 
-Tell the user the track and its reason in one sentence, and let them overrule
-it. Record the answers, the track and the reason in the README.
+**Short path.** A subject takes the short path when it is on the story track,
+fits in one ticket, and has the user as its only stakeholder who decides.
+The full shape (every field, assumption lists, a review of the whole set) costs
+more than a change of a few dozen lines is worth, but the review still finds
+real defects, so the short path drops fields, not the review. It keeps:
+
+- the statement and its acceptance criterion (Given … When … Then …);
+- the source;
+- the status, with the confirmation by name and date;
+- the Review mode's checker and the model review of each entry, which finds
+  what the checker cannot, such as an assumption the evidence contradicts.
+
+It makes optional: the kind, rationale and priority fields, the assumptions
+list (an entry that rests on an assumption still lists it), the `GLOSSARY.md`
+entries, the interview guide and questionnaire, and the set-level review with
+its ISO/IEC 25010 completeness walk. Write a line `Path: short` (German:
+`Weg: kurz`) below the requirements file's title, so the checker requires
+only the kept fields; drop it, and add the missing fields, once the subject
+outgrows one ticket or gains a second stakeholder.
+
+Tell the user the track and its reason in one sentence, and whether the short
+path applies, and let them overrule both. Record the answers, the track, the
+path and the reason in the README.
 
 ## 3. Work in one mode
 
@@ -244,7 +267,8 @@ ISO/IEC 25010 list in
   characteristics of a single requirement, then the file against those of a
   set. Report each finding with its requirement ID (or "set") and the
   characteristic, and propose a fix; apply it only when the user agrees.
-  Never set a status to confirmed.
+  Never set a status to confirmed. On the short path, the per-entry check is
+  the whole model review.
 - Stakeholder validation: take the findings, the open questions and the
   proposed entries to the stakeholders; they decide validity, not the model.
   An entry becomes confirmed only when the user names the stakeholder who
