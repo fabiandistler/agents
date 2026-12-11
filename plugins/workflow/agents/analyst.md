@@ -53,3 +53,6 @@ Return what the caller acts on: each finding with its source (file:line,
 issue or pull request number, run ID, trigger ID, transcript line) and the
 absolute path of the report file. Keep long output in scratch files and name
 their absolute paths.
+
+Cite file-local line numbers: read each file on its own (Read, or one
+`cat -n` per file); `cat -n` over several files numbers them continuously.
