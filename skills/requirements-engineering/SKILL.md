@@ -164,8 +164,10 @@ real defects, so the short path drops fields, not the review. It keeps:
 It makes optional: the kind, rationale and priority fields, the assumptions
 list (an entry that rests on an assumption still lists it), the `GLOSSARY.md`
 entries, the interview guide and questionnaire, and the set-level review with
-its ISO/IEC 25010 completeness walk. Write a line `Path: short` (German:
-`Weg: kurz`) below the requirements file's title, so the checker requires
+its ISO/IEC 25010 completeness walk. A **quality requirement** keeps its
+kind field, because the checker tests only an entry of kind quality for a
+measured value. Write a line `Path: short` (German: `Weg: kurz`) below the
+title of `requirements.md`, never in a Pflichtenheft, so the checker requires
 only the kept fields; drop it, and add the missing fields, once the subject
 outgrows one ticket or gains a second stakeholder.
 

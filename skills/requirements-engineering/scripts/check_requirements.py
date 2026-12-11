@@ -70,7 +70,7 @@ Findings go to stdout, at most 50, one per line, tab-separated: requirement ID,
 rule, detail. Rules: missing-field, duplicate-id, confirmation-incomplete,
 quality-unmeasured, vague-word, several-binding-modals, unknown-dependency.
 A-nnn dependencies resolve against A-nnn list items in FILE and its README.md.
-A "Path: short" / "Weg: kurz" line: only statement, acceptance, source, status.
+"Path: short" / "Weg: kurz" (requirements.md only): statement, acceptance, source, status.
 
 examples, run from the skill directory:
   python3 scripts/check_requirements.py ~/project/docs/requirements/requirements.md
