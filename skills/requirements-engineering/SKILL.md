@@ -70,9 +70,10 @@ run.
   their name and that day's date. A confirmation covers the whole entry,
   priority included: any change to a confirmed entry sets it back to proposed.
 - **Project language.** Write the documents in the project's language, field
-  labels and headings included: a German client gets German documents. Take
-  the language from the existing documents or the client's material, else ask
-  once during the context check.
+  labels and headings included: a German client gets German documents. Settle
+  it only once the subject is known, and recommend no language before then.
+  Take it from the existing documents or the client's material, else ask once
+  during the context check.
 - **Legal points are orientation.** Statements about Werkvertrag, Abnahme or
   other law are orientation, not legal advice; say so, and suggest involving
   someone qualified when a decision depends on them.
@@ -119,8 +120,15 @@ Done when the README exists and records the track and a next step.
 one leaves a fixed-price acceptance with nothing to check against; the
 documentation depth has to fit the project.
 
-Ask in one round of numbered questions, each with a recommended answer where
-the repository or the user's material suggests one:
+First ask for the **subject** on its own: what the requirements are about, in
+one sentence (a feature, an issue, a change), and where it lives (the
+repository, directory, issue or document). A request that names only a
+repository, a product or a catalogue has no subject yet; ask before anything
+else. Recommend no document language until the subject is known; then take it
+from that project's files, as the language rule above says.
+
+Once the subject is known, ask in one round of numbered questions, each with
+a recommended answer where the repository or the user's material suggests one:
 
 1. Contract type: fixed price or Werkvertrag, agile fixed price, time and
    material or Dienstvertrag, or an internal sprint?
@@ -148,7 +156,8 @@ Stability does not pick the track; record it, because unstable requirements
 mean more rounds of the Change mode.
 
 Tell the user the track and its reason in one sentence, and let them overrule
-it. Record the answers, the track and the reason in the README.
+it. Record the subject, the document language, the answers, the track and
+the reason in the README.
 
 ## 3. Work in one mode
 
@@ -164,6 +173,12 @@ Read [references/elicitation.md](references/elicitation.md) before the first
 elicitation step of a session, and [references/writing.md](references/writing.md)
 before the first entry it yields.
 
+- When the subject is an existing issue, document or system, check each
+  claim the elicitation relies on against the current state (code, merged
+  pull requests, the document) before the first round, and cite the evidence
+  for each; search with a second pattern before calling a claim unconfirmed.
+  A claim that cannot be checked goes into the README's open questions, not
+  into an entry.
 - Prepare each stakeholder interview as a guide that starts from a concrete
   case, a story or a prototype, and asks after jargon and "obvious" domain
   knowledge. Say when observation would find what the interview misses.
