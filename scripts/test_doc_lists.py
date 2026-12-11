@@ -7,6 +7,8 @@ one docs page that lists them. The instruction tiers are defined by the
 fragments in instructions/; docs/install-optional-components.md lists their
 numeric prefixes. scripts/check_all.requirements.txt pins the check tools;
 docs/contributing.md and MAINTENANCE.md (the deps-audit row) name them.
+The README "Repository layout" table has one row per tracked top-level
+directory.
 """
 
 import re
@@ -15,8 +17,10 @@ from pathlib import Path
 import catalogue
 import quick_validate
 from instruction_fragments import load_fragments
+from new_smells_testkit import git
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+README = REPO_ROOT / "README.md"
 SKILL_CONVENTIONS = REPO_ROOT / "docs" / "skill-conventions.md"
 OPTIONAL_COMPONENTS = REPO_ROOT / "docs" / "install-optional-components.md"
 CHECK_REQUIREMENTS = REPO_ROOT / "scripts" / "check_all.requirements.txt"
@@ -89,6 +93,19 @@ def test_contributing_names_every_pinned_check_tool():
     doc = REPO_ROOT / "docs" / "contributing.md"
     pattern = r"check_all\.requirements\.txt  # pinned ([^\n]*)"
     assert documented_check_tools(doc, pattern) == pinned_check_tools()
+
+
+def tracked_top_level_directories() -> set[str]:
+    tracked = git(REPO_ROOT, "ls-files", "-z").split("\0")
+    return {path.split("/", 1)[0] for path in tracked if "/" in path}
+
+
+def test_readme_layout_names_every_tracked_top_level_directory():
+    section = README.read_text(encoding="utf-8").split("\n## Repository layout\n", 1)
+    assert len(section) == 2, "README.md has no '## Repository layout' section"
+    table = section[1].split("\n## ", 1)[0]
+    rows = set(re.findall(r"^\| `([^`/]+)/` \|", table, re.MULTILINE))
+    assert rows == tracked_top_level_directories()
 
 
 def test_deps_audit_row_names_every_pinned_check_tool():
