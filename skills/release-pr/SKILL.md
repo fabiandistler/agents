@@ -228,7 +228,8 @@ NEWS carries a "New features" section.
 
 ### After merge
 Run the `tag` step on the default branch: tags `<tag_prefix>X.Y.Z` at the merge commit and
-publishes the release from the section above.
+publishes the release from the section above. Merging the default branch
+into this pull request needs a changelog re-check first.
 
 Closes #<n>   (Azure Repos: link work items instead, see forges.md)
 ```
@@ -249,22 +250,26 @@ also the release approval.
 
 ### 7 Re-check after the default branch moves
 
-`release_state.py` stays `consistent` when the default branch is merged
+Only on a later run, after the default branch came into this PR; a first
+run ends at step 6. `release_state.py` stays `consistent` when the default branch is merged
 into the open release PR, or the branch is rebased onto it: version and
 heading still agree, but the section can miss the changes that came in.
 The release notes are published from that section, so before the merge:
 
 1. Bring the local branch up to date, since the default branch may have
    been merged into the PR on the forge: `git fetch origin && git pull
-   --ff-only`. Then list the commits the release now carries:
+   --ff-only`. If `--ff-only` fails because the branch was rebased on the
+   forge, stop and ask the user before resetting to `origin/<branch>`.
+   Then list the commits the release now carries:
    `git log --no-merges <last_tag>..HEAD` (with no tag yet,
    `git log --no-merges HEAD`).
 2. Compare them with the section (`release_state.py --section X.Y.Z`).
    Every user-visible change needs its bullet, as in step 3.
 3. If a bullet is missing, write it, re-derive the bump per step 1 (a new
    `feat` or breaking change can raise it; ask before changing the
-   version), re-run the checks of step 5, commit, and update the PR body's
-   *Changes* section with the same confirmations as in step 6.
+   version), re-run the checks of step 5, commit, get explicit confirmation
+   and push the branch as in step 6, then update the PR body's *Changes*
+   section with the same confirmations as in step 6.
 
 Report "no new user-visible change" when the section already covers them.
 In an opted-in repository the merge is the release, so do this before every
