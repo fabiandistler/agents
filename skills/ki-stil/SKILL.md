@@ -66,13 +66,21 @@ writers. See [the evidence in the marker catalogue](references/marker-katalog.md
      and mark every number „geschätzt“.
 4. **Stage 1, style hygiene** (applies whether or not AI was involved):
    floskeln, textbook vocabulary, abstract nouns (ask „Welche denn konkret?“:
-   add an example, or cut the sentence), nominal style, adjective chains of
-   three or more (read these yourself), sentence-length dispersion.
+   add an example, or cut the sentence), nominal style with the script's
+   genitive chains (rewrite with the verb: „die Prozesse verbessern“),
+   adjective chains of three or more (read these yourself), sentence-length
+   dispersion.
 5. **Stage 2, AI-typical patterns**, as far as the genre allows: clusters,
    triads, „nicht X, sondern Y“, „nicht nur … sondern auch“, significance
-   inflation, English calques, repeated paragraph or sentence openings, dashes.
+   inflation including sham breadth („Ob Startup oder Konzern:“), English
+   calques, repeated paragraph or sentence openings, dashes.
    For each cluster ask: rhythm, punchline, emphasis? Then keep it. Template
    feel? Then one figure per paragraph is enough.
+   Then read the build of the whole text (no counter): is the core message
+   restated in several sections; does the intro announce the outline and the
+   end recap it; does a closing „Fazit“ add a decision, consequence or next
+   step, or only repeat; do headings name content or only a template
+   („Einleitung“, „Überblick“, „Fazit“)? Skip this for texts under 80 words.
 6. **Stage 3, authenticity.** Own substance: does the text hold at least one
    of a name, number or date outside common knowledge; an own experience or
    observation; a position someone could reject; an example from the author's
@@ -95,9 +103,11 @@ writers. See [the evidence in the marker catalogue](references/marker-katalog.md
 
 - **Strong:** missing own substance; low sentence-length dispersion; dense
   nominal style and textbook vocabulary; English calques („macht Sinn“,
-  „eintauchen in“, „in 2025“).
+  „eintauchen in“, „in 2025“, „Ich hoffe, diese E-Mail erreicht Sie“).
 - **Medium:** triads, „nicht X, sondern Y“, connector floskeln, significance
-  inflation, abstract nouns without a concrete referent.
+  inflation and sham breadth, abstract nouns without a concrete referent,
+  the build of the whole text (restated core message, outline announced and
+  recapped, a „Fazit“ that only repeats).
 - **Weak:** dashes. A spaced „ – “ is standard German punctuation and no signal;
   an unspaced „—“ is English typography and a weak hint only in clusters. No
   dashes at all says nothing.
@@ -163,7 +173,7 @@ Stufe 1 – Stil-Hygiene
 - Floskeln: <n> (<x> pro 100 Wörter): „…“ (Satz n), … | keine
 - Lehrbuchvokabular: … | keines
 - Abstrakta ohne Konkretisierung: … | keine
-- Nominalstil: <x> pro 100 Wörter, z. B. … | unauffällig
+- Nominalstil: <x> pro 100 Wörter, z. B. …; Genitivketten: „…“ (Satz n) | unauffällig
 - Satzlängen: Mittel <m>, CV <cv>, <a> % unter 8, <b> % über 30 Wörter → variabel | gleichförmig | nicht belastbar
 - Adjektivketten: … | keine
 
@@ -173,6 +183,7 @@ Stufe 2 – KI-Muster (<voll | reduziert | ausgesetzt>, <Grund>)
 - Lehnmuster aus dem Englischen: … | keine
 - Anfangsmuster: … | unauffällig
 - Gedankenstriche: <n> „—“ ohne Leerzeichen (schwacher Hinweis) | unauffällig
+- Aufbau: <Kernaussage wiederholt | Vorschau und Rückblick | Fazit ohne neuen Gedanken | Schablonen-Überschriften> | unauffällig
 
 Stufe 3 – Authentizität
 - Eigensubstanz: ja | nein – <was konkret, oder was fehlt>

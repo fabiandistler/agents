@@ -5,6 +5,19 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Releases are periodic, so `main`
 can hold changes that no release lists yet.
 
+## [Unreleased]
+
+### Added
+
+- ki-stil: three new German markers: the „Fazit“ heading or label
+  (floskeln), the mail calque „Ich hoffe, diese E-Mail erreicht Sie“
+  (lehnmuster) and the verbless sham breadth „Ob X oder Y:“ (signifikanz).
+  `style_scan.py` locates genitive chains („die Realisierung der Optimierung
+  der Prozesse“) under `nominal_style.genitive_chains` without adding weight,
+  and stage 2 adds a reading check for the build of the whole text (restated
+  core message, outline announced and recapped, a „Fazit“ that only
+  repeats, template headings). Pattern ideas from unslop (MIT) (#1365).
+
 ## [0.3.0] - 2026-12-11
 
 ### Added
@@ -257,6 +270,7 @@ not the history before it.
     Retro, the PR issue-link check, hand-applied follow-up issues and the
     review retry (`docs/agents/factory-onboarding-optional.md`).
 
+[Unreleased]: https://github.com/fabiandistler/agents/compare/v0.3.0...HEAD
 [0.3.0]: https://github.com/fabiandistler/agents/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/fabiandistler/agents/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/fabiandistler/agents/releases/tag/v0.1.0
