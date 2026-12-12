@@ -1,0 +1,9 @@
+{
+  "state": "green",
+  "checks": [
+    {
+      "name": "test",
+      "state": "green"
+    }
+  ]
+}

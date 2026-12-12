@@ -1,0 +1,19 @@
+{
+  "forge": "github",
+  "pr": {
+    "number": 34,
+    "target_branch": "main",
+    "head_sha": "HEAD_SHA",
+    "merge_status": "clean"
+  },
+  "issues": [
+    "#12"
+  ],
+  "files": {
+    "pr": "pr.md",
+    "issue": "issue.md",
+    "ci": "ci.json",
+    "discussion": "discussion.md"
+  },
+  "unchecked": []
+}
