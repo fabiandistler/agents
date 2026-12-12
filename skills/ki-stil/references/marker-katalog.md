@@ -19,10 +19,14 @@ The German phrase lists are **eigene Beobachtung, keine Studie**. No
 peer-reviewed German excess-vocabulary study exists; the lists combine
 journalism lists (GIGA, t3n), Wikipedia's "Signs of AI writing" advice page,
 and German translations of English style words documented for English text
-(Kobak et al. 2025; Juzek & Ward 2025). Say so whenever a user asks where a
-marker comes from.
+(Kobak et al. 2025; Juzek & Ward 2025). The „Fazit“ label, the mail calque,
+sham breadth („Ob X oder Y:“), genitive chains and the whole-text build
+questions come from the German special cases of the
+community skill unslop (github.com/jlwin/unslop_ai, MIT), reworded and
+checked against German usage; also eigene Beobachtung, keine Studie. Say so
+whenever a user asks where a marker comes from.
 
-As of 2026-10 the list reflects the models in common use at that point.
+As of 2026-12 the list reflects the models in common use at that point.
 Markers shift within months: after em dashes became a known tell in 2025,
 several models dropped them and other phrasings rose in their place. Re-check
 the list by 2027-01 (the `naechste_pruefung` key in the JSON), and earlier
@@ -75,7 +79,10 @@ never issues an authorship verdict.
   (matched words, sentence and paragraph number, character offset). Positions
   are capped by `--max-positions`; `truncated: true` means more exist.
 - `nominal_style`: capitalised words with a nominal suffix (-ung, -heit,
-  -keit, -ion, -ität, -ismus, -nis), per 100 words, with the ten most frequent.
+  -keit, -ion, -ität, -ismus, -nis), per 100 words, with the ten most frequent;
+  `genitive_chains` locates a nominal noun followed by two or more genitive
+  links („die Umsetzung der Strategie des Vorstands“). Chains are positions
+  for a rewrite, not extra weight: their nouns already count above.
 - `figures`: candidates for triads (also bare three-item fragments),
   „nicht X, sondern Y“ (also split across sentences: „Es geht nicht um X. Es
   geht um Y.“, „Wir bauen keine X. Wir bauen Y.“) and „nicht nur … sondern
@@ -111,8 +118,10 @@ finding, never as a cut-off that decides the Ampel by itself.
 
 - `floskeln` (medium): connectors and filler whose removal changes nothing
   („darüber hinaus“, „zudem“, „letztlich“, „in der heutigen Zeit“,
-  „zusammenfassend lässt sich sagen“). Test: does the sentence say the same
-  without it?
+  „zusammenfassend lässt sich sagen“, „Fazit“ as a bare heading or label).
+  Test: does the sentence say the same without it? For „Fazit“: does the
+  section add a decision, consequence or next step? In product reviews and
+  test reports a „Fazit“ section is genre convention.
 - `lehrbuchvokabular` (strong): elevated all-purpose adjectives („fundiert“,
   „ganzheitlich“, „maßgeblich“, „vielschichtig“, „zukunftsweisend“). Not
   wrong, just conspicuously frequent; replace with an everyday word or cut.
@@ -121,11 +130,15 @@ finding, never as a cut-off that decides the Ampel by itself.
   konkret?“. Exempt in scientific, legal and theoretical texts.
 - `signifikanz` (medium): asserted rather than shown importance („wichtiger
   denn je“, „eine zentrale Rolle“, „Meilenstein“, „Gamechanger“,
-  „unterstreicht“).
+  „unterstreicht“), and sham breadth: a verbless „Ob X oder Y:“ at sentence
+  start that stands in for naming the actual audience. „Ob das klappt oder
+  nicht“ has a verb and is not counted; „von X bis Y“ is not listed because
+  real ranges are common.
 - `lehnmuster` (strong): calques and translated English style words („macht
   Sinn“, „am Ende des Tages“, „einen Unterschied machen“, „eintauchen in“,
   „nahtlos“, „-landschaft“, „auf dieser Reise“, „in 2025“, „Das Beste
-  daran?“).
+  daran?“, „Ich hoffe, diese E-Mail erreicht Sie“). „Ich hoffe, es geht
+  Ihnen gut“ is native German and not listed.
 
 False positives to expect: „Bereich“ and „Lösung“ inside compounds,
 „Landschaft“ in a text about landscapes, „Reise“ in a travel post, „zudem“ in
@@ -139,6 +152,9 @@ a legal brief. That is why hits are candidates and only clusters count.
 - **Typos.** "No typos means AI" is folklore; spell-checkers have existed for
   decades.
 - **A target sentence length.** Only dispersion is evidence-backed.
+- **Paragraph-length uniformity.** No German evidence, and short one-line
+  paragraphs are the norm on LinkedIn; the build questions in stage 2 cover
+  the template feel without a number.
 
 ## Re-curating the list
 

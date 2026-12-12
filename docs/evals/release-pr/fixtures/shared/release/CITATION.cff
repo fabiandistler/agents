@@ -1,0 +1,6 @@
+cff-version: 1.2.0
+message: "Cite evalpkg with these metadata."
+title: evalpkg
+version: 1.2.0
+authors:
+  - name: Eval Maintainers
