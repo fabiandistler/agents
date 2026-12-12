@@ -129,7 +129,9 @@ way are in the [ADR index](adr/README.md).
   Grep, Glob and Bash, with no Write tool and no forge tool; it writes its
   one answer file through a Bash heredoc). Before merging a change to the
   `review-decisions-classifier` prompt, run its hand-run eval in
-  [`evals/review-decisions-classifier/`](evals/review-decisions-classifier/README.md).
+  [`evals/review-decisions-classifier/`](evals/review-decisions-classifier/README.md);
+  before a change to `skills/review-decisions/SKILL.md`, run the content eval
+  in [`evals/review-decisions/`](evals/review-decisions/README.md).
 
 ## Regenerate generated files
 

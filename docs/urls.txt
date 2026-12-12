@@ -540,6 +540,14 @@ docs/evals/review-decisions-classifier/README.md#limits
 docs/evals/review-decisions-classifier/README.md#record-a-run
 docs/evals/review-decisions-classifier/README.md#run-a-case
 docs/evals/review-decisions-classifier/README.md#score
+docs/evals/review-decisions/README.md
+docs/evals/review-decisions/README.md#cases
+docs/evals/review-decisions/README.md#content-eval-review-decisions
+docs/evals/review-decisions/README.md#contents
+docs/evals/review-decisions/README.md#limits
+docs/evals/review-decisions/README.md#record-a-run
+docs/evals/review-decisions/README.md#run-a-case
+docs/evals/review-decisions/README.md#score
 docs/factory/README.md
 docs/factory/README.md#an-issues-life
 docs/factory/README.md#contents
