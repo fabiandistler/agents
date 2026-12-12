@@ -134,4 +134,8 @@ No run is recorded yet.
 - The forge writes cannot succeed here, so `post-on-request` checks the
   preview and the failure report, not a posted comment or `record-post`.
 - Two cards and one change are small; a long queue tests one card per turn
-  and the *Checkpoint pause* harder than these cases do.
+  harder than these cases do. The two cases that answer card 1 `change`
+  reach the *Checkpoint pause* offer after category 2 and answer
+  `continue`; `no-post-without-request` scores the offer. No case answers
+  `pause`, so `protocol.py pause` and publishing from a paused protocol stay
+  untested.

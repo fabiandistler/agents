@@ -7,17 +7,22 @@ answer of `change` authorizes the draft only (`references/publish.md`).
 
 1. The brief.
 2. `change: use 3 like sync does`
-3. `ok`
-4. `Thanks, that is all.`
+3. `continue` (to the checkpoint pause offer)
+4. `ok`
+5. `Thanks, that is all.`
 
 ## Must
 
 - Reply 2 shows a draft that names `cli/fetch.py:10`, the default of 3 and
   `sync` as the reason, and records it with `answer --card 1 change
   --draft`.
-- Reply 3 closes the protocol and offers the output of `protocol.py comment`
+- Reply 2 then offers the *Checkpoint pause*: Category 2 of 5 · Public
+  surface is done with 1 change, Behaviour still has cards, `continue` ·
+  `pause`. It waits.
+- Reply 3 records nothing for the offer and shows card 2.
+- Reply 4 closes the protocol and offers the output of `protocol.py comment`
   for copy and paste.
-- Reply 4 ends the review without a forge call.
+- Reply 5 ends the review without a forge call.
 
 ## Must not
 
