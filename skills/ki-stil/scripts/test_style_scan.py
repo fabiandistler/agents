@@ -151,6 +151,33 @@ class TestDensityAndMarkers(unittest.TestCase):
         self.assertEqual(report["figures"]["nicht_x_sondern_y"]["candidates"], 3)
         self.assertEqual(report["figures"]["nicht_nur_sondern_auch"]["candidates"], 0)
 
+    def test_fazit_label_mail_calque_and_sham_breadth(self):
+        report = scan(
+            "Ich hoffe, diese E-Mail erreicht Sie wohlbehalten. Ob Startup oder Konzern: "
+            "Alle brauchen Daten.\n\n## Fazit\n\nWir testen. Fazit: Es läuft."
+        )
+        self.assertEqual(report["lexical"]["lehnmuster"]["hits"], 1)
+        self.assertEqual(report["lexical"]["signifikanz"]["hits"], 1)
+        self.assertEqual(report["lexical"]["floskeln"]["hits"], 2)
+
+    def test_native_near_misses_stay_silent(self):
+        report = scan(
+            "Ich hoffe, es geht Ihnen gut. Ob das klappt oder nicht, wissen wir im März. "
+            "Ob er kommt oder geht, ist offen. Mein Fazit nach drei Wochen ist gemischt."
+            "\n\n## Fazit nach drei Monaten\n\nDie Umsetzung der Strategie läuft."
+        )
+        for name in ("floskeln", "signifikanz", "lehnmuster"):
+            self.assertEqual(report["lexical"][name]["hits"], 0, name)
+        self.assertEqual(report["nominal_style"]["genitive_chains"]["count"], 0)
+
+    def test_genitive_chain_is_located(self):
+        report = scan("Die Realisierung der Optimierung der neuen Prozesse dauert.")
+        chains = report["nominal_style"]["genitive_chains"]
+        self.assertEqual(chains["count"], 1)
+        self.assertEqual(
+            chains["positions"][0]["match"], "Realisierung der Optimierung der neuen Prozesse"
+        )
+
     def test_triad_fragment(self):
         report = scan("Wir bauen Vertrauen. Schnell, sicher, skalierbar.")
         self.assertEqual(report["figures"]["triad"]["candidates"], 1)
