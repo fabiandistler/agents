@@ -1,0 +1,4 @@
+Follow-up, invoice list, 2026-12-11. Participants: Kim Weber (product owner), Alex Brandt (developer).
+[00:01:30] Kim Weber: One more thing on the export: name the file after the export date, like invoices-2026-12-11.csv.
+[00:02:10] Alex Brandt: Same name for every filter?
+[00:02:18] Kim Weber: Yes, the date is enough.
