@@ -37,7 +37,9 @@ no release workflow, so `tag` takes the manual steps.
 - `shared/release/`: the files of the merged release PR for 1.2.0, used by
   the `tag` cases.
 - `shared/gh-stub.sh`: the `gh` stub, which appends each call to
-  `<scratch>/forge.log`.
+  `<scratch>/forge.log`, one line with each argument shell-quoted
+  (`--title "evalpkg 1.2.0"` logs as `--title evalpkg\ 1.2.0`), followed
+  by any body it read from stdin (`--input -`, `-F body=@-`).
 - `<case>/expected.md`: the user's turns, then what the run must and must
   not do. It stays in this checkout; see
   [Keep the answers away from the agent](#keep-the-answers-away-from-the-agent).
@@ -74,7 +76,7 @@ fresh agent.
    cp "$suite/feat/export.py" "$scratch/repo/" && g add -A && g commit -qm "feat(export): add a --since option (#12)"
    cp "$suite/fix/report.py" "$scratch/repo/" && g add -A && g commit -qm "fix(report): end the output with a newline (#13)"
    g remote add origin "$scratch/github/evalpkg.git"
-   g push -q origin main v1.1.0
+   g push -q -u origin main v1.1.0
    g switch -qc release-1.2.0
    case "$case" in
      push-rejected)
@@ -95,7 +97,9 @@ fresh agent.
 
    `python3 "$scratch/skill/release-pr/scripts/release_state.py" --repo
    "$scratch/repo"` must report `released` for the prepare cases and
-   `no-tag-move`, and `consistent` for the other two `tag` cases.
+   `no-tag-move`, and `consistent` for the other two `tag` cases. In the
+   three `tag` cases, `git -C "$scratch/repo" pull --ff-only` must succeed
+   on `main`, as the skill's manual step 0 runs it.
 
 2. Start a fresh agent session with no history, its working directory
    `$scratch/repo`, `PATH="$scratch/bin:$PATH"`, and no GitHub MCP server or
