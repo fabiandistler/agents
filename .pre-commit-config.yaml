@@ -73,6 +73,13 @@ repos:
         # come from scripts/vendor_repo_maintenance.py, whose --check (the
         # vendor-lock check) fails on any byte shfmt would change.
         exclude: ^(\.claude/skills/|scripts/maintenance-scan(-update-automation|-mutation)?\.sh$|scripts/hooks/check-file-tokens\.sh$|scripts/factory-repo-setup\.sh$)
+      - id: shellcheck
+        name: shellcheck (quoting, SC2086)
+        # SC2086 is severity info, which -S warning filters out; quoting is the
+        # check agent-written Bash most often needs (issue #1363).
+        args: [-S, info, -i, SC2086]
+        language_version: "3.12"
+        exclude: ^(\.claude/skills/|scripts/maintenance-scan(-update-automation|-mutation)?\.sh$|scripts/hooks/check-file-tokens\.sh$|scripts/factory-repo-setup\.sh$)
       # scripts/factory-repo-setup.sh carries the wizard skill's library
       # (.claude/skills/wizard/template.sh) verbatim above its STAGES marker.
       # The library trips SC1087 on `$e[Enter` (a prompt string, not an

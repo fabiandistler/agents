@@ -232,6 +232,7 @@ run_check() {
         echo "mmdlint accepted scripts/fixtures/mermaid/broken.md"
         return 1
       fi
+      # shellcheck disable=SC2086 # MMDLINT is a command line, split on purpose
       git ls-files -z '*.md' '*.markdown' ':!:scripts/fixtures/' | xargs -0 -r $MMDLINT
       ;;
   esac
