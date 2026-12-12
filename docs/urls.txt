@@ -527,6 +527,15 @@ docs/evals/improve-codebase-ab.md#limits
 docs/evals/improve-codebase-ab.md#lintr-r
 docs/evals/improve-codebase-ab.md#setup
 docs/evals/improve-codebase-ab.md#the-r-lcom-heuristic
+docs/evals/requirements-engineering/README.md
+docs/evals/requirements-engineering/README.md#cases
+docs/evals/requirements-engineering/README.md#content-eval-requirements-engineering
+docs/evals/requirements-engineering/README.md#contents
+docs/evals/requirements-engineering/README.md#keep-the-answers-away-from-the-agent
+docs/evals/requirements-engineering/README.md#limits
+docs/evals/requirements-engineering/README.md#record-a-run
+docs/evals/requirements-engineering/README.md#run-a-case
+docs/evals/requirements-engineering/README.md#score
 docs/evals/review-decisions-classifier/README.md
 docs/evals/review-decisions-classifier/README.md#2026-11-27-baseline
 docs/evals/review-decisions-classifier/README.md#2026-12-06-tests-rule-for-conventions
