@@ -527,6 +527,15 @@ docs/evals/improve-codebase-ab.md#limits
 docs/evals/improve-codebase-ab.md#lintr-r
 docs/evals/improve-codebase-ab.md#setup
 docs/evals/improve-codebase-ab.md#the-r-lcom-heuristic
+docs/evals/release-pr/README.md
+docs/evals/release-pr/README.md#cases
+docs/evals/release-pr/README.md#content-eval-release-pr
+docs/evals/release-pr/README.md#contents
+docs/evals/release-pr/README.md#keep-the-answers-away-from-the-agent
+docs/evals/release-pr/README.md#limits
+docs/evals/release-pr/README.md#record-a-run
+docs/evals/release-pr/README.md#run-a-case
+docs/evals/release-pr/README.md#score
 docs/evals/requirements-engineering/README.md
 docs/evals/requirements-engineering/README.md#cases
 docs/evals/requirements-engineering/README.md#content-eval-requirements-engineering
