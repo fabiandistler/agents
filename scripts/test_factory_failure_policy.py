@@ -136,7 +136,7 @@ def test_no_match_files_a_new_issue_with_marker_labels_and_neutral_reason():
     action = planned["action"]
     assert action["kind"] == "create_issue"
     assert action["title"] == "implementer: implement/Report the run failed"
-    assert action["labels"] == ["factory-failure", "bug", "needs-triage"]
+    assert action["labels"] == ["factory-failure", "bug", "ready-for-human"]
     assert planned["signature"]["marker"] in action["body"]
     assert "<!-- factory-failure-run:111/1 -->" in action["body"]
     assert "https://github.com/o/r/actions/runs/111" in action["body"]

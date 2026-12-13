@@ -30,7 +30,7 @@ from factory_handoff import (
     IMPLEMENTER_QUEUE_WORKFLOW,
     IMPLEMENTER_WORKFLOW,
     ISSUE_TRIAGE_WORKFLOW,
-    NEEDS_TRIAGE,
+    READY_FOR_HUMAN,
     RETRO_WORKFLOW,
     REVIEW_RETRY_WORKFLOW,
     REVIEW_WORKFLOW,
@@ -50,7 +50,9 @@ from pr_publish import PROVIDER_LIMIT_PREFIX
 LABEL = "factory-failure"
 LABEL_COLOR = "b60205"
 LABEL_DESCRIPTION = "A factory workflow run failed; filed by the Fix task"
-ISSUE_LABELS = (LABEL, "bug", NEEDS_TRIAGE)
+# `ready-for-human`, not `needs-triage`: the issue triage skips issues opened
+# by a bot, so `needs-triage` would wait for a triage that never runs.
+ISSUE_LABELS = (LABEL, "bug", READY_FOR_HUMAN)
 # Issues and comments the workflow's GITHUB_TOKEN writes carry this author; a
 # marker quoted by anyone else never counts.
 AUTHOR = WORKFLOW_BOT_LOGIN

@@ -233,7 +233,8 @@ stateDiagram-v2
     state "ready-for-agent" as agent
     state "ready-for-human" as human
     state "no state label" as none
-    [*] --> triage: triage-label, Fix task
+    [*] --> triage: triage-label
+    [*] --> human: Fix task
     triage --> info: triage bot or maintainer
     info --> triage: reporter answers
     triage --> agent: maintainer, with a brief
@@ -249,8 +250,9 @@ stateDiagram-v2
 
 Text equivalent: an issue holds at most one of the five state labels
 (`factory_handoff.STATE_LABELS`); the handoff protocol module owns
-them, and every task imports them from there. The triage label task, and the
-Fix task for its own issues, start it in `needs-triage`. The triage bot may
+them, and every task imports them from there. The triage label task starts it
+in `needs-triage`; the Fix task starts its own issues in `ready-for-human`,
+because the triage skips issues a bot opened. The triage bot may
 move it to `needs-info`, and the reporter's answer moves it back (in a
 target, a person re-adds `needs-triage`), or to `ready-for-human`. From
 `needs-triage`, only the maintainer sets `ready-for-agent` or `wontfix`. From

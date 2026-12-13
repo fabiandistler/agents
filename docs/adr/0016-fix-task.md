@@ -68,6 +68,14 @@ signature uses, so it needs no new permission. The pull request's
 [ADR-0029](0029-review-retry-after-usage-limit.md), a repository with the
 review-retry sweep re-runs such a review once after the limit's reset.
 
+Amended 2026-12-13: a new issue carries `ready-for-human` instead of
+`needs-triage`. The issue triage skips issues opened by a bot (the `assess`
+filter and `scripts/issue_triage_policy.py`), and issues written with
+`GITHUB_TOKEN` start no workflow, so `needs-triage` promised a triage that
+never ran and the issues sat in the triage queue. `ready-for-human` says what
+the table in `docs/agents/triage-labels.md` already said: the maintainer acts
+next. A fix attempt is unchanged: a brief and `ready-for-agent`.
+
 ## Context
 
 The factory workflows fail in two ways. The agent runs (`implementer`,
@@ -113,7 +121,8 @@ marker `<!-- factory-failure:<hash> -->`.
 - an open one gets one comment (run link, attempt, date), unless that run id
   and attempt is already recorded by the bot in its body or a comment;
 - with none, a new issue `<workflow>: <job>/<step> failed` with the labels
-  `factory-failure`, `bug` and `needs-triage`: the marker, the run link, job,
+  `factory-failure`, `bug` and `ready-for-human` (`needs-triage` until the
+  2026-12-13 amendment): the marker, the run link, job,
   step and the reason in a fenced block with `@` neutralized. No log text;
 - with only a closed one, a new issue that names it.
 

@@ -138,7 +138,7 @@ repository variable `REWORK_MODEL` (default `opus`).
 factory run (`implementer`, `skill-audit`, `issue-triage`, `pr-review`,
 `rework`, `retro`, `implementer-queue`, `review-retry`, `consolidation`) concludes `failure` or `timed_out`
 ([ADR-0016](../adr/0016-fix-task.md)). It needs no model. It files issues with the label `factory-failure`, which it
-creates on first use, plus `bug` and `needs-triage`. Each issue carries the
+creates on first use, plus `bug` and `ready-for-human`. Each issue carries the
 marker `<!-- factory-failure:<hash> -->` of one failure signature: workflow
 path, job, step and the normalized reason.
 
