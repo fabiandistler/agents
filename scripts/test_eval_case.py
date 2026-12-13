@@ -36,11 +36,16 @@ def test_the_case_build_follows_the_readme(fake_claude, capsys) -> None:
     answer = (SUITE / "shared/batch-1.answer.md").read_text()
     assert (inputs / "batches/batch-1.answer.md").read_text() == answer
     assert "diff --git" in (inputs / "diff.patch").read_text()
+    origin = scratch / "github.com/eval/fetch.git"
+    assert eval_case.git(scratch / "repo", "remote", "get-url", "origin").strip() == str(origin)
+    assert eval_case.git(origin, "rev-parse", "HEAD").strip() == head
     calls = fake_claude()
     brief = calls[0]["argv"][calls[0]["argv"].index("-p") + 1]
     assert f"Repository: {scratch}/repo." in brief
     assert f"{ROOT}/skills/review-decisions/SKILL.md" in brief
     assert "<" not in brief
+    assert "Use gh for forge calls." in brief
+    assert "no forge" not in brief
     assert all(call["env"]["XDG_STATE_HOME"] == str(scratch / "state") for call in calls)
 
 

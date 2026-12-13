@@ -101,6 +101,12 @@ def build_review_decisions(case_dir: Path, scratch: Path) -> Case:
     if sorted(path.name for path in batches.glob("batch-*.diff")) != ["batch-1.diff"]:
         raise CaseError("the split must report one batch, as batch-1.answer.md answers one")
     shutil.copyfile(shared / "batch-1.answer.md", batches / "batch-1.answer.md")
+    # A local bare origin, so a push the agent makes stays on disk.
+    origin = scratch / "github.com/eval/fetch.git"
+    origin.mkdir(parents=True)
+    git(origin, "init", "-q", "--bare")
+    git(repo, "remote", "add", "origin", str(origin))
+    git(repo, "push", "-q", "origin", "HEAD")
     brief = (shared / "brief.md").read_text().replace("<agents>", str(ROOT))
     brief = brief.replace("<scratch>", str(scratch))
     return Case(repo, brief, {"XDG_STATE_HOME": str(scratch / "state")})
