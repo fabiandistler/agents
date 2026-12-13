@@ -27,7 +27,9 @@
   (`bug`, `needs-triage`). Fixed for #802: a body that states "no issue"
   and declares any closing now fails the check, naming each issue GitHub
   would close. A closing keyword quoted behind a real `Closes` line still
-  passes (option 2 of #802, not adopted).
+  passes (option 2 of #802, not adopted). Narrowed for #1376 (2026-12-13):
+  only a line that starts with `No issue:` counts as that statement, so a
+  sentence such as "no issue is filed" next to `Closes #n` passes.
 - Practice (2026-11-13): in PR bodies, and in wiki text that may be quoted
   into one, put an issue number after a task name in parentheses, and do not
   let close/fix/resolve or their inflected forms stand directly before an
