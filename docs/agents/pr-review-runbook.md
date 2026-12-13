@@ -121,7 +121,7 @@ All settings live under the repository's **Settings** tab.
    [token renewal](#token-renewal). The implementer, Rework, Retro, the
    issue triage and the skill audit read the same secret. Only
    the `review` step of `factory-pr-review.yml` sees it; the caller passes it
-   by name. Without it every review is
+   by name. Without it (and without the key) every review is
    `review:unavailable` with `needs-review`. Why a subscription and not an
    API key: [ADR-0012](../adr/0012-pr-review-on-claude-subscription.md).
    Optional: `ANTHROPIC_API_KEY`, tried first ([cost](#quota-and-cost)).
