@@ -1,6 +1,6 @@
 # factory-issue-triage - the automated triage of new issues as a reusable
 # workflow (ADR-0018): assess (model-free, read token), triage (Claude
-# subscription token, no GitHub token) and publish (write token, no model
+# subscription token and the optional API key of ADR-0036, no GitHub token) and publish (write token, no model
 # token). Built like pr-review.yml; see ADR-0013. issue-triage.yml calls it
 # here; another repository calls it with a thin caller pinned to a SHA.
 #
@@ -51,6 +51,10 @@ on:
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
+      # Optional: a Console API key, tried before the token so the monthly
+      # API credits of a linked Max plan pay for the call (ADR-0036).
+      ANTHROPIC_API_KEY:
+        required: false
 
 # No scope by default; each job below opts in to exactly what it needs.
 permissions: {}
@@ -228,6 +232,7 @@ jobs:
       - name: Triage the issue
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           # A repository variable of the caller.
           ISSUE_TRIAGE_MODEL: ${{ vars.ISSUE_TRIAGE_MODEL }}
           # The context and the artifact live outside the checkout, so the

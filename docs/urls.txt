@@ -373,6 +373,13 @@ docs/adr/0035-implementer-retry-after-usage-limit.md#considered-options
 docs/adr/0035-implementer-retry-after-usage-limit.md#context
 docs/adr/0035-implementer-retry-after-usage-limit.md#decision
 docs/adr/0035-implementer-retry-after-usage-limit.md#status
+docs/adr/0036-api-key-before-subscription-token.md
+docs/adr/0036-api-key-before-subscription-token.md#adr-0036-the-review-and-the-triage-try-an-api-key-before-the-subscription-token
+docs/adr/0036-api-key-before-subscription-token.md#consequences
+docs/adr/0036-api-key-before-subscription-token.md#considered-options
+docs/adr/0036-api-key-before-subscription-token.md#context
+docs/adr/0036-api-key-before-subscription-token.md#decision
+docs/adr/0036-api-key-before-subscription-token.md#status
 docs/adr/README.md
 docs/adr/README.md#architecture-decision-records
 docs/adr/README.md#supersession

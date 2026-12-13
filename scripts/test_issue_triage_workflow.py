@@ -25,6 +25,7 @@ WORKFLOW = REPO_ROOT / ".github" / "workflows" / "factory-issue-triage.yml"
 CALLER = REPO_ROOT / ".github" / "workflows" / "issue-triage.yml"
 PR_REVIEW = REPO_ROOT / ".github" / "workflows" / "factory-pr-review.yml"
 MODEL_KEY = "CLAUDE_CODE_OAUTH_TOKEN"
+API_KEY = "ANTHROPIC_API_KEY"
 UNTRUSTED = re.compile(r"github\.event\.(?:issue\.(?:title|body)|comment\.body)")
 FACTORY = "${{ runner.temp }}/factory"
 SHA_PINNED = re.compile(r"[\w./-]+@[0-9a-f]{40}")
@@ -83,7 +84,10 @@ def test_caller_calls_the_reusable_workflow_locally_or_by_sha():
 
 def test_caller_passes_the_model_token_by_name():
     job = _caller_job()
-    assert job["secrets"] == {MODEL_KEY: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"}, "no `inherit`"
+    assert job["secrets"] == {
+        MODEL_KEY: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}",
+        API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}",
+    }, "no `inherit`"
 
 
 def test_caller_leaves_filter_and_concurrency_to_the_called_workflow():
@@ -113,7 +117,7 @@ def test_called_workflow_inputs_and_secret():
         "dry_run": ("boolean", True),
         "setup_command": ("string", ""),
     }
-    assert call["secrets"] == {MODEL_KEY: {"required": True}}
+    assert call["secrets"] == {MODEL_KEY: {"required": True}, API_KEY: {"required": False}}
 
 
 def test_each_job_has_exactly_its_own_scope():
@@ -124,13 +128,14 @@ def test_each_job_has_exactly_its_own_scope():
     assert jobs["publish"]["permissions"] == {"issues": "write"}
 
 
-def test_only_the_triage_job_holds_the_model_token_and_it_holds_no_github_token():
+@pytest.mark.parametrize("key", [MODEL_KEY, API_KEY])
+def test_only_the_triage_job_holds_the_model_token_and_it_holds_no_github_token(key):
     jobs = _jobs()
-    assert MODEL_KEY in _text(jobs["triage"])
+    assert key in _text(jobs["triage"])
     assert "GITHUB_TOKEN" not in _text(jobs["triage"])
     assert "github.token" not in _text(jobs["triage"])
     for name in ("assess", "publish"):
-        assert MODEL_KEY not in _text(jobs[name]), f"{name} must not see the model token"
+        assert key not in _text(jobs[name]), f"{name} must not see {key}"
 
 
 def test_every_checkout_drops_its_credentials():

@@ -14,13 +14,13 @@ publisher uses to keep auto-merge off. Files sent without their base content
 are named in the payload and the artifact but leave the review complete.
 
 The model is reached through the unmodified Claude Code CLI (`claude -p`) in
-`pr_review_claude.py`, which holds the subscription-token and tool rules. With
+`pr_review_claude.py`, which holds the credential and tool rules. With
 `--workspace` the model may read that directory, a checkout of the base commit
 (ADR-0023), with Read, Grep and Glob only; without it the call is tool-less.
 
 The model response is parsed by `pr_review_response.py`, which fails safe to
-`verdict: concerns` and `risk: high`. CLI errors, timeouts and a missing token
-become `status: unavailable`, never a pass.
+`verdict: concerns` and `risk: high`. CLI errors, timeouts and a missing
+credential become `status: unavailable`, never a pass.
 
 The transport is injectable so tests use canned responses. The module is
 standard library only.
@@ -37,7 +37,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pr_cli
-from pr_review_claude import PROVIDER_LIMIT_STATUSES, TOKEN_ENV, ProviderError, run_claude
+from pr_review_claude import (
+    API_KEY_ENV,
+    PROVIDER_LIMIT_STATUSES,
+    TOKEN_ENV,
+    ProviderError,
+    run_claude,
+)
 from pr_review_comments import render_comments
 from pr_review_coverage import (
     TEXT_CUT_NOTE,
@@ -100,8 +106,9 @@ unavailable artifact with exit 0, never a pass.
   --output FILE     with --dry-run, write the full request JSON to FILE
   --response FILE   parse this canned response instead of calling the model
   -h, --help        show this message
-env: CLAUDE_CODE_OAUTH_TOKEN (needed for a live call; from `claude setup-token`),
-  PR_REVIEW_MODEL (Claude Code model alias or name, default opus)
+env: ANTHROPIC_API_KEY and/or CLAUDE_CODE_OAUTH_TOKEN (one is needed for a live
+  call; the key is tried first, the token from `claude setup-token` is the
+  fallback), PR_REVIEW_MODEL (Claude Code model alias or name, default opus)
 
 examples:
   python3 scripts/pr_review.py --context context.json --dry-run --output request.json
@@ -357,18 +364,20 @@ def review(
 ) -> dict:
     """Review one context; `transport(request) -> str` is injectable for tests.
 
-    `token` defaults to CLAUDE_CODE_OAUTH_TOKEN and is handed to the CLI only.
+    `token` defaults to CLAUDE_CODE_OAUTH_TOKEN; ANTHROPIC_API_KEY, when set, is
+    tried first. Both are handed to the CLI only.
     `standards` is the operator text for the system prompt (see build_request).
     `workspace` is a base checkout the model may read; never the pull request head.
     """
 
     def respond(request: dict, coverage: InputCoverage) -> dict:
         oauth_token = token if token is not None else os.environ.get(TOKEN_ENV)
-        if not oauth_token:
+        api_key = os.environ.get(API_KEY_ENV)
+        if not (oauth_token or api_key):
             return _unavailable_artifact(context, MISSING_KEY_SUMMARY, coverage)
         try:
             text = (
-                run_claude(request, oauth_token, workspace)
+                run_claude(request, oauth_token, workspace, api_key=api_key)
                 if transport is None
                 else transport(request)
             )

@@ -194,12 +194,14 @@ def test_triage_cli_passes_the_pinned_factory_along_to_the_transport(tmp_path, m
     sha = "abcdef0" + "1" * 33
     requests = []
 
-    def transport(request, _token, *, workspace, read_only_directory):
+    def transport(request, _token, *, workspace, read_only_directory, api_key):
+        assert api_key is None
         requests.append((request, workspace, read_only_directory))
         return ANSWER
 
     monkeypatch.setattr(issue_triage, "run_claude", transport)
     monkeypatch.setenv(issue_triage.TOKEN_ENV, TOKEN)
+    monkeypatch.delenv(issue_triage.API_KEY_ENV, raising=False)
     local_args = ["triage", "--context", str(context_path), "--workspace", str(workspace)]
     factory_args = ["--factory-dir", str(factory), "--factory-repo", REPO, "--factory-sha", sha]
     assert issue_triage.main(local_args) == pr_cli.EXIT_OK
@@ -215,12 +217,28 @@ def test_triage_cli_passes_the_pinned_factory_along_to_the_transport(tmp_path, m
 def test_triage_without_token_or_with_a_failed_call_is_unavailable(tmp_path, monkeypatch):
     context = assessed(FakeClient(api_issue()))
     monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    monkeypatch.delenv(issue_triage.API_KEY_ENV, raising=False)
     assert issue_triage.triage(context, tmp_path)["status"] == "unavailable"
 
     def failing(_request):
         raise issue_triage.ProviderError("the claude CLI timed out")
 
     assert issue_triage.triage(context, tmp_path, failing, TOKEN)["status"] == "unavailable"
+
+
+def test_triage_with_only_an_api_key_hands_it_to_the_call(tmp_path, monkeypatch):
+    context = assessed(FakeClient(api_issue()))
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    monkeypatch.setenv(issue_triage.API_KEY_ENV, "api-key-for-tests")
+    seen = []
+
+    def run_claude(_request, oauth_token, *, workspace, read_only_directory, api_key):
+        seen.append((oauth_token, api_key))
+        return ANSWER
+
+    monkeypatch.setattr(issue_triage, "run_claude", run_claude)
+    assert issue_triage.triage(context, tmp_path)["status"] == "ok"
+    assert seen == [(None, "api-key-for-tests")]
 
 
 def test_triage_of_an_off_format_answer_is_invalid(tmp_path: Path):
