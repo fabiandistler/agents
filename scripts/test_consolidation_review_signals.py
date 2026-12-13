@@ -261,7 +261,10 @@ def test_collect_signals_reads_each_pull_comment_thread_once(tmp_path):
     uncached = [
         signal
         for source in SIGNAL_SOURCES
-        for signal in source(FakeRepo(closed_pulls=closed, comments=comments).client(), view)
+        for signal in source(
+            FakeRepo(closed_pulls=closed, comments=comments).client(),
+            GateView(REPO, tuple(CANDIDATES), FLOOR, tuple(closed)),
+        )
     ]
     assert signals == uncached
     assert {signal.kind for signal in signals} == {

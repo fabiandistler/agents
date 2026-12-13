@@ -69,8 +69,8 @@ class GateView:
     """What every signal source gets: the candidates, the watermark and the shared reads.
 
     ``now`` is the gate's clock (the run's day); None means the wall clock.
-    The view lives for one run, so it also holds each pull request's comment
-    thread once read (`comments`): several sources read the same threads.
+    The view lives for one run, so it also holds each issue or pull request's
+    comment thread once read (`comments`): several sources read the same threads.
     """
 
     repo: str
