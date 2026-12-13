@@ -7,8 +7,11 @@ This module knows the formats the ticket skills write
 
 A ``## Blocked by`` section ends at the next heading or thematic break
 (``---``, ``***``, ``___`` as CommonMark defines it), so the ``---`` and the
-footer that agent-written tickets end with are no entries. A ``Blocked by:``
-label without a value reads the block after it, up to a blank line or heading.
+footer that agent-written tickets end with are no entries. A section whose first
+entry is a list item also ends with that list, as CommonMark ends it: at the
+first line after a blank line that is neither a list item nor indented, so a
+``Source:`` paragraph after the list is no entry. A ``Blocked by:`` label
+without a value reads the block after it, up to a blank line or heading.
 
 A reference is ``#3``, ``owner/repo#3`` or a GitHub URL. A bare URL after
 ``Blocked by`` (``Blocked by https://github.com/owner/repo/issues/3``, also in
@@ -31,6 +34,7 @@ from dataclasses import dataclass
 from check_pr_issue_links import REFERENCE, markdown_prose, normalized_reference
 
 _ANY_HEADING = re.compile(r"^ {0,3}#{1,6}\s")
+_LIST_ITEM = re.compile(r"^ {0,3}(?:[-*+]|\d+[.)])(?:[ \t]|$)")
 _THEMATIC_BREAK = re.compile(r"^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
 _BLOCKED_BY_HEADING = re.compile(r"^ {0,3}#{1,6}\s*blocked[ -]by\s*:?\s*#*\s*$", re.IGNORECASE)
 _BLOCKED_BY_LINE = re.compile(
@@ -99,16 +103,31 @@ def _is_declaration(line: re.Match[str]) -> bool:
 
 def _block_entries(following: list[str], ends_at_blank_line: bool) -> list[str]:
     block: list[str] = []
+    after_blank_line = False
     for line in following:
         if _ANY_HEADING.match(line):
             break
         if not ends_at_blank_line and _THEMATIC_BREAK.match(line):
             break
-        if line.strip():
-            block.append(line)
-        elif ends_at_blank_line and block:
+        if not line.strip():
+            if ends_at_blank_line and block:
+                break
+            after_blank_line = True
+            continue
+        if after_blank_line and block and _ends_list(block[0], line):
             break
+        block.append(line)
+        after_blank_line = False
     return block or [""]
+
+
+def _ends_list(first_entry: str, line: str) -> bool:
+    """A paragraph after a blank line closes a list; an item or indented line continues it."""
+    return (
+        _LIST_ITEM.match(first_entry) is not None
+        and _LIST_ITEM.match(line) is None
+        and not line.startswith((" ", "\t"))
+    )
 
 
 def _says_no_blockers(entry: str) -> bool:

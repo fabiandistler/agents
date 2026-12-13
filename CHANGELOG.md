@@ -18,6 +18,12 @@ can hold changes that no release lists yet.
   core message, outline announced and recapped, a „Fazit“ that only
   repeats, template headings). Pattern ideas from unslop (MIT) (#1365).
 
+### Fixed
+
+- Implementer: a `## Blocked by` section whose entries are a list ends with
+  the list, so a `Source:` paragraph after it no longer keeps the ticket
+  blocked (#1421).
+
 ## [0.3.0] - 2026-12-11
 
 ### Added

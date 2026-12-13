@@ -172,3 +172,42 @@ def test_a_label_block_still_ends_at_a_blank_line_not_at_a_thematic_break():
     declared = declared_blockers("**Blocked by:**\n- #3\n---\n- #4\n\nSee also #9.", REPO)
     assert declared.numbers == frozenset({3, 4})
     assert declared.unresolved == 1
+
+
+# The bodies of fabiandistler/agents#1388 and #1392 verbatim: a prose "Source:"
+# line after the section's list kept both blocked once their blockers closed.
+@pytest.mark.parametrize(("fixture", "number"), [("1388", 1387), ("1392", 1391)])
+def test_prose_after_the_sections_list_is_no_entry(fixture, number):
+    body = (
+        Path(__file__).parent / "fixtures" / "ticket_blockers" / f"agents-{fixture}-body.txt"
+    ).read_text(encoding="utf-8")
+    declared = declared_blockers(body, REPO)
+    assert declared.numbers == frozenset({number})
+    assert declared.unresolved == 0
+
+
+@pytest.mark.parametrize(
+    ("ticket_text", "numbers", "unresolved"),
+    [
+        (f"## Blocked by\n\n- #3\n\nSource: a maintenance run\n{FOOTER}", {3}, 0),
+        ("## Blocked by\n\n- #3\n\n- #4\n\nSource: a run\n", {3, 4}, 0),
+        ("## Blocked by\n\n- #3\n\n  continued item text\n\nSource: a run\n", {3}, 1),
+        ("## Blocked by\n\n- #3\n- the parser ticket\n\nSource: a run\n", {3}, 1),
+        ("## Blocked by\n\n- #3\nSource: a run\n", {3}, 1),
+        ("## Blocked by\n\n#3\n\nthe parser ticket\n", {3}, 1),
+    ],
+    ids=[
+        "list-then-prose",
+        "loose-list",
+        "indented-continuation",
+        "unparseable-item",
+        "lazy-continuation",
+        "paragraph-entries",
+    ],
+)
+def test_a_sections_list_ends_at_the_first_paragraph_after_a_blank_line(
+    ticket_text, numbers, unresolved
+):
+    declared = declared_blockers(ticket_text, REPO)
+    assert declared.numbers == numbers
+    assert declared.unresolved == unresolved
