@@ -55,7 +55,7 @@ the `pull_request_target` trigger runs only with the event policy of
 | `hold` | write: contents, pull-requests, issues; no model token | On a push, disables the bot's auto-merge; when `do-not-merge` is added, disables any auto-merge. Never enables. |
 | `release` | read: contents, pull-requests, issues; write: statuses; no model token | When a person adds `human:released`, sets [`pr-review/verdict`](pr-review-verdict-status.md#review-gate) on the head from its gated status; no review. Never a label or auto-merge. |
 | `assess` | read: contents, pull-requests, issues | `pr_github.py` fetches the context over REST; `pr_risk.py` classifies it. |
-| `review` | `contents: read`; `CLAUDE_CODE_OAUTH_TOKEN` | Installs a pinned Claude Code CLI; `pr_review.py` sanitizes and caps the input, runs `claude -p` in a base checkout, parses the verdict. |
+| `review` | `contents: read`; `CLAUDE_CODE_OAUTH_TOKEN`, optional `ANTHROPIC_API_KEY` | Installs a pinned Claude Code CLI; `pr_review.py` sanitizes and caps the input, runs `claude -p` in a base checkout, parses the verdict. |
 | `publish` | write: contents, pull-requests, issues, statuses; no model token | `pr_publish.py` (run by `pr_publish_step.py` with the caller's switches) re-fetches, plans and, through `pr_apply.py`, writes, then sets [`pr-review/verdict`](pr-review-verdict-status.md). |
 
 - **Base code only.** `pull_request_target` runs the workflow file and scripts
@@ -124,6 +124,10 @@ All settings live under the repository's **Settings** tab.
    by name. Without it every review is
    `review:unavailable` with `needs-review`. Why a subscription and not an
    API key: [ADR-0012](../adr/0012-pr-review-on-claude-subscription.md).
+   Optional: `ANTHROPIC_API_KEY` from the Console organization linked to the
+   Max plan; the review tries it before the token, so the plan's monthly API
+   credits pay, and falls back to the token when that call fails
+   ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)).
 2. **Model (optional).** *Variables*: `PR_REVIEW_MODEL`, a Claude Code model
    alias (`sonnet`, `opus`, `haiku`) or full model name. Unset means `opus`
    (`DEFAULT_MODEL` in `scripts/pr_review.py`). Delete the variable if it
@@ -320,7 +324,8 @@ ruleset, or merges wait.
 - **Stop auto-merge:** delete `PR_AUTO_MERGE` or set it to `false`. The next
   run per pull request disables the bot's own auto-merge. To stop one pull
   request at once, add `do-not-merge`.
-- **Stop model calls:** delete `CLAUDE_CODE_OAUTH_TOKEN` (this also stops
+- **Stop model calls:** delete `CLAUDE_CODE_OAUTH_TOKEN` and
+  `ANTHROPIC_API_KEY` (the token also stops
   the implementer, Rework, Retro, the issue triage and the skill audit), or
   pause the workflow as below. Pull requests keep their
   risk labels and comment, with `review:unavailable`.

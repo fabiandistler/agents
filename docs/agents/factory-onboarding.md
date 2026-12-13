@@ -126,6 +126,7 @@ jobs:
       dry_run: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
 The triage caller does not subscribe to `issue_comment`, which zizmor rates as
@@ -169,6 +170,7 @@ jobs:
       dry_run: ${{ inputs.dry_run != false }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
 `.github/workflows/implementer.yml`. Keep the `run-name`: the claim script
@@ -382,7 +384,10 @@ The fallback for the [setup wizard](#setup-wizard), and the order it follows.
    (<https://github.com/apps/claude>), or confirm that an existing
    installation covers it (repository settings, "GitHub Apps").
 2. Add the `CLAUDE_CODE_OAUTH_TOKEN` repository secret (settings, "Secrets
-   and variables", "Actions").
+   and variables", "Actions"). Optionally add `ANTHROPIC_API_KEY`, a key of
+   the Console organization linked to the Max plan: the review and the triage
+   try it first, so the plan's monthly API credits pay for them
+   ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)).
 3. If Actions is limited to selected actions and reusable workflows, allow
    `fabiandistler/agents/.github/workflows/*`. GitHub documents that the
    caller's Actions permissions must allow the reusable workflows it uses

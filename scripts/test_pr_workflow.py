@@ -84,7 +84,7 @@ def test_the_inputs_default_to_todays_behaviour(workflow: dict[Any, Any]) -> Non
 
 def test_the_model_token_is_the_one_required_secret(workflow: dict[Any, Any]) -> None:
     secrets = triggers_of(workflow)["workflow_call"].get("secrets")
-    assert secrets == {MODEL_KEY: {"required": True}}
+    assert secrets == {MODEL_KEY: {"required": True}, "ANTHROPIC_API_KEY": {"required": False}}
 
 
 def test_default_permissions_are_empty(workflow: dict[Any, Any]) -> None:

@@ -44,6 +44,7 @@ targets (fabiandistler/dotfiles#61 and fabiandistler/repo-maintenance#153).
 | `quiet_logs` | `false` | `true` (dotfiles) |
 | `setup_command` | `""` | `scripts/install-runner-standards.sh` (dotfiles) |
 | secret `CLAUDE_CODE_OAUTH_TOKEN` | required | `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` |
+| secret `ANTHROPIC_API_KEY` | `""`, tried before the token ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)) | `${{ secrets.ANTHROPIC_API_KEY }}` |
 
 `factory-issue-triage.yml`:
 
@@ -53,6 +54,7 @@ targets (fabiandistler/dotfiles#61 and fabiandistler/repo-maintenance#153).
 | `dry_run` | `true` | `${{ github.event_name != 'workflow_dispatch' \|\| inputs.dry_run }}` |
 | `setup_command` | `""` | `pip install -r requirements-dev.txt` |
 | secret `CLAUDE_CODE_OAUTH_TOKEN` | required | `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` |
+| secret `ANTHROPIC_API_KEY` | `""`, tried before the token ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)) | `${{ secrets.ANTHROPIC_API_KEY }}` |
 
 `factory-rework.yml`:
 

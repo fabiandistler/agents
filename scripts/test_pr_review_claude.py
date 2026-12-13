@@ -29,12 +29,16 @@ record = {{
     "cwd_entries": os.listdir("."),
     "stdin": sys.stdin.read(),
     "token": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"),
+    "api_key": os.environ.get("ANTHROPIC_API_KEY"),
     "load_added_instructions": os.environ.get("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"),
 }}
-with open(os.environ["FAKE_CLAUDE_LOG"], "w", encoding="utf-8") as handle:
-    json.dump(record, handle)
-sys.stdout.write(os.environ["FAKE_CLAUDE_STDOUT"])
-sys.exit(int(os.environ.get("FAKE_CLAUDE_EXIT", "0")))
+with open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8") as handle:
+    handle.write(json.dumps(record) + "\\n")
+# A call on the API key may answer differently, as when the credits run out.
+keyed = record["api_key"] and "FAKE_CLAUDE_KEY_STDOUT" in os.environ
+prefix = "FAKE_CLAUDE_KEY_" if keyed else "FAKE_CLAUDE_"
+sys.stdout.write(os.environ[prefix + "STDOUT"])
+sys.exit(int(os.environ.get(prefix + "EXIT", "0")))
 """
 
 
@@ -44,9 +48,22 @@ def result_json(text: str = VALID_RESPONSE, **overrides: object) -> str:
     return json.dumps(result)
 
 
+class ClaudeCalls:
+    """Reads the fake CLI's records: calling it returns the last one."""
+
+    def __init__(self, log: Path) -> None:
+        self.log = log
+
+    def all(self) -> list[dict]:
+        return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+
+    def __call__(self) -> dict:
+        return self.all()[-1]
+
+
 @pytest.fixture
 def fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Put a recording `claude` first on PATH; return a reader for its record."""
+    """Put a recording `claude` first on PATH; return a reader for its records."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     script = bin_dir / "claude"
@@ -57,7 +74,9 @@ def fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("FAKE_CLAUDE_LOG", str(log))
     monkeypatch.setenv("FAKE_CLAUDE_STDOUT", result_json())
     monkeypatch.delenv("FAKE_CLAUDE_EXIT", raising=False)
-    return lambda: json.loads(log.read_text(encoding="utf-8"))
+    for name in ("FAKE_CLAUDE_KEY_STDOUT", "FAKE_CLAUDE_KEY_EXIT", pr_review_claude.API_KEY_ENV):
+        monkeypatch.delenv(name, raising=False)
+    return ClaudeCalls(log)
 
 
 def option_value(argv: list[str], flag: str) -> str:
@@ -216,6 +235,7 @@ def test_a_cli_timeout_is_unavailable(monkeypatch) -> None:
 
 def test_without_a_token_the_cli_is_never_started(fake_claude, monkeypatch) -> None:
     monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    monkeypatch.delenv(pr_review_claude.API_KEY_ENV, raising=False)
     artifact = pr_review.review(make_context())
     assert artifact["status"] == "unavailable"
     with pytest.raises(FileNotFoundError):
@@ -344,3 +364,93 @@ def test_an_answer_that_echoes_the_token_is_refused(
             workspace_request(), FAKE_TOKEN, workspace=tmp_path if use_workspace else None
         )
     assert FAKE_TOKEN not in str(caught.value)
+
+
+FAKE_KEY = "sk-ant-test-key-value"
+OUT_OF_CREDITS = result_json(text="Credit balance is too low", is_error=True, api_error_status=400)
+
+
+def test_with_only_an_api_key_the_call_sees_the_key_and_no_token(fake_claude, monkeypatch) -> None:
+    monkeypatch.setenv(pr_review_claude.API_KEY_ENV, FAKE_KEY)
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    artifact = pr_review.review(make_context())
+    assert artifact["status"] == "ok"
+    assert [(c["api_key"], c["token"]) for c in fake_claude.all()] == [(FAKE_KEY, None)]
+
+
+def test_the_api_key_goes_first_and_the_token_stays_out_of_its_call(
+    fake_claude, monkeypatch, capsys
+) -> None:
+    monkeypatch.setenv(pr_review_claude.API_KEY_ENV, FAKE_KEY)
+    artifact = pr_review.review(make_context(), token=FAKE_TOKEN)
+    assert artifact["status"] == "ok"
+    assert [(c["api_key"], c["token"]) for c in fake_claude.all()] == [(FAKE_KEY, None)]
+    assert capsys.readouterr().err == ""
+
+
+def test_a_failed_api_key_call_falls_back_to_the_token(fake_claude, monkeypatch, capsys) -> None:
+    monkeypatch.setenv(pr_review_claude.API_KEY_ENV, FAKE_KEY)
+    monkeypatch.setenv("FAKE_CLAUDE_KEY_STDOUT", OUT_OF_CREDITS)
+    monkeypatch.setenv("FAKE_CLAUDE_KEY_EXIT", "1")
+    artifact = pr_review.review(make_context(), token=FAKE_TOKEN)
+    assert artifact["status"] == "ok"
+    calls = [(c["api_key"], c["token"]) for c in fake_claude.all()]
+    assert calls == [(FAKE_KEY, None), (None, FAKE_TOKEN)]
+    logged = capsys.readouterr().err
+    assert "API key call failed" in logged
+    assert "Credit balance is too low" in logged
+    assert FAKE_KEY not in logged
+    assert FAKE_TOKEN not in logged
+
+
+def test_a_failed_api_key_call_without_a_token_is_unavailable(fake_claude, monkeypatch) -> None:
+    monkeypatch.setenv(pr_review_claude.API_KEY_ENV, FAKE_KEY)
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    monkeypatch.setenv("FAKE_CLAUDE_STDOUT", OUT_OF_CREDITS)
+    monkeypatch.setenv("FAKE_CLAUDE_EXIT", "1")
+    artifact = pr_review.review(make_context())
+    assert artifact["status"] == "unavailable"
+    assert len(fake_claude.all()) == 1
+
+
+def test_when_both_credentials_fail_the_token_failure_is_reported(fake_claude, monkeypatch) -> None:
+    monkeypatch.setenv(pr_review_claude.API_KEY_ENV, FAKE_KEY)
+    monkeypatch.setenv("FAKE_CLAUDE_KEY_STDOUT", OUT_OF_CREDITS)
+    monkeypatch.setenv(
+        "FAKE_CLAUDE_STDOUT",
+        result_json(text="You've hit your weekly limit", is_error=True, api_error_status=429),
+    )
+    artifact = pr_review.review(make_context(), token=FAKE_TOKEN)
+    assert (artifact["status"], artifact["provider_status"]) == ("unavailable", 429)
+    assert len(fake_claude.all()) == 2
+
+
+def test_a_timeout_on_the_api_key_does_not_retry_on_the_token(monkeypatch) -> None:
+    calls = []
+
+    def timing_out(*args, **kwargs):
+        calls.append(kwargs["env"])
+        raise subprocess.TimeoutExpired(cmd="claude", timeout=pr_review_claude.TIMEOUT_SECONDS)
+
+    monkeypatch.setattr(pr_review_claude.subprocess, "run", timing_out)
+    monkeypatch.setenv(pr_review_claude.API_KEY_ENV, FAKE_KEY)
+    artifact = pr_review.review(make_context(), token=FAKE_TOKEN)
+    assert artifact["status"] == "unavailable"
+    assert len(calls) == 1
+
+
+def test_an_answer_that_echoes_the_api_key_is_refused_without_a_retry(
+    fake_claude, monkeypatch
+) -> None:
+    monkeypatch.setenv("FAKE_CLAUDE_STDOUT", result_json(text=f"leak: {FAKE_KEY}"))
+    with pytest.raises(pr_review_claude.ProviderError, match="contains the token") as caught:
+        pr_review_claude.run_claude(workspace_request(), FAKE_TOKEN, api_key=FAKE_KEY)
+    assert FAKE_KEY not in str(caught.value)
+    assert len(fake_claude.all()) == 1
+
+
+def test_without_any_credential_run_claude_starts_no_cli(fake_claude) -> None:
+    with pytest.raises(pr_review_claude.ProviderError, match="neither"):
+        pr_review_claude.run_claude(workspace_request(), None)
+    with pytest.raises(FileNotFoundError):
+        fake_claude()

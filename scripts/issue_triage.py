@@ -43,7 +43,7 @@ from issue_triage_policy import (
 )
 from pr_github import author_login
 from pr_github_client import get_json, paginate
-from pr_review_claude import TOKEN_ENV, ProviderError, run_claude
+from pr_review_claude import API_KEY_ENV, TOKEN_ENV, ProviderError, run_claude
 
 SCRIPT = "issue_triage.py"
 SCHEMA_VERSION = 1
@@ -57,7 +57,7 @@ usage: issue_triage.py assess  --repo O/R --issue N --trigger T --output FILE
 
 Triage one GitHub issue in three stages. `assess` prints a JSON summary and
 writes the full context to FILE. `triage` prints the triage artifact; a
-missing token or a failed `claude` call is status `unavailable`, an
+missing credential or a failed `claude` call is status `unavailable`, an
 off-format answer `invalid`, both with exit 0. `publish` prints its plan and
 applies it only with --write.
 
@@ -74,7 +74,8 @@ applies it only with --write.
   --run-url URL     link to the workflow run, shown in the comment
   --write           apply the plan; only inside GitHub Actions
   -h, --help        show this message
-env: GITHUB_TOKEN (assess, publish), CLAUDE_CODE_OAUTH_TOKEN (triage),
+env: GITHUB_TOKEN (assess, publish), ANTHROPIC_API_KEY (triage, tried first) and/or
+  CLAUDE_CODE_OAUTH_TOKEN (triage, fallback),
   ISSUE_TRIAGE_MODEL (Claude Code model alias or name, default sonnet)
 
 examples:
@@ -196,8 +197,9 @@ def triage(
     if context.get("eligible") is not True:
         raise pr_cli.InputError("the context is not eligible for triage")
     oauth_token = token if token is not None else os.environ.get(TOKEN_ENV)
-    if not oauth_token:
-        print(f"{SCRIPT}: {TOKEN_ENV} is not set", file=sys.stderr)
+    api_key = os.environ.get(API_KEY_ENV)
+    if not (oauth_token or api_key):
+        print(f"{SCRIPT}: neither {API_KEY_ENV} nor {TOKEN_ENV} is set", file=sys.stderr)
         return artifact(context, "unavailable")
     request = build_request(context, factory)
     try:
@@ -207,6 +209,7 @@ def triage(
                 oauth_token,
                 workspace=workspace,
                 read_only_directory=factory.directory if factory is not None else None,
+                api_key=api_key,
             )
         else:
             text = transport(request)
