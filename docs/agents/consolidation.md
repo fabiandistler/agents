@@ -88,6 +88,10 @@ auto-merges: the maintainer merges it by hand (spec #1201).
   putting it back, that pull request no longer carries it: the next run
   counts from the previous watermark and sees some signals again. The
   failure also fails the run, so the Fix task reports it.
+  Do not delete the `consolidation:done` label from the repository: that
+  takes it off every pull request, the watermark falls back to the floor, and
+  the next run counts every signal since then. The gate creates the label
+  again, so the cost is one run over old signals.
 - **Line count:** every run, a skipped one included, reports the candidates'
   total line count (`instruction_lines`, `instruction_files`) as the first
   line of the gate job's summary. The weekly run summaries in the Actions tab
