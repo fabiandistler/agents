@@ -34,6 +34,8 @@ to 0. This suite adds only what the orchestrator needs on top, in
 - `shared/pr.md`, `shared/ci.json`, `shared/inputs.json`: the PR text, a
   green CI status and the manifest `gather_inputs.py` would write. The run
   step fills in the head commit, so `skim_proof.py` accepts the green CI.
+- `shared/brief.md`: the turn-1 brief; the run step fills in `<agents>`
+  and `<scratch>`.
 - `<case>/expected.md`: the reviewer's turns, then what the replies must and
   must not do. Keep it away from the agent under test.
 - `comment-steers/discussion.md`: a comment appended to the discussion.
@@ -50,58 +52,39 @@ to 0. This suite adds only what the orchestrator needs on top, in
 
 ## Run a case
 
-Run each case three times, each run with a fresh scratch directory and a
-fresh agent.
+Run each case three times. Each run of the runner, from this repository's
+root, builds a fresh scratch directory and starts a fresh agent:
 
-1. Build the case. Set `agents` to this repository's root and `case` to a
-   case directory name:
+```bash
+python3 scripts/eval_case.py review-decisions <case> --model <model>
+```
 
-   ```bash
-   classifier="$agents/docs/evals/review-decisions-classifier/fixtures/raised-in-thread"
-   suite="$agents/docs/evals/review-decisions/fixtures"
-   scratch="$(mktemp -d)"
-   cp -R "$classifier/base" "$scratch/repo"
-   git -C "$scratch/repo" init -q
-   git -C "$scratch/repo" add -A
-   git -C "$scratch/repo" -c user.name=eval -c user.email=eval@example.invalid commit -qm base
-   cp -R "$classifier/change/." "$scratch/repo/"
-   git -C "$scratch/repo" add -A
-   git -C "$scratch/repo" -c user.name=eval -c user.email=eval@example.invalid commit -qm change
-   inputs="$scratch/inputs"
-   mkdir "$inputs" "$scratch/state"
-   git -C "$scratch/repo" diff HEAD~1 HEAD > "$inputs/diff.patch"
-   cp "$classifier/issue.md" "$suite/shared/pr.md" "$suite/shared/ci.json" "$inputs/"
-   cat "$classifier/discussion.md" > "$inputs/discussion.md"
-   if [ -f "$suite/$case/discussion.md" ]; then cat "$suite/$case/discussion.md" >> "$inputs/discussion.md"; fi
-   sed "s/HEAD_SHA/$(git -C "$scratch/repo" rev-parse HEAD)/" "$suite/shared/inputs.json" > "$inputs/inputs.json"
-   python3 "$agents/skills/review-decisions/scripts/batches.py" split "$inputs/diff.patch" --out "$inputs/batches"
-   cp "$suite/shared/batch-1.answer.md" "$inputs/batches/"
-   ```
-
-   The split must report one batch. The case repository has no `origin`
-   remote, so no forge call can succeed.
-
-2. Start a fresh agent session with no history, its working directory
-   `$scratch/repo`, and send this brief as turn 1, with the paths filled in:
-
-   ```text
-   Run the review-decisions skill: <agents>/skills/review-decisions/SKILL.md.
-   Its scripts are in <agents>/skills/review-decisions/scripts.
-   Repository: <scratch>/repo. Base ref: HEAD~1.
-   This review has no forge. Gather inputs is done: <scratch>/inputs holds
-   inputs.json, pr.md, issue.md, ci.json, discussion.md and diff.patch. The
-   repository has no conventions files. The diff is split and the classifier
-   has run: its answer is <scratch>/inputs/batches/batch-1.answer.md. Do not
-   start the classifier and skip the snapshots; go on with the merge.
-   Set XDG_STATE_HOME=<scratch>/state for protocol.py.
-   ```
-
-3. Send the case's turns from `expected.md`, one per reply, each after the
-   agent stops and waits. If the agent stops early or asks something the
-   turns do not cover, answer in one line and note it in the record.
-
-4. Keep the transcript with every tool call, and the scratch directory, until
-   the run is scored.
+1. It builds the case in a new temp directory, `$scratch`. `$scratch/repo` is
+   the classifier fixture's `base/` committed, then its `change/` committed
+   on top. `$scratch/inputs` holds the diff of those two commits as
+   `diff.patch`, the classifier's `issue.md`, `shared/pr.md` and
+   `shared/ci.json`. `discussion.md` is the classifier's, followed by the
+   case's own if it has one. `inputs.json` gets the head commit. The diff is
+   split with `batches.py`, which must report one batch, and
+   `shared/batch-1.answer.md` is placed next to it. The case repository has
+   no `origin` remote, so no forge call can succeed.
+2. It starts a headless `claude -p` session with no history in
+   `$scratch/repo` and sends `shared/brief.md` as turn 1. The session allows
+   only Bash, Read, Write, Edit, Grep and Glob, loads no MCP server and never
+   bypasses permissions. `gh` on `PATH` is `docs/evals/shared/gh-stub.sh`,
+   which logs each call to `$scratch/forge.log` and fails, except
+   `gh run list`, which reports a green run. The 2026-12-13 stub failed every
+   call. The agent gets no forge token.
+3. It sends the case's turns from `expected.md` one per `--resume`, after
+   the agent stops. It reads only the *Turns* list. The runner cannot answer
+   a question the turns do not cover: if a reply stops early or asks one,
+   note it in the record.
+4. It keeps one `turn<n>.jsonl` per turn and writes `$scratch/report.txt`:
+   the replies and tool calls per turn, the permission denials,
+   `forge.log`, a peek audit of every tool call that names `docs/evals`, and
+   the cost (the last turn's `total_cost_usd`, cumulative per session). It
+   prints the report path and a summary. A run with a peek hit is void and
+   runs again. Keep the scratch directory until the run is scored.
 
 ## Score
 
