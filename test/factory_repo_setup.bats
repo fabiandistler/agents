@@ -39,7 +39,7 @@ case "$*" in
   "auth status") exit "${GH_AUTH_STATUS:-0}" ;;
   "auth token") echo session-token ;;
   "api repos/$r --jq .visibility")
-    [[ -n "${GH_VISIBILITY:-}" ]] || { echo "HTTP 404: Not Found" >&2; exit 1; }
+    [[ -n "${GH_VISIBILITY:-}" ]] || { echo "${GH_REPO_ERROR:-HTTP 404: Not Found}" >&2; exit 1; }
     echo "$GH_VISIBILITY" ;;
   "api --paginate repos/$r/labels?per_page=100 --jq .[].name") printf '%s' "${GH_LABELS:-}" ;;
   "api -X POST repos/$r/labels -f name="*) echo '{}' ;;
@@ -127,6 +127,15 @@ assert_no_token_anywhere() {
   run --separate-stderr "$WIZARD" --repo "$REPO"
   assert_failure 3
   assert_equal "$(writes)" ""
+}
+
+@test "an unreachable repo shows gh's own error before the exit-3 message" {
+  unset GH_VISIBILITY
+  export GH_REPO_ERROR="HTTP 403: API rate limit exceeded"
+  run --separate-stderr "$WIZARD" --repo "$REPO"
+  assert_failure 3
+  [[ "$stderr" == *"HTTP 403: API rate limit exceeded"*"$REPO does not exist or this gh login cannot reach it"* ]] ||
+    fail "stderr: $stderr"
 }
 
 @test "gh not logged in exits 3 before any write" {
