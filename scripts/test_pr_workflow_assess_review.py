@@ -112,15 +112,16 @@ def test_review_holds_contents_read_for_the_base_checkout(workflow: dict[Any, An
     )
 
 
+@pytest.mark.parametrize("key", [MODEL_KEY, "ANTHROPIC_API_KEY"])
 def test_only_the_review_job_holds_the_model_key(
-    workflow: dict[Any, Any], workflow_text: str
+    workflow: dict[Any, Any], workflow_text: str, key: str
 ) -> None:
-    holders = jobs_holding(workflow, MODEL_KEY)
+    holders = jobs_holding(workflow, key)
     assert holders == {"review"}, (
-        f"only review may hold {MODEL_KEY}; it is set in {sorted(holders) or 'no job'}"
+        f"only review may hold {key}; it is set in {sorted(holders) or 'no job'}"
     )
-    assert job_env(workflow, "review")[MODEL_KEY] == "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"
-    assert workflow_text.count("secrets.CLAUDE_CODE_OAUTH_TOKEN") == 1, (
+    assert job_env(workflow, "review")[key] == f"${{{{ secrets.{key} }}}}"
+    assert workflow_text.count(f"secrets.{key}") == 1, (
         "the model secret must appear exactly once, in the review job"
     )
 
