@@ -149,7 +149,7 @@ def test_write_creates_the_label_idempotently_then_the_issue(monkeypatch, capsys
     ]
     assert client.writes[0][2]["name"] == policy.LABEL
     issue = client.writes[1][2]
-    assert issue["labels"] == ["factory-failure", "bug", "needs-triage"]
+    assert issue["labels"] == ["factory-failure", "bug", "ready-for-human"]
     assert MARKER in issue["body"]
     assert json.loads(capsys.readouterr().out)["written"] is True
 
