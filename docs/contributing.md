@@ -242,8 +242,9 @@ template of the [`pr` skill](../.claude/skills/pr/SKILL.md);
 `.github/pull_request_template.md` prefills those headings.
 
 The PR body names its issue with `Closes #n`. When there is no issue, write
-`No issue: <reason>`; the `issue-links` check looks for that phrase outside
-code spans. A "no issue" body must not contain a closing keyword
+`No issue: <reason>`; the `issue-links` check accepts only a line that
+starts with `No issue:` (outside code blocks); the phrase inside a sentence,
+list item or bold text does not count. A "no issue" body must not contain a closing keyword
 (close, fix, resolve and their inflected forms) before an issue reference
 anywhere in its prose, quoted lines included: GitHub would close that issue on
 merge, so the check fails. Mention a related issue as `Refs #n` or `(#n)`. A slice that leaves its issue

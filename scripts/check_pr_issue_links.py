@@ -17,6 +17,8 @@ CLOSING = re.compile(
     rf"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s*:?\s+({REFERENCE})", re.IGNORECASE
 )
 PART_OF = re.compile(rf"\bpart\s+of\s*:?\s+({REFERENCE})", re.IGNORECASE)
+# Only a line that starts with "No issue:" states it; "no issue" in a sentence does not.
+NO_ISSUE = re.compile(r"^[ \t]*no[ -]issue[ \t]*:", re.IGNORECASE | re.MULTILINE)
 CONTINUATION = re.compile(rf"\s*(?:,\s*(?:and\s+)?|and\s+)({REFERENCE})", re.IGNORECASE)
 QUERY = """query($owner:String!,$name:String!,$number:Int!,$cursor:String) {
   repository(owner:$owner,name:$name) {
@@ -85,10 +87,10 @@ def issue_link_errors(
         f"Part of {_display(x, repo)} does not resolve to an issue"
         for x in sorted(part_of - resolved)
     )
-    states_no_issue = bool(re.search(r"\bno[ -]issue\b", prose, re.IGNORECASE))
+    states_no_issue = bool(NO_ISSUE.search(prose))
     if not declared and not part_of and not states_no_issue:
         errors.append(
-            "Add a closing issue declaration, 'Part of #n' or an explicit 'no issue' statement"
+            "Add a closing issue declaration, 'Part of #n' or a line 'No issue: <reason>'"
         )
     if declared and states_no_issue:
         errors.append(

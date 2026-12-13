@@ -111,7 +111,7 @@ as proposed text too: the App token cannot write `.github/workflows/`.
 
 The body starts with the `No issue` line: a Retro pull request closes no
 issue, and the PR issue-link check (`scripts/check_pr_issue_links.py`)
-requires a closing declaration or an explicit "no issue". Nowhere in the
+requires a closing declaration or a line starting with `No issue:`. Nowhere in the
 body, quoted text included, may a closing keyword (close, fix, resolve and
 their forms) stand directly before an issue reference: GitHub would close
 that issue on merge. Write "the Fix task (#783)", never the keyword followed
