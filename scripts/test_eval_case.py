@@ -38,7 +38,9 @@ def test_the_case_build_follows_the_readme(fake_claude, capsys) -> None:
     assert "diff --git" in (inputs / "diff.patch").read_text()
     origin = scratch / "github.com/eval/fetch.git"
     assert eval_case.git(scratch / "repo", "remote", "get-url", "origin").strip() == str(origin)
-    assert eval_case.git(origin, "rev-parse", "HEAD").strip() == head
+    # ls-remote, not `git -C <bare> rev-parse`: safe.bareRepository=explicit refuses the latter.
+    pushed = eval_case.git(scratch / "repo", "ls-remote", "origin", "HEAD").split()[0]
+    assert pushed == head
     calls = fake_claude()
     brief = calls[0]["argv"][calls[0]["argv"].index("-p") + 1]
     assert f"Repository: {scratch}/repo." in brief
