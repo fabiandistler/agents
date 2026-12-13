@@ -4,13 +4,10 @@
 from __future__ import annotations
 
 import sys
-from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-CANONICAL = REPO_ROOT / "instructions" / "30-python.md"
+from python_baseline import CANONICAL, REPO_ROOT, baseline_block
+
 SKILL_COPY = REPO_ROOT / "skills" / "poc-spec-loop" / "references" / "toolchains.md"
-START = "<!-- python-project-baseline:start -->"
-END = "<!-- python-project-baseline:end -->"
 
 USAGE = """usage: check_python_baseline.py [--help]
 
@@ -23,17 +20,6 @@ examples:
   python3 scripts/check_python_baseline.py
   python3 scripts/check_python_baseline.py --help
 """
-
-
-def baseline_block(path: Path) -> str:
-    text = path.read_text(encoding="utf-8")
-    if text.count(START) != 1 or text.count(END) != 1:
-        raise ValueError(f"{path.relative_to(REPO_ROOT)} must have one start and end marker")
-    start = text.index(START) + len(START)
-    end = text.index(END, start)
-    if end < start:
-        raise ValueError(f"{path.relative_to(REPO_ROOT)} has reversed baseline markers")
-    return text[start:end].strip()
 
 
 def main(argv: list[str] | None = None) -> int:
