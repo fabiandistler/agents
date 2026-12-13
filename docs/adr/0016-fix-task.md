@@ -158,9 +158,10 @@ and a human merge.
 
 ## Consequences
 
-- The failure issue enters triage like any other (`needs-triage`), but the
-  issue-triage workflow does not run on it: an issue opened by
-  `GITHUB_TOKEN` starts no workflow.
+- The failure issue starts in `ready-for-human` (`needs-triage` before the
+  2026-12-13 amendment). The issue-triage workflow does not run on it: an
+  issue opened by `GITHUB_TOKEN` starts no workflow, and the triage skips
+  issues a bot opened.
 - The concurrency group is one per watched workflow name with
   `cancel-in-progress: false`. GitHub keeps one pending run per group, so a
   third failure of the same workflow arriving while one runs and one waits

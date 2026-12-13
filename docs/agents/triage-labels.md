@@ -144,10 +144,10 @@ path, job, step and the normalized reason.
 
 | Situation | Outcome | Who acts next |
 | --- | --- | --- |
-| No issue by `github-actions[bot]` carries the signature's marker | A new issue `<workflow>: <job>/<step> failed` | The maintainer triages it |
+| No issue by `github-actions[bot]` carries the signature's marker | A new issue `<workflow>: <job>/<step> failed` | The maintainer, on that issue (`ready-for-human`) |
 | An open bot issue carries the marker | One comment with the run link, attempt and date | The maintainer, on that issue |
 | That run attempt is already recorded on the issue | Nothing | Nobody |
-| Only a closed bot issue carries the marker | A new issue that names the closed one | The maintainer triages it |
+| Only a closed bot issue carries the marker | A new issue that names the closed one | The maintainer, on that issue (`ready-for-human`) |
 | A failed implementer run whose `run-name` names an issue labelled `factory-failure` | One comment on that issue, nothing new | The maintainer revises the brief or takes it over |
 | The run was cancelled or succeeded, or its workflow is not watched (`ci.yml`, the Fix task itself) | Nothing | Nobody |
 | A `pr-review` run whose only failed job is `publish`, red only from its exit 8 after a provider limit (HTTP 429 or 529, `fail_on_unavailable: true`) | Nothing | The maintainer, on the pull request: it carries `review:unavailable` and `needs-review`; re-run the review after the limit resets |
