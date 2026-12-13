@@ -288,7 +288,7 @@ command -v gh >/dev/null 2>&1 || die 3 "gh is not installed: https://cli.github.
 command -v python3 >/dev/null 2>&1 || die 3 "python3 is not installed"
 gh auth status >/dev/null 2>&1 || die 3 "gh is not logged in; run: gh auth login"
 local visibility
-visibility="$(gh api "repos/$repo" --jq .visibility 2>/dev/null)" ||
+visibility="$(gh api "repos/$repo" --jq .visibility)" ||
   die 3 "repository $repo does not exist or this gh login cannot reach it"
 say "gh is logged in, and $repo is reachable. Visibility: $visibility."
 if [[ "$visibility" == public ]]; then
