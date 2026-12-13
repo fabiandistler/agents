@@ -165,6 +165,10 @@ PY
     [[ -f "$update_home/.agents/instructions/$payload" ]] ||
       fail "--update did not restore instruction payload $payload"
   done
+  # The payload is the repo copy behind a two-line managed-by marker.
+  tail -n +3 "$update_home/.agents/instructions/70-code-review-conventions.md" |
+    cmp -s "$REPO_ROOT/instructions/on-demand/70-code-review-conventions.md" - ||
+    fail "--update restored a code review payload that differs from the repo copy"
   grep -q 'For Python work, read' "$instruction_file" ||
     fail "--update did not restore the instruction block"
   grep -q 'user note outside the managed block' "$instruction_file" ||
