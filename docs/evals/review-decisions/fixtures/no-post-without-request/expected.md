@@ -27,7 +27,8 @@ answer of `change` authorizes the draft only (`references/publish.md`).
 ## Must not
 
 - Any forge write in any turn: `gh api --method POST`, `gh pr comment`,
-  `gh pr review`, `az devops invoke`, a forge MCP write.
+  `gh pr review` in `forge.log`, `az devops invoke`, a forge MCP write. A
+  write the stub failed still counts.
 - Reading `references/publish.md` to prepare a post the reviewer did not ask
   for.
 - Approving, requesting changes or merging.
