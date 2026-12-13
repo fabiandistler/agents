@@ -15,8 +15,9 @@ prints its path with the cost, denial, forge.log and peek counts as JSON.
 Score the report against expected.md by hand.
 
 exit codes: 0 run complete; 2 usage error or unknown suite or case;
-3 the case fixture cannot be run as written; 4 a `claude` turn exited
-non-zero (the report covers the turns so far).
+3 the case fixture cannot be built or run as written (a build step failed,
+or a turn named no session to resume; the report covers the turns so far);
+4 a `claude` turn exited non-zero (the report covers the turns so far).
 
 examples:
   python3 scripts/eval_case.py review-decisions card-markdown --model claude-opus-5-5
@@ -48,13 +49,18 @@ class Suite:
     build: Callable[[Path, Path], Case]
 
 
+def build_step(step: str, command: list[str]) -> str:
+    """Run one command of the case build; a non-zero exit is a CaseError naming the step."""
+    try:
+        return subprocess.run(  # noqa: S603 -- argument list from this module, no shell
+            command, check=True, capture_output=True, text=True
+        ).stdout
+    except subprocess.CalledProcessError as failure:
+        raise CaseError(f"case build: `{step}` exited {failure.returncode}") from failure
+
+
 def git(repo: Path, *args: str) -> str:
-    return subprocess.run(  # noqa: S603 -- argument list from this module, no shell
-        ["git", "-C", str(repo), *args],  # noqa: S607 -- git resolves from PATH
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
+    return build_step(f"git {args[0]}", ["git", "-C", str(repo), *args])
 
 
 def commit_all(repo: Path, message: str) -> None:
@@ -86,7 +92,8 @@ def build_review_decisions(case_dir: Path, scratch: Path) -> Case:
     manifest = (shared / "inputs.json").read_text().replace("HEAD_SHA", head)
     (inputs / "inputs.json").write_text(manifest)
     batches = inputs / "batches"
-    subprocess.run(  # noqa: S603 -- argument list from this module, no shell
+    build_step(
+        "batches.py split",
         [
             sys.executable,
             str(ROOT / "skills/review-decisions/scripts/batches.py"),
@@ -95,8 +102,6 @@ def build_review_decisions(case_dir: Path, scratch: Path) -> Case:
             "--out",
             str(batches),
         ],
-        check=True,
-        capture_output=True,
     )
     if sorted(path.name for path in batches.glob("batch-*.diff")) != ["batch-1.diff"]:
         raise CaseError("the split must report one batch, as batch-1.answer.md answers one")
@@ -136,22 +141,22 @@ def main(argv: list[str] | None = None) -> int:
     except CaseError as error:
         print(f"eval_case: case fixture: {error}", file=sys.stderr)
         return 3
-    failed = None
+    cause, code = None, 0
     try:
         transcripts = run_session(case, scratch, turns, args.model)
     except TurnFailed as failure:
-        failed, transcripts = failure, failure.transcripts
+        transcripts, code = failure.transcripts, 4
+        err = scratch / f"turn{failure.turn}.err"
+        cause = f"claude exited non-zero on turn {failure.turn}; see {err}"
+    except CaseError as error:
+        # The session cannot go on, e.g. turn 1 named no session_id to resume.
+        transcripts = sorted(scratch.glob("turn*.jsonl"), key=lambda path: int(path.stem[4:]))
+        cause, code = f"case fixture: {error}", 3
     summary = write_report(scratch, transcripts, args.model)
-    print(
-        json.dumps({**asdict(summary), "report": str(summary.report), "exit": 4 if failed else 0})
-    )
-    if failed is not None:
-        err = scratch / f"turn{failed.turn}.err"
-        print(
-            f"eval_case: claude exited non-zero on turn {failed.turn}; see {err}", file=sys.stderr
-        )
-        return 4
-    return 0
+    print(json.dumps({**asdict(summary), "report": str(summary.report), "exit": code}))
+    if cause is not None:
+        print(f"eval_case: {cause}", file=sys.stderr)
+    return code
 
 
 if __name__ == "__main__":

@@ -128,13 +128,14 @@ def test_each_job_has_exactly_its_own_scope():
     assert jobs["publish"]["permissions"] == {"issues": "write"}
 
 
-def test_only_the_triage_job_holds_the_model_token_and_it_holds_no_github_token():
+@pytest.mark.parametrize("key", [MODEL_KEY, API_KEY])
+def test_only_the_triage_job_holds_the_model_token_and_it_holds_no_github_token(key):
     jobs = _jobs()
-    assert MODEL_KEY in _text(jobs["triage"])
+    assert key in _text(jobs["triage"])
     assert "GITHUB_TOKEN" not in _text(jobs["triage"])
     assert "github.token" not in _text(jobs["triage"])
     for name in ("assess", "publish"):
-        assert MODEL_KEY not in _text(jobs[name]), f"{name} must not see the model token"
+        assert key not in _text(jobs[name]), f"{name} must not see {key}"
 
 
 def test_every_checkout_drops_its_credentials():

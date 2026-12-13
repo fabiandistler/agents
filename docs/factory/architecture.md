@@ -43,7 +43,7 @@ flowchart TB
     repos -- "Issue, PR and clock events start runs [workflow_call]" --> factory
     factory -- "Runs on; reads its OIDC token from" --> actions
     factory -- "Trades the OIDC token for a write token [HTTPS]" --> app
-    factory -- "Prompts with CLAUDE_CODE_OAUTH_TOKEN [Claude Code CLI]" --> claude
+    factory -- "Prompts with CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY [Claude Code CLI]" --> claude
     factory -- "Comments, labels, pushes, PRs, statuses [REST]" --> repos
     classDef person fill:#08427b,color:#fff
     classDef system fill:#1168bd,color:#fff

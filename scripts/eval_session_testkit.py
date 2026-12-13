@@ -13,7 +13,8 @@ import pytest
 # Each call appends its argv, cwd and environment to FAKE_CLAUDE_LOG and prints
 # canned stream-json. Every turn runs `gh pr comment`, so the stub logs it; turn
 # 2 also reads a path under docs/evals, which the peek audit must name, and turn
-# 3 reports a permission denial. FAKE_CLAUDE_EXIT_AT=<n> fails turn n.
+# 3 reports a permission denial. FAKE_CLAUDE_EXIT_AT=<n> fails turn n, and
+# FAKE_CLAUDE_NO_SESSION=1 leaves the init event out, so no session_id is named.
 FAKE_CLAUDE = """\
 #!{python}
 import json, os, subprocess, sys
@@ -37,6 +38,8 @@ events = [
     {{"type": "result", "result": "final reply " + str(turn), "total_cost_usd": 0.5 * turn,
       "permission_denials": [{{"tool_name": "WebFetch"}}] if turn == 3 else []}},
 ]
+if os.environ.get("FAKE_CLAUDE_NO_SESSION"):
+    events = events[1:]
 print("\\n".join(json.dumps(event) for event in events))
 sys.exit(int(os.environ.get("FAKE_CLAUDE_EXIT_AT", "0")) == turn)
 """

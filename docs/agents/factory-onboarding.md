@@ -71,7 +71,8 @@ One file per factory workflow, in the target's `.github/workflows/`. Each
 starts with `permissions: {}`; the calling job grants the scopes from
 ADR-0018's table (the PR review with `statuses: write` as well), pins the
 reusable workflow to a full 40-hex commit SHA with the comment
-`# agents main, <date>`, and passes `CLAUDE_CODE_OAUTH_TOKEN` by name under
+`# agents main, <date>`, and passes `CLAUDE_CODE_OAUTH_TOKEN` (for the triage
+and the PR review also the optional `ANTHROPIC_API_KEY`) by name under
 `secrets:`, never with `secrets: inherit`. The comment has more than one word
 because zizmor's online `ref-version-mismatch` audit reads a one-word comment
 after a SHA as a version and flags it when that SHA carries no such tag. This
@@ -384,10 +385,9 @@ The fallback for the [setup wizard](#setup-wizard), and the order it follows.
    (<https://github.com/apps/claude>), or confirm that an existing
    installation covers it (repository settings, "GitHub Apps").
 2. Add the `CLAUDE_CODE_OAUTH_TOKEN` repository secret (settings, "Secrets
-   and variables", "Actions"). Optionally add `ANTHROPIC_API_KEY`, a key of
-   the Console organization linked to the Max plan: the review and the triage
-   try it first, so the plan's monthly API credits pay for them
-   ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)).
+   and variables", "Actions"). Optionally add `ANTHROPIC_API_KEY` from the
+   Console organization linked to the Max plan; the review and the triage try
+   it first ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)).
 3. If Actions is limited to selected actions and reusable workflows, allow
    `fabiandistler/agents/.github/workflows/*`. GitHub documents that the
    caller's Actions permissions must allow the reusable workflows it uses
