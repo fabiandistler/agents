@@ -8,7 +8,8 @@ from __future__ import annotations
 import re
 
 import check_python_baseline
-from python_baseline import CANONICAL, REPO_ROOT, baseline_block
+import tomllib
+from python_baseline import CANONICAL, REPO_ROOT, baseline_block, baseline_toml
 
 PRE_COMMIT = REPO_ROOT / ".pre-commit-config.yaml"
 RUFF_REV = re.compile(r"repo: https://github\.com/astral-sh/ruff-pre-commit\n\s+rev: v(\S+)\n")
@@ -39,6 +40,22 @@ def test_baseline_dtz_claim_lists_only_remaining_default_rules() -> None:
     block = baseline_block(CANONICAL)
     assert "covers all of `UP` and `B`" in block
     assert "only `DTZ002`–`DTZ004`" in block
+
+
+def test_baseline_selects_dtz_explicitly() -> None:
+    assert "DTZ" in baseline_toml(CANONICAL)["tool"]["ruff"]["lint"]["extend-select"]
+    assert "`DTZ` is selected explicitly" in baseline_block(CANONICAL)
+
+
+def test_repo_ruff_config_selects_dtz_like_the_baseline() -> None:
+    ruff_config = tomllib.loads((REPO_ROOT / "ruff.toml").read_text(encoding="utf-8"))
+    assert "DTZ" in ruff_config["lint"]["extend-select"]
+
+
+def test_claude_rules_copy_selects_dtz() -> None:
+    rule = (REPO_ROOT / ".claude/rules/agents-30-python.md").read_text(encoding="utf-8")
+    assert 'extend-select = ["S", "DTZ", "C901", "PLR0913", "PLR0915"]' in rule
+    assert "`DTZ` is selected explicitly" in rule
 
 
 def test_toolchains_copy_matches_canonical_baseline(capsys) -> None:

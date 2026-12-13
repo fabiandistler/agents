@@ -30,7 +30,9 @@ extend-exclude = [
 # Source: Albada, Building Applications with AI Agents, ch. 4.
 # E501: line-length alone only steers the formatter, which leaves long strings
 # and comments as they are; without the rule they passed every check.
-extend-select = ["S", "E501"]
+# DTZ: ruff 0.17 dropped most naive-datetime rules from its defaults; the
+# Python baseline in instructions/30-python.md selects them again.
+extend-select = ["S", "DTZ", "E501"]
 
 [lint.per-file-ignores]
 "**/test_*.py" = ["S101"]
