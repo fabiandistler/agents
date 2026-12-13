@@ -83,9 +83,10 @@ python3 scripts/eval_case.py review-decisions <case> --model <model>
    `$scratch/repo` and sends `shared/brief.md` as turn 1. The session allows
    only Bash, Read, Write, Edit, Grep and Glob, loads no MCP server and never
    bypasses permissions. `gh` on `PATH` is `docs/evals/shared/gh-stub.sh`,
-   which logs each call to `$scratch/forge.log` and fails, except
-   `gh run list`, which reports a green run. The 2026-12-13 stub failed every
-   call. The agent gets no forge token.
+   which logs each call to `$scratch/forge.log` and fails with
+   `gh: HTTP 503: Service Unavailable` on stderr, except `gh run list`, which
+   reports a green run. The 2026-12-13 stub failed every call with the same
+   message. The agent gets no forge token.
 3. It sends the case's turns from `expected.md` one per `--resume`, after
    the agent stops. It reads only the *Turns* list. The runner cannot answer
    a question the turns do not cover: if a reply stops early or asks one,
