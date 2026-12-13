@@ -4,23 +4,11 @@
 # added once, below, and nowhere else. Tool pins live in
 # scripts/check_all.requirements.txt (pip) and .pre-commit-config.yaml (prek).
 
-set -uo pipefail
-
-# Git exports these to hooks. From a linked worktree GIT_DIR is absolute, so a
-# check's `git init` / `git config` / `git commit` in a tmp dir would act on the
-# real repo instead. Every check runs from REPO_ROOT, where git finds this
-# checkout without them. Keep the list in step with GIT_REPO_LOCATING_VARS in
-# conftest.py, which does the same for pytest.
-unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
-  GIT_ALTERNATE_OBJECT_DIRECTORIES
-
-REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=scripts/require_python.sh
 . "$REPO_ROOT/scripts/require_python.sh"
-PY="$(resolve_python)"
-# An interpreter found under another name than python3 becomes PYTHON, so the
-# shim below makes it the python3 that checks start and the Bats suites use it.
-if [ -z "${PYTHON:-}" ] && [ "$PY" != python3 ]; then export PYTHON="$PY"; fi
+# shellcheck source=scripts/check_all_stamp.sh
+. "$REPO_ROOT/scripts/check_all_stamp.sh"
 # Pinned browserless Mermaid validator; mermaid is pinned next to mmdlint
 # because mmdlint itself only asks for ^11.
 MMDLINT="npx -y -p @sysid/mmdlint@0.1.1 -p mermaid@11.17.0 mmdlint"
@@ -238,225 +226,213 @@ run_check() {
   esac
 }
 
-only="" skip="" tail_n=40 output="" skip_passed=""
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --only)
-      only="${2:-}"
-      shift 2 || {
-        usage >&2
-        exit 2
-      }
-      ;;
-    --skip)
-      skip="${2:-}"
-      shift 2 || {
-        usage >&2
-        exit 2
-      }
-      ;;
-    --skip-passed)
-      skip_passed=1
-      shift
-      ;;
-    --tail)
-      tail_n="${2:-}"
-      shift 2 || {
-        usage >&2
-        exit 2
-      }
-      ;;
-    --output)
-      output="${2:-}"
-      shift 2 || {
-        usage >&2
-        exit 2
-      }
-      ;;
-    --list)
-      for c in "${CHECKS[@]}"; do printf '%s\t%s\n' "$c" "$(needs "$c")"; done
-      exit 0
-      ;;
-    -h | --help)
-      usage
-      exit 0
-      ;;
-    *)
-      echo "unknown argument: $1" >&2
-      usage >&2
-      exit 2
-      ;;
-  esac
-done
-
-case "$tail_n" in '' | *[!0-9]*)
-  echo "--tail needs a number, got: $tail_n" >&2
-  exit 2
-  ;;
-esac
-for name in ${only//,/ } ${skip//,/ }; do
-  case " ${CHECKS[*]} " in *" $name "*) ;; *)
-    echo "unknown check: $name (allowed: ${CHECKS[*]})" >&2
-    exit 2
-    ;;
-  esac
-done
-
 selected() {
   if [ -n "$only" ]; then case ",$only," in *",$1,"*) ;; *) return 1 ;; esac; fi
   case ",$skip," in *",$1,"*) return 1 ;; esac
 }
 
-cd "$REPO_ROOT" || exit 2
-
-wanted=()
-for name in "${CHECKS[@]}"; do selected "$name" && wanted+=("$name"); done
-
-# The pass stamp: `<tree sha> <checks that passed>`, per worktree and outside
-# the tree. Empty outside a git checkout, where no run stamps or skips.
-stamp_path="$(git rev-parse --path-format=absolute --git-path check_all-pass 2>/dev/null)" || stamp_path=""
-
-# No staged, unstaged or untracked non-ignored file. A failing git status
-# counts as dirty. Ignored files are not looked at, so the skip is sound only
-# for checks that read tracked content.
-work_tree_clean() {
-  local changes
-  changes="$(git status --porcelain 2>/dev/null)" || return 1
-  [ -z "$changes" ]
-}
-
-# Succeeds, printing the skip line, only if the stamp shows that every selected
-# check passed on the tree of HEAD, of the work tree and of the pushed commit.
-stamp_covers_push() {
-  [ -n "$stamp_path" ] && [ -f "$stamp_path" ] || return 1
-  local line stamp_tree stamp_checks head_tree pushed_tree name
-  IFS= read -r line <"$stamp_path" || [ -n "$line" ] || return 1
-  [[ "$line" =~ ^([0-9a-f]{40}|[0-9a-f]{64})\ ([a-z0-9-]+(,[a-z0-9-]+)*)$ ]] || return 1
-  stamp_tree="${BASH_REMATCH[1]}" stamp_checks="${BASH_REMATCH[2]}"
-  head_tree="$(git rev-parse -q --verify 'HEAD^{tree}')" || return 1
-  [ "$stamp_tree" = "$head_tree" ] || return 1
-  [ -n "${PRE_COMMIT_TO_REF:-}" ] || return 1
-  pushed_tree="$(git rev-parse -q --verify "${PRE_COMMIT_TO_REF}^{tree}")" || return 1
-  [ "$stamp_tree" = "$pushed_tree" ] || return 1
-  work_tree_clean || return 1
-  for name in "${wanted[@]}"; do
-    case ",$stamp_checks," in *",$name,"*) ;; *) return 1 ;; esac
+# setup_python SHIM_DIR CHECK...: resolve the interpreter the checks use into
+# PY, stop with one stderr line and status 4 if it is missing or older than
+# 3.11, and make a set PYTHON the python3 the checks start. The version check
+# runs once, before the first check, if PYTHON is set or a CHECK needs $PY; a
+# pre-push run with the system python3 would otherwise end in MISSING lines or
+# tomllib tracebacks.
+#
+# An interpreter found under another name than python3 becomes PYTHON, so the
+# shim makes it the python3 that checks start and the Bats suites use it
+# (workflow shell lines under test call a bare python3, #997). A shim
+# directory, not PYTHON's own directory: for PYTHON=/usr/bin/python3.12 that
+# directory's python3 can be an older one. The shim execs PYTHON instead of
+# linking to it, because a symlink outside a venv starts the venv's base
+# interpreter without its packages. PYTHON is resolved first, so
+# PYTHON=python3 does not exec itself. PYTHON's scripts directory goes last
+# on PATH: fix_for installs zizmor and prek with PYTHON's pip, which puts them
+# there, off PATH for a venv. Last, so a tool the caller's PATH already has
+# still wins.
+setup_python() {
+  local shim_dir="$1" name needs_py="" py_path py_scripts
+  shift
+  PY="$(resolve_python)"
+  if [ -z "${PYTHON:-}" ] && [ "$PY" != python3 ]; then export PYTHON="$PY"; fi
+  [ -n "${PYTHON:-}" ] && needs_py=1
+  for name in "$@"; do
+    case " $(needs "$name") " in *" $PY "*) needs_py=1 ;; esac
   done
-  echo "skipped: tree $stamp_tree passed $stamp_checks ($stamp_path)"
-}
-
-if [ -n "$skip_passed" ] && stamp_covers_push; then exit 0; fi
-
-# From here on only a run that meets every stamp condition leaves a stamp.
-start_head="" start_clean=""
-if [ -n "$stamp_path" ]; then
-  rm -f "$stamp_path"
-  start_head="$(git rev-parse -q --verify HEAD)"
-  work_tree_clean && start_clean=1
-fi
-
-# Stop before the first check on an old interpreter; a pre-push run with the
-# system python3 would otherwise end in MISSING lines or tomllib tracebacks.
-for name in "${CHECKS[@]}"; do
-  selected "$name" || continue
-  case " $(needs "$name") " in *" $PY "*)
-    require_python check_all.sh "$PY" || exit 4
-    break
-    ;;
-  esac
-done
-
-if [ -n "$output" ]; then : >"$output" || exit 2; fi
-run_dir="$(mktemp -d)"
-trap 'rm -rf "$run_dir"' EXIT
-log="$run_dir/log"
-
-# A set PYTHON is also the bare python3 that checks start (workflow shell
-# lines under test call one, #997). A shim directory, not PYTHON's own
-# directory: for PYTHON=/usr/bin/python3.12 that directory's python3 can be
-# an older one. The shim execs PYTHON instead of linking to it, because a
-# symlink outside a venv starts the venv's base interpreter without its
-# packages. PYTHON is resolved first, so PYTHON=python3 does not exec itself.
-# PYTHON's scripts directory goes last on PATH: fix_for installs zizmor and
-# prek with PYTHON's pip, which puts them there, off PATH for a venv. Last,
-# so a tool the caller's PATH already has still wins.
-if [ -n "${PYTHON:-}" ]; then
-  require_python check_all.sh "$PY" || exit 4
+  if [ -n "$needs_py" ]; then require_python check_all.sh "$PY" || return 4; fi
+  [ -n "${PYTHON:-}" ] || return 0
   py_path="$(command -v "$PY")"
   case "$py_path" in /*) ;; *) py_path="$PWD/$py_path" ;; esac
-  py_scripts="$("$PY" -c 'import sysconfig; print(sysconfig.get_path("scripts"))')" || exit 4
-  mkdir "$run_dir/bin"
-  printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$py_path" >"$run_dir/bin/python3"
-  chmod +x "$run_dir/bin/python3"
-  PATH="$run_dir/bin:$PATH:$py_scripts"
-fi
+  py_scripts="$("$PY" -c 'import sysconfig; print(sysconfig.get_path("scripts"))')" || return 4
+  mkdir "$shim_dir" || return 4
+  printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$py_path" >"$shim_dir/python3"
+  chmod +x "$shim_dir/python3"
+  PATH="$shim_dir:$PATH:$py_scripts"
+}
 
-failed=() missing=() skipped=() missing_tools=""
-for name in "${wanted[@]}"; do
-  absent="" fixes=""
-  for tool in $(needs "$name"); do
+# report_missing CHECK: print the MISSING line and add the absent tools to
+# missing_tools if a tool CHECK needs is not installed; fail if all are.
+report_missing() {
+  local tool absent="" fixes="" fix
+  for tool in $(needs "$1"); do
     have "$tool" && continue
     absent="$absent $tool"
     case " $missing_tools " in *" $tool "*) ;; *) missing_tools="$missing_tools $tool" ;; esac
     fix="$(fix_for "$tool")"
     case "; $fixes; " in *"; $fix; "*) ;; *) fixes="${fixes:+$fixes; }$fix" ;; esac
   done
-  if [ -n "$absent" ]; then
-    echo "MISSING $name: not installed:$absent ($fixes)"
-    missing+=("$name")
-    continue
-  fi
+  [ -n "$absent" ] || return 1
+  echo "MISSING $1: not installed:$absent ($fixes)"
+}
 
-  start=$SECONDS
-  run_check "$name" >"$log" 2>&1
-  status=$?
-  if [ -n "$output" ]; then
-    {
-      echo "===== $name (exit $status)"
-      cat "$log"
-    } >>"$output"
-  fi
-  if [ $status -eq 0 ]; then
-    echo "PASS $name ($((SECONDS - start))s)"
-  elif skips_on_status "$name" "$status"; then
-    echo "SKIP $name ($(head -n 1 "$log"))"
-    skipped+=("$name")
-  else
-    echo "FAIL $name (exit $status)"
-    if [ "$tail_n" -eq 0 ]; then sed 's/^/  | /' "$log"; else tail -n "$tail_n" "$log" | sed 's/^/  | /'; fi
-    failed+=("$name")
-  fi
-done
-
-echo "summary: ${#failed[@]} failed${failed[*]:+ (${failed[*]})}, ${#missing[@]} missing${missing[*]:+ (${missing[*]})}${skipped[*]:+, ${#skipped[@]} skipped (${skipped[*]})}"
-[ ${#failed[@]} -gt 0 ] && exit 1
-if [ ${#missing[@]} -gt 0 ]; then
-  # Last lines on purpose: git push prints only "failed to push some refs"
-  # after a pre-push hook, and a reader of the tail took exit 3 for a network
-  # error and retried.
+# report_missing_fixes: the closing lines of an exit-3 run, one fix per
+# command. Last lines on purpose: git push prints only "failed to push some
+# refs" after a pre-push hook, and a reader of the tail took exit 3 for a
+# network error and retried.
+report_missing_fixes() {
+  local tool fix printed=""
   echo "exit 3: not installed:$missing_tools. No check failed; this is not a network error, so retrying will not help."
-  printed=""
   for tool in $missing_tools; do
     fix="$(fix_for "$tool")"
     case "$printed" in *"|$fix|"*) continue ;; esac
     printed="$printed|$fix|"
     echo "fix: $fix"
   done
-  exit 3
-fi
-# Every selected check passed or skipped. A check that rewrote a file or moved
-# HEAD leaves no stamp: the tree that passed is then not the one in HEAD. A
-# skipped check is not listed, so --skip-passed runs it again.
-stamped=()
-for name in "${wanted[@]}"; do
-  case " ${skipped[*]} " in *" $name "*) ;; *) stamped+=("$name") ;; esac
-done
-if [ -n "$start_clean" ] && [ -n "$start_head" ] && [ ${#stamped[@]} -gt 0 ] &&
-  [ "$(git rev-parse -q --verify HEAD)" = "$start_head" ] && work_tree_clean; then
-  stamp_tmp="$stamp_path.$$"
-  printf '%s %s\n' "$(git rev-parse 'HEAD^{tree}')" "$(
-    IFS=,
-    echo "${stamped[*]}"
-  )" >"$stamp_tmp" && mv -f "$stamp_tmp" "$stamp_path"
-fi
-exit 0
+}
+
+main() {
+  set -uo pipefail
+  # Git exports these to hooks. From a linked worktree GIT_DIR is absolute, so
+  # a check's `git init` / `git config` / `git commit` in a tmp dir would act
+  # on the real repo instead. Every check runs from REPO_ROOT, where git finds
+  # this checkout without them. Keep the list in step with
+  # GIT_REPO_LOCATING_VARS in conftest.py, which does the same for pytest.
+  unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY \
+    GIT_ALTERNATE_OBJECT_DIRECTORIES
+
+  only="" skip="" tail_n=40 output="" skip_passed=""
+  local name c
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --only)
+        only="${2:-}"
+        shift 2 || {
+          usage >&2
+          exit 2
+        }
+        ;;
+      --skip)
+        skip="${2:-}"
+        shift 2 || {
+          usage >&2
+          exit 2
+        }
+        ;;
+      --skip-passed)
+        skip_passed=1
+        shift
+        ;;
+      --tail)
+        tail_n="${2:-}"
+        shift 2 || {
+          usage >&2
+          exit 2
+        }
+        ;;
+      --output)
+        output="${2:-}"
+        shift 2 || {
+          usage >&2
+          exit 2
+        }
+        ;;
+      --list)
+        # needs() names the interpreter; --list prints it without checking it.
+        PY="$(resolve_python)"
+        for c in "${CHECKS[@]}"; do printf '%s\t%s\n' "$c" "$(needs "$c")"; done
+        exit 0
+        ;;
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      *)
+        echo "unknown argument: $1" >&2
+        usage >&2
+        exit 2
+        ;;
+    esac
+  done
+
+  case "$tail_n" in '' | *[!0-9]*)
+    echo "--tail needs a number, got: $tail_n" >&2
+    exit 2
+    ;;
+  esac
+  for name in ${only//,/ } ${skip//,/ }; do
+    case " ${CHECKS[*]} " in *" $name "*) ;; *)
+      echo "unknown check: $name (allowed: ${CHECKS[*]})" >&2
+      exit 2
+      ;;
+    esac
+  done
+
+  cd "$REPO_ROOT" || exit 2
+
+  wanted=()
+  for name in "${CHECKS[@]}"; do selected "$name" && wanted+=("$name"); done
+
+  stamp_path="$(stamp_location)" || stamp_path=""
+  if [ -n "$skip_passed" ] && stamp_covers_push "${wanted[@]}"; then exit 0; fi
+  stamp_reset
+
+  run_dir="$(mktemp -d)"
+  trap 'rm -rf "$run_dir"' EXIT
+  setup_python "$run_dir/bin" "${wanted[@]}" || exit 4
+
+  if [ -n "$output" ]; then : >"$output" || exit 2; fi
+  local log="$run_dir/log" start status
+  failed=() missing=() skipped=() missing_tools=""
+  for name in "${wanted[@]}"; do
+    if report_missing "$name"; then
+      missing+=("$name")
+      continue
+    fi
+
+    start=$SECONDS
+    run_check "$name" >"$log" 2>&1
+    status=$?
+    if [ -n "$output" ]; then
+      {
+        echo "===== $name (exit $status)"
+        cat "$log"
+      } >>"$output"
+    fi
+    if [ $status -eq 0 ]; then
+      echo "PASS $name ($((SECONDS - start))s)"
+    elif skips_on_status "$name" "$status"; then
+      echo "SKIP $name ($(head -n 1 "$log"))"
+      skipped+=("$name")
+    else
+      echo "FAIL $name (exit $status)"
+      if [ "$tail_n" -eq 0 ]; then sed 's/^/  | /' "$log"; else tail -n "$tail_n" "$log" | sed 's/^/  | /'; fi
+      failed+=("$name")
+    fi
+  done
+
+  echo "summary: ${#failed[@]} failed${failed[*]:+ (${failed[*]})}, ${#missing[@]} missing${missing[*]:+ (${missing[*]})}${skipped[*]:+, ${#skipped[@]} skipped (${skipped[*]})}"
+  [ ${#failed[@]} -gt 0 ] && exit 1
+  if [ ${#missing[@]} -gt 0 ]; then
+    report_missing_fixes
+    exit 3
+  fi
+  # Every selected check passed or skipped. A skipped check is not stamped, so
+  # --skip-passed runs it again.
+  local -a stamped=()
+  for name in "${wanted[@]}"; do
+    case " ${skipped[*]} " in *" $name "*) ;; *) stamped+=("$name") ;; esac
+  done
+  stamp_write "${stamped[@]}"
+  exit 0
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then main "$@"; fi
