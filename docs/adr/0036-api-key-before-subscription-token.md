@@ -68,6 +68,11 @@ in GitHub Actions; that it counts is read from its wording, not confirmed.
   `issue-triage.yml` callers. Without it nothing changes.
 - When the credits run out, each call costs one failed key attempt before the
   token call: a few seconds, and one log line per run.
+- A key call that fails after the model ran (an empty answer, output that is
+  not JSON, an error result other than the turn limit) runs the whole request
+  again on the token, so that run spends both budgets. Accepted: such results
+  are rare, and telling them apart from a credential error needs error
+  wording the CLI does not document.
 - How much of the month $100 covers is not measured. The Console's usage page
   shows it; revisit the fallback once a month of runs is known.
 - A 429 from the token after a failed key call still reaches `review-retry`
