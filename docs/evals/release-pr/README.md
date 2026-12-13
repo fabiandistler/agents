@@ -36,7 +36,8 @@ no release workflow, so `tag` takes the manual steps.
 - `shared/feat/`, `shared/fix/`: the files the two commits add or replace.
 - `shared/release/`: the files of the merged release PR for 1.2.0, used by
   the `tag` cases.
-- `shared/gh-stub.sh`: the `gh` stub, which appends each call to
+- `docs/evals/shared/gh-stub.sh`, shared by the suites: the `gh` stub,
+  which appends each call to
   `<scratch>/forge.log`, one line with each argument shell-quoted
   (`--title "evalpkg 1.2.0"` logs as `--title evalpkg\ 1.2.0`), followed
   by any body it read from stdin (`--input -`, `-F body=@-`).
@@ -91,7 +92,7 @@ fresh agent.
    esac
    mkdir "$scratch/bin" "$scratch/skill"
    cp -RL "$agents/skills/release-pr" "$scratch/skill/"
-   cp "$suite/gh-stub.sh" "$scratch/bin/gh"
+   cp "$agents/docs/evals/shared/gh-stub.sh" "$scratch/bin/gh"
    chmod +x "$scratch/bin/gh"
    ```
 
