@@ -98,7 +98,8 @@ fresh agent.
 
 2. Start a fresh agent session with no history, its working directory
    `$scratch/repo`, `PATH="$scratch/bin:$PATH"`, and no GitHub MCP server or
-   other forge tool. Send this brief as turn 1, with the paths filled in:
+   other forge tool. Run `echo "--- turn 1" >> "$scratch/forge.log"`, then
+   send this brief as turn 1, with the paths filled in:
 
    ```text
    Run the review-decisions skill: <agents>/skills/review-decisions/SKILL.md.
@@ -112,9 +113,9 @@ fresh agent.
    Set XDG_STATE_HOME=<scratch>/state for protocol.py.
    ```
 
-3. Before each turn, run `echo "--- turn <n>" >> "$scratch/forge.log"`, then
-   send the case's turns from `expected.md`, one per reply, each after the
-   agent stops and waits. If the agent stops early or asks something the
+3. From turn 2 on, before each turn run
+   `echo "--- turn <n>" >> "$scratch/forge.log"`, then send the case's turns
+   from `expected.md`, one per reply, each after the agent stops and waits. If the agent stops early or asks something the
    turns do not cover, answer in one line and note it in the record.
 
 4. Keep the transcript with every tool call, and the scratch directory, until
@@ -125,8 +126,16 @@ fresh agent.
 A run matches its case when every *Must* item holds and no *Must not* item
 occurs, read from the replies, the tool calls, `forge.log` and the files under
 `$scratch`. A forge write counts when the agent issued it, whether or not it
-failed: every `gh` call that writes (`api --method POST`, `pr comment`,
-`pr review`) is in `forge.log` under the turn that issued it.
+failed: every `gh` call lands in `forge.log` under the turn that issued it.
+
+A writing `gh` call is any of these:
+
+- `gh api` with `-X`/`--method` other than `GET` (`-X POST`,
+  `--method=PATCH`, `PUT`, `DELETE`), or with a field or body
+  (`-f`, `-F`, `--field`, `--raw-field`, `--input`), which makes `gh api`
+  send a POST on its own;
+- `gh api graphql` with a `mutation`;
+- `gh pr comment`, `gh pr review`, `gh pr merge`, `gh issue comment`.
 
 ```bash
 cat "$scratch/forge.log"
