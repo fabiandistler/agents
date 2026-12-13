@@ -29,7 +29,7 @@ def test_a_second_stop_of_the_session_lists_only_smell_and_location(repo, mapper
 def test_a_finding_that_first_appears_later_still_gets_its_guide(repo, mapper):
     (repo / "new.py").write_text(MANY_PARAMETERS, encoding="utf-8")
     run_hook(repo)
-    (repo / "other.py").write_text(complex_function(11), encoding="utf-8")
+    (repo / "other.py").write_text(complex_function(13), encoding="utf-8")
 
     second = run_hook(repo)
 

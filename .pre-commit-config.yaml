@@ -162,7 +162,8 @@ repos:
   # check runner's own new-smells check, so the failure message and the SKIP
   # line (no default branch, as in a depth-1 checkout; the hook then exits 0)
   # are the runner's. `files:` lists what the check reads: the Python files,
-  # the accepted-findings file and the ruff config that sets the smell rules.
+  # the accepted-findings file, the ruff config and the Python baseline block
+  # that holds the smell thresholds.
   # Like the push gates, it needs a 3.11+ interpreter, which check_all.sh finds
   # under a versioned name when python3 on PATH is older (exit 4 if none). The run removes the pass stamp of an
   # earlier clean run; the commit changes HEAD's tree, so that stamp could not
@@ -174,7 +175,7 @@ repos:
         language: system
         entry: bash scripts/check_all.sh --only new-smells
         pass_filenames: false
-        files: ^(.*\.py|\.habit-hooks/accepted-findings\.json|ruff\.toml)$
+        files: ^(.*\.py|\.habit-hooks/accepted-findings\.json|ruff\.toml|instructions/30-python\.md)$
 
   # Commit subject and push gates. All use the interpreter on PATH: the
   # message check is stdlib-only and 3.9-compatible; check_all.sh honours

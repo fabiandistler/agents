@@ -5,7 +5,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-MANY_PARAMETERS = "def bill(a, b, c, d, e, f):\n    return a + b + c + d + e + f\n"
+MANY_PARAMETERS = "def bill(a, b, c, d, e, f, g):\n    return a + b + c + d + e + f + g\n"
 
 
 def complex_function(branches: int) -> str:
@@ -32,13 +32,13 @@ def commit_all(repo: Path, message: str) -> None:
 
 
 def init_project(root: Path) -> Path:
-    """A repo whose main holds legacy.py with a complexity-12 function; HEAD is a branch off it."""
+    """A repo whose main holds legacy.py with a complexity-14 function; HEAD is a branch off it."""
     root.mkdir()
     git(root, "init", "-q", "-b", "main")
     # An empty project config stops ruff from falling back to a user-level
-    # ruff.toml, so the fixtures meet ruff's default thresholds.
+    # ruff.toml; the thresholds come from the Python baseline block either way.
     (root / "ruff.toml").write_text("", encoding="utf-8")
-    (root / "legacy.py").write_text(complex_function(11) + "\n\nVALUE = 1\n", encoding="utf-8")
+    (root / "legacy.py").write_text(complex_function(13) + "\n\nVALUE = 1\n", encoding="utf-8")
     commit_all(root, "base")
     git(root, "switch", "-qc", "work")
     return root

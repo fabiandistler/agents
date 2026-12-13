@@ -4,10 +4,13 @@ Runs ruff with the design rules of Habit Hooks' python plugin (complexity,
 parameter count, function length, broad except) on each Python file the branch
 changed since it forked from the default branch. A finding the fork point
 already had is dropped, so old debt in a touched file stays quiet; a finding
-whose message changed (complexity 12 -> 14) counts as new.
+whose message changed (complexity 14 -> 16) counts as new.
 
 Both sides of the comparison run through the same ruff binary from stdin, so a
-ruff upgrade shifts both sides alike.
+ruff upgrade shifts both sides alike. The thresholds (max-complexity, max-args,
+max-statements) come from the Python baseline block in instructions/30-python.md
+of the repository this script lives in, never from the checked repository's or
+a user-level ruff config, so both sides and every project use the same limits.
 
 Nothing here knows how a finding is coached or reported: callers turn the
 `Finding` list into guides, exit codes or a check result.
@@ -23,11 +26,20 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+import python_baseline
+
 # Ruff rules of Habit Hooks' python plugin (ruff.jq, 1.5.0). F401 and F841
 # stay with lint-on-edit.sh, which already reports them per edit.
 SMELL_RULES = ("C901", "PLR0913", "PLR0915", "BLE001")
 DEFAULT_BRANCH_REFS = ("origin/HEAD", "origin/main", "main")
 OUTSIDE_FUNCTION = "<module>"
+# The ruff settings that hold the smell rules' thresholds, as dotted keys of
+# the baseline TOML; ruff's --config takes them without the "tool.ruff." prefix.
+THRESHOLD_KEYS = (
+    "tool.ruff.lint.mccabe.max-complexity",
+    "tool.ruff.lint.pylint.max-args",
+    "tool.ruff.lint.pylint.max-statements",
+)
 
 
 class DetectionError(Exception):
@@ -85,17 +97,17 @@ def python_changes(repo: Path) -> PythonChanges:
 
 def new_findings(repo: Path, changes: PythonChanges) -> list[Finding]:
     """The design smells in the changed files that the fork point did not have."""
+    thresholds = threshold_overrides(python_baseline.CANONICAL)
     found = []
     for path, path_at_base in changes.path_at_base.items():
         source = _head_source(repo, path)
-        head = _ruff_findings(repo, path, source)
+        head = _ruff_findings(repo, path, source, thresholds)
         if not head:
             continue
-        before = (
-            []
-            if path_at_base is None
-            else _ruff_findings(repo, path, git(repo, "show", f"{changes.base}:{path_at_base}"))
+        base_source = (
+            None if path_at_base is None else git(repo, "show", f"{changes.base}:{path_at_base}")
         )
+        before = [] if base_source is None else _ruff_findings(repo, path, base_source, thresholds)
         added = _introduced(head, before)
         if added:
             found += _as_findings(path, source, added)
@@ -108,15 +120,39 @@ def current_findings(repo: Path, paths: Iterable[str]) -> list[Finding]:
     Old or new, unlike new_findings: a caller that asks whether a smell is still
     there must not have the fork point filter it out.
     """
+    thresholds = threshold_overrides(python_baseline.CANONICAL)
     found = []
     for path in paths:
         if not (repo / path).is_file():
             continue
         source = _head_source(repo, path)
-        head = _ruff_findings(repo, path, source)
+        head = _ruff_findings(repo, path, source, thresholds)
         if head:
             found += _as_findings(path, source, head)
     return found
+
+
+def threshold_overrides(baseline: Path) -> list[str]:
+    """Ruff --config arguments that set each THRESHOLD_KEYS value from baseline.
+
+    Raises DetectionError naming the key when the baseline block, its TOML or
+    one of the keys is missing; ruff's own defaults never stand in.
+    """
+    try:
+        settings = python_baseline.baseline_toml(baseline)
+    except (OSError, ValueError) as error:
+        raise DetectionError(f"cannot read the smell thresholds: {error}") from error
+    overrides = []
+    for key in THRESHOLD_KEYS:
+        value = settings
+        for part in key.split("."):
+            if not isinstance(value, dict) or part not in value:
+                raise DetectionError(f"the Python baseline block in {baseline.name} sets no {key}")
+            value = value[part]
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise DetectionError(f"{key} in {baseline.name} must be an integer")
+        overrides.append(f"--config={key.removeprefix('tool.ruff.')} = {value}")
+    return overrides
 
 
 def repository_root(start: Path) -> Path:
@@ -160,8 +196,11 @@ def _fork_point(repo: Path) -> str:
     )
 
 
-def _ruff_findings(repo: Path, path: str, source: str) -> list[dict]:
-    """Ruff's design-rule findings for source, linted as if it lived at path."""
+def _ruff_findings(repo: Path, path: str, source: str, thresholds: list[str]) -> list[dict]:
+    """Ruff's design-rule findings for source, linted as if it lived at path.
+
+    thresholds are the --config arguments of threshold_overrides.
+    """
     completed = run_tool(
         [
             "ruff",
@@ -171,6 +210,7 @@ def _ruff_findings(repo: Path, path: str, source: str) -> list[dict]:
             "--force-exclude",
             "--output-format=json",
             f"--select={','.join(SMELL_RULES)}",
+            *thresholds,
             f"--stdin-filename={path}",
             "-",
         ],
@@ -201,7 +241,7 @@ def _introduced(head: list[dict], base: list[dict]) -> list[dict]:
     Line numbers move with every edit above a function, so they do not take
     part in the match; the message names the function (C901) or the count.
     PLR0913 and PLR0915 messages carry only the count, so removing one
-    6-parameter function and adding another in the same file goes uncoached.
+    7-parameter function and adding another in the same file goes uncoached.
     """
     remaining = Counter((finding["code"], finding["message"]) for finding in base)
     new = []
