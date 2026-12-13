@@ -23,6 +23,7 @@ from consolidation_gate_fake import (
     commit,
     write_tree,
 )
+from consolidation_signals import SIGNAL_SOURCES, GateView, collect_signals
 from factory_handoff import REVIEW_STICKY, WORKFLOW_BOT_LOGIN, format_marker
 from retro_gate_fake import rework
 
@@ -234,3 +235,51 @@ def test_the_context_shows_the_new_signals_by_trusted_authors_only(tmp_path):
     assert "Maintainer fix." in other
     for untrusted in ("outsider", "Contributor fix."):
         assert untrusted not in text
+
+
+# --- Comment reads -----------------------------------------------------------
+
+
+def test_collect_signals_reads_each_pull_comment_thread_once(tmp_path):
+    """Review findings, Rework rounds and Retro pulls share one read per thread (#1391)."""
+    retro = api_pull(7, merged_at=after(5), head=Branch("agent/retro-7"))
+    retro["author_association"] = "OWNER"
+    closed = [reviewed_pull(5, 3), api_pull(6, merged_at=after(4)), retro]
+    comments = {
+        5: [sticky("- Stale wording in AGENTS.md."), rework(1)],
+        6: [rework(1), rework(2)],
+        7: [comment("Maintainer note on the retro.", "fabiandistler", "OWNER")],
+    }
+    client = FakeRepo(closed_pulls=closed, comments=comments).client()
+    view = GateView(REPO, tuple(CANDIDATES), FLOOR, tuple(closed))
+
+    signals = collect_signals(client, view, SIGNAL_SOURCES)
+
+    comment_reads = [e for e in client.events if e.startswith("GET ") and e.endswith("/comments")]
+    paths = [f"GET /repos/{REPO}/issues/{number}/comments" for number in (5, 6, 7)]
+    assert sorted(comment_reads) == paths
+    uncached = [
+        signal
+        for source in SIGNAL_SOURCES
+        for signal in source(
+            FakeRepo(closed_pulls=closed, comments=comments).client(),
+            GateView(REPO, tuple(CANDIDATES), FLOOR, tuple(closed)),
+        )
+    ]
+    assert signals == uncached
+    assert {signal.kind for signal in signals} == {
+        "merged Retro pull request",
+        "review finding",
+        "Rework round",
+    }
+
+
+def test_a_new_view_reads_the_comment_threads_again():
+    """The cache lives on the per-run view, not in the module."""
+    closed = [reviewed_pull(5, 3)]
+    client = FakeRepo(closed_pulls=closed, comments={5: [sticky("- A finding.")]}).client()
+    for _ in range(2):
+        view = GateView(REPO, tuple(CANDIDATES), FLOOR, tuple(closed))
+        collect_signals(client, view, SIGNAL_SOURCES)
+    path = f"GET /repos/{REPO}/issues/5/comments"
+    assert client.events.count(path) == 2
