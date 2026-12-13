@@ -210,8 +210,9 @@ adds:
 - `conventional-commit-msg`: a commit-msg hook (`scripts/check_commit_msg.py`)
   that rejects subjects outside Conventional Commits.
 - `new-smells`: runs `scripts/check_all.sh --only new-smells` when a commit
-  stages a Python file, `.habit-hooks/accepted-findings.json` or `ruff.toml`,
-  so a new design smell fails at the commit that adds it, with the same
+  stages a Python file, `.habit-hooks/accepted-findings.json`, `ruff.toml` or
+  `instructions/30-python.md` (whose baseline block sets the smell
+  thresholds), so a new design smell fails at the commit that adds it, with the same
   message as the check runner. In a checkout without the default branch the
   runner prints its `SKIP new-smells` line and the hook passes.
   `test/precommit_new_smells_hook.bats` pins its entry and `files:` filter.
