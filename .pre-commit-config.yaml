@@ -33,7 +33,7 @@ repos:
   # existing repo reports many findings. Keep the default (extend-select,
   # never select); clear them with ruff check --fix, then --add-noqa.
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.7
     hooks:
       - id: ruff-check
         args: [--fix]
