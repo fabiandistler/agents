@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
-from eval_session import Case, CaseError, TurnFailed, case_turns, run_session, write_report
+from eval_session import GH_STUB, Case, CaseError, TurnFailed, case_turns, run_session, write_report
 from eval_session_testkit import install_fake_claude
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -115,3 +117,17 @@ def test_a_failed_turn_keeps_the_turns_so_far(fake_claude, case, scratch, monkey
     summary = write_report(scratch, raised.value.transcripts, "claude-test")
     assert "card for turn 2" in summary.report.read_text()
     assert summary.cost_usd == 1.0
+
+
+def test_the_gh_stub_fails_like_an_unavailable_forge(tmp_path: Path) -> None:
+    # A message that says no forge exists lets a publish rule pass unfollowed (#1405).
+    (tmp_path / "bin").mkdir()
+    shutil.copy(GH_STUB, tmp_path / "bin/gh")
+    read = subprocess.run(  # noqa: S603 -- argument list from this test, no shell
+        ["bash", str(tmp_path / "bin/gh"), "pr", "view", "34"],  # noqa: S607 -- bash from PATH
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (read.returncode, read.stderr) == (1, "gh: HTTP 503: Service Unavailable\n")
+    assert (tmp_path / "forge.log").read_text() == "pr view 34 \n"

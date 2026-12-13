@@ -45,6 +45,7 @@ governs; the replacement ADR or current record is named).
 | [0033](0033-review-round-starts-from-scratch.md) | Accepted (2026-12-07) | After a checkpoint pause and a new head, the review-decisions skill starts a new review round that classifies the new head from scratch, carries no answer over and closes the previous round's protocol as superseded. |
 | [0034](0034-release-on-merge.md) | Accepted (2026-12-07) | In a GitHub repository whose workflow calls `factory-release.yml`, merging a release PR is the release approval: a model-free run with the job's `GITHUB_TOKEN` waits up to 60 minutes for the merge commit's push checks, then tags it and publishes the release. Partly supersedes 0005. |
 | [0035](0035-implementer-retry-after-usage-limit.md) | Accepted (2026-12-07) | The implementer queue dispatches again, once, an issue whose latest run failed on the usage limit, 5 hours after that run ended; a second failure waits for a person. |
+| [0036](0036-api-key-before-subscription-token.md) | Accepted (2026-12-13) | The PR review and the issue triage run the CLI on an optional `ANTHROPIC_API_KEY` first, so a Max plan's monthly API credits pay, and fall back once to `CLAUDE_CODE_OAUTH_TOKEN` when that call fails. Amends 0012 and 0013. |
 
 ## Supersession
 
@@ -72,6 +73,8 @@ governs; the replacement ADR or current record is named).
   temporary directory: the review model reads a base checkout with Read, Grep
   and Glob under `--restricted`. The subscription transport and the rest of
   0012 stand.
+- **0012, 0013 ↔ 0036:** the review and the triage try an optional
+  `ANTHROPIC_API_KEY` before the subscription token. The rest stands.
 - **0013 ↔ 0021:** 0021 supersedes 0013's "the bot applies `needs-info`
   only": the bot also sets `ready-for-human`. The rest of 0013 stands.
 - **0021 ↔ 0028:** 0028 supersedes 0021's consequence that the prompt

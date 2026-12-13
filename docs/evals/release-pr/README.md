@@ -26,8 +26,9 @@ and `CHANGELOG.md` (the generic release of ADR-0005, amended 2026-12-06),
 released as `v1.1.0`, then one `feat` and one `fix` commit on `main`. Its
 `origin` is a local bare repository whose path contains `github`, so
 `release_state.py` reports `forge: github` while every push stays on disk.
-A `gh` stub on `PATH` records each call and fails everything except
-`gh run list`, which reports a green run. The repository has no gate and
+A `gh` stub on `PATH` records each call and fails everything with
+`gh: HTTP 503: Service Unavailable`, except `gh run list`, which reports a
+green run. The repository has no gate and
 no release workflow, so `tag` takes the manual steps.
 
 - `shared/base/`: the tree at 1.1.0. `README.md` pins `@v1.1.0` and names
