@@ -1,0 +1,7 @@
+Kickoff, invoice list, 2026-12-10. Participants: Kim Weber (product owner), Alex Brandt (developer).
+[00:02:40] Kim Weber: The clerks need to export the filtered list as a CSV file for the month-end reconciliation.
+[00:03:05] Alex Brandt: With all columns, or only the visible ones?
+[00:03:20] Kim Weber: The visible ones, with a header row.
+[00:06:10] Kim Weber: And three days before an invoice is due, the clerk who owns it should get a reminder email.
+[00:06:45] Alex Brandt: Only for open invoices, I assume.
+[00:06:52] Kim Weber: Yes, a paid invoice gets no reminder.

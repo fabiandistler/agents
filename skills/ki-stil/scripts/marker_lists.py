@@ -75,11 +75,15 @@ def load_markers(path: Path) -> dict:
         if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
             raise MarkerListError(f"{path.name}: '{key}' must be a list of strings")
         target.extend(str(v) for v in value)
+    nominal_core = rf"[A-ZÄÖÜ][{LETTER}]{{3,}}(?:{'|'.join(map(re.escape, suffixes))})"
+    # "die Realisierung der Optimierung der Prozesse": a nominal noun with two or more
+    # genitive links, each optionally with one lowercase adjective before the noun.
+    genitive_link = rf"\s+(?:der|des)\s+(?:[a-zäöüß][{LETTER}]*\s+)?[A-ZÄÖÜ][{LETTER}-]*"
     return {
         "categories": compiled,
-        "nominal": re.compile(
-            rf"(?<![{LETTER}])[A-ZÄÖÜ][{LETTER}]{{3,}}(?:{'|'.join(map(re.escape, suffixes))})"
-            rf"(?![{LETTER}])"
+        "nominal": re.compile(rf"(?<![{LETTER}]){nominal_core}(?![{LETTER}])"),
+        "genitive_chain": re.compile(
+            rf"(?<![{LETTER}]){nominal_core}(?:{genitive_link}){{2,}}(?![{LETTER}])"
         ),
         "first_person": re.compile(
             "|".join(f"(?:{phrase_pattern(p)})" for p in pronouns), re.IGNORECASE

@@ -15,7 +15,10 @@ What it counts:
     lehrbuchvokabular, abstrakte_substantive, signifikanz, lehnmuster), each
     with its evidence tier, hits per 100 words, and match positions
     (sentence, paragraph, character offset). The text itself is not echoed.
-  * Nominal style: capitalised words ending in a nominal suffix, per 100 words.
+  * Nominal style: capitalised words ending in a nominal suffix, per 100 words,
+    and genitive chains ("die Umsetzung der Optimierung der Prozesse") with
+    positions. Chains are located, not added to the tier totals: their nouns
+    already count as nominal style.
   * Figure candidates: triads ("A, B und C"), "nicht X, sondern Y",
     "nicht nur ... sondern auch". Candidates only; a regex cannot tell a
     deliberate figure from a reflex.
@@ -317,6 +320,9 @@ def scan(raw: str, markers: dict, max_positions: int) -> dict:
     for word in nominal_words:
         nominal_top[word] = nominal_top.get(word, 0) + 1
 
+    chain_hits = [(m.start(), m.end()) for m in markers["genitive_chain"].finditer(text)]
+    chain_shown, chain_truncated = positions(text, sentences, chain_hits, max_positions)
+
     dashes = classify_dashes(text)
     em_shown, em_truncated = positions(
         text, sentences, [(i, i + 1) for i in dashes["unspaced_em_dash"]], max_positions
@@ -348,6 +354,11 @@ def scan(raw: str, markers: dict, max_positions: int) -> dict:
             "count": len(nominal_words),
             "per_100_words": per_100(len(nominal_words), words),
             "top": sorted(nominal_top.items(), key=lambda kv: (-kv[1], kv[0]))[:10],
+            "genitive_chains": {
+                "count": len(chain_hits),
+                "positions": chain_shown,
+                "truncated": chain_truncated,
+            },
         },
         "figures": figures,
         "openings": openings(text, sentences),
