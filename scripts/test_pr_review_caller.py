@@ -114,7 +114,9 @@ def test_the_cap_is_the_union_of_the_called_jobs_scopes(
 
 def test_the_model_token_is_passed_by_name(caller: dict[Any, Any], caller_text: str) -> None:
     job = calling_job(caller)
-    assert job.get("secrets") == {MODEL_KEY: f"${{{{ secrets.{MODEL_KEY} }}}}"}
+    assert job.get("secrets") == {
+        name: f"${{{{ secrets.{name} }}}}" for name in (MODEL_KEY, "ANTHROPIC_API_KEY")
+    }
     assert "inherit" not in caller_text, "secrets: inherit is documented only within an org"
 
 
