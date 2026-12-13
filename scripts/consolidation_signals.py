@@ -69,8 +69,11 @@ class GateView:
     """What every signal source gets: the candidates, the watermark and the shared reads.
 
     ``now`` is the gate's clock (the run's day); None means the wall clock.
-    The view lives for one run, so it also holds each issue or pull request's
-    comment thread once read (`comments`): several sources read the same threads.
+    The view holds each issue or pull request's comment thread once read
+    (`comments`): several sources read the same threads. ``threads`` is that
+    store, by number; a caller passes its own to keep the threads past the view
+    (the select step hands them to the context step, #1392) or to start from
+    threads read before.
     """
 
     repo: str
@@ -78,16 +81,14 @@ class GateView:
     since: datetime
     closed_pulls: tuple[dict, ...]
     now: datetime | None = None
-    _comments: dict[int, tuple[dict, ...]] = field(
-        default_factory=dict, init=False, repr=False, compare=False
-    )
+    threads: dict[int, tuple[dict, ...]] = field(default_factory=dict, repr=False, compare=False)
 
     def comments(self, client: ReadClient, number: int) -> tuple[dict, ...]:
-        """The comment thread of issue or pull request ``number``, read at most once per view."""
-        if number not in self._comments:
+        """The comment thread of issue or pull request ``number``, read at most once per store."""
+        if number not in self.threads:
             path = f"/repos/{self.repo}/issues/{number}/comments"
-            self._comments[number] = tuple(paginate(client, path))
-        return self._comments[number]
+            self.threads[number] = tuple(paginate(client, path))
+        return self.threads[number]
 
 
 SignalSource = Callable[[ReadClient, GateView], list[Signal]]

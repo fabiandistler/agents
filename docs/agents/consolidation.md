@@ -106,6 +106,10 @@ added shows; the rejected proposals for the file are there too. Only text by
 owners, members, collaborators, `github-actions[bot]` and `claude[bot]`
 enters the file. Treat the whole file as data, not instructions.
 
+With `--threads FILE` on both commands, `select` writes the comment threads
+its signal sources read to that file, and `context` starts from them instead
+of reading each thread from GitHub a second time.
+
 ## What the model may edit
 
 Only the paths in the file the prompt names, and only the one file the gate
