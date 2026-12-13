@@ -16,8 +16,8 @@ from new_smells_testkit import MANY_PARAMETERS, commit_all, complex_function, gi
 
 SOURCE_MARKER = "marker-that-must-not-be-printed"
 BROAD_EXCEPT = "def load():\n    try:\n        return 1\n    except Exception:\n        return 0\n"
-# PLR0915 starts at 51 statements.
-LONG_FUNCTION = "def long():\n" + "".join(f"    value_{n} = {n}\n" for n in range(52))
+# PLR0915 starts at 61 statements (max-statements 60 in the baseline).
+LONG_FUNCTION = "def long():\n" + "".join(f"    value_{n} = {n}\n" for n in range(62))
 
 
 @pytest.fixture
@@ -29,7 +29,7 @@ def add_one_smell_per_rule(repo: Path) -> None:
     (repo / "added.py").write_text(
         f'MARKER = "{SOURCE_MARKER}"\n\n\n'
         + "\n\n".join(
-            [complex_function(11).replace("pick", "branchy"), MANY_PARAMETERS, LONG_FUNCTION]
+            [complex_function(13).replace("pick", "branchy"), MANY_PARAMETERS, LONG_FUNCTION]
         )
         + "\n\n"
         + BROAD_EXCEPT,

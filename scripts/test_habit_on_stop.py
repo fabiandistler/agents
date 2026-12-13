@@ -84,7 +84,7 @@ def test_a_new_function_with_too_many_parameters_is_coached(repo, mapper, assert
     assert issue["details"]["source"] == "ruff:PLR0913"
     assert (
         issue["details"]["line"]
-        == legacy.read_text().splitlines().index("def bill(a, b, c, d, e, f):") + 1
+        == legacy.read_text().splitlines().index("def bill(a, b, c, d, e, f, g):") + 1
     )
 
 
@@ -192,7 +192,7 @@ def test_a_user_level_ruff_config_does_not_change_the_thresholds(
     user_config = tmp_path / "xdg-config" / "ruff"
     user_config.mkdir(parents=True)
     (user_config / "ruff.toml").write_text(
-        "[lint.pylint]\nmax-args = 6\n\n[lint.mccabe]\nmax-complexity = 12\n", encoding="utf-8"
+        "[lint.pylint]\nmax-args = 9\n\n[lint.mccabe]\nmax-complexity = 30\n", encoding="utf-8"
     )
     monkeypatch.setenv("XDG_CONFIG_HOME", str(user_config.parent))
     (repo / "bill.py").write_text(MANY_PARAMETERS, encoding="utf-8")
@@ -224,13 +224,13 @@ def test_a_file_that_is_not_utf8_is_reported(repo, mapper):
 
 
 def test_complexity_that_grows_in_an_old_function_counts_as_new(repo, mapper):
-    (repo / "legacy.py").write_text(complex_function(13) + "\n\nVALUE = 1\n", encoding="utf-8")
+    (repo / "legacy.py").write_text(complex_function(15) + "\n\nVALUE = 1\n", encoding="utf-8")
 
     completed = run_hook(repo)
 
     assert completed.returncode == 2
     (issue,) = mapper_smells(mapper)["high-complexity"]
-    assert re.search(r"`pick` is too complex \(14 > 10\)", issue["details"]["message"])
+    assert re.search(r"`pick` is too complex \(16 > 12\)", issue["details"]["message"])
 
 
 def test_an_untracked_file_is_checked(repo, mapper):
@@ -419,7 +419,7 @@ def test_the_real_mapper_reads_our_findings_and_blocks_with_a_guide(tmp_path):
         function="bill",
         line=7,
         column=5,
-        message="Too many arguments in function definition (6 > 5)",
+        message="Too many arguments in function definition (7 > 6)",
     )
 
     guides = habit_on_stop.coaching(project, [finding])
@@ -429,18 +429,19 @@ def test_the_real_mapper_reads_our_findings_and_blocks_with_a_guide(tmp_path):
     assert "billing.py:7" in guides
 
 
-def test_the_pr_context_builders_are_accepted_in_the_committed_file():
-    """Each committed entry covers a finding the detector still reports."""
+def test_the_pr_context_builder_is_accepted_in_the_committed_file():
+    """The committed entry covers a finding the detector still reports.
+
+    file_entry in pr_context_testkit.py has 6 parameters, which max-args 6 of
+    the Python baseline allows, so it needs no entry.
+    """
     changes = PythonChanges(
         base="HEAD",
         path_at_base={"scripts/pr_context.py": None, "scripts/pr_context_testkit.py": None},
     )
     builder_findings = new_findings(REPO_ROOT, changes)
 
-    assert {(f.rule, f.function) for f in builder_findings} == {
-        ("PLR0913", "build_context"),
-        ("PLR0913", "file_entry"),
-    }
+    assert {(f.rule, f.function) for f in builder_findings} == {("PLR0913", "build_context")}
     accepted = accepted_findings.load(REPO_ROOT)
     assert accepted_findings.drop_covered(accepted, builder_findings) == []
 
