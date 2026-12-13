@@ -2,9 +2,10 @@
 
 ## Status
 
-Proposed (2026-12-07). The maintainer chose option (c) of #1276 on
-2026-12-07: retry a usage-limit failure, and ignore an empty agent branch.
-The window and the bound below are this ADR's proposal. It applies the
+Accepted (2026-12-07); the maintainer accepted it on 2026-12-13. The
+maintainer chose option (c) of #1276 on 2026-12-07: retry a usage-limit
+failure, and ignore an empty agent branch. The window and the bound below
+were this ADR's proposal. It applies the
 pattern of [ADR-0029](0029-review-retry-after-usage-limit.md) to the
 implementer queue (#847).
 
