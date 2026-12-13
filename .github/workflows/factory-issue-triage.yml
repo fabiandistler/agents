@@ -1,6 +1,6 @@
 # factory-issue-triage - the automated triage of new issues as a reusable
 # workflow (ADR-0018): assess (model-free, read token), triage (Claude
-# subscription token, no GitHub token) and publish (write token, no model
+# subscription token and the optional API key of ADR-0036, no GitHub token) and publish (write token, no model
 # token). Built like pr-review.yml; see ADR-0013. issue-triage.yml calls it
 # here; another repository calls it with a thin caller pinned to a SHA.
 #
