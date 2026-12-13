@@ -264,5 +264,5 @@ def _attempt(
         raise CliCallFailed("the claude CLI returned an empty answer")
     # The answer is published; one that carries a secret must never leave the job.
     if any(secret in content for secret in secrets):
-        raise ProviderError("the claude CLI answer contains the token")
+        raise ProviderError("the claude CLI answer contains a credential")
     return content

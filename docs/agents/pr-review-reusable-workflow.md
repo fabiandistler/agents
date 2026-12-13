@@ -24,8 +24,10 @@ person adds `human:released` ([review gate](pr-review-verdict-status.md#review-g
 - **Permission cap.** The calling job grants the union of the called jobs'
   scopes: `contents`, `pull-requests`, `issues` and `statuses`, all `write`.
   Each called job asks for less; a caller that grants less breaks a job.
-- **Secret.** `CLAUDE_CODE_OAUTH_TOKEN`, required, passed by name under
-  `secrets:`, never with `secrets: inherit`.
+- **Secrets.** `CLAUDE_CODE_OAUTH_TOKEN`, required, and `ANTHROPIC_API_KEY`,
+  optional and tried first
+  ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)), both passed
+  by name under `secrets:`, never with `secrets: inherit`.
 - **Contexts.** `github` and `vars` are the caller's. `vars.PR_AUTO_MERGE` is
   set only in this repository, so other callers never plan auto-merge.
 - **Protected skills.** `assess` and `publish` read
@@ -68,6 +70,7 @@ jobs:
       quiet_logs: true
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
 ## Standards file

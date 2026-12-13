@@ -359,7 +359,7 @@ def test_an_answer_that_echoes_the_token_is_refused(
     fake_claude, monkeypatch, tmp_path: Path, use_workspace: bool
 ) -> None:
     monkeypatch.setenv("FAKE_CLAUDE_STDOUT", result_json(text=f"leak: {FAKE_TOKEN}"))
-    with pytest.raises(pr_review_claude.ProviderError, match="contains the token") as caught:
+    with pytest.raises(pr_review_claude.ProviderError, match="contains a credential") as caught:
         pr_review_claude.run_claude(
             workspace_request(), FAKE_TOKEN, workspace=tmp_path if use_workspace else None
         )
@@ -457,7 +457,7 @@ def test_an_answer_that_echoes_the_api_key_is_refused_without_a_retry(
     fake_claude, monkeypatch
 ) -> None:
     monkeypatch.setenv("FAKE_CLAUDE_STDOUT", result_json(text=f"leak: {FAKE_KEY}"))
-    with pytest.raises(pr_review_claude.ProviderError, match="contains the token") as caught:
+    with pytest.raises(pr_review_claude.ProviderError, match="contains a credential") as caught:
         pr_review_claude.run_claude(workspace_request(), FAKE_TOKEN, api_key=FAKE_KEY)
     assert FAKE_KEY not in str(caught.value)
     assert len(fake_claude.all()) == 1
