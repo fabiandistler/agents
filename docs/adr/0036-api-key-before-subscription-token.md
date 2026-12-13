@@ -40,8 +40,9 @@ in GitHub Actions; that it counts is read from its wording, not confirmed.
 - **Key first, token on failure.** `run_claude` runs the CLI on the key.
   When the CLI reports a failed call (a non-zero exit, an error result, no
   JSON, an empty answer), it logs one line with the CLI's reason and runs the
-  same request once more on the token. A missing CLI, a timeout or an answer
-  that echoes a secret does not fall back: another credential would not help.
+  same request once more on the token. A missing CLI, a timeout, a turn-limit
+  stop (`error_max_turns`) or an answer that echoes a secret does not fall
+  back: another credential would not help.
 - **One credential per call.** Each attempt removes both variables from the
   CLI's environment and sets only its own, so the key call cannot silently
   run on the token, and the fallback cannot run on the key again.

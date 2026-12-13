@@ -28,6 +28,11 @@ from pathlib import Path
 
 TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"  # noqa: S105 -- a variable name, not a secret
 API_KEY_ENV = "ANTHROPIC_API_KEY"
+# Names only, as a literal: a message built from the variable names reads as a
+# secret to CodeQL's clear-text-logging query.
+NO_CREDENTIAL = "neither ANTHROPIC_API_KEY nor CLAUDE_CODE_OAUTH_TOKEN is set"
+# Error subtypes a second credential cannot change: the model ran out of turns.
+NO_FALLBACK_SUBTYPES = frozenset({"error_max_turns"})
 CLAUDE_COMMAND = "claude"
 TIMEOUT_SECONDS = 300
 MAX_REASON_CHARS = 300
@@ -183,8 +188,6 @@ def run_claude(
     token. Each attempt sees exactly one of the two credentials.
     """
     secrets = [secret for secret in (api_key, oauth_token) if secret]
-    if not secrets:
-        raise ProviderError(f"neither {API_KEY_ENV} nor {TOKEN_ENV} is set")
     if api_key:
         try:
             return _attempt(
@@ -198,9 +201,18 @@ def run_claude(
                 f"pr_review_claude: the API key call failed, using {TOKEN_ENV}: {error}",
                 file=sys.stderr,
             )
-    if not oauth_token:  # unreachable: no key means the token is set
-        raise ProviderError(f"{TOKEN_ENV} is not set")
+    if not oauth_token:
+        raise ProviderError(NO_CREDENTIAL)
     return _attempt(request, {TOKEN_ENV: oauth_token}, secrets, workspace, read_only_directory)
+
+
+def _call_failure(message: str, stdout: str) -> ProviderError:
+    """The error for a call the CLI reported as failed: one the other
+    credential may fix, unless its subtype says the model itself stopped."""
+    result = _error_result(stdout)
+    if result is not None and result.get("subtype") in NO_FALLBACK_SUBTYPES:
+        return ProviderError(message, cli_api_status(stdout))
+    return CliCallFailed(message, cli_api_status(stdout))
 
 
 def _attempt(
@@ -233,19 +245,19 @@ def _attempt(
                 claude_command(request), payload, workdir, environment, TIMEOUT_SECONDS
             )
     if completed.returncode != 0:
-        raise CliCallFailed(
+        raise _call_failure(
             f"the claude CLI exited with status {completed.returncode}: "
             f"{cli_reason(completed.stdout, completed.stderr)}",
-            cli_api_status(completed.stdout),
+            completed.stdout,
         )
     try:
         parsed = json.loads(completed.stdout)
     except ValueError as err:
         raise CliCallFailed("the claude CLI output is not JSON") from err
     if not isinstance(parsed, dict) or parsed.get("is_error") is not False:
-        raise CliCallFailed(
+        raise _call_failure(
             f"the claude CLI reported an error: {cli_reason(completed.stdout, completed.stderr)}",
-            cli_api_status(completed.stdout),
+            completed.stdout,
         )
     content = parsed.get("result")
     if not isinstance(content, str) or not content.strip():

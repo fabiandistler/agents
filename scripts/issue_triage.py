@@ -43,7 +43,7 @@ from issue_triage_policy import (
 )
 from pr_github import author_login
 from pr_github_client import get_json, paginate
-from pr_review_claude import API_KEY_ENV, TOKEN_ENV, ProviderError, run_claude
+from pr_review_claude import API_KEY_ENV, NO_CREDENTIAL, TOKEN_ENV, ProviderError, run_claude
 
 SCRIPT = "issue_triage.py"
 SCHEMA_VERSION = 1
@@ -199,7 +199,7 @@ def triage(
     oauth_token = token if token is not None else os.environ.get(TOKEN_ENV)
     api_key = os.environ.get(API_KEY_ENV)
     if not (oauth_token or api_key):
-        print(f"{SCRIPT}: neither {API_KEY_ENV} nor {TOKEN_ENV} is set", file=sys.stderr)
+        print(f"{SCRIPT}: {NO_CREDENTIAL}", file=sys.stderr)
         return artifact(context, "unavailable")
     request = build_request(context, factory)
     try:

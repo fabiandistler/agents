@@ -425,6 +425,20 @@ def test_when_both_credentials_fail_the_token_failure_is_reported(fake_claude, m
     assert len(fake_claude.all()) == 2
 
 
+@pytest.mark.parametrize("exit_code", ["1", "0"], ids=["nonzero-exit", "is-error"])
+def test_a_max_turns_stop_on_the_api_key_does_not_retry_on_the_token(
+    fake_claude, monkeypatch, exit_code: str
+) -> None:
+    monkeypatch.setenv(pr_review_claude.API_KEY_ENV, FAKE_KEY)
+    monkeypatch.setenv(
+        "FAKE_CLAUDE_KEY_STDOUT", result_json(is_error=True, subtype="error_max_turns")
+    )
+    monkeypatch.setenv("FAKE_CLAUDE_KEY_EXIT", exit_code)
+    artifact = pr_review.review(make_context(), token=FAKE_TOKEN)
+    assert artifact["status"] == "unavailable"
+    assert len(fake_claude.all()) == 1
+
+
 def test_a_timeout_on_the_api_key_does_not_retry_on_the_token(monkeypatch) -> None:
     calls = []
 

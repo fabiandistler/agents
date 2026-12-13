@@ -124,10 +124,7 @@ All settings live under the repository's **Settings** tab.
    by name. Without it every review is
    `review:unavailable` with `needs-review`. Why a subscription and not an
    API key: [ADR-0012](../adr/0012-pr-review-on-claude-subscription.md).
-   Optional: `ANTHROPIC_API_KEY` from the Console organization linked to the
-   Max plan; the review tries it before the token, so the plan's monthly API
-   credits pay, and falls back to the token when that call fails
-   ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)).
+   Optional: `ANTHROPIC_API_KEY`, tried first ([cost](#quota-and-cost)).
 2. **Model (optional).** *Variables*: `PR_REVIEW_MODEL`, a Claude Code model
    alias (`sonnet`, `opus`, `haiku`) or full model name. Unset means `opus`
    (`DEFAULT_MODEL` in `scripts/pr_review.py`). Delete the variable if it
@@ -208,7 +205,7 @@ export GITHUB_TOKEN="$(gh auth token)"
 python3 "$scripts/pr_github.py" --repo fabiandistler/agents --pr "$pr" --output context.json
 python3 "$scripts/pr_risk.py" --context context.json --output assessment.json
 python3 "$scripts/pr_review.py" --context context.json --dry-run --output request.json  # no network
-python3 "$scripts/pr_review.py" --context context.json > review.json  # claude -p if CLAUDE_CODE_OAUTH_TOKEN is set
+python3 "$scripts/pr_review.py" --context context.json > review.json  # claude -p if ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN is set (key first)
 PR_AUTO_MERGE=true python3 "$scripts/pr_publish.py" --live --repo fabiandistler/agents \
   --pr "$pr" --assessment assessment.json --review review.json
 ```
@@ -308,7 +305,10 @@ pin loses its exact version. First rerun the ADR-0013 sandbox check.
   payload and comment name the files sent without base content and, on a diff
   cut, the last file shown in full and the files not shown.
 - Each review draws on the maintainer's Claude subscription usage limits,
-  shared with interactive Claude Code use. No extra money is charged. Forks
+  shared with interactive Claude Code use. With `ANTHROPIC_API_KEY` set, it
+  first spends the linked Console organization's credits: the plan's monthly
+  ones, then any purchased credit or auto-reload, which is real money
+  ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)). Forks
   are never reviewed, so outsiders cannot spend the quota. A reached limit or an outage yields `review:unavailable` and no
   auto-merge, never a pass. `opus` uses the quota faster than `sonnet`.
 - Anthropic sizes subscription limits for ordinary, individual use. One
