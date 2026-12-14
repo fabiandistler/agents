@@ -5,7 +5,7 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Releases are periodic, so `main`
 can hold changes that no release lists yet.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-14
 
 ### Added
 
@@ -17,12 +17,64 @@ can hold changes that no release lists yet.
   and stage 2 adds a reading check for the build of the whole text (restated
   core message, outline announced and recapped, a „Fazit“ that only
   repeats, template headings). Pattern ideas from unslop (MIT) (#1365).
+- Factory: PR review and issue triage try an `ANTHROPIC_API_KEY` secret
+  first and fall back to `CLAUDE_CODE_OAUTH_TOKEN` when that call fails.
+  `factory-pr-review.yml` and `factory-issue-triage.yml` accept the secret
+  as optional; without it they run as before (ADR-0036, #1411, #1415).
+- Issue triage: an unavailable triage (provider error, no credential, CLI
+  failure) posts one notice comment with the reason and updates that same
+  comment on later unavailable runs; labels stay as they are (#1429).
+- Content evals: `scripts/eval_case.py SUITE CASE --model MODEL` runs a
+  hand-run eval case as a headless session with a logging `gh` stub, writes
+  the evidence to a report and prints one JSON summary line; the
+  review-decisions suite uses it (#1409, #1410, #1414).
+- Python baseline: `DTZ` is selected explicitly again, since ruff 0.17
+  dropped it from the defaults, so a naive `datetime.now()` is flagged; the
+  baseline states which default rules ruff 0.17.6 covers (#1387, #1388).
+
+### Changed
+
+- **Breaking:** Python baseline: `extend-select` adds `C901`, `PLR0913` and
+  `PLR0915` with `max-complexity = 12`, `max-args = 6` and `max-statements = 60`.
+  A project that copies the baseline block now gets findings for
+  long, deeply nested or many-parameter functions, and the new-smells Stop
+  hook reads its thresholds from the same block. Split the function, or
+  raise the threshold in the project's own ruff config (#1384).
+- **Breaking:** pr-issue-links: only a `No issue: <reason>` line counts as a
+  no-issue statement. A bare `No issue.` now fails the check; a sentence
+  such as "no issue is filed" next to `Closes #n` no longer does (#1376).
+- ddd: the skill splits into a Design workflow, which ends in a project ADR
+  and a pattern rules block in the project's root `AGENTS.md` (from the new
+  `references/pattern-rules.md`, verified by `check_pattern_rules.py`), and
+  a Review workflow that checks code against the recorded pattern. The
+  architecture router sends such checks to ddd (ADR-0037, #1432).
+- Fix task: new `factory-failure` issues are filed as `ready-for-human`
+  instead of `needs-triage`, which the triage skips for bot-opened issues
+  (#1419).
+- release-pr: a new step 7 re-checks the changelog section after the default
+  branch came into an open release PR, updates the local branch first and
+  pushes after the re-check (#1356).
+- Instructions: coding standards ask to verify a library API against the
+  installed version (#1364); shell-script rules make Bash scripts sourceable
+  and stub commands for Bats (#1377); the code-review conventions ask to
+  review commits that fold in review findings, with at most two extra
+  rounds (#1379).
+- repo-maintenance (vendored) at `2151910` (#1390).
 
 ### Fixed
 
 - Implementer: in a `## Blocked by` section whose entries are a list, a
   `Source:` paragraph no longer keeps the ticket blocked; a paragraph that
   names an issue, and any item after the paragraph, still block (#1421).
+- Issue triage: the triage gets the 40-turn budget of ADR-0013 instead of
+  the review's 10, so a larger issue no longer ends as an unavailable
+  triage on `error_max_turns` (#1423).
+- pr_risk: `VERSION` and `CHANGELOG.md` get the reasons `release` and
+  `changelog` instead of `unknown`; both stay `risk:high` (#1357).
+- factory-repo-setup: the reachability check shows gh's own error (rate
+  limit, SSO, missing scope) before the exit-3 message (#1374).
+- workflow analyst: cites file-local line numbers instead of numbers
+  counted across several files (#1358).
 
 ## [0.3.0] - 2026-12-11
 
@@ -276,7 +328,8 @@ not the history before it.
     Retro, the PR issue-link check, hand-applied follow-up issues and the
     review retry (`docs/agents/factory-onboarding-optional.md`).
 
-[Unreleased]: https://github.com/fabiandistler/agents/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/fabiandistler/agents/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/fabiandistler/agents/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/fabiandistler/agents/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/fabiandistler/agents/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/fabiandistler/agents/releases/tag/v0.1.0
