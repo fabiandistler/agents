@@ -17,9 +17,16 @@ from factory_handoff import (
 from factory_handoff import WORKFLOW_BOT_LOGIN as COMMENT_AUTHOR
 from issue_triage_policy import (
     COMMENT_MARKER,
+    GATE_CAPPED,
+    GATE_COUNT_FAILED,
+    GATE_NOT_WAITING,
+    GATE_OFF,
+    GATE_SET,
     MAX_AUTOMATIC_TRIAGES,
     assess,
+    daily_cap,
     plan_labels,
+    ready_for_agent_gate,
     unchanged_since_assessment,
 )
 
@@ -204,3 +211,41 @@ def test_a_reply_requeues_a_needs_info_issue_even_past_the_limit_or_from_outside
 )
 def test_only_a_reply_on_an_open_needs_info_issue_requeues(overrides: dict, trigger: str):
     assert assess(issue(**overrides), [], trigger)["requeue"] is False
+
+
+@pytest.mark.parametrize(
+    ("value", "cap"),
+    [(None, 0), ("", 0), ("0", 0), ("-1", 0), ("three", 0), ("2.5", 0), (" 3 ", 3), ("12", 12)],
+)
+def test_only_a_positive_integer_turns_the_daily_cap_on(value: str | None, cap: int):
+    assert daily_cap(value) == cap
+
+
+@pytest.mark.parametrize(
+    ("recommended", "current", "cap", "used", "outcome"),
+    [
+        (READY_FOR_AGENT, [NEEDS_TRIAGE], 0, 0, GATE_OFF),
+        (READY_FOR_HUMAN, [NEEDS_TRIAGE], 3, 0, GATE_OFF),
+        (WONTFIX, [NEEDS_TRIAGE], 3, 0, GATE_OFF),
+        (READY_FOR_AGENT, [], 3, 0, GATE_NOT_WAITING),
+        (READY_FOR_AGENT, [NEEDS_TRIAGE, READY_FOR_AGENT], 3, 0, GATE_NOT_WAITING),
+        (READY_FOR_AGENT, [NEEDS_TRIAGE], 3, None, GATE_COUNT_FAILED),
+        (READY_FOR_AGENT, [NEEDS_TRIAGE], 3, 3, GATE_CAPPED),
+        (READY_FOR_AGENT, [NEEDS_TRIAGE, "bug"], 3, 2, GATE_SET),
+    ],
+)
+def test_the_bot_sets_ready_for_agent_only_below_the_cap_on_a_waiting_issue(
+    recommended: str, current: list[str], cap: int, used: int | None, outcome: str
+):
+    gate = ready_for_agent_gate(recommended, current, cap, used)
+    assert gate.outcome == outcome
+    assert gate.sets_label is (outcome == GATE_SET)
+
+
+def test_a_set_gate_moves_needs_triage_to_ready_for_agent_and_nothing_else():
+    assert plan_labels([NEEDS_TRIAGE], READY_FOR_AGENT, True) == {
+        "add": [READY_FOR_AGENT],
+        "remove": [NEEDS_TRIAGE],
+    }
+    # The flag never turns another recommendation into ready-for-agent.
+    assert plan_labels([NEEDS_TRIAGE], WONTFIX, True) == {"add": [], "remove": []}

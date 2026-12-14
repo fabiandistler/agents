@@ -29,7 +29,16 @@ from factory_handoff import (
     WONTFIX,
     format_marker,
 )
-from issue_triage_policy import CATEGORIES, COMMENT_MARKER, RECOMMENDABLE_STATES, target_state
+from issue_triage_policy import (
+    CATEGORIES,
+    COMMENT_MARKER,
+    GATE_CAPPED,
+    GATE_COUNT_FAILED,
+    GATE_SET,
+    RECOMMENDABLE_STATES,
+    ReadyForAgentGate,
+    target_state,
+)
 from pr_review_sanitize import sanitize_text
 
 SCHEMA_VERSION = 1
@@ -273,7 +282,33 @@ def _evidence_lines(evidence: list[dict]) -> list[str]:
     return lines
 
 
-def _next_step(recommended: str) -> str:
+def _ready_for_agent_step(gate: ReadyForAgentGate) -> str | None:
+    """The next step under the daily cap of ADR-0039; None when the cap does not apply."""
+    if gate.outcome == GATE_SET:
+        return (
+            f"The bot set `{READY_FOR_AGENT}` ({(gate.used or 0) + 1} of the daily cap of"
+            f" {gate.cap}) and starts the implementer queue. Should that start fail, the"
+            " queue's hourly run picks the issue up."
+        )
+    if gate.outcome == GATE_CAPPED:
+        return (
+            f"The issue stays in `needs-triage`: the bot's daily cap of {gate.cap}"
+            f" `{READY_FOR_AGENT}` labels is reached. The maintainer can set `{READY_FOR_AGENT}`."
+        )
+    if gate.outcome == GATE_COUNT_FAILED:
+        return (
+            f"The issue stays in `needs-triage`: the bot could not count its"
+            f" `{READY_FOR_AGENT}` labels of the last 24 hours, so it set none."
+            f" The maintainer can set `{READY_FOR_AGENT}`."
+        )
+    return None
+
+
+def _next_step(recommended: str, gate: ReadyForAgentGate | None) -> str:
+    if recommended == READY_FOR_AGENT and gate is not None:
+        step = _ready_for_agent_step(gate)
+        if step is not None:
+            return step
     if recommended == READY_FOR_HUMAN:
         return f"The bot set `{recommended}`: the draft brief above is the issue's brief."
     if target_state(recommended) == recommended:
@@ -289,8 +324,13 @@ def _next_step(recommended: str) -> str:
     )
 
 
-def render_comment(answer: dict, author: str, run_url: str | None) -> str:
-    """The triage comment for a parsed answer; ``author`` is the reporter's login."""
+def render_comment(
+    answer: dict, author: str, run_url: str | None, gate: ReadyForAgentGate | None = None
+) -> str:
+    """The triage comment for a parsed answer; ``author`` is the reporter's login.
+
+    ``gate`` is the ``ready_for_agent_gate`` decision for this triage.
+    """
     lines = [
         COMMENT_MARKER,
         DISCLAIMER,
@@ -312,7 +352,7 @@ def render_comment(answer: dict, author: str, run_url: str | None) -> str:
         lines += [_safe(answer["brief"], MAX_BRIEF_CHARS), "", "</details>"]
     if answer["wontfix_reason"]:
         lines += ["", f"**Wontfix reason:** {answer['wontfix_reason']}"]
-    lines += ["", "---", _next_step(answer["state"])]
+    lines += ["", "---", _next_step(answer["state"], gate)]
     if run_url:
         lines.append(f"[Triage run]({run_url})")
     return "\n".join(lines) + "\n"

@@ -7,8 +7,9 @@
 - ``triage`` (model token, no GitHub token): ask the model through the
   read-only ``claude -p`` workspace call and write the triage artifact.
 - ``publish`` (write token, no model): re-fetch the labels, post the triage
-  comment and move the state label; the bot only ever sets ``needs-info``
-  or ``ready-for-human``, or keeps ``needs-triage``. An unavailable triage
+  comment and move the state label; the bot sets ``needs-info`` or
+  ``ready-for-human``, ``ready-for-agent`` under the daily cap of ADR-0039
+  (issue_triage_ready.py), or keeps ``needs-triage``. An unavailable triage
   gets one notice per issue instead, edited by later unavailable runs. A
   reporter's reply moves ``needs-info`` back to ``needs-triage`` even when
   no triage ran. Without ``--write`` it prints the plan only.
@@ -22,11 +23,12 @@ import os
 import re
 import sys
 import urllib.parse
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pr_cli
 import pr_github_client
-from factory_handoff import ISSUE_TRIAGE_UNAVAILABLE, NEEDS_TRIAGE, read_markers
+from factory_handoff import ISSUE_TRIAGE_UNAVAILABLE, NEEDS_TRIAGE, READY_FOR_AGENT, read_markers
 from issue_triage_answer import (
     NO_CREDENTIAL_REASON,
     UNAVAILABLE_REASON,
@@ -40,12 +42,17 @@ from issue_triage_answer import (
     unavailable_reason,
 )
 from issue_triage_policy import (
+    READY_FOR_AGENT_CAP_VARIABLE,
     TRIGGERS,
+    ReadyForAgentGate,
     assess,
+    daily_cap,
     parse_time,
     plan_labels,
+    ready_for_agent_gate,
     unchanged_since_assessment,
 )
+from issue_triage_ready import count_or_none, start_queue
 from pr_github import author_login, comment_entry
 from pr_github_client import get_json, paginate
 from pr_review_claude import API_KEY_ENV, NO_CREDENTIAL, TOKEN_ENV, ProviderError, run_claude
@@ -69,7 +76,8 @@ writes the full context to FILE. `triage` prints the triage artifact; a
 missing credential or a failed `claude` call is status `unavailable` with a
 normalized reason, an off-format answer `invalid`, both with exit 0. `publish`
 prints its plan and applies it only with --write; an unavailable triage gets
-one notice comment per issue.
+one notice comment per issue. A ready-for-agent label `publish` sets under
+the daily cap dispatches implementer-queue.yml; a failed dispatch only warns.
 
   --repo O/R        repository as OWNER/REPO
   --issue N         issue number
@@ -86,7 +94,9 @@ one notice comment per issue.
   -h, --help        show this message
 env: GITHUB_TOKEN (assess, publish), ANTHROPIC_API_KEY (triage, tried first) and/or
   CLAUDE_CODE_OAUTH_TOKEN (triage, fallback),
-  ISSUE_TRIAGE_MODEL (Claude Code model alias or name, default sonnet)
+  ISSUE_TRIAGE_MODEL (Claude Code model alias or name, default sonnet),
+  TRIAGE_READY_FOR_AGENT_DAILY_CAP (publish; bot ready-for-agent labels per
+  24 hours, unset or 0: none)
 
 examples:
   python3 scripts/issue_triage.py assess --repo fabiandistler/agents --issue 735 \\
@@ -253,6 +263,7 @@ def plan(
     current_labels: list[str],
     run_url: str | None,
     notice_id: int | None = None,
+    gate: ReadyForAgentGate | None = None,
 ) -> dict:
     """The comment and label changes for one triage result, or why there are none.
 
@@ -260,7 +271,9 @@ def plan(
     its label move. An unavailable one gets the notice, as an edit of the
     issue's existing notice ``notice_id`` when there is one, and keeps the
     labels. Without a usable result a reply still moves needs-info back to
-    needs-triage (``requeue``).
+    needs-triage (``requeue``). ``gate`` is the ``ready_for_agent_gate``
+    decision for a ``ready-for-agent`` recommendation; when it sets the label,
+    ``start_queue`` asks ``apply`` to dispatch the implementer queue.
     """
     if result is not None and result.get("number") != context.get("number"):
         raise pr_cli.InputError("the triage artifact belongs to another issue")
@@ -272,12 +285,14 @@ def plan(
     elif status not in ("ok", "unavailable") and not requeue:
         skip = context.get("skip_reason") or f"the triage is {status}"
     planned = {"number": context["number"], "skip_reason": skip, "comment": None}
-    planned.update(comment_id=None, add=[], remove=[])
+    planned.update(comment_id=None, add=[], remove=[], start_queue=False)
     if skip is not None:
         return planned
     if result is not None and status == "ok":
-        planned["comment"] = render_comment(result, context["author"], run_url)
-        return {**planned, **plan_labels(current_labels, result["state"])}
+        sets_label = gate is not None and gate.sets_label
+        planned["comment"] = render_comment(result, context["author"], run_url, gate)
+        planned["start_queue"] = sets_label
+        return {**planned, **plan_labels(current_labels, result["state"], sets_label)}
     if result is not None and status == "unavailable":
         planned.update(comment=_notice(result, run_url), comment_id=notice_id)
     if requeue:
@@ -289,10 +304,14 @@ class ApplyError(RuntimeError):
     """A write to GitHub failed after the plan was made."""
 
 
-def apply(client, repo: str, planned: dict) -> None:
-    """Post the comment first, so a failed label write still leaves the reasoning."""
+def apply(client, repo: str, planned: dict) -> str | None:
+    """Post the comment first, so a failed label write still leaves the reasoning.
+
+    Returns None, or after a ``ready-for-agent`` label the queue dispatch's
+    outcome: ``started``, or ``failed`` with the label left in place.
+    """
     if planned["skip_reason"] is not None:
-        return
+        return None
     path = f"/repos/{repo}/issues/{planned['number']}"
     try:
         if planned["comment_id"] is not None:
@@ -306,6 +325,9 @@ def apply(client, repo: str, planned: dict) -> None:
             client.post(f"{path}/labels", {"labels": planned["add"]})
     except pr_github_client.FetchError as error:
         raise ApplyError(str(error)) from error
+    if not planned["start_queue"]:
+        return None
+    return start_queue(client, repo)
 
 
 def _notice_id(client, repo: str, number: int) -> int | None:
@@ -323,21 +345,38 @@ def _notice_id(client, repo: str, number: int) -> int | None:
     return comment_id
 
 
-def publish(options: dict, client) -> dict:
+def publish(options: dict, client, now: datetime | None = None) -> dict:
     context = pr_cli.read_json_object(str(options["context"]), "--context")
     result = None
     if options["triage"] is not None:
         result = pr_cli.read_json_object(str(options["triage"]), "--triage")
     repo = str(options["repo"])
     number = int(context["number"])
-    issue = _fetch_issue(client, repo, number)
+    cap = daily_cap(os.environ.get(READY_FOR_AGENT_CAP_VARIABLE))
+    recommends_agent = (result or {}).get("status") == "ok" and (
+        (result or {}).get("state") == READY_FOR_AGENT
+    )
+    used = None
+    if cap > 0 and recommends_agent:
+        used = count_or_none(client, repo, now or datetime.now(timezone.utc))
+    # The labels are fetched after the count, right before the writes.
+    current_labels = _label_names(_fetch_issue(client, repo, number))
+    gate = None
+    if recommends_agent:
+        gate = ready_for_agent_gate(READY_FOR_AGENT, current_labels, cap, used)
     notice_id = None
     if result is not None and result.get("status") == "unavailable":
         notice_id = _notice_id(client, repo, number)
-    planned = plan(context, result, _label_names(issue), options["run_url"], notice_id)
+    planned = plan(context, result, current_labels, options["run_url"], notice_id, gate)
+    queue = None
     if options["write"] is True:
-        apply(client, repo, planned)
-    return {**planned, "written": options["write"] is True}
+        queue = apply(client, repo, planned)
+    return {
+        **planned,
+        "ready_for_agent": gate.outcome if gate is not None else None,
+        "queue_dispatch": queue,
+        "written": options["write"] is True,
+    }
 
 
 # --- CLI ---------------------------------------------------------------------

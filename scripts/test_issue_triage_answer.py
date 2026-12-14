@@ -18,7 +18,15 @@ from issue_triage_answer import (
     parse_answer,
     render_comment,
 )
-from issue_triage_policy import COMMENT_MARKER
+from issue_triage_policy import (
+    COMMENT_MARKER,
+    GATE_CAPPED,
+    GATE_COUNT_FAILED,
+    GATE_NOT_WAITING,
+    GATE_OFF,
+    GATE_SET,
+    ReadyForAgentGate,
+)
 
 BRIEF = "## Agent Brief\n\n**Summary:** fix it\n\n**Acceptance criteria:**\n- [ ] works"
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -204,6 +212,40 @@ def test_the_comment_carries_marker_disclaimer_and_keeps_the_label_with_the_main
     assert "Draft agent brief" in body
     assert "only the maintainer sets `ready-for-agent`" in body
     assert "[Triage run](https://run/1)" in body
+
+
+@pytest.mark.parametrize(
+    ("gate", "expected", "absent"),
+    [
+        (
+            ReadyForAgentGate(GATE_SET, 3, 1),
+            "The bot set `ready-for-agent` (2 of the daily cap of 3) and starts the implementer",
+            "only the maintainer sets",
+        ),
+        (
+            ReadyForAgentGate(GATE_CAPPED, 3, 3),
+            "daily cap of 3 `ready-for-agent` labels is reached. The maintainer can set",
+            "The bot set",
+        ),
+        (
+            ReadyForAgentGate(GATE_COUNT_FAILED, 3, None),
+            "could not count its `ready-for-agent` labels of the last 24 hours, so it set none",
+            "The bot set",
+        ),
+        (ReadyForAgentGate(GATE_OFF), "only the maintainer sets `ready-for-agent`", "daily cap"),
+        (
+            ReadyForAgentGate(GATE_NOT_WAITING, 3, 0),
+            "only the maintainer sets `ready-for-agent`",
+            "daily cap",
+        ),
+    ],
+)
+def test_a_ready_for_agent_comment_says_what_the_daily_cap_decided(
+    gate: ReadyForAgentGate, expected: str, absent: str
+):
+    body = render_comment(parse_answer(answer_text()), "reporter", None, gate)
+    assert expected in body
+    assert absent not in body
 
 
 def test_a_needs_info_comment_asks_the_reporter_and_says_the_bot_set_the_label():

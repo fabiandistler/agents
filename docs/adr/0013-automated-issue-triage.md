@@ -16,6 +16,10 @@ Amended 2026-12-14 (#1429) by the maintainer: a triage that could not answer
 posts one notice on the issue instead of writing nothing; see
 [the amendment](#amendment-of-2026-12-14-unavailable-triage-notice-1429).
 
+Partly superseded 2026-12-14 by
+[ADR-0039](0039-triage-sets-ready-for-agent-under-a-daily-cap.md): under a
+caller's daily cap the bot also sets `ready-for-agent`.
+
 ## Context
 
 Issues reach `ready-for-agent`, and from there the implementer, only after the

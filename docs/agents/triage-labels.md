@@ -39,7 +39,7 @@ it looked in the code, and either questions or a draft agent brief.
 | --- | --- | --- |
 | Recommends `needs-info` | Sets `needs-info` | The reporter answers; where the triage caller subscribes to `issue_comment` the issue returns to `needs-triage`, otherwise a person replaces `needs-info` with `needs-triage` |
 | Recommends `ready-for-human` | Sets `ready-for-human`; the draft brief in the comment is the brief | The maintainer works the issue |
-| Recommends `ready-for-agent` | Keeps `needs-triage` | The maintainer sets the state and posts the brief |
+| Recommends `ready-for-agent` | Keeps `needs-triage`; under the daily cap sets `ready-for-agent` and dispatches the implementer queue | The maintainer sets the state and posts the brief; under the cap the implementer |
 | Recommends `wontfix` | Keeps `needs-triage` | The maintainer sets `wontfix` and closes |
 
 The model recommends `ready-for-human` only when a person must do or permit
@@ -51,6 +51,20 @@ decision that is expensive to reverse gets `needs-info` with the decision as
 a question; a reversible one gets `ready-for-agent` with a `**Decision:**`
 line in the brief. In doubt between the two ready states it recommends
 `ready-for-agent` ([ADR-0028](../adr/0028-triage-ready-for-human-only-when-binding.md)).
+
+Under a caller's repository variable `TRIAGE_READY_FOR_AGENT_DAILY_CAP` set
+to a positive integer N, the bot sets `ready-for-agent` itself
+([ADR-0039](../adr/0039-triage-sets-ready-for-agent-under-a-daily-cap.md)):
+for a complete triage that recommends it, on an issue that still carries
+exactly `needs-triage` when publish re-reads it, while fewer than N
+`ready-for-agent` labels came from `github-actions[bot]` in the last 24
+hours. It counts them from the repository's issue events; a failed count
+sets nothing. Over the cap, or after a failed count, the issue keeps
+`needs-triage` and the comment says the maintainer can set the label. After
+setting it, publish dispatches `implementer-queue.yml`, because a label set
+with the workflow token starts no `labeled` run; a failed dispatch keeps the
+label, and the queue's hourly run starts the issue. Unset, `0` or no
+positive integer: a recommendation only.
 
 Runs start on a new issue, on the reporter's reply to `needs-info`, when the
 maintainer adds `needs-triage` again, and from a manual run (Actions →
@@ -93,7 +107,8 @@ and `dry_run` (read on a manual run only) and `setup_command` (run in the
 caller's checkout before the model step, without secrets); its secret is
 `CLAUDE_CODE_OAUTH_TOKEN`, passed by name. A caller grants `contents: read` and
 `issues: write`, and `ISSUE_TRIAGE_MODEL` is read from the caller's
-repository. The scripts and the prompt are fetched from the workflow's own
+repository, as is `TRIAGE_READY_FOR_AGENT_DAILY_CAP`; a caller that sets it
+also grants `actions: write`, for the queue dispatch. The scripts and the prompt are fetched from the workflow's own
 commit into `$RUNNER_TEMP/factory`, outside the workspace, as in the PR
 review, so the model never reads them.
 

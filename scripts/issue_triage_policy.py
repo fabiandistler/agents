@@ -7,9 +7,11 @@ Two decisions live here, both pure functions over issue data:
   has already had.
 - ``plan_labels`` turns the model's recommended state into label changes. The
   bot sets ``needs-info`` and ``ready-for-human`` itself, neither of which
-  starts a factory task; ``ready-for-agent`` and ``wontfix`` leave the issue
-  in ``needs-triage`` for the maintainer, who applies the state
-  (docs/agents/triage-labels.md, ADR-0013, ADR-0021).
+  starts a factory task; ``wontfix`` leaves the issue in ``needs-triage`` for
+  the maintainer, who applies the state (docs/agents/triage-labels.md,
+  ADR-0013, ADR-0021). ``ready-for-agent`` does the same unless
+  ``ready_for_agent_gate`` lets the bot set it under the caller's daily cap
+  (ADR-0039).
 
 The state labels themselves belong to the handoff protocol module
 (factory_handoff.py); this module holds only the triage rules over them.
@@ -17,7 +19,9 @@ The state labels themselves belong to the handoff protocol module
 
 from __future__ import annotations
 
-from datetime import datetime
+import re
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from factory_handoff import (
     ISSUE_TRIAGE,
@@ -34,8 +38,9 @@ from factory_handoff import (
 # What the model may recommend: every state except the one it starts from.
 RECOMMENDABLE_STATES = (NEEDS_INFO, READY_FOR_AGENT, READY_FOR_HUMAN, WONTFIX)
 # The states the bot applies on its own (ADR-0021): neither starts a task.
-# ready-for-agent starts the implementer and wontfix goes with closing, so
-# both stay with the maintainer.
+# wontfix goes with closing, so it stays with the maintainer. ready-for-agent
+# starts the implementer: the bot sets it only through ready_for_agent_gate,
+# under the caller's daily cap (ADR-0039).
 BOT_STATES = (NEEDS_INFO, READY_FOR_HUMAN)
 CATEGORIES = ("bug", "enhancement")
 
@@ -46,6 +51,17 @@ COMMENT_MARKER = format_marker(ISSUE_TRIAGE)
 # Only issues by people with write access reach the model: the repository is
 # public, and both the subscription quota and the prompt are theirs to spend.
 TRUSTED_ASSOCIATIONS = ("OWNER", "MEMBER", "COLLABORATOR")
+
+# ADR-0039: the caller variable that lets the bot set ready-for-agent, and the
+# window its daily cap counts the bot's ready-for-agent labels in.
+READY_FOR_AGENT_CAP_VARIABLE = "TRIAGE_READY_FOR_AGENT_DAILY_CAP"
+READY_FOR_AGENT_WINDOW = timedelta(hours=24)
+# The outcomes of ready_for_agent_gate.
+GATE_OFF = "off"
+GATE_NOT_WAITING = "not-waiting"
+GATE_COUNT_FAILED = "count-failed"
+GATE_CAPPED = "capped"
+GATE_SET = "set"
 
 # Triggers. `opened` and `reply` are automatic and capped; `relabel` (the
 # maintainer adds needs-triage) and `dispatch` (a manual run) come from a
@@ -170,18 +186,72 @@ def unchanged_since_assessment(assessed: list[str], current: list[str]) -> bool:
     return now == assessed or (not assessed and now == [NEEDS_TRIAGE])
 
 
-def target_state(recommended: str) -> str:
-    """The state label the bot leaves on the issue for a recommendation."""
+def daily_cap(value: str | None) -> int:
+    """The daily cap ``TRIAGE_READY_FOR_AGENT_DAILY_CAP`` sets; 0 turns it off.
+
+    Unset, empty, ``0`` or anything but a positive decimal integer is 0, so
+    the triage only recommends ``ready-for-agent`` as before.
+    """
+    text = (value or "").strip()
+    return int(text) if re.fullmatch(r"[0-9]{1,6}", text) else 0
+
+
+@dataclass(frozen=True)
+class ReadyForAgentGate:
+    """Whether the bot sets ``ready-for-agent`` for one triage, and why.
+
+    ``cap`` is the daily cap; ``used`` the bot's ``ready-for-agent`` labels in
+    the last ``READY_FOR_AGENT_WINDOW``, or None when they were not counted.
+    """
+
+    outcome: str
+    cap: int = 0
+    used: int | None = None
+
+    @property
+    def sets_label(self) -> bool:
+        return self.outcome == GATE_SET
+
+
+def ready_for_agent_gate(
+    recommended: str, current_labels: list[str], cap: int, used: int | None
+) -> ReadyForAgentGate:
+    """Decide whether the bot itself sets ``ready-for-agent`` (ADR-0039).
+
+    Only a ``ready-for-agent`` recommendation under a positive ``cap`` on an
+    issue that carries exactly ``needs-triage`` qualifies; a failed count
+    (``used`` None) and a reached cap set nothing.
+    """
+    if cap <= 0 or recommended != READY_FOR_AGENT:
+        return ReadyForAgentGate(GATE_OFF, cap, used)
+    if state_labels(current_labels) != [NEEDS_TRIAGE]:
+        return ReadyForAgentGate(GATE_NOT_WAITING, cap, used)
+    if used is None:
+        return ReadyForAgentGate(GATE_COUNT_FAILED, cap, used)
+    if used >= cap:
+        return ReadyForAgentGate(GATE_CAPPED, cap, used)
+    return ReadyForAgentGate(GATE_SET, cap, used)
+
+
+def target_state(recommended: str, set_ready_for_agent: bool = False) -> str:
+    """The state label the bot leaves on the issue for a recommendation.
+
+    ``set_ready_for_agent`` is ``ready_for_agent_gate(...).sets_label``.
+    """
+    if recommended == READY_FOR_AGENT and set_ready_for_agent:
+        return READY_FOR_AGENT
     return recommended if recommended in BOT_STATES else NEEDS_TRIAGE
 
 
-def plan_labels(current_labels: list[str], recommended: str) -> dict:
-    """The label changes that bring the issue to ``target_state(recommended)``.
+def plan_labels(
+    current_labels: list[str], recommended: str, set_ready_for_agent: bool = False
+) -> dict:
+    """The label changes that bring the issue to its ``target_state``.
 
     Returns ``add`` and ``remove`` lists; both are empty when the issue already
     carries exactly the target state.
     """
-    target = target_state(recommended)
+    target = target_state(recommended, set_ready_for_agent)
     states = state_labels(current_labels)
     return {
         "add": [] if target in states else [target],

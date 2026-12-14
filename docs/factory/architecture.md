@@ -240,7 +240,7 @@ stateDiagram-v2
     [*] --> human: Fix task
     triage --> info: triage bot or maintainer
     info --> triage: reporter answers
-    triage --> agent: maintainer, with a brief
+    triage --> agent: maintainer with a brief, or triage bot under its daily cap
     triage --> human: triage bot or maintainer
     triage --> wontfix: maintainer, closes
     agent --> none: no-contract
@@ -258,7 +258,9 @@ in `needs-triage`; the Fix task starts its own issues in `ready-for-human`,
 because the triage skips issues a bot opened. The triage bot may
 move it to `needs-info`, and the reporter's answer moves it back (in a
 target, a person re-adds `needs-triage`), or to `ready-for-human`. From
-`needs-triage`, only the maintainer sets `ready-for-agent` or `wontfix`. From
+`needs-triage`, the maintainer sets `ready-for-agent` or `wontfix`; the triage
+bot sets `ready-for-agent` too under a caller's daily cap
+([ADR-0039](../adr/0039-triage-sets-ready-for-agent-under-a-daily-cap.md)). From
 `ready-for-agent`, `no-contract` comments and removes the label, leaving no
 state until a person adds it again; `blocked` and `at-capacity` comment and
 keep it, so the issue waits in the queue (#847), or remove it without one; `pr-exists`
