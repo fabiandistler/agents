@@ -20,9 +20,9 @@ from datetime import datetime, timezone
 
 from factory_handoff import IMPLEMENTER_QUEUE_WORKFLOW, READY_FOR_AGENT, WORKFLOW_BOT_LOGIN
 from github_events import adds_label, parse_timestamp
-from implementer_follow_up import Dispatch, send
 from issue_triage_policy import CAP_WINDOW, cap_gate
 from pr_github_client import PER_PAGE, FetchError, ReadClient, get_json
+from workflow_dispatch import Dispatch, send
 
 SCRIPT = "issue_triage.py"
 

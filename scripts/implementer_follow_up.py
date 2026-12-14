@@ -24,7 +24,8 @@ starter in a queue run that the follow-up job dispatched: with an empty
 queue run's id, so it dispatches only the Fix task for that run.
 
 An empty workflow argument dispatches nothing for it. Both dispatches are
-tried; a failed one fails the script after the other. ``--dry-run`` prints
+tried (``workflow_dispatch.send``); a failed one fails the script after the
+other. ``--dry-run`` prints
 the planned dispatches and sends none. Starting either twice
 changes nothing: the queue runs one at a time and the Fix task records each
 run attempt.
@@ -40,11 +41,11 @@ import json
 import os
 import sys
 from dataclasses import asdict, dataclass, field
-from typing import Protocol
 
 import pr_cli
 from implementer_setup import optional_workflow_file
 from pr_github_client import FetchError, GitHubClient
+from workflow_dispatch import Dispatch, Failure, send
 
 SCRIPT = "implementer_follow_up.py"
 
@@ -71,24 +72,6 @@ examples:
 """
 
 
-class Dispatcher(Protocol):
-    """The one call this script makes; ``GitHubClient`` and test fakes implement it."""
-
-    def post(self, path: str, payload: dict[str, object] | None = None) -> object: ...
-
-
-@dataclass(frozen=True)
-class Dispatch:
-    workflow: str
-    inputs: dict[str, str]
-
-
-@dataclass(frozen=True)
-class Failure:
-    workflow: str
-    reason: str
-
-
 @dataclass
 class FollowUp:
     dispatched: list[str] = field(default_factory=list)
@@ -110,20 +93,6 @@ def plan(
     if queue_workflow is not None:
         dispatches.append(Dispatch(queue_workflow, {"dry_run": "false"}))
     return dispatches
-
-
-def send(client: Dispatcher, repo: str, ref: str, dispatches: list[Dispatch]) -> FollowUp:
-    """Send every dispatch on ``ref``; a failed one does not stop the next."""
-    outcome = FollowUp()
-    for dispatch in dispatches:
-        path = f"/repos/{repo}/actions/workflows/{dispatch.workflow}/dispatches"
-        try:
-            client.post(path, {"ref": ref, "inputs": dispatch.inputs})
-        except FetchError as error:
-            outcome.failed.append(Failure(dispatch.workflow, str(error)))
-            continue
-        outcome.dispatched.append(dispatch.workflow)
-    return outcome
 
 
 def _workflow(value: str) -> str | None:
@@ -180,7 +149,8 @@ def main(argv: list[str] | None = None) -> int:
     if not token:
         print(f"{SCRIPT}: GITHUB_TOKEN is not set", file=sys.stderr)
         return pr_cli.EXIT_MISSING_TOKEN
-    outcome = send(GitHubClient(token), args.repo, args.ref, dispatches)
+    sent = send(GitHubClient(token), args.repo, args.ref, dispatches)
+    outcome = FollowUp(sent.dispatched, sent.failed)
     print(json.dumps(asdict(outcome)))
     for failure in outcome.failed:
         print(f"{SCRIPT}: dispatch of {failure.workflow} failed: {failure.reason}", file=sys.stderr)
