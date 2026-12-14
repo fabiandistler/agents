@@ -67,8 +67,8 @@ flowchart TD
 Text equivalent: a new issue gets `needs-triage` from the triage label task.
 The issue triage task comments with a category and a recommended state; it
 sets `needs-info` or `ready-for-human` itself, and `ready-for-agent` while the
-caller's `TRIAGE_READY_FOR_AGENT_DAILY_CAP` allows it, which the implementer
-queue then starts
+caller's `TRIAGE_READY_FOR_AGENT_DAILY_CAP` allows it, and then dispatches the
+implementer queue
 ([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)); it leaves every
 other state to you; the reporter's answer to `needs-info` sends the issue back to triage
 where the triage caller subscribes to `issue_comment` (this repository's

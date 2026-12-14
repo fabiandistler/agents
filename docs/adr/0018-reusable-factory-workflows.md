@@ -58,7 +58,7 @@ callers:
 | --- | --- | --- | --- |
 | implementer | `factory-implementer.yml` | `issues: labeled`, `workflow_dispatch` | `contents: read`, `actions: read`, `id-token: write` |
 | PR review | `factory-pr-review.yml` | `pull_request_target`, `workflow_dispatch` | `contents: write`, `pull-requests: write`, `issues: write` |
-| issue triage | `factory-issue-triage.yml` | `issues: opened, labeled`, `issue_comment`, `workflow_dispatch` | `contents: read`, `issues: write` |
+| issue triage | `factory-issue-triage.yml` | `issues: opened, labeled`, `issue_comment`, `workflow_dispatch` | `contents: read`, `issues: write`, `actions: write` (queue dispatch, ADR-0039) |
 | triage label | `factory-triage-label.yml` | `issues: opened` | `issues: write` |
 | Rework | `factory-rework.yml` | `workflow_run` on `pr-review`, `workflow_dispatch` | `contents: read`, `actions: write`, `pull-requests: write`, `issues: write`, `id-token: write` |
 | Fix | `factory-fix-task.yml` | `workflow_run` on the repository's callers, `workflow_dispatch` | `issues: write`, `actions: read`, `checks: read` |
