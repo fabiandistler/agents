@@ -31,7 +31,8 @@ this table.
 
 `.github/workflows/issue-triage.yml` triages issues by collaborators
 ([ADR-0013](../adr/0013-automated-issue-triage.md),
-[ADR-0021](../adr/0021-triage-sets-ready-for-human.md)). It posts one comment
+[ADR-0021](../adr/0021-triage-sets-ready-for-human.md),
+[ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)). It posts one comment
 marked `<!-- issue-triage-bot -->` with a category, a recommended state, where
 it looked in the code, and either questions or a draft agent brief.
 
@@ -40,6 +41,7 @@ it looked in the code, and either questions or a draft agent brief.
 | Recommends `needs-info` | Sets `needs-info` | The reporter answers; where the triage caller subscribes to `issue_comment` the issue returns to `needs-triage`, otherwise a person replaces `needs-info` with `needs-triage` |
 | Recommends `ready-for-human` | Sets `ready-for-human`; the draft brief in the comment is the brief | The maintainer works the issue |
 | Recommends `ready-for-agent` | Keeps `needs-triage` | The maintainer sets the state and posts the brief |
+| Recommends `ready-for-agent`, under the daily cap | Sets `ready-for-agent` | The implementer queue starts the issue; the issue body is the contract |
 | Recommends `wontfix` | Keeps `needs-triage` | The maintainer sets `wontfix` and closes |
 
 The model recommends `ready-for-human` only when a person must do or permit
@@ -85,6 +87,16 @@ files nothing. A later unavailable run edits that comment instead of adding
 one; it does not count towards the two automatic triages
 ([ADR-0013](../adr/0013-automated-issue-triage.md), amended 2026-12-14).
 
+The daily cap: with the repository variable
+`TRIAGE_READY_FOR_AGENT_DAILY_CAP` a positive integer N, the bot sets
+`ready-for-agent` on a complete triage of an issue that still carries
+`needs-triage`, while fewer than N issues got the label from
+`github-actions[bot]` in the last 24 hours (counted from the issue events).
+Unset, `0` or anything else, or a failed count, keeps `needs-triage`; at the
+cap the comment says so. A label set with the workflow token starts no
+`labeled` run, so the [implementer queue](implementer-queue.md#implementer-queue)
+starts the issue ([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)).
+
 `issue-triage.yml` is a thin caller of the reusable workflow
 `.github/workflows/factory-issue-triage.yml`
 ([ADR-0018](../adr/0018-reusable-factory-workflows.md)), which holds the three
@@ -92,8 +104,8 @@ jobs, their filter and the per-issue concurrency group. Its inputs are `issue`
 and `dry_run` (read on a manual run only) and `setup_command` (run in the
 caller's checkout before the model step, without secrets); its secret is
 `CLAUDE_CODE_OAUTH_TOKEN`, passed by name. A caller grants `contents: read` and
-`issues: write`, and `ISSUE_TRIAGE_MODEL` is read from the caller's
-repository. The scripts and the prompt are fetched from the workflow's own
+`issues: write`, and `ISSUE_TRIAGE_MODEL` and
+`TRIAGE_READY_FOR_AGENT_DAILY_CAP` are read from the caller's repository. The scripts and the prompt are fetched from the workflow's own
 commit into `$RUNNER_TEMP/factory`, outside the workspace, as in the PR
 review, so the model never reads them.
 

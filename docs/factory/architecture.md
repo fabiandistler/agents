@@ -240,7 +240,7 @@ stateDiagram-v2
     [*] --> human: Fix task
     triage --> info: triage bot or maintainer
     info --> triage: reporter answers
-    triage --> agent: maintainer, with a brief
+    triage --> agent: maintainer, with a brief; triage bot under a daily cap
     triage --> human: triage bot or maintainer
     triage --> wontfix: maintainer, closes
     agent --> none: no-contract
@@ -258,7 +258,8 @@ in `needs-triage`; the Fix task starts its own issues in `ready-for-human`,
 because the triage skips issues a bot opened. The triage bot may
 move it to `needs-info`, and the reporter's answer moves it back (in a
 target, a person re-adds `needs-triage`), or to `ready-for-human`. From
-`needs-triage`, only the maintainer sets `ready-for-agent` or `wontfix`. From
+`needs-triage`, the maintainer sets `ready-for-agent` or `wontfix`; the triage
+bot sets `ready-for-agent` only under the caller's daily cap. From
 `ready-for-agent`, `no-contract` comments and removes the label, leaving no
 state until a person adds it again; `blocked` and `at-capacity` comment and
 keep it, so the issue waits in the queue (#847), or remove it without one; `pr-exists`
@@ -291,7 +292,8 @@ subscription through the CLI ([0012](../adr/0012-pr-review-on-claude-subscriptio
 a triage bot that sets `needs-info` and `ready-for-human`
 ([0013](../adr/0013-automated-issue-triage.md),
 [0021](../adr/0021-triage-sets-ready-for-human.md)), the latter only when a
-person must act ([0028](../adr/0028-triage-ready-for-human-only-when-binding.md));
+person must act ([0028](../adr/0028-triage-ready-for-human-only-when-binding.md)),
+and `ready-for-agent` under a daily cap ([0039](../adr/0039-triage-sets-ready-for-agent.md));
 auto-merge for gated low-risk pull requests ([0011](../adr/0011-pr-review-merge-exception.md),
 [0025](../adr/0025-small-skill-edits-low-risk.md)) and a policy-free medium
 tier ([0038](../adr/0038-medium-auto-merge-tier.md));

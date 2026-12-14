@@ -8,7 +8,9 @@
   read-only ``claude -p`` workspace call and write the triage artifact.
 - ``publish`` (write token, no model): re-fetch the labels, post the triage
   comment and move the state label; the bot only ever sets ``needs-info``
-  or ``ready-for-human``, or keeps ``needs-triage``. An unavailable triage
+  or ``ready-for-human``, or keeps ``needs-triage``, except
+  ``ready-for-agent`` under the caller's daily cap (``issue_triage_ready``,
+  ADR-0039). An unavailable triage
   gets one notice per issue instead, edited by later unavailable runs. A
   reporter's reply moves ``needs-info`` back to ``needs-triage`` even when
   no triage ran. Without ``--write`` it prints the plan only.
@@ -24,9 +26,10 @@ import sys
 import urllib.parse
 from pathlib import Path
 
+import issue_triage_ready
 import pr_cli
 import pr_github_client
-from factory_handoff import ISSUE_TRIAGE_UNAVAILABLE, NEEDS_TRIAGE, read_markers
+from factory_handoff import ISSUE_TRIAGE_UNAVAILABLE, NEEDS_TRIAGE, READY_FOR_AGENT, read_markers
 from issue_triage_answer import (
     NO_CREDENTIAL_REASON,
     UNAVAILABLE_REASON,
@@ -40,8 +43,10 @@ from issue_triage_answer import (
     unavailable_reason,
 )
 from issue_triage_policy import (
+    DAILY_CAP_VARIABLE,
     TRIGGERS,
     assess,
+    daily_cap,
     parse_time,
     plan_labels,
     unchanged_since_assessment,
@@ -86,7 +91,8 @@ one notice comment per issue.
   -h, --help        show this message
 env: GITHUB_TOKEN (assess, publish), ANTHROPIC_API_KEY (triage, tried first) and/or
   CLAUDE_CODE_OAUTH_TOKEN (triage, fallback),
-  ISSUE_TRIAGE_MODEL (Claude Code model alias or name, default sonnet)
+  ISSUE_TRIAGE_MODEL (Claude Code model alias or name, default sonnet),
+  TRIAGE_READY_FOR_AGENT_DAILY_CAP (publish; a positive integer, else off)
 
 examples:
   python3 scripts/issue_triage.py assess --repo fabiandistler/agents --issue 735 \\
@@ -253,6 +259,7 @@ def plan(
     current_labels: list[str],
     run_url: str | None,
     notice_id: int | None = None,
+    gate: dict | None = None,
 ) -> dict:
     """The comment and label changes for one triage result, or why there are none.
 
@@ -260,7 +267,7 @@ def plan(
     its label move. An unavailable one gets the notice, as an edit of the
     issue's existing notice ``notice_id`` when there is one, and keeps the
     labels. Without a usable result a reply still moves needs-info back to
-    needs-triage (``requeue``).
+    needs-triage (``requeue``). ``gate`` is the daily cap's decision (ADR-0039).
     """
     if result is not None and result.get("number") != context.get("number"):
         raise pr_cli.InputError("the triage artifact belongs to another issue")
@@ -272,12 +279,12 @@ def plan(
     elif status not in ("ok", "unavailable") and not requeue:
         skip = context.get("skip_reason") or f"the triage is {status}"
     planned = {"number": context["number"], "skip_reason": skip, "comment": None}
-    planned.update(comment_id=None, add=[], remove=[])
+    planned.update(comment_id=None, add=[], remove=[], ready_for_agent=gate)
     if skip is not None:
         return planned
     if result is not None and status == "ok":
-        planned["comment"] = render_comment(result, context["author"], run_url)
-        return {**planned, **plan_labels(current_labels, result["state"])}
+        planned["comment"] = render_comment(result, context["author"], run_url, gate)
+        return {**planned, **plan_labels(current_labels, result["state"], gate)}
     if result is not None and status == "unavailable":
         planned.update(comment=_notice(result, run_url), comment_id=notice_id)
     if requeue:
@@ -289,11 +296,18 @@ class ApplyError(RuntimeError):
     """A write to GitHub failed after the plan was made."""
 
 
-def apply(client, repo: str, planned: dict) -> None:
-    """Post the comment first, so a failed label write still leaves the reasoning."""
+def apply(client, repo: str, planned: dict) -> dict:
+    """Post the comment first, so a failed label write still leaves the reasoning.
+
+    Setting ready-for-agent needs needs-triage on a fresh read of the issue.
+    """
     if planned["skip_reason"] is not None:
-        return
+        return planned
     path = f"/repos/{repo}/issues/{planned['number']}"
+    if READY_FOR_AGENT in planned["add"]:
+        fresh = _label_names(_fetch_issue(client, repo, planned["number"]))
+        if NEEDS_TRIAGE not in fresh:
+            return {**planned, "skip_reason": "needs-triage was removed before the write"}
     try:
         if planned["comment_id"] is not None:
             comment_path = f"/repos/{repo}/issues/comments/{planned['comment_id']}"
@@ -306,6 +320,7 @@ def apply(client, repo: str, planned: dict) -> None:
             client.post(f"{path}/labels", {"labels": planned["add"]})
     except pr_github_client.FetchError as error:
         raise ApplyError(str(error)) from error
+    return planned
 
 
 def _notice_id(client, repo: str, number: int) -> int | None:
@@ -330,13 +345,17 @@ def publish(options: dict, client) -> dict:
         result = pr_cli.read_json_object(str(options["triage"]), "--triage")
     repo = str(options["repo"])
     number = int(context["number"])
-    issue = _fetch_issue(client, repo, number)
-    notice_id = None
+    labels = _label_names(_fetch_issue(client, repo, number))
+    notice_id = gate = None
     if result is not None and result.get("status") == "unavailable":
         notice_id = _notice_id(client, repo, number)
-    planned = plan(context, result, _label_names(issue), options["run_url"], notice_id)
+    cap = daily_cap(os.environ.get(DAILY_CAP_VARIABLE))
+    ready = result is not None and result.get("status") == "ok"
+    if cap is not None and ready and result["state"] == READY_FOR_AGENT and NEEDS_TRIAGE in labels:
+        gate = issue_triage_ready.gate(client, repo, cap)
+    planned = plan(context, result, labels, options["run_url"], notice_id, gate)
     if options["write"] is True:
-        apply(client, repo, planned)
+        planned = apply(client, repo, planned)
     return {**planned, "written": options["write"] is True}
 
 

@@ -309,6 +309,13 @@ def test_a_manual_run_writes_only_when_dry_run_is_off():
     assert write == "${{ github.event_name != 'workflow_dispatch' || inputs.dry_run == false }}"
 
 
+def test_publish_reads_the_daily_cap_from_the_callers_variables():
+    steps = _jobs()["publish"]["steps"]
+    publish = next(step for step in steps if step.get("name") == "Publish the triage")
+    cap = "TRIAGE_READY_FOR_AGENT_DAILY_CAP"
+    assert publish["env"][cap] == f"${{{{ vars.{cap} }}}}"
+
+
 def test_only_the_reporter_reply_on_a_needs_info_issue_starts_a_run():
     condition = " ".join(_jobs()["assess"]["if"].split())
     assert "github.event.comment.user.login == github.event.issue.user.login" in condition

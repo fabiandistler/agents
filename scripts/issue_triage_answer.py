@@ -273,9 +273,23 @@ def _evidence_lines(evidence: list[dict]) -> list[str]:
     return lines
 
 
-def _next_step(recommended: str) -> str:
+def _next_step(recommended: str, gate: dict | None) -> str:
     if recommended == READY_FOR_HUMAN:
         return f"The bot set `{recommended}`: the draft brief above is the issue's brief."
+    if gate is not None and target_state(recommended, gate) == recommended:
+        return (
+            f"The bot set `{recommended}` under this repository's daily cap of {gate['cap']}:"
+            " the implementer queue starts the issue. Removing the label stops it."
+        )
+    if gate is not None:
+        reason = (
+            f"the bot could not count today's `{recommended}` labels, so it set none"
+            if gate["labeled_today"] is None
+            else f"the bot's daily cap of {gate['cap']} `{recommended}` labels is reached"
+        )
+        return (
+            f"The issue stays in `needs-triage`: {reason}. The maintainer can set `{recommended}`."
+        )
     if target_state(recommended) == recommended:
         # The caller may leave out issue_comment (factory-onboarding.md), so a
         # reply alone re-triages only where it subscribes.
@@ -289,8 +303,11 @@ def _next_step(recommended: str) -> str:
     )
 
 
-def render_comment(answer: dict, author: str, run_url: str | None) -> str:
-    """The triage comment for a parsed answer; ``author`` is the reporter's login."""
+def render_comment(answer: dict, author: str, run_url: str | None, gate: dict | None = None) -> str:
+    """The triage comment for a parsed answer; ``author`` is the reporter's login.
+
+    ``gate`` is the daily cap's decision for a ``ready-for-agent`` answer (ADR-0039).
+    """
     lines = [
         COMMENT_MARKER,
         DISCLAIMER,
@@ -312,7 +329,7 @@ def render_comment(answer: dict, author: str, run_url: str | None) -> str:
         lines += [_safe(answer["brief"], MAX_BRIEF_CHARS), "", "</details>"]
     if answer["wontfix_reason"]:
         lines += ["", f"**Wontfix reason:** {answer['wontfix_reason']}"]
-    lines += ["", "---", _next_step(answer["state"])]
+    lines += ["", "---", _next_step(answer["state"], gate)]
     if run_url:
         lines.append(f"[Triage run]({run_url})")
     return "\n".join(lines) + "\n"
