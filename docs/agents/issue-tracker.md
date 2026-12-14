@@ -133,7 +133,8 @@ opencode. The **map** is a single issue with **child** issues as tickets.
   entry per line; the section ends at the next heading or thematic break
   (`---`, `***`, `___`), so a footer after the break is no entry. When the
   entries are a list, the section also ends with the list, so a paragraph
-  after it (a `Source:` line) is no entry. A ticket is unblocked when every
+  after it (a `Source:` line) is no entry; a paragraph that names an issue
+  stays an entry. A ticket is unblocked when every
   blocker is closed.
 - **Frontier query**: list the map's open children with `gh api
   repos/{owner}/{repo}/issues/<map>/sub_issues`, or its task list where

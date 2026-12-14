@@ -195,6 +195,8 @@ def test_prose_after_the_sections_list_is_no_entry(fixture, number):
         ("## Blocked by\n\n- #3\n- the parser ticket\n\nSource: a run\n", {3}, 1),
         ("## Blocked by\n\n- #3\nSource: a run\n", {3}, 1),
         ("## Blocked by\n\n#3\n\nthe parser ticket\n", {3}, 1),
+        ("## Blocked by\n\n- #3\n\n#4\n", {3, 4}, 0),
+        ("## Blocked by\n\n- #3\n\nAlso needs #4 first.\n", {3, 4}, 0),
     ],
     ids=[
         "list-then-prose",
@@ -203,6 +205,8 @@ def test_prose_after_the_sections_list_is_no_entry(fixture, number):
         "unparseable-item",
         "lazy-continuation",
         "paragraph-entries",
+        "reference-paragraph-after-list",
+        "prose-naming-a-reference-after-list",
     ],
 )
 def test_a_sections_list_ends_at_the_first_paragraph_after_a_blank_line(

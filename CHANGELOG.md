@@ -22,7 +22,7 @@ can hold changes that no release lists yet.
 
 - Implementer: a `## Blocked by` section whose entries are a list ends with
   the list, so a `Source:` paragraph after it no longer keeps the ticket
-  blocked (#1421).
+  blocked; a paragraph that names an issue still blocks (#1421).
 
 ## [0.3.0] - 2026-12-11
 

@@ -122,11 +122,16 @@ def _block_entries(following: list[str], ends_at_blank_line: bool) -> list[str]:
 
 
 def _ends_list(first_entry: str, line: str) -> bool:
-    """A paragraph after a blank line closes a list; an item or indented line continues it."""
+    """A paragraph after a blank line closes a list; an item or indented line continues it.
+
+    A paragraph that names a reference stays an entry, so a blocker written as
+    prose after the list still holds the ticket (fail closed).
+    """
     return (
         _LIST_ITEM.match(first_entry) is not None
         and _LIST_ITEM.match(line) is None
         and not line.startswith((" ", "\t"))
+        and re.search(_BLOCKER_REFERENCE, line, re.IGNORECASE) is None
     )
 
 
