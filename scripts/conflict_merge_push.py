@@ -14,8 +14,15 @@ prompt asks: no conflict marker or unmerged path is left, and only conflicted
 paths differ from git's automatic merge result. A failed check names the paths
 and may be retried; the third failure is final (``out-of-scope``). It then runs
 the check script (once more after a tool rewrote conflicted paths; red is final,
-``checks-red``), commits with git's default merge message, reads the pull
-request again and pushes without force to the pull request's branch only.
+``checks-red``), reads the pull request again, commits with git's default merge
+message and pushes without force to the pull request's branch only. The re-read
+comes before the commit, so a GitHub API failure leaves the merge in progress
+and ``push`` can run again.
+
+``push`` and ``give-up`` re-check classify's record: the branch name and both
+SHAs, and the conflicted paths against git's automatic merge. The record, the
+check script path and the failure counter stay trusted, so the work directory
+must lie outside what the model may write.
 
 Every argument the push needs is recorded by ``classify`` in the work
 directory, so the model passes only ``--work-dir``. The work directory receives
@@ -113,7 +120,8 @@ stdout: one JSON object, {{"outcome": ...}} once recorded; classify of a conflic
   {{"outcome": null, "paths": [...]}}; a retryable push failure {{"outcome": null,
   "retry": n, "paths": [...]}}.
 exit codes: 0 outcome recorded, or classify found a conflict for the model;
-  1 git or GitHub API failure, or a broken merge state (no outcome recorded);
+  1 git or GitHub API failure, or a broken merge state (no outcome recorded;
+  a GitHub API failure comes before the commit, so push may run again);
   2 usage error, also a work directory without classify's record or with an
   outcome already recorded; 3 push found a conflict marker, an unmerged path or a
   change outside the conflicted paths (named on stderr): fix them and run push
@@ -236,15 +244,18 @@ def load_target(work_dir: Path) -> Target:
         stored = json.loads((work_dir / STATE_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise UsageError(f"no conflict recorded by classify in {STATE_FILE}") from error
-    return Target(
-        repo=stored["repo"],
-        pr=stored["pr"],
-        branch=stored["branch"],
-        head=stored["head"],
-        main=stored["main"],
-        check_script=stored["check_script"],
-        paths=tuple(stored["paths"]),
-    )
+    try:
+        return Target(
+            repo=stored["repo"],
+            pr=stored["pr"],
+            branch=_branch(stored["branch"]),
+            head=_sha(stored["head"], "head"),
+            main=_sha(stored["main"], "main"),
+            check_script=stored["check_script"],
+            paths=tuple(stored["paths"]),
+        )
+    except (KeyError, TypeError, argparse.ArgumentTypeError) as error:
+        raise UsageError(f"{STATE_FILE} is not a record that classify wrote") from error
 
 
 def classify(work_dir: Path, target: Target) -> dict:
@@ -277,8 +288,10 @@ def scope_failures(target: Target) -> list[str]:
         raise BrokenMergeError("HEAD is no longer the gate's head; do not commit yourself")
     if _git_status("rev-parse", "-q", "--verify", "MERGE_HEAD").stdout.strip() != target.main:
         raise BrokenMergeError(f"no merge of {target.main} is in progress")
-    tree, _ = auto_merge(target.head, target.main)
-    allowed = set(target.paths)
+    tree, paths = auto_merge(target.head, target.main)
+    if tuple(paths) != target.paths:
+        raise BrokenMergeError(f"the paths in {STATE_FILE} differ from git's automatic merge")
+    allowed = set(paths)
     changed = {
         *_nul_list(git("diff", "--name-only", "-z", tree, "--")),
         *_nul_list(git("diff", "--cached", "--name-only", "-z", tree, "--")),
@@ -371,11 +384,11 @@ def push(work_dir: Path, client: ReadClient | None) -> tuple[int, dict]:
     _stage(target.paths)
     if not run_checks(work_dir, target):
         return EXIT_OK, record(work_dir, CHECKS_RED, target)
-    git("commit", "--no-edit", "-q")
-    commit = git("rev-parse", "HEAD").strip()
     stop = pull_stop(client or GitHubClient(_token()), target)
     if stop is not None:
         return EXIT_OK, record(work_dir, stop, target)
+    git("commit", "--no-edit", "-q")
+    commit = git("rev-parse", "HEAD").strip()
     outcome = push_branch(target)
     extra = {"commit": commit} if outcome == PUSHED else {}
     return EXIT_OK, record(work_dir, outcome, target, **extra)

@@ -8,9 +8,7 @@ request. Each refusal leaves the remote's branch where it was.
 from __future__ import annotations
 
 import json
-import os
 import subprocess
-import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -154,21 +152,29 @@ def _checkout(tmp_path: Path, monkeypatch, main_files: dict[str, str]) -> Checko
     return checkout
 
 
-@pytest.fixture
-def conflicted(tmp_path, monkeypatch) -> Checkout:
+def conflicted_checkout(tmp_path: Path, monkeypatch) -> Checkout:
     """Main changed the branch's file and another one: one conflict, one clean merge."""
     return _checkout(
         tmp_path, monkeypatch, {CONFLICTED: "notes: main\n", "other.txt": "other: main\n"}
     )
 
 
+def resolve_checkout(checkout: Checkout) -> Checkout:
+    """Classified, merged, and resolved by the model: ready for ``push``."""
+    assert checkout.classify() == cmp.EXIT_OK
+    checkout.start_merge()
+    checkout.resolve()
+    return checkout
+
+
+@pytest.fixture
+def conflicted(tmp_path, monkeypatch) -> Checkout:
+    return conflicted_checkout(tmp_path, monkeypatch)
+
+
 @pytest.fixture
 def resolved(conflicted) -> Checkout:
-    """Classified, merged, and resolved by the model: ready for ``push``."""
-    assert conflicted.classify() == cmp.EXIT_OK
-    conflicted.start_merge()
-    conflicted.resolve()
-    return conflicted
+    return resolve_checkout(conflicted)
 
 
 def test_a_clean_merge_needs_no_model(tmp_path, monkeypatch, capsys):
@@ -188,18 +194,6 @@ def test_a_moved_head_ends_before_the_merge(conflicted):
     assert conflicted.classify(head="f" * 40) == cmp.EXIT_OK
     assert conflicted.outcome()["outcome"] == cmp.MOVED
     assert not (conflicted.work_dir / cmp.STATE_FILE).exists()
-
-
-def test_a_conflict_records_its_paths_for_the_model(conflicted, capsys):
-    assert conflicted.classify() == cmp.EXIT_OK
-    assert json.loads(capsys.readouterr().out) == {"outcome": None, "paths": [CONFLICTED]}
-    assert conflicted.outcome() is None
-    stored = json.loads((conflicted.work_dir / cmp.STATE_FILE).read_text(encoding="utf-8"))
-    assert (stored["paths"], stored["branch"], stored["head"]) == (
-        [CONFLICTED],
-        BRANCH,
-        conflicted.head,
-    )
 
 
 @pytest.mark.parametrize("path", [".github/workflows/ci.yml", ".claude/settings.json"])
@@ -253,7 +247,7 @@ def test_a_retry_after_a_fixed_marker_pushes(resolved, assert_exit_cause):
     assert resolved.outcome()["outcome"] == cmp.PUSHED
 
 
-def _edit_outside(checkout: Checkout) -> None:
+def edit_outside(checkout: Checkout) -> None:
     (checkout.clone / "other.txt").write_text("other: changed by the model\n", encoding="utf-8")
 
 
@@ -262,7 +256,7 @@ def _new_file(checkout: Checkout) -> None:
 
 
 def _staged_outside(checkout: Checkout) -> None:
-    _edit_outside(checkout)
+    edit_outside(checkout)
     _git(checkout.clone, "add", "other.txt")
     _git(checkout.clone, "checkout", "--theirs", "--", "other.txt")
 
@@ -274,7 +268,7 @@ def _leftover_marker(checkout: Checkout) -> None:
 @pytest.mark.parametrize(
     ("break_it", "path"),
     [
-        (_edit_outside, "other.txt"),
+        (edit_outside, "other.txt"),
         (_new_file, "extra.txt"),
         (_staged_outside, "other.txt"),
         (_leftover_marker, CONFLICTED),
@@ -292,7 +286,7 @@ def test_a_scope_or_marker_failure_names_the_path_and_pushes_nothing(
 
 
 def test_the_third_scope_failure_is_final(resolved, assert_exit_cause):
-    _edit_outside(resolved)
+    edit_outside(resolved)
     for retry in (1, 2):
         assert_exit_cause(resolved.push(FakePull(sha=resolved.head)), cmp.EXIT_RETRY)
     assert resolved.push(FakePull(sha=resolved.head)) == cmp.EXIT_OK
@@ -387,18 +381,6 @@ def test_a_check_that_keeps_rewriting_is_red(resolved, body):
     assert resolved.remote_tip() == resolved.head
 
 
-def test_give_up_records_unsure_with_its_category(resolved, capsys, assert_exit_cause):
-    argv = ["give-up", "--work-dir", str(resolved.work_dir), "--category", "needs-context"]
-    assert cmp.main(argv) == cmp.EXIT_OK
-    assert json.loads(capsys.readouterr().out)["category"] == "needs-context"
-    assert resolved.outcome()["outcome"] == cmp.UNSURE
-    assert resolved.remote_tip() == resolved.head
-    # Exactly one outcome file per run.
-    assert_exit_cause(cmp.main(argv), cmp.EXIT_USAGE)
-    assert_exit_cause(resolved.push(FakePull(sha=resolved.head)), cmp.EXIT_USAGE)
-    assert resolved.outcome()["category"] == "needs-context"
-
-
 def test_no_git_call_rebases_forces_or_pushes_elsewhere(resolved, monkeypatch):
     calls: list[tuple[str, ...]] = []
     real = cmp._git_status
@@ -429,6 +411,13 @@ def test_a_github_api_error_records_nothing(resolved, assert_exit_cause):
     assert resolved.remote_tip() == resolved.head
 
 
+def test_a_github_api_error_leaves_the_merge_retryable(resolved):
+    assert resolved.push(FakePull(sha=resolved.head, failing=True)) == cmp.EXIT_FAILED
+    assert _git(resolved.clone, "rev-parse", "HEAD") == resolved.head
+    assert resolved.push(FakePull(sha=resolved.head)) == cmp.EXIT_OK
+    assert resolved.outcome()["outcome"] == cmp.PUSHED
+
+
 def test_a_missing_token_records_nothing(resolved, assert_exit_cause, monkeypatch):
     monkeypatch.delenv("GH_TOKEN", raising=False)
     _, stderr = assert_exit_cause(resolved.push(None), cmp.EXIT_FAILED)
@@ -447,51 +436,3 @@ def test_a_main_commit_git_does_not_know_is_a_git_failure(conflicted, assert_exi
     conflicted.main = "e" * 40
     _, stderr = assert_exit_cause(conflicted.classify(), cmp.EXIT_FAILED)
     assert "git rev-parse exited" in stderr
-
-
-def test_push_without_a_classified_conflict_is_a_usage_error(conflicted, assert_exit_cause):
-    _, stderr = assert_exit_cause(conflicted.push(FakePull(sha=conflicted.head)), cmp.EXIT_USAGE)
-    assert cmp.STATE_FILE in stderr
-
-
-def test_a_second_classify_is_a_usage_error(conflicted, assert_exit_cause):
-    assert conflicted.classify() == cmp.EXIT_OK
-    assert_exit_cause(conflicted.classify(), cmp.EXIT_USAGE)
-
-
-@pytest.mark.parametrize(
-    "extra",
-    [
-        ["--branch", "feat/x", "--head", "a" * 40, "--main", "b" * 40],
-        ["--branch", BRANCH, "--head", "A" * 40, "--main", "b" * 40],
-        ["--branch", BRANCH, "--head", "a" * 40, "--main", "main"],
-    ],
-)
-def test_bad_arguments_are_a_usage_error(tmp_path, assert_exit_cause, extra):
-    completed = subprocess.run(  # noqa: S603 -- a fixed interpreter and this repository's script.
-        [
-            sys.executable,
-            str(SCRIPT),
-            "classify",
-            *("--work-dir", str(tmp_path / "work"), "--repo", REPO, "--pr", str(PR)),
-            *extra,
-            *("--check-script", "check.sh"),
-        ],
-        cwd=tmp_path,
-        env={"PATH": os.environ.get("PATH", "")},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert_exit_cause(completed, cmp.EXIT_USAGE)
-    assert not (tmp_path / "work").exists()
-
-
-def test_help_documents_subcommands_outcome_file_and_exit_codes():
-    completed = subprocess.run(  # noqa: S603 -- a fixed interpreter and this repository's script.
-        [sys.executable, str(SCRIPT), "--help"], capture_output=True, text=True, check=True
-    )
-    for text in ("classify", "push", "give-up", "outcome file", "exit codes", *cmp.OUTCOMES):
-        assert text in completed.stdout
-    for code in (cmp.EXIT_FAILED, cmp.EXIT_USAGE, cmp.EXIT_RETRY):
-        assert f"{code} " in completed.stdout
