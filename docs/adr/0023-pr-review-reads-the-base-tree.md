@@ -42,7 +42,8 @@ claude --print --output-format json --tools Read,Grep,Glob --restricted
        --setting-sources ""
 ```
 
-with `pr-review-base` as its working directory and no `--add-dir`. Without
+(`--max-turns 40` since the 2026-12-14 amendment, #1444), with
+`pr-review-base` as its working directory and no `--add-dir`. Without
 `--workspace` (a local run) the call stays tool-less as in ADR-0012.
 
 `scripts/pr_review_prompt.md` names every workspace file untrusted and adds
