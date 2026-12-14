@@ -271,6 +271,13 @@ jobs:
       (needs.assess.outputs.eligible == 'true' || needs.assess.outputs.requeue == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # One publish per repository at a time, so triages of different issues
+    # cannot each count below the daily cap and pass it together (ADR-0039);
+    # `queue: max` lets up to 100 wait instead of cancelling all but one.
+    concurrency:
+      group: issue-triage-publish-${{ github.repository }}
+      cancel-in-progress: false
+      queue: max
     # actions: write dispatches the caller's implementer queue after the bot
     # set ready-for-agent: a label set with GITHUB_TOKEN starts no run (ADR-0039).
     permissions:
