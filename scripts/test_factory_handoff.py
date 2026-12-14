@@ -9,6 +9,7 @@ from factory_handoff import (
     AGENT_BRANCH_PREFIX,
     AGENT_NAMESPACE,
     APP_LOGIN,
+    CONFLICT_MERGE_NAMESPACES,
     CONSOLIDATION_WORKFLOW,
     FIX_ISSUE,
     FIX_RUN,
@@ -38,6 +39,7 @@ from factory_handoff import (
     implementer_run_issue,
     implementer_run_name,
     is_agent_branch,
+    is_conflict_merge_branch,
     read_markers,
     state_labels,
     workflow_path,
@@ -416,3 +418,23 @@ def test_state_labels_picks_the_state_labels_in_vocabulary_order(labels, expecte
 
 def test_state_labels_matches_whole_names_only():
     assert state_labels(["needs-triage-later", "Wontfix", "ready-for"]) == []
+
+
+@pytest.mark.parametrize(
+    ("ref", "taken"),
+    [
+        ("agent/issue-889", True),
+        ("maintenance/weekly-2026-12-14", True),
+        ("claude/fix-merge_guard.v2", True),
+        ("feat/new", False),
+        ("dependabot/pip/ruff", False),
+        ("claude/", False),
+        ("claude/-x", False),
+        ("maintenance/a b", False),
+        ("agent/x;y", False),
+        (None, False),
+    ],
+)
+def test_a_conflict_merge_branch_has_a_task_prefix_and_safe_characters(ref, taken):
+    assert is_conflict_merge_branch(ref) is taken
+    assert CONFLICT_MERGE_NAMESPACES == ("agent/", "maintenance/", "claude/")
