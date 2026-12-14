@@ -33,9 +33,9 @@ issues, issues opened by sessions).
    Every `ready-for-agent` label from `github-actions[bot]` counts, also one
    another workflow set with `GITHUB_TOKEN`; that fails safe.
 
-The cap is best-effort: the publish job's concurrency group is per issue,
-so triage runs on different issues that overlap can each count below N and
-set the label, which can exceed N by the number of overlapping runs.
+The cap holds under parallel triages: `publish` runs one at a time per
+repository (`queue: max`), so runs on different issues cannot each count
+below N and pass it together; a burst of issues waits in that queue.
 
 At the cap or after a failed count, the issue keeps `needs-triage` and the
 comment says why and that the maintainer can set the label. Manual and

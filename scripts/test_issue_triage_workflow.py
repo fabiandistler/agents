@@ -316,6 +316,15 @@ def test_publish_reads_the_daily_cap_from_the_callers_variables():
     assert publish["env"][cap] == f"${{{{ vars.{cap} }}}}"
 
 
+def test_publish_runs_one_at_a_time_per_repository_so_the_cap_holds():
+    # ADR-0039: a count and its label in parallel runs could pass the cap together.
+    assert _jobs()["publish"]["concurrency"] == {
+        "group": "issue-triage-publish-${{ github.repository }}",
+        "cancel-in-progress": False,
+        "queue": "max",
+    }
+
+
 def test_only_the_reporter_reply_on_a_needs_info_issue_starts_a_run():
     condition = " ".join(_jobs()["assess"]["if"].split())
     assert "github.event.comment.user.login == github.event.issue.user.login" in condition
