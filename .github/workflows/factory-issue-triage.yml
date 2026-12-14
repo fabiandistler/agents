@@ -9,7 +9,9 @@
 # the caller checkout and, for consumers, the pinned factory checkout.
 # It recommends a category and a state. The bot applies `needs-info` and
 # `ready-for-human`. The maintainer sets `ready-for-agent` to start the
-# implementer and applies `wontfix` when closing an issue.
+# implementer and applies `wontfix` when closing an issue. Under the caller's
+# variable TRIAGE_READY_FOR_AGENT_DAILY_CAP the bot sets `ready-for-agent` too,
+# and the caller's implementer queue starts the issue (ADR-0039).
 #
 # Triggers are the caller's (`github` is the caller's context): a new issue by
 # a person, filed without a state label or with `needs-triage` and without a
@@ -305,6 +307,8 @@ jobs:
           WRITE: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run == false }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           FACTORY: ${{ runner.temp }}/factory
+          # A repository variable of the caller; unset or not a positive integer is off.
+          TRIAGE_READY_FOR_AGENT_DAILY_CAP: ${{ vars.TRIAGE_READY_FOR_AGENT_DAILY_CAP }}
         run: |
           set -euo pipefail
           args=(publish --repo "$GITHUB_REPOSITORY" --context context.json --run-url "$RUN_URL")

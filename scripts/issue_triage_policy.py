@@ -9,7 +9,8 @@ Two decisions live here, both pure functions over issue data:
   bot sets ``needs-info`` and ``ready-for-human`` itself, neither of which
   starts a factory task; ``ready-for-agent`` and ``wontfix`` leave the issue
   in ``needs-triage`` for the maintainer, who applies the state
-  (docs/agents/triage-labels.md, ADR-0013, ADR-0021).
+  (docs/agents/triage-labels.md, ADR-0013, ADR-0021). The exception is
+  ``ready-for-agent`` under the caller's daily cap (``cap_gate``, ADR-0039).
 
 The state labels themselves belong to the handoff protocol module
 (factory_handoff.py); this module holds only the triage rules over them.
@@ -17,7 +18,8 @@ The state labels themselves belong to the handoff protocol module
 
 from __future__ import annotations
 
-from datetime import datetime
+import re
+from datetime import datetime, timedelta
 
 from factory_handoff import (
     ISSUE_TRIAGE,
@@ -35,9 +37,15 @@ from factory_handoff import (
 RECOMMENDABLE_STATES = (NEEDS_INFO, READY_FOR_AGENT, READY_FOR_HUMAN, WONTFIX)
 # The states the bot applies on its own (ADR-0021): neither starts a task.
 # ready-for-agent starts the implementer and wontfix goes with closing, so
-# both stay with the maintainer.
+# both stay with the maintainer, except ready-for-agent under the cap below.
 BOT_STATES = (NEEDS_INFO, READY_FOR_HUMAN)
 CATEGORIES = ("bug", "enhancement")
+
+# ADR-0039: the caller's repository variable; a positive integer N lets the bot
+# set ready-for-agent on fewer than N issues per CAP_WINDOW. Anything else is off.
+DAILY_CAP_VARIABLE = "TRIAGE_READY_FOR_AGENT_DAILY_CAP"
+CAP_WINDOW = timedelta(hours=24)
+CAP_SET, CAP_REACHED, CAP_COUNT_FAILED = "set", "cap-reached", "count-failed"
 
 # The triage comment's marker; the handoff protocol reader counts it only in a
 # comment by the workflow bot.
@@ -170,18 +178,35 @@ def unchanged_since_assessment(assessed: list[str], current: list[str]) -> bool:
     return now == assessed or (not assessed and now == [NEEDS_TRIAGE])
 
 
-def target_state(recommended: str) -> str:
-    """The state label the bot leaves on the issue for a recommendation."""
+def daily_cap(value: str | None) -> int | None:
+    """The daily cap ``value`` sets, or None (off) unless it is a positive integer."""
+    text = (value or "").strip()
+    return int(text) if re.fullmatch(r"[0-9]+", text) and int(text) > 0 else None
+
+
+def cap_gate(cap: int, labeled_today: int | None) -> dict:
+    """Whether the bot sets ready-for-agent; a failed count (None) fails closed."""
+    if labeled_today is None:
+        outcome = CAP_COUNT_FAILED
+    else:
+        outcome = CAP_SET if labeled_today < cap else CAP_REACHED
+    return {"outcome": outcome, "cap": cap, "labeled_today": labeled_today}
+
+
+def target_state(recommended: str, gate: dict | None = None) -> str:
+    """The state label the bot leaves on the issue for a recommendation and ``cap_gate``."""
+    if recommended == READY_FOR_AGENT and gate is not None and gate["outcome"] == CAP_SET:
+        return READY_FOR_AGENT
     return recommended if recommended in BOT_STATES else NEEDS_TRIAGE
 
 
-def plan_labels(current_labels: list[str], recommended: str) -> dict:
-    """The label changes that bring the issue to ``target_state(recommended)``.
+def plan_labels(current_labels: list[str], recommended: str, gate: dict | None = None) -> dict:
+    """The label changes that bring the issue to ``target_state(recommended, gate)``.
 
     Returns ``add`` and ``remove`` lists; both are empty when the issue already
     carries exactly the target state.
     """
-    target = target_state(recommended)
+    target = target_state(recommended, gate)
     states = state_labels(current_labels)
     return {
         "add": [] if target in states else [target],

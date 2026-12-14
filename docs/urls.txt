@@ -397,6 +397,13 @@ docs/adr/0038-medium-auto-merge-tier.md#considered-options
 docs/adr/0038-medium-auto-merge-tier.md#context
 docs/adr/0038-medium-auto-merge-tier.md#decision
 docs/adr/0038-medium-auto-merge-tier.md#status
+docs/adr/0039-triage-sets-ready-for-agent.md
+docs/adr/0039-triage-sets-ready-for-agent.md#adr-0039-the-triage-sets-ready-for-agent-itself-under-a-daily-cap
+docs/adr/0039-triage-sets-ready-for-agent.md#consequences
+docs/adr/0039-triage-sets-ready-for-agent.md#considered-options
+docs/adr/0039-triage-sets-ready-for-agent.md#context
+docs/adr/0039-triage-sets-ready-for-agent.md#decision
+docs/adr/0039-triage-sets-ready-for-agent.md#status
 docs/adr/README.md
 docs/adr/README.md#architecture-decision-records
 docs/adr/README.md#supersession
