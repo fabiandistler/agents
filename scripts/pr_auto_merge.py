@@ -28,12 +28,15 @@ BOT_STATES = ("enabled", "kept")
 # are a list of strings.
 
 
-def variable_enabled(value: object) -> bool:
-    """The repository variable enables auto-merge only when it is exactly `true`."""
-    return value is True or value == "true"
+def _risk_allowed(risk: str, variable: object) -> bool:
+    """Whether the repository variable lets a pull request of this risk arm.
+
+    Only the exact value `true` arms, and only a low risk.
+    """
+    return (variable is True or variable == "true") and risk == pr_risk.LOW
 
 
-def _gates(context: dict, risk: str, review: dict, enabled: bool) -> str:
+def _gates(context: dict, risk: str, review: dict, variable: object) -> str:
     """Return whether every auto-merge gate holds: hold, unknown or fail.
 
     Check results are no gate: the required checks in the default ruleset make
@@ -41,7 +44,7 @@ def _gates(context: dict, risk: str, review: dict, enabled: bool) -> str:
     reports mergeability as ``None`` while it is still computing it; that is
     unknown, which blocks enabling but never disables.
     """
-    if not enabled or risk != pr_risk.LOW:
+    if not _risk_allowed(risk, variable):
         return GATES_FAIL
     if review["status"] != "ok" or review["verdict"] != "pass":
         return GATES_FAIL
@@ -112,7 +115,7 @@ def plan_auto_merge(
     check; the state that would enable it again becomes ``refused`` and waits
     for a human merge.
     """
-    state = _state(context, _gates(context, risk, review, variable_enabled(variable)))
+    state = _state(context, _gates(context, risk, review, variable))
     if refused and state == "enabled":
         return "refused", None
     return state, _action(context, state)
