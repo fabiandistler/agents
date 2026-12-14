@@ -47,6 +47,10 @@ from pr_review_claude import API_KEY_ENV, NO_CREDENTIAL, TOKEN_ENV, ProviderErro
 
 SCRIPT = "issue_triage.py"
 SCHEMA_VERSION = 1
+# ADR-0013's budget. The prompt's steps (AGENTS.md, GLOSSARY.md and ADRs, the
+# redundancy grep, .out-of-scope/, tracing a bug claim) take more reads than
+# the review's 10 turns, which stopped larger triages with error_max_turns.
+TRIAGE_MAX_TURNS = 40
 
 USAGE = f"""\
 usage: issue_triage.py assess  --repo O/R --issue N --trigger T --output FILE
@@ -210,6 +214,7 @@ def triage(
                 workspace=workspace,
                 read_only_directory=factory.directory if factory is not None else None,
                 api_key=api_key,
+                max_turns=TRIAGE_MAX_TURNS,
             )
         else:
             text = transport(request)

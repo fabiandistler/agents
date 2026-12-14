@@ -194,7 +194,7 @@ def test_triage_cli_passes_the_pinned_factory_along_to_the_transport(tmp_path, m
     sha = "abcdef0" + "1" * 33
     requests = []
 
-    def transport(request, _token, *, workspace, read_only_directory, api_key):
+    def transport(request, _token, *, workspace, read_only_directory, api_key, max_turns):
         assert api_key is None
         requests.append((request, workspace, read_only_directory))
         return ANSWER
@@ -212,6 +212,23 @@ def test_triage_cli_passes_the_pinned_factory_along_to_the_transport(tmp_path, m
     assert requests[1][1:] == (workspace, factory)
     assert f"{REPO}@{sha}" in requests[1][0]["messages"][0]["content"]
     assert issue_triage.main(local_args + factory_args[:2]) == pr_cli.EXIT_USAGE
+
+
+def test_triage_gets_a_larger_turn_budget_than_the_review(tmp_path, monkeypatch):
+    # ADR-0013's budget: orienting, the redundancy grep, .out-of-scope and a
+    # traced claim need more reads than the review's 10 turns (error_max_turns).
+    context = assessed(FakeClient(api_issue()))
+    monkeypatch.setenv(issue_triage.TOKEN_ENV, TOKEN)
+    monkeypatch.delenv(issue_triage.API_KEY_ENV, raising=False)
+    budgets = []
+
+    def run_claude(_request, _token, **options):
+        budgets.append(options.get("max_turns"))
+        return ANSWER
+
+    monkeypatch.setattr(issue_triage, "run_claude", run_claude)
+    assert issue_triage.triage(context, tmp_path)["status"] == "ok"
+    assert budgets == [40]
 
 
 def test_triage_without_token_or_with_a_failed_call_is_unavailable(tmp_path, monkeypatch):
@@ -232,7 +249,7 @@ def test_triage_with_only_an_api_key_hands_it_to_the_call(tmp_path, monkeypatch)
     monkeypatch.setenv(issue_triage.API_KEY_ENV, "api-key-for-tests")
     seen = []
 
-    def run_claude(_request, oauth_token, *, workspace, read_only_directory, api_key):
+    def run_claude(_request, oauth_token, *, workspace, read_only_directory, api_key, max_turns):
         seen.append((oauth_token, api_key))
         return ANSWER
 

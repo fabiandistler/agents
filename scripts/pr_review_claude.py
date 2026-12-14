@@ -38,6 +38,7 @@ TIMEOUT_SECONDS = 300
 MAX_REASON_CHARS = 300
 # The read-only tools a workspace call gets; nothing that runs code or writes.
 WORKSPACE_TOOLS = "Read,Grep,Glob"
+# The review's budget (ADR-0023); a caller that needs more reads passes its own.
 WORKSPACE_MAX_TURNS = 10
 WORKSPACE_TIMEOUT_SECONDS = 600
 
@@ -67,20 +68,25 @@ class CliCallFailed(ProviderError):
 
 
 def claude_command(
-    request: dict, read_only_tools: bool = False, *, read_only_directory: Path | None = None
+    request: dict,
+    read_only_tools: bool = False,
+    *,
+    read_only_directory: Path | None = None,
+    max_turns: int = WORKSPACE_MAX_TURNS,
 ) -> list[str]:
     """Return the argv for one `claude -p` call.
 
     Without ``read_only_tools`` the call is tool-less and single-turn. With
-    it, the call may read the working directory over several turns, confined
-    by ``--restricted``. An extra directory is available only in that mode.
+    it, the call may read the working directory over up to ``max_turns``
+    turns, confined by ``--restricted``. An extra directory is available only
+    in that mode.
     The user payload goes to stdin, never into argv.
     """
     system = request["messages"][0]["content"]
     # The payload is untrusted and the job holds a secret: no tool that runs
     # code, writes or reaches the network, ever.
     tools = WORKSPACE_TOOLS if read_only_tools else ""
-    max_turns = WORKSPACE_MAX_TURNS if read_only_tools else 1
+    turns = max_turns if read_only_tools else 1
     command = [
         CLAUDE_COMMAND,
         "--print",
@@ -99,7 +105,7 @@ def claude_command(
         "--model",
         request["model"],
         "--max-turns",
-        str(max_turns),
+        str(turns),
         "--no-session-persistence",
         "--strict-mcp-config",
         "--disable-slash-commands",
@@ -176,11 +182,13 @@ def run_claude(
     *,
     read_only_directory: Path | None = None,
     api_key: str | None = None,
+    max_turns: int = WORKSPACE_MAX_TURNS,
 ) -> str:
     """Return the model's answer to ``request``.
 
-    ``workspace`` is a directory the model may read with the read-only tools;
-    without one the call runs tool-less in an empty directory. Settings files,
+    ``workspace`` is a directory the model may read with the read-only tools
+    over up to ``max_turns`` turns; without one the call runs tool-less and
+    single-turn in an empty directory. Settings files,
     CLAUDE.md, hooks and MCP servers are never loaded.
 
     With ``api_key`` the call runs on the key first; when the CLI reports that
@@ -191,7 +199,7 @@ def run_claude(
     if api_key:
         try:
             return _attempt(
-                request, {API_KEY_ENV: api_key}, secrets, workspace, read_only_directory
+                request, {API_KEY_ENV: api_key}, secrets, workspace, read_only_directory, max_turns
             )
         except CliCallFailed as error:
             if not oauth_token:
@@ -203,7 +211,9 @@ def run_claude(
             )
     if not oauth_token:
         raise ProviderError(NO_CREDENTIAL)
-    return _attempt(request, {TOKEN_ENV: oauth_token}, secrets, workspace, read_only_directory)
+    return _attempt(
+        request, {TOKEN_ENV: oauth_token}, secrets, workspace, read_only_directory, max_turns
+    )
 
 
 def _call_failure(message: str, stdout: str) -> ProviderError:
@@ -221,6 +231,7 @@ def _attempt(
     secrets: list[str],
     workspace: Path | None,
     read_only_directory: Path | None,
+    max_turns: int,
 ) -> str:
     """One CLI call that sees only ``credential`` of the two credentials."""
     environment = {
@@ -233,7 +244,10 @@ def _attempt(
             # Additional directories provide evidence only, even if the caller opted in.
             environment.pop("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", None)
         command = claude_command(
-            request, read_only_tools=True, read_only_directory=read_only_directory
+            request,
+            read_only_tools=True,
+            read_only_directory=read_only_directory,
+            max_turns=max_turns,
         )
         completed = _run_cli(
             command, payload, str(workspace), environment, WORKSPACE_TIMEOUT_SECONDS
