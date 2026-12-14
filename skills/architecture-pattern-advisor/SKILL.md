@@ -69,6 +69,8 @@ When step 3's candidates are close or the choice is contentious, weigh the real 
 
 ## Once topology lands on microservices
 
+Choose the architecture style inside each bounded context together with its business-logic pattern: see the "Architecture follows the pattern" table in `members/ddd/SKILL.md` (read via the `architecture` router).
+
 Stop here for boundary work: find bounded contexts with `members/ddd/SKILL.md`, then cut and wire services with `members/microservices-design/SKILL.md` (both read via the `architecture` router). This skill's only rule: extract from a modular monolith along module seams already proven by change-locality. Never cut along technical layers.
 
 ## Related skills

@@ -27,7 +27,7 @@ when_to_use: "Use even when the word architecture is absent: how should I struct
 | architecture-pattern-advisor | Guides choosing a repository's architecture — topology (monolith, modular monolith, microservices, serverless) or code organization (layered, by-domain, hexagonal, clean/onion). | `members/architecture-pattern-advisor/SKILL.md` |
 | c4-modeling | Drafts a C4 model of a software system with the user and renders it as Mermaid at Context, Container, Component, Landscape, Dynamic, and Deployment level (not Code). | `members/c4-modeling/SKILL.md` |
 | coupling-cohesion | Assesses existing code for module cohesion and LCOM, codebase-wide coupling metrics and zones, or the balance of one dependency (Khononov). | `members/coupling-cohesion/SKILL.md` |
-| ddd | Applies Domain-Driven Design: subdomain classification, context mapping, legacy integration (ACL), tactical pattern choice, and conventions for aggregates, value objects, events, and event sourcing. | `members/ddd/SKILL.md` |
+| ddd | Applies Domain-Driven Design: classifies subdomains, maps contexts, picks the business-logic pattern, records it in an ADR and a pattern rules block, and reviews code for over- and under-investment. | `members/ddd/SKILL.md` |
 | fitness-functions | Designs and implements architecture fitness functions — automated CI checks that fail the build when a characteristic such as modularity, layering, coupling, security, or resilience erodes. | `members/fitness-functions/SKILL.md` |
 | logical-component-design | Decomposes a NEW system or feature into named logical components; not for measuring an existing decomposition. | `members/logical-component-design/SKILL.md` |
 | microservices-design | Guides microservice interaction design and review — boundaries, coupling, communication style, contract versioning, sagas, and resiliency patterns from Newman's *Building Microservices*. | `members/microservices-design/SKILL.md` |
@@ -42,6 +42,8 @@ When more than one row matches, route to exactly one default member:
 
 - Split into services or organize code → `architecture-pattern-advisor`
 - Where domain boundaries lie → `ddd`
+- Check code against its recorded business-logic pattern (aggregates, over- or
+  under-engineering) → `ddd`
 - Components of a new system or feature → `logical-component-design`
 - How services talk to each other → `microservices-design`
 - Measure existing code for coupling or cohesion, or judge one dependency

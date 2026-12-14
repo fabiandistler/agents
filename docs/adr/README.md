@@ -46,6 +46,7 @@ governs; the replacement ADR or current record is named).
 | [0034](0034-release-on-merge.md) | Accepted (2026-12-07) | In a GitHub repository whose workflow calls `factory-release.yml`, merging a release PR is the release approval: a model-free run with the job's `GITHUB_TOKEN` waits up to 60 minutes for the merge commit's push checks, then tags it and publishes the release. Partly supersedes 0005. |
 | [0035](0035-implementer-retry-after-usage-limit.md) | Accepted (2026-12-07) | The implementer queue dispatches again, once, an issue whose latest run failed on the usage limit, 5 hours after that run ended; a second failure waits for a person. |
 | [0036](0036-api-key-before-subscription-token.md) | Accepted (2026-12-13) | The PR review and the issue triage run the CLI on an optional `ANTHROPIC_API_KEY` first, so a Max plan's monthly API credits pay, and fall back once to `CLAUDE_CODE_OAUTH_TOKEN` when that call fails. Amends 0012 and 0013. |
+| [0037](0037-ddd-writes-project-local-pattern-rules.md) | Accepted (2026-12-14) | The `ddd` skill records a bounded context's business-logic pattern in a project ADR and copies that pattern's coding rules into a pattern rules block in the project's root `AGENTS.md`, instead of a global instruction fragment; its review checks code against the recorded pattern. |
 
 ## Supersession
 

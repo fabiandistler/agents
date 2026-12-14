@@ -45,6 +45,7 @@ GLOSSARY.md#managed-block
 GLOSSARY.md#manifest-skillsjson
 GLOSSARY.md#marketplace
 GLOSSARY.md#member
+GLOSSARY.md#pattern-rules-block
 GLOSSARY.md#plugin
 GLOSSARY.md#plugin-namespace
 GLOSSARY.md#pr-context
@@ -381,6 +382,13 @@ docs/adr/0036-api-key-before-subscription-token.md#considered-options
 docs/adr/0036-api-key-before-subscription-token.md#context
 docs/adr/0036-api-key-before-subscription-token.md#decision
 docs/adr/0036-api-key-before-subscription-token.md#status
+docs/adr/0037-ddd-writes-project-local-pattern-rules.md
+docs/adr/0037-ddd-writes-project-local-pattern-rules.md#adr-0037-the-ddd-skill-writes-project-local-pattern-rules-not-a-global-fragment
+docs/adr/0037-ddd-writes-project-local-pattern-rules.md#consequences
+docs/adr/0037-ddd-writes-project-local-pattern-rules.md#considered-options
+docs/adr/0037-ddd-writes-project-local-pattern-rules.md#context
+docs/adr/0037-ddd-writes-project-local-pattern-rules.md#decision
+docs/adr/0037-ddd-writes-project-local-pattern-rules.md#status
 docs/adr/README.md
 docs/adr/README.md#architecture-decision-records
 docs/adr/README.md#supersession
