@@ -23,11 +23,13 @@ from test_issue_triage import (
 )
 
 EVENTS_PATH = f"/repos/{REPO}/issues/events"
+QUEUE_PATH = f"/repos/{REPO}/actions/workflows/implementer-queue.yml/dispatches"
 COMMENT = ("POST", f"{ISSUE_PATH}/comments")
 SET_LABEL = [
     COMMENT,
     ("DELETE", f"{ISSUE_PATH}/labels/needs-triage"),
     ("POST", f"{ISSUE_PATH}/labels"),
+    ("POST", QUEUE_PATH),
 ]
 READY = json.dumps(
     {"category": "enhancement", "state": "ready-for-agent", "summary": "Clear.", "brief": "Do it."}
@@ -52,10 +54,10 @@ def labeled(issue: int, hours: float = 1, login="github-actions[bot]", label="re
 class CapClient(FakeClient):
     """Adds the repository's issue events by page and a late label change."""
 
-    def __init__(self, pages=((),), later_labels=None, fail_count=False):
+    def __init__(self, pages=((),), later_labels=None, fail_count=False, fail_dispatch=False):
         super().__init__(api_issue())
         self.pages, self.later_labels = [list(page) for page in pages], later_labels
-        self.fail_count = fail_count
+        self.fail_count, self.fail_dispatch = fail_count, fail_dispatch
         self.event_pages: list[int] = []
         self.issue_reads = 0
 
@@ -67,12 +69,19 @@ class CapClient(FakeClient):
             self.event_pages.append(page)
             items = self.pages[page - 1] if page <= len(self.pages) else []
             return Response(200, json.dumps(items).encode())
+        if path == f"/repos/{REPO}":
+            return Response(200, json.dumps({"default_branch": "main"}).encode())
         if path == ISSUE_PATH:
             self.issue_reads += 1
             # Read 1 is assess, read 2 publish; a later read sees the change.
             if self.later_labels is not None and self.issue_reads > 2:
                 return Response(200, json.dumps(api_issue(labels=self.later_labels)).encode())
         return super().get(path, params, accept)
+
+    def post(self, path, payload=None):
+        if path == QUEUE_PATH and self.fail_dispatch:
+            raise FetchError(f"GitHub API returned 403 for {path}", status=403)
+        return super().post(path, payload)
 
 
 def publish(tmp_path, monkeypatch, client, cap="3", result=None, write=True) -> int:
@@ -116,9 +125,30 @@ def test_under_the_cap_the_bot_sets_the_label(tmp_path, monkeypatch, capsys):
     assert publish(tmp_path, monkeypatch, client, cap="2") == pr_cli.EXIT_OK
     assert calls(client) == SET_LABEL
     assert client.writes[2][2] == {"labels": ["ready-for-agent"]}
+    assert client.writes[3][2] == {"ref": "main", "inputs": {"dry_run": "false"}}
     assert "The bot set `ready-for-agent`" in client.writes[0][2]["body"]
     planned = json.loads(capsys.readouterr().out)
     assert planned["ready_for_agent"] == {"outcome": "set", "cap": 2, "labeled_today": 1}
+    assert planned["queue_dispatch"] == "started"
+
+
+def test_a_failed_queue_dispatch_keeps_the_label_and_only_warns(tmp_path, monkeypatch, capsys):
+    client = CapClient(fail_dispatch=True)
+    assert publish(tmp_path, monkeypatch, client) == pr_cli.EXIT_OK
+    assert calls(client) == SET_LABEL[:-1]
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["queue_dispatch"] == "failed"
+    assert "implementer-queue.yml failed" in captured.err
+    assert "hourly run" in captured.err
+
+
+def test_a_dry_run_dispatches_nothing(tmp_path, monkeypatch, capsys):
+    client = CapClient()
+    assert publish(tmp_path, monkeypatch, client, write=False) == pr_cli.EXIT_OK
+    assert client.writes == []
+    planned = json.loads(capsys.readouterr().out)
+    assert planned["add"] == ["ready-for-agent"]
+    assert "queue_dispatch" not in planned
 
 
 def test_at_the_cap_the_issue_keeps_needs_triage_and_the_comment_says_so(tmp_path, monkeypatch):

@@ -70,7 +70,7 @@ def test_caller_triggers_and_empty_default_permissions():
 
 def test_caller_grants_the_union_of_the_called_scopes_and_nothing_else():
     job = _caller_job()
-    assert job["permissions"] == {"contents": "read", "issues": "write"}
+    assert job["permissions"] == {"actions": "write", "contents": "read", "issues": "write"}
     granted = {scope for called in _jobs().values() for scope in called["permissions"]}
     assert granted == set(job["permissions"])
 
@@ -125,7 +125,7 @@ def test_each_job_has_exactly_its_own_scope():
     assert list(jobs) == ["assess", "triage", "publish"]
     assert jobs["assess"]["permissions"] == {"issues": "read"}
     assert jobs["triage"]["permissions"] == {"contents": "read"}
-    assert jobs["publish"]["permissions"] == {"issues": "write"}
+    assert jobs["publish"]["permissions"] == {"actions": "write", "issues": "write"}
 
 
 @pytest.mark.parametrize("key", [MODEL_KEY, API_KEY])

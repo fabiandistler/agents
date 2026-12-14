@@ -74,7 +74,8 @@ writes the full context to FILE. `triage` prints the triage artifact; a
 missing credential or a failed `claude` call is status `unavailable` with a
 normalized reason, an off-format answer `invalid`, both with exit 0. `publish`
 prints its plan and applies it only with --write; an unavailable triage gets
-one notice comment per issue.
+one notice comment per issue. A ready-for-agent label it sets dispatches
+implementer-queue.yml; a failed dispatch only warns.
 
   --repo O/R        repository as OWNER/REPO
   --issue N         issue number
@@ -299,7 +300,8 @@ class ApplyError(RuntimeError):
 def apply(client, repo: str, planned: dict) -> dict:
     """Post the comment first, so a failed label write still leaves the reasoning.
 
-    Setting ready-for-agent needs needs-triage on a fresh read of the issue.
+    Setting ready-for-agent needs needs-triage on a fresh read of the issue;
+    once set, ``queue_dispatch`` records the implementer queue's dispatch.
     """
     if planned["skip_reason"] is not None:
         return planned
@@ -320,6 +322,8 @@ def apply(client, repo: str, planned: dict) -> dict:
             client.post(f"{path}/labels", {"labels": planned["add"]})
     except pr_github_client.FetchError as error:
         raise ApplyError(str(error)) from error
+    if READY_FOR_AGENT in planned["add"]:
+        return {**planned, "queue_dispatch": issue_triage_ready.start_queue(client, repo)}
     return planned
 
 

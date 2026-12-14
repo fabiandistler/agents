@@ -6,9 +6,9 @@
   ``ready-for-agent`` within ``CAP_WINDOW``, from the repository's issue
   events. ``gate`` turns any failure of the count into ``count-failed``, so
   the bot sets no label (fail closed).
-
-A label set with GITHUB_TOKEN starts no ``labeled`` workflow, so the caller's
-implementer queue (hourly, and after each implementer run) starts the issue.
+- ``start_queue`` dispatches the caller's implementer queue after the bot set
+  the label: a label set with GITHUB_TOKEN starts no ``labeled`` workflow. A
+  failed dispatch only warns; the queue's hourly run is the fallback.
 
 Standard library only. Errors name the API call, never issue text.
 """
@@ -18,8 +18,9 @@ from __future__ import annotations
 import sys
 from datetime import datetime, timezone
 
-from factory_handoff import READY_FOR_AGENT, WORKFLOW_BOT_LOGIN
+from factory_handoff import IMPLEMENTER_QUEUE_WORKFLOW, READY_FOR_AGENT, WORKFLOW_BOT_LOGIN
 from github_events import adds_label, parse_timestamp
+from implementer_follow_up import Dispatch, send
 from issue_triage_policy import CAP_WINDOW, cap_gate
 from pr_github_client import PER_PAGE, FetchError, ReadClient, get_json
 
@@ -78,3 +79,27 @@ def gate(client: ReadClient, repo: str, cap: int) -> dict:
         )
         today = None
     return cap_gate(cap, today)
+
+
+def start_queue(client, repo: str) -> str:
+    """Dispatch the implementer queue on the default branch: ``started`` or ``failed``."""
+    path = f"/repos/{repo}"
+    try:
+        repository = get_json(client, path)
+        branch = repository.get("default_branch") if isinstance(repository, dict) else None
+        if not isinstance(branch, str) or not branch:
+            raise FetchError(f"GitHub API returned no default branch for {path}")
+        failed = send(
+            client, repo, branch, [Dispatch(IMPLEMENTER_QUEUE_WORKFLOW, {"dry_run": "false"})]
+        ).failed
+        reason = failed[0].reason if failed else None
+    except FetchError as error:
+        reason = str(error)
+    if reason is None:
+        return "started"
+    print(
+        f"{SCRIPT}: dispatching {IMPLEMENTER_QUEUE_WORKFLOW} failed: {reason};"
+        " the queue's hourly run starts the issue",
+        file=sys.stderr,
+    )
+    return "failed"

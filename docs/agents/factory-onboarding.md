@@ -119,6 +119,7 @@ permissions: {}
 jobs:
   triage:
     permissions:
+      actions: write
       contents: read
       issues: write
     uses: fabiandistler/agents/.github/workflows/factory-issue-triage.yml@<SHA> # agents main, <date>
@@ -130,9 +131,9 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
-The triage caller does not subscribe to `issue_comment`, which zizmor rates as
-a dangerous trigger. A reporter's reply to `needs-info` is therefore not
-re-triaged until a person re-adds `needs-triage`. A target that wants
+The triage caller does not subscribe to `issue_comment`, a trigger zizmor
+rates dangerous, so a reporter's reply to `needs-info` is not re-triaged
+until a person re-adds `needs-triage`. A target that wants
 automatic re-triage may add `issue_comment: [created]` back, with a second
 justified `# zizmor: ignore[dangerous-triggers]` beside the PR review's.
 

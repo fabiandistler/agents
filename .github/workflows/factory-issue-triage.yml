@@ -11,7 +11,7 @@
 # `ready-for-human`. The maintainer sets `ready-for-agent` to start the
 # implementer and applies `wontfix` when closing an issue. Under the caller's
 # variable TRIAGE_READY_FOR_AGENT_DAILY_CAP the bot sets `ready-for-agent` too,
-# and the caller's implementer queue starts the issue (ADR-0039).
+# and publish dispatches the caller's implementer-queue.yml (ADR-0039).
 #
 # Triggers are the caller's (`github` is the caller's context): a new issue by
 # a person, filed without a state label or with `needs-triage` and without a
@@ -20,7 +20,8 @@
 # write access reach the model, and the two automatic triggers stop after two
 # bot triages per issue (scripts/issue_triage_policy.py). The caller
 # subscribes to `issues: [opened, labeled]`, `issue_comment: [created]` and
-# `workflow_dispatch`, and grants `contents: read` and `issues: write`.
+# `workflow_dispatch`, and grants `contents: read`, `issues: write` and
+# `actions: write` (the queue dispatch; a caller without it fails to start).
 #
 # Scripts and the prompt run from this workflow's own repository and commit
 # (job.workflow_repository at job.workflow_sha), fetched anonymously into
@@ -271,6 +272,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      # ADR-0039: dispatch implementer-queue.yml after setting ready-for-agent.
+      actions: write
       issues: write
     steps:
       - name: Fetch the factory scripts

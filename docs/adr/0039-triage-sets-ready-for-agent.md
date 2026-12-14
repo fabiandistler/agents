@@ -44,13 +44,15 @@ comment says why and that the maintainer can set the label. Manual and
 re-triage after a `needs-info` answer has no `needs-triage` at the write, so
 it only moves the issue back. The issue body is the implementer's contract,
 not the bot's draft brief. Code: `scripts/issue_triage_policy.py` (rules),
-`scripts/issue_triage_ready.py` (count).
+`scripts/issue_triage_ready.py` (count and dispatch).
 
-A label set with `GITHUB_TOKEN` starts no `labeled` workflow. Until a second
-slice of #1442 lands, a bot-set label waits for the caller's implementer
-queue (hourly, or after an implementer run). That slice dispatches the queue
-after the label, with `actions: write` on the publish job and in every
-triage caller's cap; a failed dispatch keeps the label.
+A label set with `GITHUB_TOKEN` starts no `labeled` workflow, so after the
+label publish dispatches the caller's `implementer-queue.yml` on its default
+branch (second slice of #1442). The publish job holds `actions: write`, so
+every triage caller must grant it: a caller that does not fails to start the
+called workflow, which is why a pin bump past this change adds it in the same
+commit. A failed dispatch keeps the label, warns, and leaves the issue to the
+queue's hourly run.
 
 ## Considered options
 
@@ -64,6 +66,7 @@ triage caller's cap; a failed dispatch keeps the label.
 ## Consequences
 
 - A wrong recommendation costs at most N implementer runs a day and pull
-  requests the maintainer rejects. Until the second slice, a bot-set label may
-  wait more than an hour: the queue's cron runs late at times
+  requests the maintainer rejects.
+- After a failed dispatch a bot-set label may wait more than an hour: the
+  queue's cron runs late at times
   ([implementer queue](../agents/implementer-queue.md#implementer-queue)).
