@@ -60,7 +60,11 @@ def build_step(step: str, command: list[str]) -> str:
 
 
 def git(repo: Path, *args: str) -> str:
-    return build_step(f"git {args[0]}", ["git", "-C", str(repo), *args])
+    """Run git in repo; a failure names the subcommand, past any leading `-c key=value`."""
+    options = 0
+    while args[options] == "-c":
+        options += 2
+    return build_step(f"git {args[options]}", ["git", "-C", str(repo), *args])
 
 
 def commit_all(repo: Path, message: str) -> None:
