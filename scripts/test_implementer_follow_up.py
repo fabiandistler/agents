@@ -10,6 +10,7 @@ import implementer_setup
 import pr_cli
 import pr_github_client
 import pytest
+import workflow_dispatch
 from pr_github_fake import json_response
 
 REPO = "owner/repo"
@@ -46,7 +47,7 @@ def run(client, result="success", queue=QUEUE, fix_task=FIX_TASK):
         queue_workflow=queue,
         fix_task_workflow=fix_task,
     )
-    return implementer_follow_up.send(client, REPO, "main", dispatches)
+    return workflow_dispatch.send(client, REPO, "main", dispatches)
 
 
 def test_a_successful_run_starts_only_the_queue():
@@ -80,7 +81,7 @@ def test_a_failed_dispatch_does_not_stop_the_other():
     assert client.posts == [FIX_TASK_DISPATCH, QUEUE_DISPATCH]
     assert outcome.dispatched == [QUEUE]
     assert outcome.failed == [
-        implementer_follow_up.Failure(FIX_TASK, f"POST {FIX_TASK_PATH} returned HTTP 404")
+        workflow_dispatch.Failure(FIX_TASK, f"POST {FIX_TASK_PATH} returned HTTP 404")
     ]
 
 
