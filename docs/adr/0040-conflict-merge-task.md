@@ -1,0 +1,141 @@
+# ADR-0040: Conflict merge merges main into a conflicted bot pull request, once per main commit
+
+## Status
+
+Accepted (2026-12-14) by the maintainer, as decided in the spec #1461
+(section "Maintainer decisions (2026-12-14)"). Departs, for merge commits
+only and only after 60 minutes, from
+[ADR-0026](0026-rework-serves-all-agent-branches.md)'s reason for keeping
+bots out of `claude/` branches; 0026's decision for Rework stands. Rework
+([ADR-0015](0015-rework-task.md)), the PR review and auto-merge
+([ADR-0011](0011-pr-review-merge-exception.md)) are unchanged.
+
+## Context
+
+When main moves, a pull request from a bot or Claude branch can stop merging
+cleanly. No factory task merges main into a pull request branch, and main
+moving fires no event on the pull request. GitHub runs no `pull_request`
+workflow on a conflicted pull request, so the required `secrets` and
+`allowlist` checks never report; the publisher arms auto-merge only while
+GitHub reports the pull request mergeable. The pull request stalls until the
+maintainer resolves the conflict by hand.
+
+Evidence, read 2026-12-14:
+
+- #1449 (`agent/issue-1442`) was conflicted (`mergeable: false`,
+  `mergeable_state: dirty`); at 16:25Z so were #1413 (`agent/issue-1389`)
+  and dotfiles#204 (`agent/issue-202`).
+- Earlier conflicts were resolved by hand: home#105 (a `claude/` branch) and
+  repo-maintenance#388 (`agent/issue-380`). On 2026-11-14 `update-branch`
+  answered 422 on #826's conflicts, and a subagent merged main by hand
+  ([missing pull request runs](../wiki/problems/missing-pull-request-runs.md)).
+- A commit search lists 64 merge commits into `agent/` branches of this
+  repository, nearly all made by the maintainer in GitHub's web UI.
+- repo-maintenance#407 read `mergeable: null` (`unknown`), and two minutes
+  later `true` (`behind`): GitHub computes mergeability lazily.
+
+## Decision
+
+- **A new task, Conflict merge, not an extension of Rework.** Rework fixes
+  review findings after a review; this task merges main after a push to main.
+  Caller `conflict-merge.yml`, reusable `factory-conflict-merge.yml`,
+  variable `CONFLICT_MERGE_MODEL` (default `opus`,
+  [ADR-0024](0024-review-rework-retro-on-opus.md)). Other repositories call
+  it through a thin caller pinned to a commit SHA
+  ([ADR-0018](0018-reusable-factory-workflows.md)).
+- **Scope.** An open, non-draft pull request into the default branch from a
+  same-repository branch starting with `agent/`, `maintenance/` or `claude/`,
+  not labelled `do-not-merge`. Not Dependabot, human branches or forks.
+- **Live sessions.** A `claude/` pull request is skipped while its head
+  commit's committer date is less than 60 minutes old; the next push to main
+  checks it again. `agent/` and `maintenance/` get no such wait.
+- **Trigger.** A push to the default branch; also a manual run for one pull
+  request, a dry run by default. No schedule (Q2): a merge by the bot's
+  auto-merge starts no `push` run, so its main commit is checked at the next
+  push by a person. Revisit when bot auto-merges become common.
+- **Lazy mergeability.** A model-free gate reads every in-scope pull request
+  once, then re-reads those still `null` up to five more times, about two
+  minutes in all. Only `mergeable: false` with `mergeable_state: dirty` is a
+  conflict; a pull request still `null` is skipped as `unknown`. A stale
+  conflict ends model-free as `clean` when git merges cleanly.
+- **Markers.** Before any fix, the gate posts
+  `<!-- conflict-merge main:<main sha> head:<head sha> -->`: one try per pull
+  request and main commit, spent even if the fix fails. A hand-off posts
+  `<!-- conflict-merge-handoff head:<head sha> -->`, at most once per head.
+  Only the workflow bot's markers count. Both live in the handoff protocol
+  module.
+- **The fix.** A model-free step merges main with `git merge --no-ff
+  --no-commit`, never a rebase or force-push. One model run edits only the
+  conflicted files. A script pushes only if no conflict marker remains, no
+  other path changed, the caller's check command passes, and a re-read of the
+  pull request shows it still open, not a draft, not `do-not-merge` and at
+  the same head. The push starts CI and a normal review.
+- **Hand-off.** When the checks fail, the model is unsure, a conflicted path
+  lies under `.github/workflows/` or `.claude/`, or the push is refused, the
+  pull request gets one bot comment naming the outcome and `needs-review`;
+  the issue of an `agent/issue-<n>` pull request goes from `ready-for-agent`
+  to `ready-for-human`. A hand-off blocks later tries until a new head
+  re-arms it (Q1).
+- **Workflow permission (Q3).** The Claude GitHub App has no workflows
+  permission. Whether GitHub refuses a merge commit that only carries
+  workflow changes already on main is unverified; the script names such a
+  refusal `workflow-permission`, and the first live run settles it.
+- **Cap.** At most 3 fixes per main commit, lowest pull request number
+  first, one at a time.
+- **Rework.** The gate skips an `agent/` pull request while a bot-written
+  Rework round marker for its live head is younger than 75 minutes, or a
+  Rework queue marker for it waits. If both still meet, git refuses the
+  second push; neither force-pushes.
+- **Auto-merge.** The task never arms or disarms it. `pr-review`'s `hold`
+  disables the bot's auto-merge after the push until the merge commit's
+  review passes. An auto-merge a person armed stays armed.
+- **Repositories (Q4).** agents first; dotfiles and repo-maintenance after
+  one live resolution has merged; home only once it calls the factory PR
+  review.
+
+## Considered options
+
+- **Extend Rework.** Rejected: another trigger and another job, and
+  `factory-rework.yml` is 42 bytes under the 20,000-byte file-size hook.
+- **GitHub's update-branch endpoint.** Rejected: it answers 422 on a
+  conflict, and a `GITHUB_TOKEN` push starts no checks.
+- **Rebase and force-push.** Rejected: it rewrites review history and breaks
+  every local copy of the branch.
+- **Opt in by label.** Rejected for the reason 0026 gives: a branch prefix is
+  fixed when the work starts, a label is not.
+- **A schedule as the main trigger, or a model-free schedule sweep (Q2 b).**
+  Rejected: GitHub delays scheduled runs, and a `cron:` line the agent wrote
+  never fired (#864).
+- **`git merge-tree` in the gate.** Rejected for now: exact, but every gate
+  run would fetch every candidate head. Revisit if stale answers show up.
+- **A `merge-conflict` label.** Rejected: it needs onboarding, and GitHub
+  already shows the conflict on the pull request.
+- **Try again at every main commit after a hand-off (Q1 b), or N tries per
+  head (Q1 c).** Rejected: a stuck pull request would cost one model run per
+  push to main.
+- **A workflow-change pre-check now (Q3 b), or an own App with the workflows
+  permission (Q3 c).** Rejected: the pre-check is filed only if a live run is
+  refused; an own App widens every App-token run.
+- **Give home the caller now (Q4 a).** Rejected: a resolution there would get
+  no review.
+
+## Consequences
+
+- **Departure from 0026.** 0026 keeps Rework out of `claude/` branches
+  because they may belong to live interactive sessions. This task pushes
+  there, but only a merge commit and only after 60 minutes without a new
+  commit, so a session whose push is refused needs a plain `git pull`, never
+  a force-push. A head commit made long before its push passes the rule
+  early; the committer date is the documented choice.
+- **Cost.** Each pushed fix spends one model run plus a full review of the
+  new head and CI; on an `agent/` branch a non-pass review may add Rework
+  rounds. A hand-off spends the model run only; `clean`, `moved`, `closed`
+  and a classify-time `unsure` spend none. The gate is one short model-free
+  job per push to main. The cap bounds one main commit at 3 fixes and 3
+  reviews.
+- A Rework round started for a head this task then moves spends that round
+  without a push; the review of the merge commit may start the next round,
+  which counts toward Rework's cap of two.
+- The Fix task watches `conflict-merge` and files a failed or timed-out run.
+- Pull requests only behind main, stacked pull requests and a conflict that a
+  push to the pull request itself creates stay out of scope.

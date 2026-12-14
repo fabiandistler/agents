@@ -27,6 +27,7 @@ GLOSSARY.md#candidate
 GLOSSARY.md#check--ci-gate
 GLOSSARY.md#checkpoint-pause
 GLOSSARY.md#command-skill
+GLOSSARY.md#conflict-merge
 GLOSSARY.md#consolidation
 GLOSSARY.md#consolidation-candidate
 GLOSSARY.md#decision-category
@@ -404,6 +405,13 @@ docs/adr/0039-triage-sets-ready-for-agent.md#considered-options
 docs/adr/0039-triage-sets-ready-for-agent.md#context
 docs/adr/0039-triage-sets-ready-for-agent.md#decision
 docs/adr/0039-triage-sets-ready-for-agent.md#status
+docs/adr/0040-conflict-merge-task.md
+docs/adr/0040-conflict-merge-task.md#adr-0040-conflict-merge-merges-main-into-a-conflicted-bot-pull-request-once-per-main-commit
+docs/adr/0040-conflict-merge-task.md#consequences
+docs/adr/0040-conflict-merge-task.md#considered-options
+docs/adr/0040-conflict-merge-task.md#context
+docs/adr/0040-conflict-merge-task.md#decision
+docs/adr/0040-conflict-merge-task.md#status
 docs/adr/README.md
 docs/adr/README.md#architecture-decision-records
 docs/adr/README.md#supersession
