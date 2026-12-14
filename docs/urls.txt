@@ -425,6 +425,8 @@ docs/agents/domain.md#flag-adr-conflicts
 docs/agents/domain.md#use-the-glossarys-vocabulary
 docs/agents/factory-inputs.md
 docs/agents/factory-inputs.md#factory-workflow-inputs
+docs/agents/factory-onboarding-before-you-start.md
+docs/agents/factory-onboarding-before-you-start.md#factory-onboarding-before-you-start
 docs/agents/factory-onboarding-optional.md
 docs/agents/factory-onboarding-optional.md#hand-applied-follow-up
 docs/agents/factory-onboarding-optional.md#optional-callers

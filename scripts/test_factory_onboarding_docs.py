@@ -15,6 +15,9 @@ RUNBOOK = (ROOT / "docs" / "agents" / "factory-onboarding.md").read_text(encodin
 OPTIONAL_RUNBOOK = (ROOT / "docs" / "agents" / "factory-onboarding-optional.md").read_text(
     encoding="utf-8"
 )
+BEFORE_YOU_START = (ROOT / "docs" / "agents" / "factory-onboarding-before-you-start.md").read_text(
+    encoding="utf-8"
+)
 INPUTS = (ROOT / "docs" / "agents" / "factory-inputs.md").read_text(encoding="utf-8")
 FACTORY_FILES = (
     "factory-implementer.yml",
@@ -128,11 +131,20 @@ def test_runbook_has_its_sections_and_links():
         assert heading in RUNBOOK, heading
     for link in (
         "../adr/0018-reusable-factory-workflows.md",
-        "https://github.com/fabiandistler/agents/issues/789",
+        "(factory-onboarding-before-you-start.md)",
         "https://docs.github.com/en/billing/concepts/product-billing/github-actions",
         "scripts/factory_onboarding_check.py",
     ):
         assert link in RUNBOOK, link
+    assert "https://github.com/fabiandistler/agents/issues/789" in BEFORE_YOU_START
+    assert "(factory-onboarding.md)" in BEFORE_YOU_START
+
+
+def test_runbook_stays_under_the_file_size_hook_with_room_to_grow():
+    # check-file-tokens.sh fails a file over 20,000 bytes; #1463 freed room
+    # for a new caller template.
+    size = len(RUNBOOK.encode("utf-8"))
+    assert size <= 18_000, size
 
 
 def template_blocks() -> list[str]:
