@@ -54,7 +54,7 @@ SCRIPT = "issue_triage.py"
 SCHEMA_VERSION = 1
 # ADR-0013's budget. The prompt's steps (AGENTS.md, GLOSSARY.md and ADRs, the
 # redundancy grep, .out-of-scope/, tracing a bug claim) take more reads than
-# the review's 10 turns, which stopped larger triages with error_max_turns.
+# the review's former 10 turns (#1444), which stopped larger triages with error_max_turns.
 TRIAGE_MAX_TURNS = 40
 
 USAGE = f"""\
