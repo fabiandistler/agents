@@ -7,10 +7,12 @@ This module knows the formats the ticket skills write
 
 A ``## Blocked by`` section ends at the next heading or thematic break
 (``---``, ``***``, ``___`` as CommonMark defines it), so the ``---`` and the
-footer that agent-written tickets end with are no entries. A section whose first
-entry is a list item also ends with that list, as CommonMark ends it: at the
-first line after a blank line that is neither a list item nor indented, so a
-``Source:`` paragraph after the list is no entry. A ``Blocked by:`` label
+footer that agent-written tickets end with are no entries. In a section whose
+first entry is a list item, a paragraph after a blank line that is neither a list
+item nor indented is prose, as CommonMark ends a list there: its lines are no
+entries, so a ``Source:`` paragraph is none. The section still goes on, so a
+later list item counts, and a prose line that names a reference stays an entry
+(fail closed). A ``Blocked by:`` label
 without a value reads the block after it, up to a blank line or heading.
 
 A reference is ``#3``, ``owner/repo#3`` or a GitHub URL. A bare URL after
@@ -104,6 +106,7 @@ def _is_declaration(line: re.Match[str]) -> bool:
 def _block_entries(following: list[str], ends_at_blank_line: bool) -> list[str]:
     block: list[str] = []
     after_blank_line = False
+    in_prose = False
     for line in following:
         if _ANY_HEADING.match(line):
             break
@@ -113,26 +116,34 @@ def _block_entries(following: list[str], ends_at_blank_line: bool) -> list[str]:
             if ends_at_blank_line and block:
                 break
             after_blank_line = True
+            in_prose = False
             continue
-        if after_blank_line and block and _ends_list(block[0], line):
-            break
+        if after_blank_line and block and _is_prose_after_list(block[0], line):
+            in_prose = True
+        if in_prose and not _names_reference(line):
+            after_blank_line = False
+            continue
         block.append(line)
         after_blank_line = False
     return block or [""]
 
 
-def _ends_list(first_entry: str, line: str) -> bool:
-    """A paragraph after a blank line closes a list; an item or indented line continues it.
+def _is_prose_after_list(first_entry: str, line: str) -> bool:
+    """After a blank line in a list section, a line that is no item and not indented opens prose.
 
-    A paragraph that names a reference stays an entry, so a blocker written as
-    prose after the list still holds the ticket (fail closed).
+    Prose lines are no entries, but the section goes on: a later item still
+    counts, and a prose line that names a reference stays an entry, so a
+    blocker written as prose still holds the ticket (fail closed).
     """
     return (
         _LIST_ITEM.match(first_entry) is not None
         and _LIST_ITEM.match(line) is None
         and not line.startswith((" ", "\t"))
-        and re.search(_BLOCKER_REFERENCE, line, re.IGNORECASE) is None
     )
+
+
+def _names_reference(line: str) -> bool:
+    return re.search(_BLOCKER_REFERENCE, line, re.IGNORECASE) is not None
 
 
 def _says_no_blockers(entry: str) -> bool:

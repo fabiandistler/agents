@@ -197,6 +197,8 @@ def test_prose_after_the_sections_list_is_no_entry(fixture, number):
         ("## Blocked by\n\n#3\n\nthe parser ticket\n", {3}, 1),
         ("## Blocked by\n\n- #3\n\n#4\n", {3, 4}, 0),
         ("## Blocked by\n\n- #3\n\nAlso needs #4 first.\n", {3, 4}, 0),
+        ("## Blocked by\n\n- #3\n\nAlso these, after the review:\n\n- #4\n", {3, 4}, 0),
+        ("## Blocked by\n\n- #3\n\nSource: a run\nwhich spans two lines\n", {3}, 0),
     ],
     ids=[
         "list-then-prose",
@@ -207,9 +209,11 @@ def test_prose_after_the_sections_list_is_no_entry(fixture, number):
         "paragraph-entries",
         "reference-paragraph-after-list",
         "prose-naming-a-reference-after-list",
+        "item-after-a-prose-paragraph",
+        "multi-line-prose-after-list",
     ],
 )
-def test_a_sections_list_ends_at_the_first_paragraph_after_a_blank_line(
+def test_prose_paragraphs_in_a_list_section_are_no_entries_but_items_after_them_are(
     ticket_text, numbers, unresolved
 ):
     declared = declared_blockers(ticket_text, REPO)

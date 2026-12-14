@@ -20,9 +20,9 @@ can hold changes that no release lists yet.
 
 ### Fixed
 
-- Implementer: a `## Blocked by` section whose entries are a list ends with
-  the list, so a `Source:` paragraph after it no longer keeps the ticket
-  blocked; a paragraph that names an issue still blocks (#1421).
+- Implementer: in a `## Blocked by` section whose entries are a list, a
+  `Source:` paragraph no longer keeps the ticket blocked; a paragraph that
+  names an issue, and any item after the paragraph, still block (#1421).
 
 ## [0.3.0] - 2026-12-11
 
