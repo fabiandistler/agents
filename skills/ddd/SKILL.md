@@ -41,8 +41,6 @@ Walk questions 1–4 in order and stop at the first "yes"; question 5 is a follo
    Adapters**. This concern is independent of steps 1–4. Add Event Sourcing
    only if question 1 fired.
 
-Testing shape follows the pattern (Ch 10): Transaction Script → reversed pyramid (few unit tests, mostly integration/E2E); Active Record → diamond (integration-heavy); Domain Model and Event-Sourced Domain Model → pyramid (mostly unit tests).
-
 Never select a pattern above what the subdomain's classification and actual
 complexity justify. Treat "complex logic" (invariants + algorithms), not
 "important feature", as the trigger for a richer pattern. If a "Core"
@@ -68,8 +66,8 @@ choose them together, not independently:
 1. **Classify the subdomain first** (Core / Generic / Supporting) with input from domain experts — run Big Picture EventStorming to surface candidate subdomains first (see "Discovering subdomains and boundaries" in `references/strategic-design.md`), then apply the classification table and the resourcing rule there. State the classification explicitly before recommending anything.
 2. **Identify the bounded context(s) involved** and, for each relationship to another context, pick a context-mapping pattern from the table in `references/strategic-design.md` and name the trade-off being accepted.
 3. **Walk the tactical decision path** above to choose an implementation pattern, keeping the pattern proportional to the subdomain's classification and complexity.
-4. **Model with the building blocks** in `references/implementation-conventions.md`: identify Entities (identity + a lifecycle worth tracking), Value Objects (validated, immutable, no identity), and the Aggregate boundary — keep the aggregate as small as the actual consistency requirement allows. For an R implementation, also apply `references/r-implementation.md`.
-5. **Review the implementation while writing** against the same conventions, including the R reference where applicable.
+4. **Model with the building blocks** in `references/pattern-rules.md`: identify Entities (identity + a lifecycle worth tracking), Value Objects (validated, immutable, no identity), and the Aggregate boundary — keep the aggregate as small as the actual consistency requirement allows. Context sizing and the mapping-pattern choice are in `references/strategic-design.md`.
+5. **Review the implementation while writing** against the same rules, including the lines marked "(R)" where applicable.
 6. **Flag over/under-investment** explicitly: a Domain Model proposed for a Supporting subdomain, or a Transaction Script proposed for a Core one, is worth calling out before implementation starts (see the Decision path above).
 7. **Note migration triggers**, not migrations to do immediately (see `references/strategic-design.md`): name the next pattern on the spectrum as the future move, ideally via a Strangler Fig migration.
 

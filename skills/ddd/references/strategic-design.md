@@ -9,6 +9,8 @@ implementation pattern is chosen.
 - [Discovering subdomains and boundaries](#discovering-subdomains-and-boundaries)
 - [Classify the subdomain](#classify-the-subdomain)
 - [Context Mapping: relating bounded contexts](#context-mapping-relating-bounded-contexts)
+- [Choosing a mapping pattern](#choosing-a-mapping-pattern)
+- [Sizing bounded contexts](#sizing-bounded-contexts)
 - [Migration paths](#migration-paths)
 
 ## Discovering subdomains and boundaries
@@ -129,6 +131,23 @@ To judge whether a specific cross-context dependency is acceptable as
 designed — how much knowledge crosses the boundary, at what distance, and how
 volatile it is — use the balance-a-dependency mode of `members/coupling-cohesion/SKILL.md`,
 read via the `architecture` router; its volatility step in turn leans on the subdomain classification above.
+
+## Choosing a mapping pattern
+
+- **Wrap an upstream model you don't control in an anticorruption layer when** your side is a core subdomain, the upstream model is messy/legacy, or it changes often. Don't let a foreign model leak into your domain (Ch 4).
+- **When you are the upstream provider, expose an open-host service with a published language** — a stable integration contract decoupled from your internal model — so you can evolve internals freely (Ch 4).
+- **Use a shared kernel only when cost-of-duplication > cost-of-coordination.** Keep it minimal (integration contracts / shared data structures only) and trigger integration tests for all consumers on every change. It deliberately breaks single-team ownership, so justify it (Ch 4).
+- **Conform to an upstream model (conformist) only when its model is acceptable or an industry standard.** Otherwise use an anticorruption layer (Ch 4).
+
+## Sizing bounded contexts
+
+- **Size a bounded context as a function of its model — not "as small as possible".** Smallest-possible / one-per-microservice is an anti-heuristic (Ch 10).
+- **Start wide, decompose later — especially for core/volatile subdomains.** Refactoring logical boundaries is cheap; refactoring physical (service) boundaries is expensive (Ch 10).
+- **Map these logical boundaries to services via `members/microservices-design/SKILL.md`** (read via the `architecture` router). This skill sizes the logical bounded context; the service-level mapping (one service per context, subdividing only later) lives there.
+- **Treat a change that spans multiple bounded contexts as a boundary smell**, not routine work (Ch 10).
+- **Keep bounded contexts and subdomains distinct.** One bounded context may contain several subdomains; don't assume 1:1 (Ch 3).
+- **Assign exactly one team as owner of a bounded context.** Multiple teams sharing one context (outside a deliberate shared kernel) is a violation (Ch 3/4).
+- **In R, map one package to one bounded context.**
 
 ## Migration paths
 
