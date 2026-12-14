@@ -64,8 +64,9 @@ def test_a_real_format_brief_naming_a_completed_blocker_lets_the_claim_proceed()
         f"Blocked by https://github.com/{REPO}/issues/3",
         "Blocked by https://github.com/FabianDistler/Agents/issues/3: start after it closes.",
         f"Blocked by <https://github.com/{REPO}/issues/3>",
+        f"Blocked by https://github.com/{REPO}/pull/3",
     ],
-    ids=["bare-url", "mixed-case-repo", "autolink"],
+    ids=["bare-url", "mixed-case-repo", "autolink", "own-pull-request"],
 )
 def test_a_blocked_by_url_of_this_repository_names_the_issue(line):
     fake = FakeGitHub(
@@ -90,9 +91,8 @@ def test_a_completed_blocker_named_by_url_lets_the_claim_proceed():
     [
         "Blocked by https://github.com/other/repo/issues/3",
         "Blocked by https://github.com/other/repo/pull/101: start only after it merges.",
-        f"Blocked by https://github.com/{REPO}/pull/3",
     ],
-    ids=["foreign-issue", "foreign-pull-request", "own-pull-request"],
+    ids=["foreign-issue", "foreign-pull-request"],
 )
 def test_a_blocked_by_url_that_cannot_be_checked_fails_closed(line):
     fake = FakeGitHub(issue_comments=[brief(line)])

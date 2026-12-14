@@ -114,15 +114,12 @@ def test_same_repository_blockers_are_read(ticket_text, numbers):
         ("Blocked by: `#3`", set(), 1),
         ("Blocked by: other/repo#3", set(), 1),
         ("Blocked by: https://github.com/other/repo/issues/3", set(), 1),
-        (f"Blocked by: https://github.com/{REPO}/pull/3", set(), 1),
         ("Blocked by https://github.com/other/repo/issues/3", set(), 1),
         (
             "Blocked by https://github.com/other/repo/pull/101: start only after it merges.",
             set(),
             1,
         ),
-        (f"Blocked by https://github.com/{REPO}/pull/3", set(), 1),
-        (f"Blocked by: #1, https://github.com/{REPO}/pull/3", {1}, 1),
         ("Blocked by: #1, other/repo#3", {1}, 1),
     ],
     ids=[
@@ -134,11 +131,8 @@ def test_same_repository_blockers_are_read(ticket_text, numbers):
         "inline-code-entry",
         "cross-repo",
         "cross-repo-url",
-        "pull-request-url",
         "bare-cross-repo-url",
         "bare-cross-repo-pull-request-url",
-        "bare-pull-request-url",
-        "issue-and-pull-request",
         "mixed",
     ],
 )
@@ -146,6 +140,23 @@ def test_entries_that_cannot_be_resolved_stay_unresolved(ticket_text, numbers, u
     declared = declared_blockers(ticket_text, REPO)
     assert declared.numbers == numbers
     assert declared.unresolved == unresolved
+
+
+@pytest.mark.parametrize(
+    "ticket_text",
+    [
+        f"Blocked by: https://github.com/{REPO}/pull/3",
+        f"Blocked by https://github.com/{REPO}/pull/3",
+        f"Blocked by <https://github.com/{REPO.upper()}/pull/3>",
+        f"Blocked by: #1, https://github.com/{REPO}/pull/3",
+        f"Blocked by https://github.com/{REPO}/PULL/3",
+    ],
+    ids=["label", "bare", "autolinked-upper-case", "with-issue", "upper-case-path"],
+)
+def test_a_same_repository_pull_request_url_resolves_to_its_number(ticket_text):
+    declared = declared_blockers(ticket_text, REPO)
+    assert 3 in declared.numbers
+    assert declared.unresolved == 0
 
 
 def test_a_thematic_break_and_footer_end_a_section_that_says_none():

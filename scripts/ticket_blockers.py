@@ -17,15 +17,15 @@ without a value reads the block after it, up to a blank line or heading.
 
 A reference is ``#3``, ``owner/repo#3`` or a GitHub URL. A bare URL after
 ``Blocked by`` (``Blocked by https://github.com/owner/repo/issues/3``, also in
-``<...>``) is a declaration like ``Blocked by #3``; an issue URL of this
-repository resolves to its number, case-insensitively.
+``<...>``) is a declaration like ``Blocked by #3``; an issue or pull request
+URL of this repository resolves to its number, case-insensitively.
 
-Parsing fails closed. An entry that names no issue of this repository (a title,
-a reference to another repository, a pull request URL, an empty section, a
+Parsing fails closed. An entry that names no issue or pull request of this
+repository (a title, a reference to another repository, an empty section, a
 reference hidden in inline code) cannot be checked, so it counts as unresolved
 and the ticket stays blocked; a person rewrites the entry as ``#<n>`` or removes
-it. A pull request never counts as done, because the gate's only done state is
-an issue closed as completed.
+it. Whether a resolved number is done (an issue closed as completed, a merged
+pull request) is the caller's check.
 """
 
 from __future__ import annotations
@@ -70,10 +70,11 @@ def declared_blockers(ticket_text: str, repo: str) -> DeclaredBlockers:
         if not references and not _says_no_blockers(entry):
             unresolved += 1
         for reference in references:
-            normalized = normalized_reference(reference, repo)
-            if re.fullmatch(_PULL_REQUEST_URL, reference, flags=re.IGNORECASE):
-                unresolved += 1
-            elif normalized.startswith(same_repo_prefix):
+            # A pull request shares the issue numbering, so its URL reads like an issue URL.
+            normalized = normalized_reference(
+                re.sub("/pull/", "/issues/", reference, flags=re.IGNORECASE), repo
+            )
+            if normalized.startswith(same_repo_prefix):
                 numbers.add(int(normalized[len(same_repo_prefix) :]))
             else:
                 unresolved += 1
