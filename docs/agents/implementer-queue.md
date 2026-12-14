@@ -73,7 +73,11 @@ without merging keeps blocking, like an issue closed as not planned. This
 replaces the #770 rule that a pull request never clears: that rule followed
 from defining done as "closed as completed", not from a limit of the API, and
 left fabiandistler/repo-maintenance#396 waiting on a pull request merged the
-day before until a person removed the line.
+day before until a person removed the line. A merge alone does not start the
+queue (it fires `pull_request: closed`, not `issues: closed`), so a ticket
+whose last blocker is a merged pull request clears on the next queue run: when
+an issue that pull request closes closes, after an implementer run, or on the
+hourly fallback.
 
 **Decision (2026-11-26, #964): a native dependency is the cross-repo wait.**
 To make an issue wait for an issue in another repository, add a native

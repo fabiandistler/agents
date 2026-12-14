@@ -109,9 +109,9 @@ def blocked_comment(blockers: tuple[int, ...], unresolved: int, hidden: int, *, 
         reasons.append("Blocked by " + ", ".join(f"#{number}" for number in blockers) + ".")
     if unresolved:
         reasons.append(
-            f'{unresolved} "Blocked by" entries name no issue in this repository (a title, '
-            "another repository's issue or a pull request), so they count as blocking: "
-            "write each one as `#<n>`, or remove it once it is done."
+            f'{unresolved} "Blocked by" entries name no issue or pull request of this '
+            "repository (a title, or another repository's issue or pull request), so they "
+            "count as blocking: write each one as `#<n>`, or remove it once it is done."
         )
     if hidden:
         reasons.append(

@@ -71,7 +71,9 @@ def declared_blockers(ticket_text: str, repo: str) -> DeclaredBlockers:
             unresolved += 1
         for reference in references:
             # A pull request shares the issue numbering, so its URL reads like an issue URL.
-            normalized = normalized_reference(re.sub("/pull/", "/issues/", reference), repo)
+            normalized = normalized_reference(
+                re.sub("/pull/", "/issues/", reference, flags=re.IGNORECASE), repo
+            )
             if normalized.startswith(same_repo_prefix):
                 numbers.add(int(normalized[len(same_repo_prefix) :]))
             else:

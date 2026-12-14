@@ -149,8 +149,9 @@ def test_entries_that_cannot_be_resolved_stay_unresolved(ticket_text, numbers, u
         f"Blocked by https://github.com/{REPO}/pull/3",
         f"Blocked by <https://github.com/{REPO.upper()}/pull/3>",
         f"Blocked by: #1, https://github.com/{REPO}/pull/3",
+        f"Blocked by https://github.com/{REPO}/PULL/3",
     ],
-    ids=["label", "bare", "autolinked-upper-case", "with-issue"],
+    ids=["label", "bare", "autolinked-upper-case", "with-issue", "upper-case-path"],
 )
 def test_a_same_repository_pull_request_url_resolves_to_its_number(ticket_text):
     declared = declared_blockers(ticket_text, REPO)
