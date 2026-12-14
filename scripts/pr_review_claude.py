@@ -52,12 +52,16 @@ class ProviderError(Exception):
     """The `claude` call failed; `pr_review.review` turns it into unavailable.
 
     ``api_status`` is the HTTP status the CLI reported for the provider API
-    (its ``api_error_status``), or None when it reported none.
+    (its ``api_error_status``), or None when it reported none. ``subtype`` is
+    the error result's ``subtype`` as the CLI wrote it, unchecked, or None.
     """
 
-    def __init__(self, message: str, api_status: int | None = None) -> None:
+    def __init__(
+        self, message: str, api_status: int | None = None, *, subtype: object = None
+    ) -> None:
         super().__init__(message)
         self.api_status = api_status
+        self.subtype = subtype
 
 
 class CliCallFailed(ProviderError):
@@ -220,9 +224,10 @@ def _call_failure(message: str, stdout: str) -> ProviderError:
     """The error for a call the CLI reported as failed: one the other
     credential may fix, unless its subtype says the model itself stopped."""
     result = _error_result(stdout)
-    if result is not None and result.get("subtype") in NO_FALLBACK_SUBTYPES:
-        return ProviderError(message, cli_api_status(stdout))
-    return CliCallFailed(message, cli_api_status(stdout))
+    subtype = None if result is None else result.get("subtype")
+    if subtype in NO_FALLBACK_SUBTYPES:
+        return ProviderError(message, cli_api_status(stdout), subtype=subtype)
+    return CliCallFailed(message, cli_api_status(stdout), subtype=subtype)
 
 
 def _attempt(

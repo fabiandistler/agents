@@ -203,6 +203,7 @@ docs/adr/0012-pr-review-on-claude-subscription.md#decision
 docs/adr/0012-pr-review-on-claude-subscription.md#status
 docs/adr/0013-automated-issue-triage.md
 docs/adr/0013-automated-issue-triage.md#adr-0013-new-issues-are-triaged-by-a-model-that-may-set-only-needs-info
+docs/adr/0013-automated-issue-triage.md#amendment-of-2026-12-14-unavailable-triage-notice-1429
 docs/adr/0013-automated-issue-triage.md#consequences
 docs/adr/0013-automated-issue-triage.md#considered-options
 docs/adr/0013-automated-issue-triage.md#context

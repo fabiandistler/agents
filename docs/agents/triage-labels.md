@@ -75,8 +75,15 @@ The state labels live in the handoff protocol module
 them in sync with this table.
 
 Setup: the `CLAUDE_CODE_OAUTH_TOKEN` secret of the PR review; the optional
-repository variable `ISSUE_TRIAGE_MODEL` (default `sonnet`). A failed or
-off-format model answer writes nothing; the run log says why.
+repository variable `ISSUE_TRIAGE_MODEL` (default `sonnet`). An off-format
+model answer writes nothing; the run log says why. A triage that could not
+answer (no credential, the turn limit, a provider limit, any other CLI
+failure) posts one comment marked `<!-- issue-triage-unavailable -->`:
+`Triage unavailable:` with the CLI's subtype or HTTP status and the run link,
+never issue text. The labels stay, the run stays green, and the Fix task
+files nothing. A later unavailable run edits that comment instead of adding
+one; it does not count towards the two automatic triages
+([ADR-0013](../adr/0013-automated-issue-triage.md), amended 2026-12-14).
 
 `issue-triage.yml` is a thin caller of the reusable workflow
 `.github/workflows/factory-issue-triage.yml`

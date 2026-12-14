@@ -12,6 +12,10 @@ Partly superseded 2026-11-26 by
 [ADR-0012](0012-pr-review-on-claude-subscription.md) (the model runs through
 `claude -p` on the Claude subscription).
 
+Amended 2026-12-14 (#1429) by the maintainer: a triage that could not answer
+posts one notice on the issue instead of writing nothing; see
+[the amendment](#amendment-of-2026-12-14-unavailable-triage-notice-1429).
+
 ## Context
 
 Issues reach `ready-for-agent`, and from there the implementer, only after the
@@ -114,3 +118,29 @@ Brakes:
   narrows the race with a parallel `needs-info` to the gap between two API
   calls; if both labels ever land, the next run reports conflicting state
   labels and skips the issue.
+
+## Amendment of 2026-12-14: unavailable triage notice (#1429)
+
+**Context.** A triage that cannot answer (no credential, the turn limit
+`error_max_turns`, a provider limit 429 or 529, any other CLI failure) has
+status `unavailable`. Publish wrote nothing for it and the run ended green, so
+the issue showed no trace (agents run 49125892311 on #1407, repo-maintenance
+run 49132535162 on repo-maintenance#396).
+
+**Decision.** Publish posts one comment marked
+`<!-- issue-triage-unavailable -->`: `Triage unavailable:` with the
+normalized reason and the run link. The labels stay as they are (a reply
+still moves `needs-info` back to `needs-triage`). The run stays green and the
+Fix task files nothing. The reason is the CLI's `subtype` (only `error_*`
+values) and `api_error_status`, or the fixed phrases `no credential` and
+`CLI failure`; never the CLI's free-text message, which may echo the issue.
+Publish checks the reason against that grammar again, because it crosses a
+job boundary. The marker is its own kind in `factory_handoff.py`, so the
+notice never counts towards the two automatic triages; it is read the same
+way, only from comments by the workflow bot. A later successful triage posts
+its comment as before and leaves the notice alone.
+
+**A second unavailable run edits the notice** instead of staying silent.
+Rejected: staying silent. The notice would then link a stale run and reason,
+while an edit notifies nobody and keeps the latest failing run one click
+away, as the review's sticky comment does.

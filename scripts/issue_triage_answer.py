@@ -3,7 +3,8 @@
 The answer format is defined once, in ``issue_triage_prompt.md``; this module
 is its only reader. The parser fails safe: an answer that is not one JSON
 object of that format becomes ``status: invalid``, and the publisher writes
-nothing for it.
+nothing for it. A failed call becomes ``status: unavailable`` with a
+normalized ``reason``, which ``render_notice`` shows on the issue.
 
 Everything the model wrote reaches GitHub only through ``render_comment``,
 which strips hidden markup (so the model cannot forge the bot's marker),
@@ -20,7 +21,14 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from factory_handoff import NEEDS_INFO, READY_FOR_AGENT, READY_FOR_HUMAN, WONTFIX
+from factory_handoff import (
+    ISSUE_TRIAGE_UNAVAILABLE,
+    NEEDS_INFO,
+    READY_FOR_AGENT,
+    READY_FOR_HUMAN,
+    WONTFIX,
+    format_marker,
+)
 from issue_triage_policy import CATEGORIES, COMMENT_MARKER, RECOMMENDABLE_STATES, target_state
 from pr_review_sanitize import sanitize_text
 
@@ -30,6 +38,18 @@ MODEL_ENV = "ISSUE_TRIAGE_MODEL"
 # The answer statuses: a parsed answer, a failed call, an unparseable answer.
 STATUSES = ("ok", "unavailable", "invalid")
 WONTFIX_REASONS = ("already-implemented", "rejected")
+
+# Why a triage is unavailable: the CLI's own subtype and HTTP status, or a
+# fixed phrase, never its free-text message, which may echo the issue (#1429).
+NO_CREDENTIAL_REASON = "no credential"
+CLI_FAILURE_REASON = "CLI failure"
+_SUBTYPE = r"error_[a-z_]{1,40}"
+_API_STATUS = r"[1-5][0-9]{2}"
+UNAVAILABLE_REASON = re.compile(
+    rf"{NO_CREDENTIAL_REASON}|{CLI_FAILURE_REASON}"
+    rf"|subtype={_SUBTYPE}(?: api_error_status={_API_STATUS})?|api_error_status={_API_STATUS}"
+)
+NOTICE_MARKER = format_marker(ISSUE_TRIAGE_UNAVAILABLE)
 
 MAX_TITLE_CHARS = 300
 MAX_BODY_CHARS = 30_000
@@ -197,11 +217,31 @@ def parse_answer(text: str) -> dict:
     return answer
 
 
-def artifact(context: dict, status: str, answer: dict | None = None) -> dict:
-    """The triage artifact the publish job reads."""
+def unavailable_reason(subtype: object, api_status: object) -> str:
+    """The normalized reason for a failed call from the CLI's subtype and HTTP status.
+
+    A subtype outside ``error_*`` (the SDK reports an API error after a
+    completed turn as ``success``) or a malformed value is left out.
+    """
+    parts = []
+    if isinstance(subtype, str) and re.fullmatch(_SUBTYPE, subtype):
+        parts.append(f"subtype={subtype}")
+    if type(api_status) is int and re.fullmatch(_API_STATUS, str(api_status)):
+        parts.append(f"api_error_status={api_status}")
+    return " ".join(parts) or CLI_FAILURE_REASON
+
+
+def artifact(
+    context: dict, status: str, answer: dict | None = None, *, reason: str | None = None
+) -> dict:
+    """The triage artifact the publish job reads; ``reason`` goes with unavailable only."""
     if status not in STATUSES:
         raise ValueError(f"status must be one of {STATUSES}")
+    if (status == "unavailable") != (reason is not None):
+        raise ValueError("an unavailable artifact, and only that, carries a reason")
     payload = {"schema_version": SCHEMA_VERSION, "number": context["number"], "status": status}
+    if reason is not None:
+        payload["reason"] = reason
     if answer is not None:
         payload.update(answer)
     return payload
@@ -275,4 +315,21 @@ def render_comment(answer: dict, author: str, run_url: str | None) -> str:
     lines += ["", "---", _next_step(answer["state"])]
     if run_url:
         lines.append(f"[Triage run]({run_url})")
+    return "\n".join(lines) + "\n"
+
+
+def render_notice(reason: str, run_url: str | None) -> str:
+    """The notice for an unavailable triage; ``reason`` must match ``UNAVAILABLE_REASON``."""
+    if not UNAVAILABLE_REASON.fullmatch(reason):
+        raise ValueError("the unavailable reason is malformed")
+    lines = [
+        NOTICE_MARKER,
+        f"Triage unavailable: `{reason}`" + (f", {run_url}" if run_url else ""),
+        "",
+        (
+            "No triage was posted, and the issue waits in `needs-triage`. Adding"
+            " `needs-triage` again, or a manual run of the triage workflow, retries;"
+            " a later unavailable run edits this comment."
+        ),
+    ]
     return "\n".join(lines) + "\n"

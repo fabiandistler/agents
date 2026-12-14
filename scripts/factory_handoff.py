@@ -199,6 +199,15 @@ ISSUE_TRIAGE = MarkerKind(
     fields={},
     parsers={},
 )
+# `<!-- issue-triage-unavailable -->`: the one notice that a triage could not answer
+# (#1429), edited in place by a later unavailable run; it never counts as a triage.
+ISSUE_TRIAGE_UNAVAILABLE = MarkerKind(
+    name="issue triage unavailable notice",
+    template="<!-- issue-triage-unavailable -->",
+    pattern=re.compile(re.escape("<!-- issue-triage-unavailable -->")),
+    fields={},
+    parsers={},
+)
 # `<!-- factory-failure:<hash> -->`: the Fix issue for one failure signature.
 FIX_ISSUE = MarkerKind(
     name="fix issue",
