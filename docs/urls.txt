@@ -44,6 +44,7 @@ GLOSSARY.md#loop-runner
 GLOSSARY.md#managed-block
 GLOSSARY.md#manifest-skillsjson
 GLOSSARY.md#marketplace
+GLOSSARY.md#medium-tier
 GLOSSARY.md#member
 GLOSSARY.md#pattern-rules-block
 GLOSSARY.md#plugin
@@ -389,6 +390,13 @@ docs/adr/0037-ddd-writes-project-local-pattern-rules.md#considered-options
 docs/adr/0037-ddd-writes-project-local-pattern-rules.md#context
 docs/adr/0037-ddd-writes-project-local-pattern-rules.md#decision
 docs/adr/0037-ddd-writes-project-local-pattern-rules.md#status
+docs/adr/0038-medium-auto-merge-tier.md
+docs/adr/0038-medium-auto-merge-tier.md#adr-0038-auto-merge-a-policy-free-medium-tier
+docs/adr/0038-medium-auto-merge-tier.md#consequences
+docs/adr/0038-medium-auto-merge-tier.md#considered-options
+docs/adr/0038-medium-auto-merge-tier.md#context
+docs/adr/0038-medium-auto-merge-tier.md#decision
+docs/adr/0038-medium-auto-merge-tier.md#status
 docs/adr/README.md
 docs/adr/README.md#architecture-decision-records
 docs/adr/README.md#supersession

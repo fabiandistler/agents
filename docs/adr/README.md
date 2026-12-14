@@ -20,7 +20,7 @@ governs; the replacement ADR or current record is named).
 | [0008](0008-fork-improve-codebase.md) | Accepted (2026-10-13); A/B gate passed | Fork `improve-codebase` into the catalogue instead of patching the vendored command. |
 | [0009](0009-fork-pr-description.md) | Superseded (2026-10-20); amended same day | Fork `pr-description` instead of patching `pr`. The skill was removed; Pocock's `pr` is vendored again. |
 | [0010](0010-claude-marketplace-hybrid.md) | Accepted (2026-10-22); amended for `secret-guard`; supersedes [0004](0004-distribution-channels-per-surface.md) in part | `claude` gets plugins from the marketplace only; `codex` and `opencode` keep `install.sh`. |
-| [0011](0011-pr-review-merge-exception.md) | Accepted (2026-10-28); amended 2026-11-07 (decisions A–D), 2026-11-11 (five required checks), 2026-11-15 (low set, label write order) and 2026-12-06 (allowlist the sixth required check); inert until `PR_AUTO_MERGE=true`; low set superseded in part (2026-12-05) by [0025](0025-small-skill-edits-low-risk.md), verdict status on reach paths (2026-12-06) by [0032](0032-reach-concerns-human-release.md) | One model-free CI publisher may enable native auto-merge for gated low-risk PRs; interactive agents still never merge. |
+| [0011](0011-pr-review-merge-exception.md) | Accepted (2026-10-28); amended 2026-11-07 (decisions A–D), 2026-11-11 (five required checks), 2026-11-15 (low set, label write order) and 2026-12-06 (allowlist the sixth required check); inert until `PR_AUTO_MERGE=true`; low set superseded in part (2026-12-05) by [0025](0025-small-skill-edits-low-risk.md), verdict status on reach paths (2026-12-06) by [0032](0032-reach-concerns-human-release.md), the rejected medium option (2026-12-14) by [0038](0038-medium-auto-merge-tier.md) | One model-free CI publisher may enable native auto-merge for gated low-risk PRs; interactive agents still never merge. |
 | [0012](0012-pr-review-on-claude-subscription.md) | Accepted (2026-11-09); superseded in part (2026-11-26) by [0023](0023-pr-review-reads-the-base-tree.md) and (2026-12-05, the default model) by [0024](0024-review-rework-retro-on-opus.md) | The PR review runs `claude -p` on the maintainer's Claude subscription instead of OpenCode Zen. The tool-less call in an empty directory no longer stands. |
 | [0013](0013-automated-issue-triage.md) | Accepted (2026-11-10); amended 2026-12-14 (an unavailable triage posts one notice) | New issues by collaborators get an automated triage comment; the bot sets only `needs-info`, the maintainer every other state. |
 | [0014](0014-agent-runs-in-github-actions.md) | Accepted (2026-11-10); reason for keeping `repo-maintenance` out verified 2026-11-20 | The implementer and the skill audit run in GitHub Actions through `claude-code-action` with the Claude GitHub App token, not as Claude Code scheduled tasks. |
@@ -47,6 +47,7 @@ governs; the replacement ADR or current record is named).
 | [0035](0035-implementer-retry-after-usage-limit.md) | Accepted (2026-12-07) | The implementer queue dispatches again, once, an issue whose latest run failed on the usage limit, 5 hours after that run ended; a second failure waits for a person. |
 | [0036](0036-api-key-before-subscription-token.md) | Accepted (2026-12-13) | The PR review and the issue triage run the CLI on an optional `ANTHROPIC_API_KEY` first, so a Max plan's monthly API credits pay, and fall back once to `CLAUDE_CODE_OAUTH_TOKEN` when that call fails. Amends 0012 and 0013. |
 | [0037](0037-ddd-writes-project-local-pattern-rules.md) | Accepted (2026-12-14) | The `ddd` skill records a bounded context's business-logic pattern in a project ADR and copies that pattern's coding rules into a pattern rules block in the project's root `AGENTS.md`, instead of a global instruction fragment; its review checks code against the recorded pattern. |
+| [0038](0038-medium-auto-merge-tier.md) | Accepted (2026-12-14); inert until `PR_AUTO_MERGE=medium` | With `PR_AUTO_MERGE=medium` the publisher may also arm auto-merge on a medium pull request whose paths are tests, unprotected skills, plugins, the catalogue or low docs, with at most 300 lines in 20 files and no deletion, rename or binary file. Partly supersedes 0011. |
 
 ## Supersession
 
@@ -67,6 +68,9 @@ governs; the replacement ADR or current record is named).
   there keeps `pr-review/verdict` red until the maintainer's
   `human:released`. The status elsewhere, the publisher and the rest of 0011
   stand.
+- **0011 ↔ 0038:** 0038 supersedes 0011's rejected option "auto-merge for
+  medium risk" for a policy-free tier, only while `PR_AUTO_MERGE` is
+  `medium`. `true` stays low-only; the rest of 0011 stands.
 - **0025 ↔ 0030:** 0030 excludes Consolidation pull requests
   (`agent/consolidation-*`) from auto-merge, whatever their risk. The rest of
   0025 stands.

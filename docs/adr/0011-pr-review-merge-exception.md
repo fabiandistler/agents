@@ -15,7 +15,9 @@ interactive merge guard is unchanged. Partly superseded (2026-12-05) by
 edits to the Markdown of an unprotected skill. Partly superseded (2026-12-06)
 by [ADR-0032](0032-reach-concerns-human-release.md): on a reach path, a
 `concerns` or `block` verdict keeps `pr-review/verdict` red until the
-maintainer's `human:released`.
+maintainer's `human:released`. Partly superseded (2026-12-14) by
+[ADR-0038](0038-medium-auto-merge-tier.md): with `PR_AUTO_MERGE=medium`, a
+medium pull request in a policy-free tier may auto-merge too.
 
 ## Context
 

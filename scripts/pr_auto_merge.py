@@ -1,15 +1,19 @@
 """Decide whether the review bot enables or disables native auto-merge.
 
 Auto-merge is the one narrow exception to "only the human merges": behind the
-repository variable, for a low-risk pull request whose review passed. The
+repository variable, for a low-risk pull request whose review passed, and with
+``PR_AUTO_MERGE=medium`` also for one in the medium tier (ADR-0038). The
 ``auto-merge:bot`` label marks an auto-merge the bot enabled itself.
 """
 
 from __future__ import annotations
 
+import re
+
 import pr_risk
 from factory_handoff import CONSOLIDATION_BRANCH_PREFIX
 from pr_labels import AUTO_MERGE_BOT, DO_NOT_MERGE
+from pr_risk_skills import SKILL_NAME, parse_protected_skills
 
 # Branch deletion after the merge comes from the repository setting
 # `delete_branch_on_merge`: the enablePullRequestAutoMerge mutation has no
@@ -24,16 +28,62 @@ GATES_FAIL = "fail"
 # The auto-merge states a plan reports; the bot's label belongs to the first two.
 BOT_STATES = ("enabled", "kept")
 
+# The variable value that also arms the medium tier; `true` arms low only.
+MEDIUM_TIER_VARIABLE = "medium"
+
+# The medium tier (ADR-0038): the pr_risk path labels that hold no policy, and
+# the low ones. A skill counts only while the protected-skills list (ADR-0025)
+# is readable and does not name it.
+MEDIUM_TIER_LABELS = frozenset(
+    {"tests", "skills", "plugins", "catalogue", "docs", "maintenance-reports"}
+)
+SKILL_DIRECTORY = re.compile(rf"^skills/({SKILL_NAME.pattern})/")
+
 # Every function below takes a context that ``pr_plan`` validated: its labels
-# are a list of strings.
+# are a list of strings, and each file entry has every field.
 
 
-def variable_enabled(value: object) -> bool:
-    """The repository variable enables auto-merge only when it is exactly `true`."""
-    return value is True or value == "true"
+def _risk_allowed(context: dict, risk: str, variable: object) -> bool:
+    """Whether the repository variable lets a pull request of this risk arm.
+
+    `true` arms a low risk only; `medium` also a medium pull request in the
+    medium tier. Any other value arms nothing.
+    """
+    if variable is True or variable == "true":
+        return risk == pr_risk.LOW
+    if variable == MEDIUM_TIER_VARIABLE:
+        return risk == pr_risk.LOW or (risk == pr_risk.MEDIUM and _in_medium_tier(context))
+    return False
 
 
-def _gates(context: dict, risk: str, review: dict, enabled: bool) -> str:
+def _in_medium_tier(context: dict) -> bool:
+    """Whether every changed file keeps a medium pull request in the tier.
+
+    No size escalation of ``pr_risk`` applies (at most 300 changed lines and
+    20 files), no file is removed, renamed or binary, and each path carries a
+    tier label.
+    """
+    entries = context["files"]
+    changed_lines = sum(entry["additions"] + entry["deletions"] for entry in entries)
+    if pr_risk._size_escalations(entries, changed_lines):
+        return False
+    protected = parse_protected_skills(context["protected_skills_file"])
+    return all(
+        not pr_risk._entry_escalations(entry) and _tier_path(entry["path"], protected)
+        for entry in entries
+    )
+
+
+def _tier_path(path: str, protected: frozenset[str] | None) -> bool:
+    """Whether a path carries a tier label; a skill's only when it is unprotected."""
+    _, label = pr_risk._classify_path(path)
+    if label != "skills":
+        return label in MEDIUM_TIER_LABELS
+    skill = SKILL_DIRECTORY.match(path)
+    return protected is not None and skill is not None and skill[1] not in protected
+
+
+def _gates(context: dict, risk: str, review: dict, variable: object) -> str:
     """Return whether every auto-merge gate holds: hold, unknown or fail.
 
     Check results are no gate: the required checks in the default ruleset make
@@ -41,7 +91,7 @@ def _gates(context: dict, risk: str, review: dict, enabled: bool) -> str:
     reports mergeability as ``None`` while it is still computing it; that is
     unknown, which blocks enabling but never disables.
     """
-    if not enabled or risk != pr_risk.LOW:
+    if not _risk_allowed(context, risk, variable):
         return GATES_FAIL
     if review["status"] != "ok" or review["verdict"] != "pass":
         return GATES_FAIL
@@ -112,7 +162,7 @@ def plan_auto_merge(
     check; the state that would enable it again becomes ``refused`` and waits
     for a human merge.
     """
-    state = _state(context, _gates(context, risk, review, variable_enabled(variable)))
+    state = _state(context, _gates(context, risk, review, variable))
     if refused and state == "enabled":
         return "refused", None
     return state, _action(context, state)

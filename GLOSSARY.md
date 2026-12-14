@@ -440,6 +440,15 @@ reach path gets `concerns` or `block`, until the maintainer adds
 
 Not a review: the gate holds a merge on the review's verdict.
 
+## Medium tier
+
+The `risk:medium` pull requests that may auto-merge while `PR_AUTO_MERGE` is
+`medium`: only tests, unprotected skills, plugins, the catalogue and low
+docs, at most 300 lines in 20 files, no deletion, rename or binary file
+([ADR-0038](docs/adr/0038-medium-auto-merge-tier.md)).
+
+Not a risk level: the pull request keeps `risk:medium` and `needs-review`.
+
 ## Brake
 
 What stops a trigger from flooding the repository with changes: automated

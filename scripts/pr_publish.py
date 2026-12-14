@@ -191,7 +191,7 @@ the pr-review/verdict status of one pull request. Prints JSON; --write applies i
   --summary FILE      append a Markdown summary to FILE; --quiet omits its JSON (not --hold)
   --status-url URL    https link for the pr-review/verdict status (not --hold)
   --fail-on-unavailable  exit 8 after publishing an unavailable review (not --hold)
-env: PR_AUTO_MERGE=true plans auto-merge; PR_SKIP_HEAD_PREFIXES=a/,b/ aborts those heads
+env: PR_AUTO_MERGE=true|medium plans auto-merge; PR_SKIP_HEAD_PREFIXES=a/,b/ aborts those heads
 examples:
   python3 scripts/pr_publish.py --context c.json --assessment a.json --review r.json
   python3 scripts/pr_publish.py --live --repo o/r --pr 1 --assessment a.json --review r.json --write
