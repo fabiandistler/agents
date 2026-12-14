@@ -34,10 +34,11 @@ jobs:
   triage:
     uses: ./.github/workflows/factory-issue-triage.yml
     # The union of the called jobs' scopes; the called workflow narrows each
-    # job to its own.
+    # job to its own. actions: write starts the implementer queue (ADR-0039).
     permissions:
       contents: read
       issues: write
+      actions: write
     with:
       issue: ${{ inputs.issue }}
       # On issue events the called workflow writes whatever dry_run says, so

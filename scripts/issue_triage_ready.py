@@ -6,22 +6,25 @@
   ``ready-for-agent`` within ``CAP_WINDOW``, from the repository's issue
   events. ``gate`` turns any failure of the count into ``count-failed``, so
   the bot sets no label (fail closed).
-
-A label set with GITHUB_TOKEN starts no ``labeled`` workflow, so the caller's
-implementer queue (hourly, and after each implementer run) starts the issue.
+- ``start_queue`` dispatches the caller's implementer queue once the label is
+  set: a label set with GITHUB_TOKEN starts no ``labeled`` workflow. A failed
+  dispatch keeps the label and goes to the run summary; the hourly queue run
+  is the fallback, so nothing retries it here.
 
 Standard library only. Errors name the API call, never issue text.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 from datetime import datetime, timezone
 
-from factory_handoff import READY_FOR_AGENT, WORKFLOW_BOT_LOGIN
+from factory_handoff import IMPLEMENTER_QUEUE_WORKFLOW, READY_FOR_AGENT, WORKFLOW_BOT_LOGIN
 from github_events import adds_label, parse_timestamp
 from issue_triage_policy import CAP_WINDOW, cap_gate
 from pr_github_client import PER_PAGE, FetchError, ReadClient, get_json
+from workflow_dispatch import Dispatch, Dispatcher, send
 
 SCRIPT = "issue_triage.py"
 
@@ -78,3 +81,24 @@ def gate(client: ReadClient, repo: str, cap: int) -> dict:
         )
         today = None
     return cap_gate(cap, today)
+
+
+def start_queue(client: Dispatcher, repo: str, ref: str | None) -> str:
+    """Dispatch the implementer queue on ``ref`` once; ``dispatched`` or why it failed."""
+    if ref is None:
+        reason = "no --ref to dispatch on"
+    else:
+        queue = Dispatch(IMPLEMENTER_QUEUE_WORKFLOW, {"dry_run": "false"})
+        sent = send(client, repo, ref, [queue])
+        if not sent.failed:
+            return "dispatched"
+        reason = sent.failed[0].reason
+    print(f"{SCRIPT}: dispatch of {IMPLEMENTER_QUEUE_WORKFLOW} failed: {reason}", file=sys.stderr)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as handle:
+            handle.write(
+                f"Dispatching `{IMPLEMENTER_QUEUE_WORKFLOW}` failed ({reason}). "
+                f"`{READY_FOR_AGENT}` stays; the hourly queue run starts the issue.\n"
+            )
+    return f"failed: {reason}"

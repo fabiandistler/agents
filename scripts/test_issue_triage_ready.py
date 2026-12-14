@@ -23,6 +23,7 @@ from test_issue_triage import (
 )
 
 EVENTS_PATH = f"/repos/{REPO}/issues/events"
+DISPATCH_PATH = f"/repos/{REPO}/actions/workflows/implementer-queue.yml/dispatches"
 COMMENT = ("POST", f"{ISSUE_PATH}/comments")
 SET_LABEL = [
     COMMENT,
@@ -50,12 +51,12 @@ def labeled(issue: int, hours: float = 1, login="github-actions[bot]", label="re
 
 
 class CapClient(FakeClient):
-    """Adds the repository's issue events by page and a late label change."""
+    """Adds the repository's issue events by page, the queue dispatch and a late label change."""
 
-    def __init__(self, pages=((),), later_labels=None, fail_count=False):
+    def __init__(self, pages=((),), later_labels=None, fail_count=False, fail_dispatch=False):
         super().__init__(api_issue())
         self.pages, self.later_labels = [list(page) for page in pages], later_labels
-        self.fail_count = fail_count
+        self.fail_count, self.fail_dispatch = fail_count, fail_dispatch
         self.event_pages: list[int] = []
         self.issue_reads = 0
 
@@ -74,16 +75,23 @@ class CapClient(FakeClient):
                 return Response(200, json.dumps(api_issue(labels=self.later_labels)).encode())
         return super().get(path, params, accept)
 
+    def post(self, path, payload=None):
+        if path == DISPATCH_PATH and self.fail_dispatch:
+            self.writes.append(("POST", path, payload or {}))
+            raise FetchError(f"GitHub API returned 404 for {path}", status=404)
+        return super().post(path, payload)
+
 
 def publish(tmp_path, monkeypatch, client, cap="3", result=None, write=True) -> int:
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary.md"))
     monkeypatch.delenv(DAILY_CAP_VARIABLE, raising=False)
     if cap is not None:
         monkeypatch.setenv(DAILY_CAP_VARIABLE, cap)
     context = assessed(client)
     if result is None:
         result = issue_triage.triage(context, tmp_path, lambda _r: READY, TOKEN)
-    argv = write_inputs(tmp_path, context, result)
+    argv = [*write_inputs(tmp_path, context, result), "--ref", "main"]
     return issue_triage.main([*argv, "--write"] if write else argv, client=client)
 
 
@@ -109,16 +117,18 @@ def test_without_a_positive_cap_the_bot_only_recommends(tmp_path, monkeypatch, c
     assert client.event_pages == []
 
 
-def test_under_the_cap_the_bot_sets_the_label(tmp_path, monkeypatch, capsys):
+def test_under_the_cap_the_bot_sets_the_label_and_starts_the_queue(tmp_path, monkeypatch, capsys):
     # Issue 11 twice counts once; a person's label, an old one and another label not at all.
     today = [labeled(11), labeled(11, 2), labeled(12, login="fabiandistler"), labeled(13, 25)]
     client = CapClient([[*today, labeled(14, label="needs-info")]])
     assert publish(tmp_path, monkeypatch, client, cap="2") == pr_cli.EXIT_OK
-    assert calls(client) == SET_LABEL
+    assert calls(client) == [*SET_LABEL, ("POST", DISPATCH_PATH)]
     assert client.writes[2][2] == {"labels": ["ready-for-agent"]}
+    assert client.writes[3][2] == {"ref": "main", "inputs": {"dry_run": "false"}}
     assert "The bot set `ready-for-agent`" in client.writes[0][2]["body"]
     planned = json.loads(capsys.readouterr().out)
     assert planned["ready_for_agent"] == {"outcome": "set", "cap": 2, "labeled_today": 1}
+    assert planned["queue"] == "dispatched"
 
 
 def test_at_the_cap_the_issue_keeps_needs_triage_and_the_comment_says_so(tmp_path, monkeypatch):
@@ -167,3 +177,13 @@ def test_needs_triage_removed_before_the_write_sets_no_label(tmp_path, monkeypat
     assert publish(tmp_path, monkeypatch, client) == pr_cli.EXIT_OK
     assert client.writes == []
     assert "needs-triage" in json.loads(capsys.readouterr().out)["skip_reason"]
+
+
+def test_a_failed_dispatch_keeps_the_label_and_is_reported_once(tmp_path, monkeypatch, capsys):
+    client = CapClient(fail_dispatch=True)
+    assert publish(tmp_path, monkeypatch, client) == pr_cli.EXIT_OK
+    assert calls(client) == [*SET_LABEL, ("POST", DISPATCH_PATH)]
+    assert "404" in json.loads(capsys.readouterr().out)["queue"]
+    summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
+    assert "`ready-for-agent` stays" in summary
+    assert "hourly" in summary

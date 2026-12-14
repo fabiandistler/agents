@@ -10,8 +10,8 @@
 # It recommends a category and a state. The bot applies `needs-info` and
 # `ready-for-human`. The maintainer sets `ready-for-agent` to start the
 # implementer and applies `wontfix` when closing an issue. Under the caller's
-# variable TRIAGE_READY_FOR_AGENT_DAILY_CAP the bot sets `ready-for-agent` too,
-# and the caller's implementer queue starts the issue (ADR-0039).
+# variable TRIAGE_READY_FOR_AGENT_DAILY_CAP the bot sets `ready-for-agent` too
+# and dispatches the caller's implementer queue (ADR-0039).
 #
 # Triggers are the caller's (`github` is the caller's context): a new issue by
 # a person, filed without a state label or with `needs-triage` and without a
@@ -20,7 +20,8 @@
 # write access reach the model, and the two automatic triggers stop after two
 # bot triages per issue (scripts/issue_triage_policy.py). The caller
 # subscribes to `issues: [opened, labeled]`, `issue_comment: [created]` and
-# `workflow_dispatch`, and grants `contents: read` and `issues: write`.
+# `workflow_dispatch`, and grants `contents: read`, `issues: write` and
+# `actions: write`.
 #
 # Scripts and the prompt run from this workflow's own repository and commit
 # (job.workflow_repository at job.workflow_sha), fetched anonymously into
@@ -270,8 +271,11 @@ jobs:
       (needs.assess.outputs.eligible == 'true' || needs.assess.outputs.requeue == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # actions: write dispatches the caller's implementer queue after the bot
+    # set ready-for-agent: a label set with GITHUB_TOKEN starts no run (ADR-0039).
     permissions:
       issues: write
+      actions: write
     steps:
       - name: Fetch the factory scripts
         env:
@@ -309,9 +313,11 @@ jobs:
           FACTORY: ${{ runner.temp }}/factory
           # A repository variable of the caller; unset or not a positive integer is off.
           TRIAGE_READY_FOR_AGENT_DAILY_CAP: ${{ vars.TRIAGE_READY_FOR_AGENT_DAILY_CAP }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
-          args=(publish --repo "$GITHUB_REPOSITORY" --context context.json --run-url "$RUN_URL")
+          args=(publish --repo "$GITHUB_REPOSITORY" --context context.json --run-url "$RUN_URL"
+            --ref "$DEFAULT_BRANCH")
           if [ -s triage.json ]; then
             args+=(--triage triage.json)
           fi

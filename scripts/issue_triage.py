@@ -9,8 +9,8 @@
 - ``publish`` (write token, no model): re-fetch the labels, post the triage
   comment and move the state label; the bot only ever sets ``needs-info``
   or ``ready-for-human``, or keeps ``needs-triage``, except
-  ``ready-for-agent`` under the caller's daily cap (``issue_triage_ready``,
-  ADR-0039). An unavailable triage
+  ``ready-for-agent`` under the caller's daily cap, which then starts the
+  implementer queue (``issue_triage_ready``, ADR-0039). An unavailable triage
   gets one notice per issue instead, edited by later unavailable runs. A
   reporter's reply moves ``needs-info`` back to ``needs-triage`` even when
   no triage ran. Without ``--write`` it prints the plan only.
@@ -67,7 +67,7 @@ usage: issue_triage.py assess  --repo O/R --issue N --trigger T --output FILE
        issue_triage.py triage  --context FILE --workspace DIR
                               [--factory-dir DIR --factory-repo O/R --factory-sha SHA]
        issue_triage.py publish --repo O/R --context FILE [--triage FILE]
-                               [--run-url URL] [--write]
+                               [--run-url URL] [--ref BRANCH] [--write]
 
 Triage one GitHub issue in three stages. `assess` prints a JSON summary and
 writes the full context to FILE. `triage` prints the triage artifact; a
@@ -87,6 +87,7 @@ one notice comment per issue.
   --factory-sha SHA  40-hex commit of that checkout (all three factory flags go together)
   --triage FILE     artifact written by `triage`; omit it when no triage ran
   --run-url URL     link to the workflow run, shown in the comment
+  --ref BRANCH      where to dispatch the implementer queue after the bot set ready-for-agent
   --write           apply the plan; only inside GitHub Actions
   -h, --help        show this message
 env: GITHUB_TOKEN (assess, publish), ANTHROPIC_API_KEY (triage, tried first) and/or
@@ -110,7 +111,7 @@ FLAGS = {
         ("--context", "--workspace", "--factory-dir", "--factory-repo", "--factory-sha"),
         (),
     ),
-    "publish": (("--repo", "--context", "--triage", "--run-url"), ("--write",)),
+    "publish": (("--repo", "--context", "--triage", "--run-url", "--ref"), ("--write",)),
 }
 REQUIRED = {
     "assess": ("repo", "issue", "trigger", "output"),
@@ -279,7 +280,7 @@ def plan(
     elif status not in ("ok", "unavailable") and not requeue:
         skip = context.get("skip_reason") or f"the triage is {status}"
     planned = {"number": context["number"], "skip_reason": skip, "comment": None}
-    planned.update(comment_id=None, add=[], remove=[], ready_for_agent=gate)
+    planned.update(comment_id=None, add=[], remove=[], ready_for_agent=gate, queue=None)
     if skip is not None:
         return planned
     if result is not None and status == "ok":
@@ -296,15 +297,17 @@ class ApplyError(RuntimeError):
     """A write to GitHub failed after the plan was made."""
 
 
-def apply(client, repo: str, planned: dict) -> dict:
+def apply(client, repo: str, planned: dict, ref: str | None) -> dict:
     """Post the comment first, so a failed label write still leaves the reasoning.
 
-    Setting ready-for-agent needs needs-triage on a fresh read of the issue.
+    Setting ready-for-agent needs needs-triage on a fresh read of the issue, and
+    then dispatches the implementer queue on ``ref``.
     """
     if planned["skip_reason"] is not None:
         return planned
     path = f"/repos/{repo}/issues/{planned['number']}"
-    if READY_FOR_AGENT in planned["add"]:
+    starts = READY_FOR_AGENT in planned["add"]
+    if starts:
         fresh = _label_names(_fetch_issue(client, repo, planned["number"]))
         if NEEDS_TRIAGE not in fresh:
             return {**planned, "skip_reason": "needs-triage was removed before the write"}
@@ -320,6 +323,8 @@ def apply(client, repo: str, planned: dict) -> dict:
             client.post(f"{path}/labels", {"labels": planned["add"]})
     except pr_github_client.FetchError as error:
         raise ApplyError(str(error)) from error
+    if starts:
+        return {**planned, "queue": issue_triage_ready.start_queue(client, repo, ref)}
     return planned
 
 
@@ -355,7 +360,7 @@ def publish(options: dict, client) -> dict:
         gate = issue_triage_ready.gate(client, repo, cap)
     planned = plan(context, result, labels, options["run_url"], notice_id, gate)
     if options["write"] is True:
-        planned = apply(client, repo, planned)
+        planned = apply(client, repo, planned, options["ref"])
     return {**planned, "written": options["write"] is True}
 
 

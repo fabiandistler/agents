@@ -96,8 +96,10 @@ any workflow's label included). The cap is best-effort: overlapping triage
 runs on different issues can each pass it.
 Unset, `0` or anything else, or a failed count, keeps `needs-triage`; at the
 cap the comment says so. A label set with the workflow token starts no
-`labeled` run, so the [implementer queue](implementer-queue.md#implementer-queue)
-starts the issue ([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)).
+`labeled` run, so publish then dispatches the
+[implementer queue](implementer-queue.md#implementer-queue) once; a failed
+dispatch keeps the label, goes to the run summary and leaves the issue to the
+queue's hourly run ([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)).
 
 `issue-triage.yml` is a thin caller of the reusable workflow
 `.github/workflows/factory-issue-triage.yml`
@@ -105,8 +107,8 @@ starts the issue ([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)).
 jobs, their filter and the per-issue concurrency group. Its inputs are `issue`
 and `dry_run` (read on a manual run only) and `setup_command` (run in the
 caller's checkout before the model step, without secrets); its secret is
-`CLAUDE_CODE_OAUTH_TOKEN`, passed by name. A caller grants `contents: read` and
-`issues: write`, and `ISSUE_TRIAGE_MODEL` and
+`CLAUDE_CODE_OAUTH_TOKEN`, passed by name. A caller grants `contents: read`,
+`issues: write` and `actions: write` (the queue dispatch), and `ISSUE_TRIAGE_MODEL` and
 `TRIAGE_READY_FOR_AGENT_DAILY_CAP` are read from the caller's repository. The scripts and the prompt are fetched from the workflow's own
 commit into `$RUNNER_TEMP/factory`, outside the workspace, as in the PR
 review, so the model never reads them.

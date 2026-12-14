@@ -46,11 +46,12 @@ it only moves the issue back. The issue body is the implementer's contract,
 not the bot's draft brief. Code: `scripts/issue_triage_policy.py` (rules),
 `scripts/issue_triage_ready.py` (count).
 
-A label set with `GITHUB_TOKEN` starts no `labeled` workflow. Until a second
-slice of #1442 lands, a bot-set label waits for the caller's implementer
-queue (hourly, or after an implementer run). That slice dispatches the queue
-after the label, with `actions: write` on the publish job and in every
-triage caller's cap; a failed dispatch keeps the label.
+A label set with `GITHUB_TOKEN` starts no `labeled` workflow, so publish then
+dispatches the caller's implementer queue
+(`factory_handoff.IMPLEMENTER_QUEUE_WORKFLOW`, `dry_run=false`) once, on the
+default branch, through `scripts/workflow_dispatch.py`. That needs
+`actions: write` on the publish job and in every triage caller's cap. A
+failed dispatch keeps the label and goes to the run summary.
 
 ## Considered options
 
@@ -64,6 +65,9 @@ triage caller's cap; a failed dispatch keeps the label.
 ## Consequences
 
 - A wrong recommendation costs at most N implementer runs a day and pull
-  requests the maintainer rejects. Until the second slice, a bot-set label may
-  wait more than an hour: the queue's cron runs late at times
+  requests the maintainer rejects.
+- After a failed dispatch the issue waits for the queue's hourly run, which
+  runs late at times
   ([implementer queue](../agents/implementer-queue.md#implementer-queue)).
+- A triage caller pinned past the dispatch must grant `actions: write`, or
+  GitHub refuses to start the triage, with or without the variable.

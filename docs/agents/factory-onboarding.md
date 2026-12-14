@@ -121,6 +121,7 @@ jobs:
     permissions:
       contents: read
       issues: write
+      actions: write
     uses: fabiandistler/agents/.github/workflows/factory-issue-triage.yml@<SHA> # agents main, <date>
     with:
       issue: ${{ inputs.issue }}
@@ -367,11 +368,11 @@ All callers of a target pin the same commit of `fabiandistler/agents` `main`,
 and one pull request bumps them together. A bump takes effect once it is
 merged (default-branch rule). Whether Dependabot bumps reusable-workflow refs
 is open (ADR-0018, open question 5): bump by hand until a Dependabot run shows
-otherwise. A bump past #863 also raises the implementer caller's `actions`
-cap to `write` ([template](#caller-templates)). A bump past #1225 also raises
-the Rework caller's `actions` cap from `read` to `write`
-([ADR-0031](../adr/0031-rework-queue.md)); raise it in the same pull request as
-the pin bump, or GitHub refuses to start the rework run.
+otherwise. A bump past #863 (implementer), #1225 (Rework,
+[ADR-0031](../adr/0031-rework-queue.md)) or #1442 (triage,
+[ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)) raises that caller's
+`actions` cap to `write` ([template](#caller-templates)) in the bump's pull
+request, or GitHub refuses to start the run.
 
 ```bash
 gh api repos/fabiandistler/agents/commits/main --jq .sha
