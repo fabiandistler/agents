@@ -19,7 +19,7 @@ import pr_cli
 import pr_github
 import pr_github_client
 from pr_context import Finding, check_context, is_line_count, is_nonempty_string
-from pr_risk_skills import SKILL_NAME, small_skill_edits
+from pr_risk_skills import SKILL_NAME, SKILL_SCRIPT_DIR, small_skill_edits
 
 SCHEMA_VERSION = 1
 
@@ -41,7 +41,7 @@ OTHER_INSTRUCTION_FILES = r"(?:AGENTS|CLAUDE)[^/]*\.md|GEMINI\.md"
 # agent instruction file other than SKILL.md. Group 1 is the skill.
 SKILL_MARKDOWN = re.compile(
     rf"^skills/({SKILL_NAME.pattern})/"
-    r"(?!(?:[^/]+/)*scripts/)"
+    rf"(?!{SKILL_SCRIPT_DIR})"
     rf"(?!(?:[^/]+/)*(?:{OTHER_INSTRUCTION_FILES})$)" + PLAIN_MARKDOWN
 )
 
