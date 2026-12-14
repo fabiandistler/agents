@@ -187,3 +187,4 @@ def test_a_failed_dispatch_keeps_the_label_and_is_reported_once(tmp_path, monkey
     summary = (tmp_path / "summary.md").read_text(encoding="utf-8")
     assert "`ready-for-agent` stays" in summary
     assert "hourly" in summary
+    assert "no enabled queue caller" in summary

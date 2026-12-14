@@ -58,7 +58,7 @@ callers:
 | --- | --- | --- | --- |
 | implementer | `factory-implementer.yml` | `issues: labeled`, `workflow_dispatch` | `contents: read`, `actions: read`, `id-token: write` |
 | PR review | `factory-pr-review.yml` | `pull_request_target`, `workflow_dispatch` | `contents: write`, `pull-requests: write`, `issues: write` |
-| issue triage | `factory-issue-triage.yml` | `issues: opened, labeled`, `issue_comment`, `workflow_dispatch` | `contents: read`, `issues: write` |
+| issue triage | `factory-issue-triage.yml` | `issues: opened, labeled`, `issue_comment`, `workflow_dispatch` | `contents: read`, `issues: write`, `actions: write` |
 | triage label | `factory-triage-label.yml` | `issues: opened` | `issues: write` |
 | Rework | `factory-rework.yml` | `workflow_run` on `pr-review`, `workflow_dispatch` | `contents: read`, `actions: write`, `pull-requests: write`, `issues: write`, `id-token: write` |
 | Fix | `factory-fix-task.yml` | `workflow_run` on the repository's callers, `workflow_dispatch` | `issues: write`, `actions: read`, `checks: read` |
@@ -92,6 +92,11 @@ release row was added. The release workflow is model-free and holds no
 secret: it runs on the job's `GITHUB_TOKEN`, so its callers pass none under
 `secrets:`, and its tag push and release start no other workflow. agents
 calls it first, with `./`; fmisc follows with a caller pinned by full SHA.
+
+Amended 2026-12-14 ([ADR-0039](0039-triage-sets-ready-for-agent.md), #1442):
+the issue triage calling job grants `actions: write`, because `publish`
+dispatches the caller's implementer queue after it set `ready-for-agent`. A
+caller that grants less fails to start.
 
 - **Callers** pin the reusable workflow to a full commit SHA and pass
   `CLAUDE_CODE_OAUTH_TOKEN` by name under `secrets:`, not with
