@@ -371,6 +371,8 @@ def test_a_check_that_rewrites_a_conflicted_path_runs_once_more(resolved):
     "body",
     [
         "printf 'other: rewritten\\n' > other.txt",  # outside the conflicted paths
+        "printf 'other: staged\\n' > other.txt\ngit add other.txt\ngit checkout -- other.txt",
+        "printf 'new\\n' > extra.txt",  # a new untracked file
         f"date +%N >> {CONFLICTED}",  # rewrites on every run
     ],
 )
@@ -397,8 +399,17 @@ def test_no_git_call_rebases_forces_or_pushes_elsewhere(resolved, monkeypatch):
     assert not any(arg.startswith(("--force", "+")) for arg in flat)
     pushes = [call for call in calls if call[0] == "push"]
     assert pushes == [
-        ("push", "--porcelain", "--no-follow-tags", "origin", f"HEAD:refs/heads/{BRANCH}")
+        (
+            "push",
+            "--no-verify",
+            "--porcelain",
+            "--no-follow-tags",
+            "origin",
+            f"HEAD:refs/heads/{BRANCH}",
+        )
     ]
+    commits = [call for call in calls if call[0] == "commit"]
+    assert commits == [("commit", "--no-verify", "--no-edit", "-q")]
     assert "rebase" not in SCRIPT.read_text(encoding="utf-8").replace("none rebases", "")
 
 
@@ -436,3 +447,29 @@ def test_a_main_commit_git_does_not_know_is_a_git_failure(conflicted, assert_exi
     conflicted.main = "e" * 40
     _, stderr = assert_exit_cause(conflicted.classify(), cmp.EXIT_FAILED)
     assert "git rev-parse exited" in stderr
+
+
+def test_the_check_script_runs_without_a_github_token(resolved, monkeypatch):
+    monkeypatch.setenv("GH_TOKEN", "token-for-the-re-read")
+    monkeypatch.setenv("GITHUB_TOKEN", "another-token")
+    seen = resolved.root / "seen-token"
+    resolved.set_check(f'printf \'%s %s\' "${{GH_TOKEN-unset}}" "${{GITHUB_TOKEN-unset}}" > {seen}')
+    assert resolved.push(FakePull(sha=resolved.head)) == cmp.EXIT_OK
+    assert seen.read_text(encoding="utf-8") == "unset unset"
+    assert resolved.outcome()["outcome"] == cmp.PUSHED
+
+
+@pytest.mark.parametrize("planted", ["hooks", "custom-hooks"])
+def test_no_hook_of_the_checkout_runs_on_commit_or_push(resolved, planted):
+    hooks = resolved.clone / ".git" / planted
+    hooks.mkdir(exist_ok=True)
+    ran = resolved.root / "hook-ran"
+    for name in ("pre-commit", "prepare-commit-msg", "commit-msg", "post-commit", "pre-push"):
+        hook = hooks / name
+        hook.write_text(f"#!/bin/sh\necho {name} >> {ran}\nexit 1\n", encoding="utf-8")
+        hook.chmod(0o755)
+    if planted == "custom-hooks":
+        _git(resolved.clone, "config", "core.hooksPath", str(hooks))
+    assert resolved.push(FakePull(sha=resolved.head)) == cmp.EXIT_OK
+    assert resolved.outcome()["outcome"] == cmp.PUSHED
+    assert not ran.exists()

@@ -81,6 +81,11 @@ GIVE_UP_CATEGORIES = ("conflicting-intent", "needs-context", "unreadable-file")
 PROTECTED_PREFIXES = (f"{WORKFLOWS_DIR}/", ".claude/")
 MAX_SCOPE_FAILURES = 3
 REMOTE = "origin"
+# The check script runs repository code the model just edited: it gets no token.
+TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN")
+# No hook of the checkout runs: the model could plant one, and a hook the setup
+# installed could rewrite the merge commit after the scope check.
+NO_HOOKS = ("-c", "core.hooksPath=/dev/null")
 
 STATE_FILE = "conflicts.json"
 OUTCOME_FILE = "outcome.json"
@@ -126,7 +131,8 @@ exit codes: 0 outcome recorded, or classify found a conflict for the model;
   outcome already recorded; 3 push found a conflict marker, an unmerged path or a
   change outside the conflicted paths (named on stderr): fix them and run push
   again; the {MAX_SCOPE_FAILURES}rd such failure records {OUT_OF_SCOPE} and exits 0.
-env: GH_TOKEN (push: the re-read of the pull request).
+env: GH_TOKEN (push: the re-read of the pull request; the check script runs
+  without GH_TOKEN and GITHUB_TOKEN). No git call runs a hook of the checkout.
 
 examples:
   {SCRIPT} classify --work-dir "$RUNNER_TEMP/conflict-merge" --repo owner/repo \\
@@ -168,11 +174,11 @@ class Target:
 def _git_status(*args: str) -> subprocess.CompletedProcess[str]:
     """Run git with fixed arguments in the working directory, whatever its exit status.
 
-    Every git call of this script goes through here: none rebases, and none
-    forces a push.
+    Every git call of this script goes through here: none rebases, none forces
+    a push, and none runs a hook of the checkout.
     """
     return subprocess.run(  # noqa: S603 -- git with an argument list, no shell.
-        ["git", *args],  # noqa: S607 -- git resolves from PATH.
+        ["git", *NO_HOOKS, *args],  # noqa: S607 -- git resolves from PATH.
         capture_output=True,
         text=True,
         check=False,
@@ -282,6 +288,15 @@ def _has_marker(path: str) -> bool:
     return file.is_file() and _MARKER.search(file.read_bytes()) is not None
 
 
+def _changed_paths(tree: str) -> set[str]:
+    """Paths whose worktree or index differs from ``tree``, and new untracked files."""
+    return {
+        *_nul_list(git("diff", "--name-only", "-z", tree, "--")),
+        *_nul_list(git("diff", "--cached", "--name-only", "-z", tree, "--")),
+        *_nul_list(git("ls-files", "--others", "--exclude-standard", "-z")),
+    }
+
+
 def scope_failures(target: Target) -> list[str]:
     """The paths that block a push: a marker, an unmerged path, or a change out of scope."""
     if git("rev-parse", "HEAD").strip() != target.head:
@@ -292,13 +307,8 @@ def scope_failures(target: Target) -> list[str]:
     if tuple(paths) != target.paths:
         raise BrokenMergeError(f"the paths in {STATE_FILE} differ from git's automatic merge")
     allowed = set(paths)
-    changed = {
-        *_nul_list(git("diff", "--name-only", "-z", tree, "--")),
-        *_nul_list(git("diff", "--cached", "--name-only", "-z", tree, "--")),
-        *_nul_list(git("ls-files", "--others", "--exclude-standard", "-z")),
-    }
     unmerged = set(_nul_list(git("diff", "--name-only", "-z", "--diff-filter=U")))
-    outside = changed - allowed
+    outside = _changed_paths(tree) - allowed
     marked = {path for path in allowed if _has_marker(path)}
     return sorted(outside | marked | (unmerged - allowed))
 
@@ -319,9 +329,12 @@ def _stage(paths: Sequence[str]) -> None:
 def run_checks(work_dir: Path, target: Target) -> bool:
     """Run the check script, once more after it rewrote conflicted paths; True when green.
 
-    A rewrite outside the conflicted paths, or a second rewrite, is not green.
+    A change outside the conflicted paths (written, staged or new), or a second
+    rewrite, is not green. The script runs without the GitHub token.
     """
     log = work_dir / CHECK_LOG
+    tree, _ = auto_merge(target.head, target.main)
+    check_env = {k: v for k, v in os.environ.items() if k not in TOKEN_VARIABLES}
     for attempt in (1, 2):
         with log.open("a", encoding="utf-8") as output:
             completed = subprocess.run(  # noqa: S603 -- bash runs the caller's check script.
@@ -329,12 +342,16 @@ def run_checks(work_dir: Path, target: Target) -> bool:
                 stdout=output,
                 stderr=subprocess.STDOUT,
                 check=False,
+                env=check_env,
             )
+        outside = sorted(_changed_paths(tree) - set(target.paths))
+        if outside:
+            print(f"{SCRIPT}: the check script changed {', '.join(outside)}", file=sys.stderr)
+            return False
         rewritten = _nul_list(git("diff", "--name-only", "-z"))
         if not rewritten:
             return completed.returncode == 0
-        outside = sorted(set(rewritten) - set(target.paths))
-        if outside or attempt == 2:
+        if attempt == 2:
             print(f"{SCRIPT}: the check script rewrote {', '.join(rewritten)}", file=sys.stderr)
             return False
         _stage(rewritten)
@@ -359,7 +376,12 @@ def pull_stop(client: ReadClient, target: Target) -> str | None:
 def push_branch(target: Target) -> str:
     """Push HEAD to the pull request's branch without force; the outcome it gives."""
     completed = _git_status(
-        "push", "--porcelain", "--no-follow-tags", REMOTE, f"HEAD:refs/heads/{target.branch}"
+        "push",
+        "--no-verify",
+        "--porcelain",
+        "--no-follow-tags",
+        REMOTE,
+        f"HEAD:refs/heads/{target.branch}",
     )
     if completed.returncode == 0:
         return PUSHED
@@ -387,7 +409,7 @@ def push(work_dir: Path, client: ReadClient | None) -> tuple[int, dict]:
     stop = pull_stop(client or GitHubClient(_token()), target)
     if stop is not None:
         return EXIT_OK, record(work_dir, stop, target)
-    git("commit", "--no-edit", "-q")
+    git("commit", "--no-verify", "--no-edit", "-q")
     commit = git("rev-parse", "HEAD").strip()
     outcome = push_branch(target)
     extra = {"commit": commit} if outcome == PUSHED else {}
