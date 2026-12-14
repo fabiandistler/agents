@@ -119,6 +119,7 @@ permissions: {}
 jobs:
   triage:
     permissions:
+      actions: write
       contents: read
       issues: write
     uses: fabiandistler/agents/.github/workflows/factory-issue-triage.yml@<SHA> # agents main, <date>
@@ -130,9 +131,9 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
-The triage caller does not subscribe to `issue_comment`, which zizmor rates as
-a dangerous trigger. A reporter's reply to `needs-info` is therefore not
-re-triaged until a person re-adds `needs-triage`. A target that wants
+The triage caller does not subscribe to `issue_comment`, a trigger zizmor
+rates dangerous, so a reporter's reply to `needs-info` is not re-triaged
+until a person re-adds `needs-triage`. A target that wants
 automatic re-triage may add `issue_comment: [created]` back, with a second
 justified `# zizmor: ignore[dangerous-triggers]` beside the PR review's.
 
@@ -367,11 +368,11 @@ All callers of a target pin the same commit of `fabiandistler/agents` `main`,
 and one pull request bumps them together. A bump takes effect once it is
 merged (default-branch rule). Whether Dependabot bumps reusable-workflow refs
 is open (ADR-0018, open question 5): bump by hand until a Dependabot run shows
-otherwise. A bump past #863 also raises the implementer caller's `actions`
-cap to `write` ([template](#caller-templates)). A bump past #1225 also raises
-the Rework caller's `actions` cap from `read` to `write`
-([ADR-0031](../adr/0031-rework-queue.md)); raise it in the same pull request as
-the pin bump, or GitHub refuses to start the rework run.
+otherwise. A bump raises a caller's `actions` cap to `write` in the same pull
+request, or GitHub refuses to start that run: past #863 the implementer's
+([template](#caller-templates)), past #1225 the Rework's
+([ADR-0031](../adr/0031-rework-queue.md)), past #1442 the triage's
+([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)).
 
 ```bash
 gh api repos/fabiandistler/agents/commits/main --jq .sha

@@ -36,6 +36,7 @@ jobs:
     # The union of the called jobs' scopes; the called workflow narrows each
     # job to its own.
     permissions:
+      actions: write
       contents: read
       issues: write
     with:
