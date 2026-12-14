@@ -43,8 +43,6 @@ from factory_handoff import (
     read_markers,
 )
 from implementer_contract import contract_text, read_ticket
-from pr_actions import Operation
-from pr_apply import WriteClient, send_operation
 from pr_cli import positive_int_argument, repo_argument
 from pr_github import author_login, comment_entry
 from pr_github_client import (
@@ -52,9 +50,12 @@ from pr_github_client import (
     FetchError,
     GitHubClient,
     MissingTokenError,
+    Operation,
     ReadClient,
+    WriteClient,
     get_json,
     paginate,
+    send_operation,
 )
 from pr_labels import VERDICT_PREFIX
 from retro_counter import (

@@ -40,10 +40,16 @@ from factory_failure_policy import (
     signature,
     skip_reason,
 )
-from pr_actions import Operation
-from pr_apply import WriteClient, send_operation
 from pr_github import author_login
-from pr_github_client import PER_PAGE, ReadClient, get_json, paginate
+from pr_github_client import (
+    PER_PAGE,
+    Operation,
+    ReadClient,
+    WriteClient,
+    get_json,
+    paginate,
+    send_operation,
+)
 
 SCRIPT = "factory_failure.py"
 
