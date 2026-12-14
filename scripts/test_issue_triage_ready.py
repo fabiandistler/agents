@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -21,6 +22,7 @@ from test_issue_triage import (
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=timezone.utc)
 EVENTS_PATH = f"/repos/{REPO}/issues/events"
 QUEUE_DISPATCH = f"/repos/{REPO}/actions/workflows/implementer-queue.yml/dispatches"
+EVENT_IDS = itertools.count(1)
 AGENT_ANSWER = json.dumps(
     {
         "category": "enhancement",
@@ -38,7 +40,13 @@ def repo_event(
     event: str = "labeled",
 ) -> dict:
     at = (NOW - timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return {"event": event, "label": {"name": label}, "actor": {"login": login}, "created_at": at}
+    return {
+        "id": next(EVENT_IDS),
+        "event": event,
+        "label": {"name": label},
+        "actor": {"login": login},
+        "created_at": at,
+    }
 
 
 class RepoClient(FakeClient):
@@ -137,6 +145,16 @@ def test_the_count_stops_at_the_first_page_past_the_window(tmp_path, monkeypatch
     recent = [repo_event(1 + index / 100, label="risk:low") for index in range(100)]
     old = [repo_event(30 + index / 100) for index in range(100)]
     client = RepoClient(api_issue(), [*recent, repo_event(10), *old[:99], *old])
+    assert publish_agent(tmp_path, monkeypatch, client)["ready_for_agent"] == "set"
+    assert client.event_pages == [1, 2]
+
+
+def test_an_event_repeated_across_pages_is_counted_once(tmp_path, monkeypatch):
+    # A new event between the two fetches shifts the list: page 2 repeats page 1's last item.
+    recent = [repo_event(1 + index / 100, label="risk:low") for index in range(98)]
+    boundary = [repo_event(2), repo_event(3)]
+    old = [repo_event(30 + index / 100) for index in range(99)]
+    client = RepoClient(api_issue(), [*recent, *boundary, boundary[1], *old])
     assert publish_agent(tmp_path, monkeypatch, client)["ready_for_agent"] == "set"
     assert client.event_pages == [1, 2]
 

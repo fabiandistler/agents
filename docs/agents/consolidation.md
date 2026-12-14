@@ -195,8 +195,14 @@ after its comment, for example
 was found:
 [#1058](https://github.com/fabiandistler/agents/issues/1058#event-37626061310),
 `ready-for-human` to `ready-for-agent` by the maintainer. The triage sets
-`ready-for-agent` and `wontfix` only as recommendations and leaves
-`needs-triage`, so a person following or rejecting those is no override.
+`wontfix`, and without a daily cap `ready-for-agent`, only as
+recommendations and leaves `needs-triage`, so a person following or
+rejecting those is no override. Under its daily cap
+([ADR-0039](../adr/0039-triage-sets-ready-for-agent-under-a-daily-cap.md))
+the triage sets `ready-for-agent` itself; a person who replaces that label
+is an override the reader does not count yet, because
+`issue_triage_policy.BOT_STATES` holds only `needs-info` and
+`ready-for-human`.
 
 ## Procedure
 

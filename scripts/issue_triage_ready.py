@@ -66,6 +66,13 @@ def _dispatch_failed(reason: str) -> str:
     return "failed"
 
 
+def _event_id(event: dict) -> int:
+    event_id = event.get("id")
+    if not isinstance(event_id, int) or isinstance(event_id, bool):
+        raise pr_github_client.FetchError("GitHub API returned an issue event without an id")
+    return event_id
+
+
 def _labeled_by_bot(event: dict, since: datetime) -> bool:
     label, actor = event.get("label"), event.get("actor")
     return (
@@ -84,10 +91,12 @@ def count_bot_ready_for_agent(client, repo: str, now: datetime) -> int:
     Reads the repository's issue events, which GitHub lists newest first, and
     stops at the first page that reaches past the window. An item out of
     that order raises ``FetchError``: an early stop could then undercount.
+    A new event between two page fetches shifts the list, so the next page
+    repeats the last item; each event ``id`` is counted once.
     """
     since = now - READY_FOR_AGENT_WINDOW
     path = f"/repos/{repo}/issues/events"
-    used = 0
+    counted: set[int] = set()
     oldest_seen: datetime | None = None
     page = 1
     while True:
@@ -102,9 +111,10 @@ def count_bot_ready_for_agent(client, repo: str, now: datetime) -> int:
             if oldest_seen is not None and at > oldest_seen:
                 raise pr_github_client.FetchError(f"GitHub API listed {path} out of order")
             oldest_seen = at
-            used += 1 if _labeled_by_bot(event, since) else 0
+            if _labeled_by_bot(event, since):
+                counted.add(_event_id(event))
         if len(events) < pr_github_client.PER_PAGE or (oldest_seen and oldest_seen < since):
-            return used
+            return len(counted)
         page += 1
 
 
