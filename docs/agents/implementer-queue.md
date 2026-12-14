@@ -40,7 +40,7 @@ The outcomes:
 | An open or merged pull request closes the issue, or an open pull request uses the branch (the stop rule's draft) | `pr-exists` | Ends without changes | The maintainer, on that pull request |
 | The branch has commits and no open pull request (a crash after pushing, or a pull request closed unmerged) | `needs-human` | Comments naming the branch, replaces `ready-for-agent` with `ready-for-human`, ends | A person: open a pull request from the branch, or rescue what is needed, delete the branch and add `ready-for-agent` again |
 | The issue was opened by an account without write access, is not an audit finding a person with write access released with its body unchanged since ([ADR-0020](../adr/0020-audit-finding-issues.md)), and no owner, member or collaborator has posted a comment containing a `## Agent Brief` heading | `no-contract` | Comments, removes `ready-for-agent`, ends before any branch exists | A person with write access: post the brief, then add `ready-for-agent` again |
-| A blocker in the issue body, the latest comment by a person with write access containing a `## Agent Brief` heading, or the native dependencies is not closed as completed, a "Blocked by" entry names no issue of this repository (a title, another repository's issue or a pull request), or GitHub counts an open native blocker in a repository the token cannot read | `blocked` | Comments naming the blockers, keeps `ready-for-agent`, ends before any branch exists; without a queue, removes the label | The [queue](#implementer-queue), once every blocker is closed as completed; without one, a person adds `ready-for-agent` again then. A person rewrites an unresolvable entry as `#<n>` or removes it once it is done; a hidden native blocker clears by itself once GitHub counts it closed |
+| A blocker in the issue body, the latest comment by a person with write access containing a `## Agent Brief` heading, or the native dependencies is not done (an issue closed as completed or a merged pull request of this repository), a "Blocked by" entry names no issue or pull request of this repository (a title, or another repository's issue or pull request), or GitHub counts an open native blocker in a repository the token cannot read | `blocked` | Comments naming the blockers, keeps `ready-for-agent`, ends before any branch exists; without a queue, removes the label | The [queue](#implementer-queue), once every blocker is done; without one, a person adds `ready-for-agent` again then. A person rewrites an unresolvable entry as `#<n>` or removes it once it is done; a hidden native blocker clears by itself once GitHub counts it closed |
 | Another implementer run started working first | `at-capacity` | Comments naming the capacity reason, keeps `ready-for-agent`, ends before any branch exists; without a queue, removes the label | The [queue](#implementer-queue), when no run is working; without one, a person adds `ready-for-agent` again once that run has ended |
 | Any other API error | `failed` | Writes `RUN FAILED: claim (<reason>)`, so the run turns red | The maintainer reads the run; a retry is safe |
 
@@ -57,15 +57,23 @@ does, with or without a colon:
 
 - `https://github.com/<owner>/<repo>/issues/<n>` of this repository (owner and
   name in any case) is blocker `#<n>` and is checked like it.
-- A pull request URL, of this repository or another, stays unresolved and
-  blocks: the gate's only done state is an issue closed as completed, which a
-  pull request never reaches. Counting it as `#<n>` would name a blocker that
-  can never clear.
-- An issue URL of another repository stays unresolved and blocks. The claim's
-  token cannot be shown to read other repositories, so the blocker cannot be
-  checked; ignoring it would let the run start on a ticket a person marked as
+- `https://github.com/<owner>/<repo>/pull/<n>` of this repository is blocker
+  `#<n>` too (amended 2026-12-14, #1452, see below).
+- An issue or pull request URL of another repository stays unresolved and
+  blocks. The claim's token cannot be shown to read other repositories, so the
+  blocker cannot be checked; ignoring it would let the run start on a ticket a person marked as
   waiting, which is the silent fail-open this gate exists to stop. The comment
   says so, and a person removes the line once that blocker is done.
+
+**Decision (2026-12-14, #1452): a merged pull request is done.** A blocker
+of this repository counts as done when it is an issue closed as completed or a
+pull request whose issue record carries `pull_request.merged_at`, whether it is
+named as `Blocked by #<n>` or by its pull request URL. A pull request closed
+without merging keeps blocking, like an issue closed as not planned. This
+replaces the #770 rule that a pull request never clears: that rule followed
+from defining done as "closed as completed", not from a limit of the API, and
+left fabiandistler/repo-maintenance#396 waiting on a pull request merged the
+day before until a person removed the line.
 
 **Decision (2026-11-26, #964): a native dependency is the cross-repo wait.**
 To make an issue wait for an issue in another repository, add a native

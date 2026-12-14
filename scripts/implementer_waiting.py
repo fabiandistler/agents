@@ -45,8 +45,9 @@ BLOCKED_COMMENT = """\
 
 The implementer did not start. {reason}
 
-A blocker counts as done only when it is closed as completed; closed as not \
-planned still blocks. {next_step}
+A blocker counts as done only when it is an issue closed as completed or a \
+merged pull request of this repository; closed as not planned still blocks, \
+and so does a pull request closed unmerged. {next_step}
 """
 
 BLOCKED_WAITS = (

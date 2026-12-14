@@ -127,7 +127,7 @@ outcomes and exit codes:
   0 reclaimed    branch existed with no commits of its own; moved to main
   3 pr-exists    an open or merged PR closes the issue, or an open PR uses the branch
   4 needs-human  branch has commits and no open PR; commented and set ready-for-human
-  5 blocked      a declared blocker is not closed as completed; commented, kept the label (waits)
+  5 blocked      a blocker is no completed issue or merged PR; commented, kept the label (waits)
   6 at-capacity  another implementer run is working; commented, kept the label (waits)
                  with --queue-workflow '' both remove the label instead: no queue would start them
                  a queue that is no active workflow of --repo fails both (1) before the comment

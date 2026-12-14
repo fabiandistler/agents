@@ -112,7 +112,8 @@ reviewed like any other but never auto-merges, so you always merge it by hand
    by people with write access, and lists its reading under "Acceptance
    criteria (derived from issue)" in the pull request.
 3. Declare blockers as `Blocked by #<n>` or as native issue dependencies. A
-   blocker counts as done only when it is closed as completed.
+   blocker counts as done only when it is an issue closed as completed or a
+   merged pull request of this repository.
 4. Keep the deliverable out of `.github/workflows/`, `.claude/` and
    `.pre-commit-config.yaml`: a run cannot write there
    ([write limits](../wiki/problems/implementer-write-limits.md)). Do such a
