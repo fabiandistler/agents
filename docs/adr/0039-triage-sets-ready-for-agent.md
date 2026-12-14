@@ -51,7 +51,9 @@ dispatches the caller's implementer queue
 (`factory_handoff.IMPLEMENTER_QUEUE_WORKFLOW`, `dry_run=false`) once, on the
 default branch, through `scripts/workflow_dispatch.py`. That needs
 `actions: write` on the publish job and in every triage caller's cap. A
-failed dispatch keeps the label and goes to the run summary.
+failed dispatch keeps the label and goes to the run summary. The cap needs
+the implementer queue caller from the onboarding templates: without an
+enabled one every dispatch fails and no hourly run starts the issue.
 
 ## Considered options
 

@@ -41,7 +41,7 @@ it looked in the code, and either questions or a draft agent brief.
 | Recommends `needs-info` | Sets `needs-info` | The reporter answers; where the triage caller subscribes to `issue_comment` the issue returns to `needs-triage`, otherwise a person replaces `needs-info` with `needs-triage` |
 | Recommends `ready-for-human` | Sets `ready-for-human`; the draft brief in the comment is the brief | The maintainer works the issue |
 | Recommends `ready-for-agent` | Keeps `needs-triage` | The maintainer sets the state and posts the brief |
-| Recommends `ready-for-agent`, under the daily cap | Sets `ready-for-agent` | The implementer queue starts the issue; the issue body is the contract |
+| Recommends `ready-for-agent`, under the daily cap | Sets `ready-for-agent` | Publish dispatches the implementer queue, which starts the issue; the issue body is the contract |
 | Recommends `wontfix` | Keeps `needs-triage` | The maintainer sets `wontfix` and closes |
 
 The model recommends `ready-for-human` only when a person must do or permit

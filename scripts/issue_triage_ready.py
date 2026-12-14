@@ -8,8 +8,9 @@
   the bot sets no label (fail closed).
 - ``start_queue`` dispatches the caller's implementer queue once the label is
   set: a label set with GITHUB_TOKEN starts no ``labeled`` workflow. A failed
-  dispatch keeps the label and goes to the run summary; the hourly queue run
-  is the fallback, so nothing retries it here.
+  dispatch keeps the label and goes to the run summary; the queue caller's
+  hourly run is the fallback, so nothing retries it here. A repository
+  without an enabled queue caller has no fallback.
 
 Standard library only. Errors name the API call, never issue text.
 """
@@ -99,6 +100,7 @@ def start_queue(client: Dispatcher, repo: str, ref: str | None) -> str:
         with open(summary, "a", encoding="utf-8") as handle:
             handle.write(
                 f"Dispatching `{IMPLEMENTER_QUEUE_WORKFLOW}` failed ({reason}). "
-                f"`{READY_FOR_AGENT}` stays; the hourly queue run starts the issue.\n"
+                f"`{READY_FOR_AGENT}` stays; the queue caller's hourly run starts the issue, "
+                f"or, if this repository has no enabled queue caller, nothing does.\n"
             )
     return f"failed: {reason}"
