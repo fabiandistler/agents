@@ -9,13 +9,12 @@ does not produce.
 
 from __future__ import annotations
 
-import difflib
 import re
 
 import pr_risk
 import pr_risk_skills
 import pytest
-from pr_context_testkit import file_entry, make_context
+from pr_context_testkit import file_edit, file_entry, make_context
 
 PROTECTED = "# protected\nrefactoring\ntldr\nwas\n"
 BASE_SKILL = (
@@ -29,23 +28,6 @@ PATH = "skills/foo/SKILL.md"
 FRONTMATTER = f"{NOT_APPLIED}frontmatter may change in {PATH}"
 
 
-def edit(path: str, base: str, new: str) -> tuple[dict, str]:
-    """The file entry and the GitHub-style diff section of one modified file."""
-    lines = list(
-        difflib.unified_diff(
-            base.split("\n"), new.split("\n"), f"a/{path}", f"b/{path}", lineterm=""
-        )
-    )
-    body = [line for line in lines[2:] if not line.startswith("@@")]
-    entry = file_entry(
-        path,
-        additions=sum(line.startswith("+") for line in body),
-        deletions=sum(line.startswith("-") for line in body),
-    )
-    header = f"diff --git a/{path} b/{path}\nindex 1111111..2222222 100644\n"
-    return entry, header + "\n".join(lines) + "\n"
-
-
 def skill_context(
     path: str = PATH,
     new: str = BODY_EDIT,
@@ -53,7 +35,7 @@ def skill_context(
     listed: str | None = PROTECTED,
     **overrides,
 ) -> dict:
-    entry, diff = edit(path, base, new)
+    entry, diff = file_edit(path, base, new)
     fields = {"files": [entry], "diff": diff, "base_files": {path: base}}
     return make_context(**{**fields, "protected_skills_file": listed, **overrides})
 
@@ -299,7 +281,7 @@ def test_a_missing_or_unparsable_list_is_unreadable(listed):
 
 
 def test_a_path_shown_twice_in_the_diff_is_not_trusted():
-    _, diff = edit(PATH, BASE_SKILL, BODY_EDIT)
+    _, diff = file_edit(PATH, BASE_SKILL, BODY_EDIT)
 
     assert pr_risk_skills.diff_sections(diff + diff) == {PATH: None}
 
