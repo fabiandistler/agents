@@ -174,6 +174,17 @@ composed `instructions/` fragments. It is not a skill: skills load on demand,
 an instruction block applies to every session. Content outside the markers is
 never this repo's to touch.
 
+## Pattern rules block
+
+A marked section in a project's root `AGENTS.md` that the `ddd` skill writes
+for one bounded context, between `<!-- BEGIN ddd:<context-slug> -->` and
+`<!-- END ddd:<context-slug> -->`. It holds the coding rules of the
+business-logic pattern chosen for that context and links the ADR that records
+the choice.
+
+Not a synonym for a managed block: the installer owns managed blocks in global
+agent files; a pattern rules block lives in a project.
+
 ## Guard
 
 A model-free pre-tool hook that blocks one kind of tool call it recognizes,

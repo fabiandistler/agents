@@ -3,24 +3,10 @@
 Read this when step 1 of the decision path in SKILL.md selects an
 Event-Sourced Domain Model: the subdomain involves monetary transactions,
 regulatory audit requirements, or a genuine need for full history, deep
-analytics, or point-in-time reconstruction.
-
-- **Store events as the source of truth; derive current state by projecting them.** Do not persist a mutable state row as the truth and treat events as a side-channel (Ch 7).
-- **Make events immutable and append-only. Never update or delete an event** (except controlled data migration) (Ch 7).
-  - ✅ `append(PriceCorrected(...))` to correct data
-  - ❌ `UPDATE events SET ...` / `DELETE FROM events` to correct data
-- **Run every command as: load events → project to state → execute → append new events.** Don't mutate an in-memory state object and diff it (Ch 7).
-- **Use CQRS** for the [Event-Sourced Domain Model](../SKILL.md#architecture-follows-the-pattern).
-
-## Evolving events
-
-- **Never change a published event's meaning; add a new event type or upcast on read.** Consumers may have stored or projected the old shape — a silent redefinition corrupts every downstream projection at once.
-
-## Personal data
-
-- **Handle personal data with crypto-shredding (per-subject key) or forgettable payloads, never by rewriting streams.** Encrypt each subject's payload fields under a per-subject key and erase by destroying the key, or keep personal data out of the event body behind a reference the store can forget. The stream stays append-only and every other projection keeps working.
-  - ✅ `keys.destroy(subjectId)` to honor erasure
-  - ❌ `DELETE FROM events WHERE subject_id = ...` to honor erasure
+analytics, or point-in-time reconstruction. The coding rules of an
+Event-Sourced Domain Model are in
+[`pattern-rules.md`](pattern-rules.md#event-sourced-domain-model); this page
+holds the design decisions around them.
 
 ## Snapshots
 
