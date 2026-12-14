@@ -68,7 +68,11 @@ The implementer may not:
 
 Prefer `needs-info` over a guess when information is missing. Between
 `ready-for-human` and `ready-for-agent`, prefer `ready-for-agent` when in
-doubt: it stays a recommendation until the maintainer sets the label.
+doubt. Under the caller's daily cap the bot sets that label and the
+implementer starts without a human step, so name a doubt about a reversible
+choice in the brief's `**Decision:**` line, which the maintainer can overrule
+in the pull request; a doubt that only a person can resolve is
+`ready-for-human`.
 
 ## Answer format
 

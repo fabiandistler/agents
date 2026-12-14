@@ -30,6 +30,12 @@ issues, issues opened by sessions).
 4. Fewer than N issues got `ready-for-agent` from `github-actions[bot]` in
    the last 24 hours, counted model-free from the repository's issue events
    (`labeled`, newest first). A failed or malformed count sets no label.
+   Every `ready-for-agent` label from `github-actions[bot]` counts, also one
+   another workflow set with `GITHUB_TOKEN`; that fails safe.
+
+The cap is best-effort: the publish job's concurrency group is per issue,
+so triage runs on different issues that overlap can each count below N and
+set the label, which can exceed N by the number of overlapping runs.
 
 At the cap or after a failed count, the issue keeps `needs-triage` and the
 comment says why and that the maintainer can set the label. Manual and

@@ -42,6 +42,7 @@ flowchart TD
     triage -->|needs-info| reply["Reporter answers"]
     reply -->|"issue_comment caller,<br/>or you relabel needs-triage"| triage
     triage -->|ready-for-human| person([A person takes it])
+    triage -->|"ready-for-agent, under the daily cap"| queue
     triage -->|"needs-triage kept"| decide{"You decide"}
     decide -->|"brief posted,<br/>ready-for-agent added"| claim["implementer claims agent/issue-n"]
     decide -->|wontfix| person
@@ -65,8 +66,11 @@ flowchart TD
 
 Text equivalent: a new issue gets `needs-triage` from the triage label task.
 The issue triage task comments with a category and a recommended state; it
-sets `needs-info` or `ready-for-human` itself and leaves every other state to
-you; the reporter's answer to `needs-info` sends the issue back to triage
+sets `needs-info` or `ready-for-human` itself, and `ready-for-agent` while the
+caller's `TRIAGE_READY_FOR_AGENT_DAILY_CAP` allows it, which the implementer
+queue then starts
+([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)); it leaves every
+other state to you; the reporter's answer to `needs-info` sends the issue back to triage
 where the triage caller subscribes to `issue_comment` (this repository's
 does, a target's does not: there you replace `needs-info` with
 `needs-triage` after the answer).

@@ -91,7 +91,9 @@ The daily cap: with the repository variable
 `TRIAGE_READY_FOR_AGENT_DAILY_CAP` a positive integer N, the bot sets
 `ready-for-agent` on a complete triage of an issue that still carries
 `needs-triage`, while fewer than N issues got the label from
-`github-actions[bot]` in the last 24 hours (counted from the issue events).
+`github-actions[bot]` in the last 24 hours (counted from the issue events,
+any workflow's label included). The cap is best-effort: overlapping triage
+runs on different issues can each pass it.
 Unset, `0` or anything else, or a failed count, keeps `needs-triage`; at the
 cap the comment says so. A label set with the workflow token starts no
 `labeled` run, so the [implementer queue](implementer-queue.md#implementer-queue)
