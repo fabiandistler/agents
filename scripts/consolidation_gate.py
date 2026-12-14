@@ -28,6 +28,8 @@ only ever sees the context file it writes.
   request already carries it, so every run records a new label event), so a
   failed model run does not count the same signals again; the label is
   created on first use.
+- Threads: `select --threads` hands the comment threads it read to
+  `context --threads` (`consolidation_threads.py`).
 
 The context holds only text by the repository's owner, members and
 collaborators, the review bot and the Claude GitHub App. The model treats the
@@ -63,6 +65,7 @@ from consolidation_signals import (
     pull_number,
     timestamp,
 )
+from consolidation_threads import Threads, ThreadsError, read_threads, write_threads
 from factory_handoff import (
     CONSOLIDATION_BRANCH_PREFIX,
     CONSOLIDATION_WORKFLOW,
@@ -98,6 +101,7 @@ EXIT_MISSING_TOKEN = 3
 EXIT_FETCH_FAILED = 4
 EXIT_NO_FLOOR = 5
 EXIT_NO_ATTRIBUTES = 6
+EXIT_BAD_THREADS = 7
 
 HELP_EPILOG = """\
 select prints one JSON object: {"selected", "reason", "dead_references",
@@ -115,14 +119,15 @@ linguist-vendored) and protected skills (all of them when
 exit codes: 0 ok (also when nothing is selected); 2 usage error; 3 no
             GITHUB_TOKEN; 4 a GitHub request failed; 5 the floor commit of
             .github/workflows/consolidation.yml cannot be read; 6 git cannot
-            read the vendored marks of --root (not a git checkout).
+            read the vendored marks of --root (not a git checkout); 7 the
+            --threads file is unusable.
 
 examples:
   consolidation_gate.py select --repo fabiandistler/agents --root . \\
-      --candidates candidates.txt
+      --candidates candidates.txt --threads threads.json
   consolidation_gate.py context --repo fabiandistler/agents --root . \\
       --file docs/agents/retro.md --since 2026-12-07T06:23:00+00:00 \\
-      --output consolidation-context.md
+      --threads threads.json --output consolidation-context.md
 """
 
 
@@ -315,6 +320,7 @@ def run_gate(
     checkout: Checkout,
     today: date,
     sources: Sequence[SignalSource] = SIGNAL_SOURCES,
+    threads: Threads | None = None,
 ) -> Selection:
     """Decide whether a Consolidation run is due, and set the watermark when it is."""
     monday = week_start(today)
@@ -340,7 +346,8 @@ def run_gate(
     labels = repo_labels(client, repo)
     scores = {file: _Score(dead=dead_references(root, file, labels)) for file in files}
     now = datetime.combine(today, time.min, tzinfo=UTC)
-    view = GateView(repo, tuple(files), since, closed, now=now)
+    store = {} if threads is None else threads
+    view = GateView(repo, tuple(files), since, closed, now=now, threads=store)
     for signal in collect_signals(client, view, sources):
         if signal.counts and signal.file in scores:
             scores[signal.file].signals.append(signal)
@@ -388,11 +395,13 @@ def build_context(
     root: Path,
     file: str,
     since: datetime,
+    threads: Threads | None = None,
 ) -> str:
     """The Consolidation model's whole view of one instruction file, trusted text only."""
     dead = dead_references(root, file, repo_labels(client, repo))
     closed = tuple(paginate(client, f"/repos/{repo}/pulls", params={"state": "closed"}))
-    signals = collect_signals(client, GateView(repo, (file,), since, closed), SIGNAL_SOURCES)
+    view = GateView(repo, (file,), since, closed, threads=dict(threads or {}))
+    signals = collect_signals(client, view, SIGNAL_SOURCES)
     dead_lines = [
         f"- line {ref.line}: {ref.kind} `{ref.target}` does not exist\n  > {ref.text}"
         for ref in dead
@@ -446,11 +455,13 @@ def main(argv: list[str] | None = None, today: date | None = None) -> int:
     select.add_argument("--repo", required=True, type=repo_argument)
     select.add_argument("--root", required=True, type=Path, help="the caller's checkout")
     select.add_argument("--candidates", required=True, type=Path, help="one path per line")
+    select.add_argument("--threads", type=Path, help="write the threads read")
     context = commands.add_parser("context", help="write the context file for one file")
     context.add_argument("--repo", required=True, type=repo_argument)
     context.add_argument("--root", required=True, type=Path, help="the caller's checkout")
     context.add_argument("--file", required=True, type=_relative_file)
     context.add_argument("--since", required=True, type=_since, help="the selection's since")
+    context.add_argument("--threads", type=Path, help="select's --threads")
     context.add_argument("--output", required=True, type=Path)
     try:
         args = parser.parse_args(argv)
@@ -466,11 +477,16 @@ def main(argv: list[str] | None = None, today: date | None = None) -> int:
         if args.command == "select":
             entries = args.candidates.read_text(encoding="utf-8").splitlines()
             day = today or datetime.now(UTC).date()
-            selection = run_gate(client, args.repo, Checkout(args.root, tuple(entries)), day)
+            threads: Threads = {}
+            checkout = Checkout(args.root, tuple(entries))
+            selection = run_gate(client, args.repo, checkout, day, threads=threads)
+            if args.threads is not None:
+                write_threads(args.threads, args.repo, threads)
             print(json.dumps(asdict(selection)))
         else:
+            known = None if args.threads is None else read_threads(args.threads, args.repo)
             text = build_context(
-                client, args.repo, root=args.root, file=args.file, since=args.since
+                client, args.repo, root=args.root, file=args.file, since=args.since, threads=known
             )
             args.output.write_text(text, encoding="utf-8")
             print(json.dumps({"file": args.file, "output": str(args.output), "bytes": len(text)}))
@@ -480,6 +496,9 @@ def main(argv: list[str] | None = None, today: date | None = None) -> int:
     except TaskPathsError as error:
         print(f"consolidation_gate.py: {error}", file=sys.stderr)
         return EXIT_NO_ATTRIBUTES
+    except ThreadsError as error:
+        print(f"consolidation_gate.py: {error}", file=sys.stderr)
+        return EXIT_BAD_THREADS
     except (MissingTokenError, FetchError) as error:
         print(f"consolidation_gate.py: {error}", file=sys.stderr)
         return EXIT_FETCH_FAILED
