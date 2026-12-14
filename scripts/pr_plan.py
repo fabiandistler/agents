@@ -163,6 +163,9 @@ def _needs_review(context: dict, risk: str, review: dict, auto_merge_state: str)
     # A self-authored pull request cannot request the maintainer as a reviewer;
     # the assignment plus this label carry the signal instead. A refused
     # auto-merge leaves the merge to the maintainer, so it asks for him too.
+    # A pull request the bot armed in the medium tier asks for nobody (ADR-0038).
+    if pr_auto_merge.armed_in_medium_tier(risk, auto_merge_state):
+        return False
     return (
         auto_merge_state == "refused"
         or risk in (pr_risk.MEDIUM, pr_risk.HIGH)
