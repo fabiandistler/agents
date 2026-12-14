@@ -131,8 +131,10 @@ opencode. The **map** is a single issue with **child** issues as tickets.
   Where dependencies aren't available, fall back to a `Blocked by: #<n>, #<n>`
   line at the top of the child body, or a `## Blocked by` section with one
   entry per line; the section ends at the next heading or thematic break
-  (`---`, `***`, `___`), so a footer after the break is no entry. A ticket is
-  unblocked when every blocker is closed.
+  (`---`, `***`, `___`), so a footer after the break is no entry. When the
+  entries are a list, a paragraph between or after the items (a `Source:`
+  line) is no entry, unless it names an issue; items after it still count. A ticket is unblocked when every
+  blocker is closed.
 - **Frontier query**: list the map's open children with `gh api
   repos/{owner}/{repo}/issues/<map>/sub_issues`, or its task list where
   sub-issues aren't enabled; drop any with an open blocker
