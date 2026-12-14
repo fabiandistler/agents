@@ -319,6 +319,13 @@ def test_a_workspace_call_gets_only_the_read_tools_confined_to_it(
     assert call["stdin"] == "ISSUE BODY"
 
 
+def test_a_workspace_call_takes_the_turn_budget_its_caller_passes(
+    fake_claude, tmp_path: Path
+) -> None:
+    pr_review_claude.run_claude(workspace_request(), FAKE_TOKEN, workspace=tmp_path, max_turns=40)
+    assert option_value(fake_claude()["argv"], "--max-turns") == "40"
+
+
 def test_a_workspace_call_can_read_the_explicit_factory_directory(
     fake_claude, monkeypatch, tmp_path: Path
 ) -> None:
