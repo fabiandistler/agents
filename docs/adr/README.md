@@ -22,7 +22,7 @@ governs; the replacement ADR or current record is named).
 | [0010](0010-claude-marketplace-hybrid.md) | Accepted (2026-10-22); amended for `secret-guard`; supersedes [0004](0004-distribution-channels-per-surface.md) in part | `claude` gets plugins from the marketplace only; `codex` and `opencode` keep `install.sh`. |
 | [0011](0011-pr-review-merge-exception.md) | Accepted (2026-10-28); amended 2026-11-07 (decisions A–D), 2026-11-11 (five required checks), 2026-11-15 (low set, label write order) and 2026-12-06 (allowlist the sixth required check); inert until `PR_AUTO_MERGE=true`; low set superseded in part (2026-12-05) by [0025](0025-small-skill-edits-low-risk.md), verdict status on reach paths (2026-12-06) by [0032](0032-reach-concerns-human-release.md), the rejected medium option (2026-12-14) by [0038](0038-medium-auto-merge-tier.md) | One model-free CI publisher may enable native auto-merge for gated low-risk PRs; interactive agents still never merge. |
 | [0012](0012-pr-review-on-claude-subscription.md) | Accepted (2026-11-09); superseded in part (2026-11-26) by [0023](0023-pr-review-reads-the-base-tree.md) and (2026-12-05, the default model) by [0024](0024-review-rework-retro-on-opus.md) | The PR review runs `claude -p` on the maintainer's Claude subscription instead of OpenCode Zen. The tool-less call in an empty directory no longer stands. |
-| [0013](0013-automated-issue-triage.md) | Accepted (2026-11-10); amended 2026-12-14 (an unavailable triage posts one notice); the rejected `ready-for-agent` option superseded (2026-12-14) by [0039](0039-triage-sets-ready-for-agent-under-a-daily-cap.md) | New issues by collaborators get an automated triage comment; the bot sets only `needs-info`, the maintainer every other state. |
+| [0013](0013-automated-issue-triage.md) | Accepted (2026-11-10); amended 2026-12-14 (an unavailable triage posts one notice); the rejected `ready-for-agent` option superseded (2026-12-14) by [0039](0039-triage-sets-ready-for-agent-under-a-daily-cap.md) | New issues by collaborators get an automated triage comment; the bot sets `needs-info` (and, by later ADRs, `ready-for-human` and capped `ready-for-agent`). |
 | [0014](0014-agent-runs-in-github-actions.md) | Accepted (2026-11-10); reason for keeping `repo-maintenance` out verified 2026-11-20 | The implementer and the skill audit run in GitHub Actions through `claude-code-action` with the Claude GitHub App token, not as Claude Code scheduled tasks. |
 | [0015](0015-rework-task.md) | Accepted (2026-11-14); amended the same day (the gate's `pull-requests: write`); default model superseded (2026-12-05) by [0024](0024-review-rework-retro-on-opus.md), scope by [0026](0026-rework-serves-all-agent-branches.md); capacity stop superseded (2026-12-06) by [0031](0031-rework-queue.md) | A model-free gate starts at most two model rounds that fix a non-pass review's findings on an `agent/issue-<n>` pull request, then hands it to a person. |
 | [0016](0016-fix-task.md) | Accepted (2026-11-14); amended the same day (Rework and Retro watched), 2026-11-15 (queue-dispatched runs reported by the implementer's follow-up), 2026-11-20 (implementer queue watched; a dispatched queue run reports its own failure), 2026-12-05 (a review red only from a usage limit is not filed), 2026-12-06 (Consolidation and review-retry watched) and 2026-12-13 (new issues start in `ready-for-human`) | A model-free Fix task files each failed factory run as one issue per failure signature; a fix attempt stays a human-started implementer run. |
@@ -30,7 +30,7 @@ governs; the replacement ADR or current record is named).
 | [0018](0018-reusable-factory-workflows.md) | Accepted (2026-11-11, recorded 2026-11-14); amended 2026-12-06 (App token's rights in targets proven) and 2026-12-07 (release row, [0034](0034-release-on-merge.md); App and secret in repo-maintenance proven) | The factory's tasks are `workflow_call` workflows in this repository; other repositories call them through thin callers pinned to a commit SHA. |
 | [0019](0019-remove-claude-mention-workflow.md) | Accepted (2026-11-15) | The `@claude` mention workflow is removed: its App token could write and its thread input came from anyone; no workflow starts `claude-code-action` from a comment or review. |
 | [0020](0020-audit-finding-issues.md) | Accepted (2026-11-23) | The skill audit files one `audit-finding` issue per skill; its body becomes the implementer's contract once a person adds `ready-for-agent`. |
-| [0021](0021-triage-sets-ready-for-human.md) | Accepted (2026-11-26); prompt guidance superseded (2026-12-05) by [0028](0028-triage-ready-for-human-only-when-binding.md) | The triage bot also sets `ready-for-human`; `ready-for-agent` and `wontfix` stay with the maintainer. Partly supersedes 0013. |
+| [0021](0021-triage-sets-ready-for-human.md) | Accepted (2026-11-26); prompt guidance superseded (2026-12-05) by [0028](0028-triage-ready-for-human-only-when-binding.md); `ready-for-agent` under a daily cap superseded (2026-12-14) by [0039](0039-triage-sets-ready-for-agent-under-a-daily-cap.md) | The triage bot also sets `ready-for-human`; `ready-for-agent` and `wontfix` stay with the maintainer. Partly supersedes 0013. |
 | [0022](0022-improve-skill-command.md) | Accepted (2026-11-26) | `improve-skill` refactors one skill against slop signals owned by the skill; a rule inventory checks the rewrite by default, a `skill-creator` behavior diff on request. |
 | [0023](0023-pr-review-reads-the-base-tree.md) | Accepted (2026-11-26) | The PR review model reads a checkout of the base commit with Read, Grep and Glob, to find unchanged files that still state a changed rule. Partly supersedes 0012. |
 | [0024](0024-review-rework-retro-on-opus.md) | Accepted (2026-12-05) | The PR review, Rework and Retro default to `opus`, the implementer's model; triage and skill audit stay on `sonnet`. Partly supersedes 0012, 0015 and 0017. |
@@ -72,9 +72,10 @@ governs; the replacement ADR or current record is named).
 - **0011 ↔ 0038:** 0038 supersedes 0011's rejected option "auto-merge for
   medium risk" for a policy-free tier, only while `PR_AUTO_MERGE` is
   `medium`. `true` stays low-only; the rest of 0011 stands.
-- **0013, 0028 ↔ 0039:** 0039 supersedes the rejected option "the bot sets
-  `ready-for-agent` itself" of both, under a caller's daily cap. The rest of
-  0013, 0021 and 0028 stands.
+- **0013, 0021, 0028 ↔ 0039:** 0039 supersedes the rejected option "the bot
+  sets `ready-for-agent` itself" of 0013 and 0028, and 0021's "`ready-for-agent`
+  stays with the maintainer", under a caller's daily cap. The rest of 0013,
+  0021 and 0028 stands.
 - **0025 ↔ 0030:** 0030 excludes Consolidation pull requests
   (`agent/consolidation-*`) from auto-merge, whatever their risk. The rest of
   0025 stands.
@@ -88,7 +89,8 @@ governs; the replacement ADR or current record is named).
   only": the bot also sets `ready-for-human`. The rest of 0013 stands.
 - **0021 ↔ 0028:** 0028 supersedes 0021's consequence that the prompt
   prefers `ready-for-human` when in doubt: it now prefers `ready-for-agent`,
-  which stays a recommendation. The bot still sets `ready-for-human`.
+  which stays a recommendation (under a caller's daily cap the bot sets it,
+  ADR-0039). The bot still sets `ready-for-human`.
 - **0015 ↔ 0026:** 0026 supersedes 0015's scope (`agent/issue-<n>` by
   `claude[bot]`): any same-repository `agent/` branch gets Rework, without an
   issue unless it is `agent/issue-<n>`. The rest of 0015 stands.

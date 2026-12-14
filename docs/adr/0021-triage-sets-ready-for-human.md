@@ -13,6 +13,12 @@ recommends `ready-for-human` only when a person must act and prefers
 `ready-for-agent` when in doubt, so the second consequence below no longer
 holds. The bot still sets `ready-for-human` itself.
 
+Partly superseded 2026-12-14 by
+[ADR-0039](0039-triage-sets-ready-for-agent-under-a-daily-cap.md): under a
+caller's daily cap the bot also sets `ready-for-agent`, so "`ready-for-agent`
+and `wontfix` stay recommendations" holds only for `wontfix` and for a
+caller without a cap.
+
 ## Context
 
 ADR-0013 left `ready-for-human` as a recommendation in the triage comment,

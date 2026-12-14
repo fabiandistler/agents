@@ -16,6 +16,7 @@ from datetime import datetime
 
 import pr_github_client
 from factory_handoff import IMPLEMENTER_QUEUE_WORKFLOW, READY_FOR_AGENT, WORKFLOW_BOT_LOGIN
+from implementer_follow_up import Dispatch, send
 from issue_triage_policy import READY_FOR_AGENT_WINDOW, parse_time
 from pr_github_client import get_json
 
@@ -47,18 +48,22 @@ def start_queue(client, repo: str) -> str:
         branch = repository.get("default_branch") if isinstance(repository, dict) else None
         if not isinstance(branch, str) or not branch:
             raise pr_github_client.FetchError("GitHub API returned no default branch")
-        client.post(
-            f"/repos/{repo}/actions/workflows/{IMPLEMENTER_QUEUE_WORKFLOW}/dispatches",
-            {"ref": branch, "inputs": {"dry_run": "false"}},
-        )
     except pr_github_client.FetchError as error:
-        print(
-            f"{SCRIPT}: warning: could not dispatch {IMPLEMENTER_QUEUE_WORKFLOW} ({error});"
-            f" {READY_FOR_AGENT} stays set and the queue's hourly run picks the issue up",
-            file=sys.stderr,
-        )
-        return "failed"
+        return _dispatch_failed(str(error))
+    queue = Dispatch(IMPLEMENTER_QUEUE_WORKFLOW, {"dry_run": "false"})
+    follow_up = send(client, repo, branch, [queue])
+    if follow_up.failed:
+        return _dispatch_failed(follow_up.failed[0].reason)
     return "started"
+
+
+def _dispatch_failed(reason: str) -> str:
+    print(
+        f"{SCRIPT}: warning: could not dispatch {IMPLEMENTER_QUEUE_WORKFLOW} ({reason});"
+        f" {READY_FOR_AGENT} stays set and the queue's hourly run picks the issue up",
+        file=sys.stderr,
+    )
+    return "failed"
 
 
 def _labeled_by_bot(event: dict, since: datetime) -> bool:

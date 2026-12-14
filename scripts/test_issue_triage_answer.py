@@ -160,6 +160,8 @@ def test_doubt_between_a_human_and_the_implementer_goes_to_ready_for_agent():
     system = " ".join(build_request(context())["messages"][0]["content"].split())
     assert "Prefer `ready-for-human` over" not in system
     assert "prefer `ready-for-agent` when in doubt" in system
+    assert "recommend it only when the brief is complete" in system
+    assert "stays a recommendation until the maintainer" not in system
     assert "Prefer `needs-info` over a guess" in system
     human = system.split("- `ready-for-human`:", 1)[1].split("- `wontfix`:", 1)[0]
     for reason in ("(A)", "(B)", "(C)", "(D)"):

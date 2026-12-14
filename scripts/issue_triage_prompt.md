@@ -68,7 +68,9 @@ The implementer may not:
 
 Prefer `needs-info` over a guess when information is missing. Between
 `ready-for-human` and `ready-for-agent`, prefer `ready-for-agent` when in
-doubt: it stays a recommendation until the maintainer sets the label.
+doubt. Under the caller's daily cap the bot may set it itself, which starts
+the implementer with no person in between, so recommend it only when the
+brief is complete.
 
 ## Answer format
 

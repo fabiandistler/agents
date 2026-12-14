@@ -61,7 +61,7 @@ then use the medium auto-merge tier of
 
 The rules live in `scripts/issue_triage_policy.py` (`daily_cap`,
 `ready_for_agent_gate`), the count and the dispatch in
-`scripts/issue_triage.py`.
+`scripts/issue_triage_ready.py`, called from `issue_triage.py publish`.
 
 ## Considered options
 
@@ -78,6 +78,9 @@ The rules live in `scripts/issue_triage_policy.py` (`daily_cap`,
 
 - Up to N issues a day reach the implementer without the maintainer; the
   PR review and the merge stay the brakes after that.
+- The cap is a soft bound: the count and the label write take no lock, and
+  the publish job's concurrency group is per issue. Parallel triages of
+  different issues can exceed N by the number running at once.
 - The count includes every `ready-for-agent` the workflow bot set, from
   whichever workflow; today only the triage sets it.
 - The implementer's contract stays what `implementer_contract.py` reads: the
