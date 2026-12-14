@@ -27,8 +27,10 @@ SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 SKILL_FILE = re.compile(r"(?:^|/)SKILL\.md$")
 # A file in a scripts/ directory of a skill, at any depth, so a router member's
 # too: it runs on users' machines, so neither a small edit nor the auto-merge
-# medium tier (ADR-0038) covers it. pr_risk.SKILL_MARKDOWN spells it inline.
-SKILL_SCRIPT = re.compile(rf"^skills/{SKILL_NAME.pattern}/(?:[^/]+/)*scripts/")
+# medium tier (ADR-0038) covers it. pr_risk.SKILL_MARKDOWN excludes the same
+# directories through SKILL_SCRIPT_DIR, so the two cannot drift apart.
+SKILL_SCRIPT_DIR = r"(?:[^/]+/)*scripts/"
+SKILL_SCRIPT = re.compile(rf"^skills/{SKILL_NAME.pattern}/{SKILL_SCRIPT_DIR}")
 
 FENCE = "---"
 DIFF_FILE_HEADER = "diff --git "
