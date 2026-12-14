@@ -8,9 +8,10 @@
   read-only ``claude -p`` workspace call and write the triage artifact.
 - ``publish`` (write token, no model): re-fetch the labels, post the triage
   comment and move the state label; the bot only ever sets ``needs-info``
-  or ``ready-for-human``, or keeps ``needs-triage``. A reporter's reply
-  moves ``needs-info`` back to ``needs-triage`` even when no triage ran.
-  Without ``--write`` it prints the plan only.
+  or ``ready-for-human``, or keeps ``needs-triage``. An unavailable triage
+  gets one notice per issue instead, edited by later unavailable runs. A
+  reporter's reply moves ``needs-info`` back to ``needs-triage`` even when
+  no triage ran. Without ``--write`` it prints the plan only.
 
 Standard library only.
 """
@@ -25,14 +26,18 @@ from pathlib import Path
 
 import pr_cli
 import pr_github_client
-from factory_handoff import NEEDS_TRIAGE
+from factory_handoff import ISSUE_TRIAGE_UNAVAILABLE, NEEDS_TRIAGE, read_markers
 from issue_triage_answer import (
+    NO_CREDENTIAL_REASON,
+    UNAVAILABLE_REASON,
     AnswerError,
     FactorySource,
     artifact,
     build_request,
     parse_answer,
     render_comment,
+    render_notice,
+    unavailable_reason,
 )
 from issue_triage_policy import (
     TRIGGERS,
@@ -41,7 +46,7 @@ from issue_triage_policy import (
     plan_labels,
     unchanged_since_assessment,
 )
-from pr_github import author_login
+from pr_github import author_login, comment_entry
 from pr_github_client import get_json, paginate
 from pr_review_claude import API_KEY_ENV, NO_CREDENTIAL, TOKEN_ENV, ProviderError, run_claude
 
@@ -61,9 +66,10 @@ usage: issue_triage.py assess  --repo O/R --issue N --trigger T --output FILE
 
 Triage one GitHub issue in three stages. `assess` prints a JSON summary and
 writes the full context to FILE. `triage` prints the triage artifact; a
-missing credential or a failed `claude` call is status `unavailable`, an
-off-format answer `invalid`, both with exit 0. `publish` prints its plan and
-applies it only with --write.
+missing credential or a failed `claude` call is status `unavailable` with a
+normalized reason, an off-format answer `invalid`, both with exit 0. `publish`
+prints its plan and applies it only with --write; an unavailable triage gets
+one notice comment per issue.
 
   --repo O/R        repository as OWNER/REPO
   --issue N         issue number
@@ -204,7 +210,7 @@ def triage(
     api_key = os.environ.get(API_KEY_ENV)
     if not (oauth_token or api_key):
         print(f"{SCRIPT}: {NO_CREDENTIAL}", file=sys.stderr)
-        return artifact(context, "unavailable")
+        return artifact(context, "unavailable", reason=NO_CREDENTIAL_REASON)
     request = build_request(context, factory)
     try:
         if transport is None:
@@ -221,7 +227,8 @@ def triage(
     except ProviderError as error:
         # The run stays green on a failed call, so this line is the only trace of why.
         print(f"{SCRIPT}: {error}", file=sys.stderr)
-        return artifact(context, "unavailable")
+        reason = unavailable_reason(error.subtype, error.api_status)
+        return artifact(context, "unavailable", reason=reason)
     try:
         return artifact(context, "ok", parse_answer(text))
     except AnswerError as error:
@@ -232,38 +239,50 @@ def triage(
 # --- publish -----------------------------------------------------------------
 
 
+def _notice(result: dict, run_url: str | None) -> str:
+    """The unavailable notice; the reason crossed a job boundary, so check it again."""
+    reason = result.get("reason")
+    if not isinstance(reason, str) or not UNAVAILABLE_REASON.fullmatch(reason):
+        raise pr_cli.InputError("the unavailable triage artifact has no well-formed reason")
+    return render_notice(reason, run_url)
+
+
 def plan(
-    context: dict, result: dict | None, current_labels: list[str], run_url: str | None
+    context: dict,
+    result: dict | None,
+    current_labels: list[str],
+    run_url: str | None,
+    notice_id: int | None = None,
 ) -> dict:
     """The comment and label changes for one triage result, or why there are none.
 
     ``result`` is None when no triage ran. A usable result gets a comment and
-    its label move; without one, a reply still moves needs-info back to
-    needs-triage (``requeue``), with no comment.
+    its label move. An unavailable one gets the notice, as an edit of the
+    issue's existing notice ``notice_id`` when there is one, and keeps the
+    labels. Without a usable result a reply still moves needs-info back to
+    needs-triage (``requeue``).
     """
     if result is not None and result.get("number") != context.get("number"):
         raise pr_cli.InputError("the triage artifact belongs to another issue")
-    usable = result is not None and result.get("status") == "ok"
+    status = (result or {}).get("status")
+    requeue = context.get("requeue") is True
     skip = None
     if not unchanged_since_assessment(context["states"], current_labels):
         skip = "the state labels changed since the assessment"
-    elif not usable and context.get("requeue") is not True:
-        skip = context.get("skip_reason") or f"the triage is {(result or {}).get('status')}"
+    elif status not in ("ok", "unavailable") and not requeue:
+        skip = context.get("skip_reason") or f"the triage is {status}"
+    planned = {"number": context["number"], "skip_reason": skip, "comment": None}
+    planned.update(comment_id=None, add=[], remove=[])
     if skip is not None:
-        return {"number": context["number"], "skip_reason": skip, "comment": None, "add": []}
-    if not usable:
-        return {
-            "number": context["number"],
-            "skip_reason": None,
-            "comment": None,
-            **plan_labels(current_labels, NEEDS_TRIAGE),
-        }
-    return {
-        "number": context["number"],
-        "skip_reason": None,
-        "comment": render_comment(result, context["author"], run_url),
-        **plan_labels(current_labels, result["state"]),
-    }
+        return planned
+    if result is not None and status == "ok":
+        planned["comment"] = render_comment(result, context["author"], run_url)
+        return {**planned, **plan_labels(current_labels, result["state"])}
+    if result is not None and status == "unavailable":
+        planned.update(comment=_notice(result, run_url), comment_id=notice_id)
+    if requeue:
+        planned.update(plan_labels(current_labels, NEEDS_TRIAGE))
+    return planned
 
 
 class ApplyError(RuntimeError):
@@ -276,7 +295,10 @@ def apply(client, repo: str, planned: dict) -> None:
         return
     path = f"/repos/{repo}/issues/{planned['number']}"
     try:
-        if planned["comment"] is not None:
+        if planned["comment_id"] is not None:
+            comment_path = f"/repos/{repo}/issues/comments/{planned['comment_id']}"
+            client.patch(comment_path, {"body": planned["comment"]})
+        elif planned["comment"] is not None:
             client.post(f"{path}/comments", {"body": planned["comment"]})
         for label in planned["remove"]:
             client.delete(f"{path}/labels/{urllib.parse.quote(label, safe='')}")
@@ -286,14 +308,33 @@ def apply(client, repo: str, planned: dict) -> None:
         raise ApplyError(str(error)) from error
 
 
+def _notice_id(client, repo: str, number: int) -> int | None:
+    """The id of the workflow bot's unavailable notice on the issue, if it posted one."""
+    entries = [
+        comment_entry(entry)
+        for entry in paginate(client, f"/repos/{repo}/issues/{number}/comments")
+    ]
+    reads = read_markers(ISSUE_TRIAGE_UNAVAILABLE, entries)
+    if not reads:
+        return None
+    comment_id = reads[0].entry["id"]
+    if type(comment_id) is not int:
+        raise pr_github_client.FetchError("GitHub API returned a comment without an id")
+    return comment_id
+
+
 def publish(options: dict, client) -> dict:
     context = pr_cli.read_json_object(str(options["context"]), "--context")
     result = None
     if options["triage"] is not None:
         result = pr_cli.read_json_object(str(options["triage"]), "--triage")
     repo = str(options["repo"])
-    issue = _fetch_issue(client, repo, int(context["number"]))
-    planned = plan(context, result, _label_names(issue), options["run_url"])
+    number = int(context["number"])
+    issue = _fetch_issue(client, repo, number)
+    notice_id = None
+    if result is not None and result.get("status") == "unavailable":
+        notice_id = _notice_id(client, repo, number)
+    planned = plan(context, result, _label_names(issue), options["run_url"], notice_id)
     if options["write"] is True:
         apply(client, repo, planned)
     return {**planned, "written": options["write"] is True}

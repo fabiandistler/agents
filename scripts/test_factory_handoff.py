@@ -15,6 +15,7 @@ from factory_handoff import (
     IMPLEMENTER_QUEUE_WORKFLOW,
     IMPLEMENTER_WORKFLOW,
     ISSUE_TRIAGE,
+    ISSUE_TRIAGE_UNAVAILABLE,
     ISSUE_TRIAGE_WORKFLOW,
     NEEDS_INFO,
     NEEDS_TRIAGE,
@@ -52,6 +53,7 @@ KINDS = {
     "handoff": (REWORK_HANDOFF, {"head": HEAD}),
     "sticky": (REVIEW_STICKY, {}),
     "triage": (ISSUE_TRIAGE, {}),
+    "triage unavailable": (ISSUE_TRIAGE_UNAVAILABLE, {}),
 }
 
 
@@ -82,6 +84,19 @@ def test_the_review_sticky_text_is_as_stored_on_github():
 
 def test_the_issue_triage_text_is_as_stored_on_github():
     assert format_marker(ISSUE_TRIAGE) == "<!-- issue-triage-bot -->"
+
+
+def test_the_issue_triage_unavailable_text_is_as_stored_on_github():
+    assert format_marker(ISSUE_TRIAGE_UNAVAILABLE) == "<!-- issue-triage-unavailable -->"
+
+
+@pytest.mark.parametrize(
+    ("kind", "other"),
+    [(ISSUE_TRIAGE, ISSUE_TRIAGE_UNAVAILABLE), (ISSUE_TRIAGE_UNAVAILABLE, ISSUE_TRIAGE)],
+)
+def test_the_unavailable_notice_and_the_triage_comment_never_read_as_each_other(kind, other):
+    # The notice must not count towards the two automatic triages (#1429).
+    assert read_markers(kind, [entry(format_marker(other))]) == []
 
 
 @pytest.mark.parametrize("kind", [REVIEW_STICKY, ISSUE_TRIAGE])

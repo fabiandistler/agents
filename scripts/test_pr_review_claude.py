@@ -192,6 +192,17 @@ def test_a_failed_call_records_the_api_status(fake_claude, monkeypatch, exit_cod
     assert (artifact["status"], artifact["provider_status"]) == ("unavailable", 429)
 
 
+@pytest.mark.parametrize("exit_code", ["1", "0"], ids=["nonzero-exit", "is-error"])
+def test_a_failed_call_records_the_cli_subtype(fake_claude, monkeypatch, exit_code: str) -> None:
+    # The issue triage names the subtype in its unavailable comment (#1429).
+    monkeypatch.setenv("FAKE_CLAUDE_STDOUT", result_json(is_error=True, subtype="error_max_turns"))
+    monkeypatch.setenv("FAKE_CLAUDE_EXIT", exit_code)
+    request = {"model": "sonnet", "messages": [{"content": "system"}, {"content": "user"}]}
+    with pytest.raises(pr_review_claude.ProviderError) as caught:
+        pr_review_claude.run_claude(request, FAKE_TOKEN)
+    assert (caught.value.subtype, caught.value.api_status) == ("error_max_turns", None)
+
+
 @pytest.mark.parametrize(
     "stdout",
     [
