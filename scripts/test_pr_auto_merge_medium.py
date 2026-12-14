@@ -1,17 +1,18 @@
 """Tests for the medium tier of auto-merge (ADR-0038), through ``plan_publish``.
 
 ``PR_AUTO_MERGE=medium`` arms a low pull request and a medium one in the tier;
-``true`` stays low-only.
+``true`` stays low-only. A tier pull request the bot arms asks no human.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+import pr_comment
 import pr_plan
 import pytest
-from pr_context_testkit import file_entry, make_context
-from pr_publish_testkit import actions_of, make_assessment, make_review
+from pr_context_testkit import file_edit, file_entry, make_context
+from pr_publish_testkit import MAINTAINER, actions_of, make_assessment, make_review
 
 MEDIUM = "medium"
 TEST_FILE = file_entry("scripts/test_widget.py")
@@ -31,6 +32,14 @@ def publish(context: dict, auto_merge: bool | str | None = MEDIUM, **review_over
 
 def arms(plan: dict) -> bool:
     return len(actions_of(plan, "enable_auto_merge")) == 1
+
+
+def signals(plan: dict) -> tuple[bool, bool, bool]:
+    """Whether the plan adds needs-review, asks the human-first questions, names the tier."""
+    added = [label for action in actions_of(plan, "set_labels") for label in action["add"]]
+    body = actions_of(plan, "upsert_comment")[0]["body"]
+    questions = pr_comment.HUMAN_QUESTIONS[0] in body
+    return "needs-review" in added, questions, "medium tier (ADR-0038)" in body
 
 
 TIER_PULL_REQUESTS = [
@@ -85,6 +94,8 @@ OUTSIDE_THE_TIER = [
     ("deletion", [file_entry("scripts/test_widget.py", status="removed", additions=0)], {}),
     ("rename", [file_entry("test/b.bats", status="renamed", renamed_from="test/a.bats")], {}),
     ("binary", [file_entry("skills/widget/assets/logo.png", binary=True)], {}),
+    ("skill script", [file_entry("skills/widget/scripts/run.py")], {}),
+    ("member script", [file_entry("skills/widget/members/part/scripts/run.py")], {}),
     ("agent-docs", [TEST_FILE, file_entry("docs/agents/widget.md")], {}),
     ("adr", [TEST_FILE, file_entry("docs/adr/0099-widget.md")], {}),
     ("policy-docs", [TEST_FILE, file_entry("README.md")], {}),
@@ -140,3 +151,70 @@ def test_the_bots_tier_auto_merge_is_disabled_once_a_path_leaves_the_tier(more, 
 
     assert plan["decision"]["auto_merge"] == state
     assert len(actions_of(plan, "disable_auto_merge")) == (state == "disabled")
+
+
+SKILL_MD = "skills/widget/SKILL.md"
+SKILL_BASE = "---\nname: widget\ndescription: Does widget.\n---\n\n# Widget\n\nBody line.\n"
+
+
+@pytest.mark.parametrize(
+    ("new", "armed"),
+    [
+        (SKILL_BASE.replace("Body line.", "Body line, clearer."), True),
+        (SKILL_BASE.replace("Does widget.", "Does widget and more."), False),
+    ],
+    ids=["body edit arms", "frontmatter edit stays off"],
+)
+def test_a_skill_md_stays_in_the_tier_only_while_its_frontmatter_is_kept(new, armed):
+    entry, diff = file_edit(SKILL_MD, SKILL_BASE, new)
+    context = tier_context(TEST_FILE, entry, diff=diff, base_files={SKILL_MD: SKILL_BASE})
+
+    plan = publish(context)
+
+    assert plan["decision"]["risk"] == "medium"
+    assert arms(plan) is armed
+
+
+@pytest.mark.parametrize("author", ["someone-else", MAINTAINER])
+def test_a_tier_pull_request_the_bot_arms_asks_no_human(author):
+    plan = publish(tier_context(author=author, labels=["needs-review"]))
+
+    assert arms(plan)
+    assert signals(plan) == (False, False, True)
+    assert "needs-review" in actions_of(plan, "set_labels")[0]["remove"]
+
+
+@pytest.mark.parametrize(
+    ("files", "auto_merge", "refused"),
+    [
+        ([TEST_FILE], "true", False),
+        ([TEST_FILE, file_entry("docs/agents/x.md")], MEDIUM, False),
+        ([TEST_FILE], MEDIUM, True),
+    ],
+    ids=["variable true", "path outside the tier", "github refused"],
+)
+def test_a_medium_pull_request_the_tier_does_not_arm_asks_a_human_as_before(
+    files, auto_merge, refused
+):
+    def plan_with(variable: bool | str) -> dict:
+        return pr_plan.plan_publish(
+            tier_context(*files),
+            make_assessment(),
+            make_review(),
+            auto_merge=variable,
+            auto_merge_refused=refused,
+        )
+
+    plan = plan_with(auto_merge)
+
+    assert not arms(plan)
+    assert signals(plan) == (True, True, False)
+    if not refused:
+        assert plan == plan_with(False)
+
+
+def test_a_low_pull_request_armed_under_medium_keeps_its_signals():
+    plan = publish(make_context(author=MAINTAINER))
+
+    assert arms(plan)
+    assert signals(plan) == (True, False, False)

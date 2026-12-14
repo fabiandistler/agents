@@ -11,9 +11,9 @@ from __future__ import annotations
 import re
 
 import pr_risk
+import pr_risk_skills
 from factory_handoff import CONSOLIDATION_BRANCH_PREFIX
 from pr_labels import AUTO_MERGE_BOT, DO_NOT_MERGE
-from pr_risk_skills import SKILL_NAME, parse_protected_skills
 
 # Branch deletion after the merge comes from the repository setting
 # `delete_branch_on_merge`: the enablePullRequestAutoMerge mutation has no
@@ -37,7 +37,7 @@ MEDIUM_TIER_VARIABLE = "medium"
 MEDIUM_TIER_LABELS = frozenset(
     {"tests", "skills", "plugins", "catalogue", "docs", "maintenance-reports"}
 )
-SKILL_DIRECTORY = re.compile(rf"^skills/({SKILL_NAME.pattern})/")
+SKILL_DIRECTORY = re.compile(rf"^skills/({pr_risk_skills.SKILL_NAME.pattern})/")
 
 # Every function below takes a context that ``pr_plan`` validated: its labels
 # are a list of strings, and each file entry has every field.
@@ -67,20 +67,46 @@ def _in_medium_tier(context: dict) -> bool:
     changed_lines = sum(entry["additions"] + entry["deletions"] for entry in entries)
     if pr_risk._size_escalations(entries, changed_lines):
         return False
-    protected = parse_protected_skills(context["protected_skills_file"])
+    protected = pr_risk_skills.parse_protected_skills(context["protected_skills_file"])
+    sections = pr_risk_skills.diff_sections(context["diff"])
     return all(
-        not pr_risk._entry_escalations(entry) and _tier_path(entry["path"], protected)
+        not pr_risk._entry_escalations(entry)
+        and _tier_file(entry, protected, context["base_files"], sections)
         for entry in entries
     )
 
 
-def _tier_path(path: str, protected: frozenset[str] | None) -> bool:
-    """Whether a path carries a tier label; a skill's only when it is unprotected."""
+def _tier_file(
+    entry: dict,
+    protected: frozenset[str] | None,
+    base_files: dict[str, str],
+    sections: dict[str, list[str] | None],
+) -> bool:
+    """Whether a file carries a tier label; a skill file only as ADR-0025 allows.
+
+    The skill is unprotected, and, as for a small skill edit, the file lies
+    outside the skill's scripts and keeps any SKILL.md frontmatter (maintainer,
+    2026-12-14).
+    """
+    path = entry["path"]
     _, label = pr_risk._classify_path(path)
     if label != "skills":
         return label in MEDIUM_TIER_LABELS
     skill = SKILL_DIRECTORY.match(path)
-    return protected is not None and skill is not None and skill[1] not in protected
+    if protected is None or skill is None or skill[1] in protected:
+        return False
+    if pr_risk_skills.SKILL_SCRIPT.match(path):
+        return False
+    return pr_risk_skills._frontmatter_blocker(entry, base_files, sections) is None
+
+
+def armed_in_medium_tier(risk: str, state: str) -> bool:
+    """Whether the bot's auto-merge holds a medium pull request, which only the tier arms.
+
+    Such a pull request asks no human: no ``needs-review`` and no human-first
+    questions in the sticky comment (maintainer, 2026-12-14; ADR-0038).
+    """
+    return risk == pr_risk.MEDIUM and state in BOT_STATES
 
 
 def _gates(context: dict, risk: str, review: dict, variable: object) -> str:

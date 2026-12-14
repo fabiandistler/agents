@@ -7,7 +7,10 @@ Accepted (2026-12-14) by the maintainer on #1439. Partly supersedes
 "Auto-merge for medium risk" now holds for the tier below, and only while
 `PR_AUTO_MERGE` is `medium`. The rest of ADR-0011 and
 [ADR-0025](0025-small-skill-edits-low-risk.md) stands. Inert until the
-maintainer sets the repository variable to `medium`.
+maintainer sets the repository variable to `medium`. Amended 2026-12-14 by
+the maintainer, deciding two open questions of #1443: a skill's scripts and
+its frontmatter stay out of the tier, and a tier pull request the bot arms
+asks no human.
 
 ## Context
 
@@ -30,22 +33,31 @@ auto-merge on a `risk:medium` pull request in the medium tier:
 1. **Paths.** Every changed path carries one of these `pr_risk` path labels:
    `tests`, `skills`, `plugins`, `catalogue`, or the low labels `docs` and
    `maintenance-reports`. A skill listed in `.github/protected-skills.txt`
-   stays out, and an unreadable list protects every skill (ADR-0025). Any
-   other label keeps the pull request with a human, among them `agent-docs`,
-   `adr`, `policy-docs`, `instructions`, `claude-mirror`, `maintenance` and
-   every high label.
+   stays out, and an unreadable list protects every skill (ADR-0025). As
+   ADR-0025 keeps them out of low, so do a file under a `scripts/` directory
+   of a skill, at any depth, and a `SKILL.md` whose frontmatter may change
+   (maintainer, 2026-12-14). Any other label keeps the pull request with a
+   human, among them `agent-docs`, `adr`, `policy-docs`, `instructions`,
+   `claude-mirror`, `maintenance` and every high label.
 2. **Size and shape.** No size escalation applies: at most 300 changed lines
    and 20 files. No file is removed, renamed or binary.
 3. **Everything else as for low.** A complete review with verdict `pass`, the
    re-fetch gates of ADR-0011, not a draft, not a fork, and no
    `agent/consolidation-*` branch (ADR-0030). `auto-merge:bot`, `hold` and
    `do-not-merge` work unchanged.
+4. **No human-first signal** (maintainer, 2026-12-14). When the bot arms a
+   tier pull request, the plan adds no `needs-review`, and the sticky comment
+   leaves out the questions for a human; one sentence says that the pull
+   request auto-merges in the medium tier. A medium pull request the tier
+   does not arm (the variable is `true`, a path is outside the tier, or
+   GitHub refused to arm) keeps both as before.
 
 `medium` also arms every low pull request. `true` stays low-only, so a
 repository that calls the reusable review keeps its behaviour after a pin
 bump; any other value keeps auto-merge off. The check lives in
-`scripts/pr_auto_merge.py` and reads the path labels, the size escalations
-and the file escalations from `pr_risk`, which stays unchanged.
+`scripts/pr_auto_merge.py`. It reads the path labels, the size escalations
+and the file escalations from `pr_risk`, which stays unchanged, and the
+scripts pattern and the frontmatter check from `pr_risk_skills`.
 
 ## Considered options
 
@@ -65,10 +77,8 @@ and the file escalations from `pr_risk`, which stays unchanged.
   simulation with `pr_risk._classify_path` at agents `7465797`), the tier
   would have armed auto-merge on 44. What kept the others out: `agent-docs`
   (23), size (17), protected skills (13), `adr` (8), `policy-docs` (6),
-  `instructions` (5); some had more than one.
-- A tier pull request keeps `risk:medium` and `needs-review`, and its sticky
-  comment still opens with the questions for a human, although GitHub may
-  merge it before anyone answers them.
+  `instructions` (5); some had more than one. That count predates the
+  amendment, which can only lower it.
 - A tier pull request arms whether the path policy or the model's review set
   `medium`; only `high` keeps it out. Other repositories keep
   `PR_AUTO_MERGE=true`.

@@ -177,7 +177,7 @@ family, removing stale ones.
 | Label | Meaning | Action |
 | --- | --- | --- |
 | `risk:low` | Only plain Markdown (`*.md`, no dot-directory in the path) under `docs/` outside `docs/agents/`, `docs/adr/` and `docs/factory/`, or under `maintenance/reports/`; `GLOSSARY.md`, `MAINTENANCE.md`. An agent instruction file name is never low. Also a small skill edit: see below | Auto-merge eligible when every gate holds |
-| `risk:medium` | Skills (but a small skill edit), instructions, agent docs (`SKILL.md`, `AGENTS*.md`, `CLAUDE*.md` and `GEMINI.md` anywhere, `docs/agents/**`, `docs/factory/**`), `README.md`, ADRs, plugins, the `.claude/` mirror, tests, non-gate scripts | `needs-review`; auto-merged only in the [medium tier](pr-review-auto-merge.md) under `PR_AUTO_MERGE=medium` |
+| `risk:medium` | Skills (but a small skill edit), instructions, agent docs (`SKILL.md`, `AGENTS*.md`, `CLAUDE*.md` and `GEMINI.md` anywhere, `docs/agents/**`, `docs/factory/**`), `README.md`, ADRs, plugins, the `.claude/` mirror, tests, non-gate scripts | `needs-review`, except a pull request the bot arms in the [medium tier](pr-review-auto-merge.md) under `PR_AUTO_MERGE=medium` |
 | `risk:high` | Workflows, installer, gate, guard, hook and build scripts, the review pipeline itself, config and pins, binary files, unknown paths (including anything under `docs/` or `maintenance/reports/` that is not plain Markdown), forks, unreadable diffs | `needs-review`; never auto-merged |
 
 Thresholds raise the path risk: more than 300 changed lines or 20 files makes
@@ -216,7 +216,7 @@ either and the old label stays; the merge signal is the head-bound
 
 | Label | Set by | Meaning |
 | --- | --- | --- |
-| `needs-review` | `publish` | The maintainer should look: medium or high risk, a non-pass or unavailable verdict, a self-authored pull request, or auto-merge refused because the pull request was already mergeable or had a failing check |
+| `needs-review` | `publish` | The maintainer should look: medium or high risk, a non-pass or unavailable verdict, a self-authored pull request, or auto-merge refused because the pull request was already mergeable or had a failing check. Never on a pull request the bot armed in the medium tier |
 | `do-not-merge` | the maintainer | Hard veto: disables any auto-merge, including a human's, and blocks enabling it |
 | `auto-merge:bot` | `publish` | Marks an auto-merge the bot enabled; only that one may it disable later. Never add or remove it by hand |
 | `human:released` | the maintainer; a push takes it off | Releases a `concerns` or `block` verdict on a reach path for the current head ([review gate](pr-review-verdict-status.md#review-gate)); adding it re-evaluates `pr-review/verdict` at once, without a new review; a label set by a bot, the App or anyone else releases nothing. Created once, in a target at [onboarding](factory-onboarding.md#manual-steps-in-order); `publish` never creates it |

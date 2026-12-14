@@ -25,6 +25,10 @@ NOTE_PREFIX = "small-skill-edit: not applied, "
 # A skill directory name, as the protected-skills list must spell it.
 SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 SKILL_FILE = re.compile(r"(?:^|/)SKILL\.md$")
+# A file in a scripts/ directory of a skill, at any depth, so a router member's
+# too: it runs on users' machines, so neither a small edit nor the auto-merge
+# medium tier (ADR-0038) covers it. pr_risk.SKILL_MARKDOWN spells it inline.
+SKILL_SCRIPT = re.compile(rf"^skills/{SKILL_NAME.pattern}/(?:[^/]+/)*scripts/")
 
 FENCE = "---"
 DIFF_FILE_HEADER = "diff --git "

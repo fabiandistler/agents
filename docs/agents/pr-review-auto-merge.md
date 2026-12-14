@@ -30,8 +30,13 @@ data:
 `pr_auto_merge.MEDIUM_TIER_LABELS` (read through `pr_risk._classify_path`):
 `tests`, `skills` of a skill not in `.github/protected-skills.txt` (an
 unreadable list protects every skill), `plugins`, `catalogue`, `docs` or
-`maintenance-reports`. No size escalation applies (at most 300 changed lines
-and 20 files), and no file is removed, renamed or binary.
+`maintenance-reports`. As for a small skill edit, no file lies under a skill's
+`scripts/` (`pr_risk_skills.SKILL_SCRIPT`) and no `SKILL.md` frontmatter may
+change. No size escalation applies (at most 300 changed lines and 20 files),
+and no file is removed, renamed or binary. Once the bot arms a tier pull
+request, it adds no `needs-review`, and the sticky comment says in one
+sentence that it auto-merges in the medium tier instead of asking the
+questions for a human (`pr_auto_merge.armed_in_medium_tier`).
 
 The required checks are not a gate in the script (decision A). The default
 ruleset requires the six checks of [setup step 6](pr-review-runbook.md#setup); native auto-merge
