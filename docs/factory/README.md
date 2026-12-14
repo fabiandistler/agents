@@ -145,8 +145,10 @@ On the pull request:
 - **Labels.** One `risk:*` from the changed paths (the model can only raise
   it): `risk:low` is documentation or a small edit to an unprotected skill
   (`.github/protected-skills.txt`); `risk:medium` and `risk:high` always
-  get `needs-review` and never auto-merge. One `review:*` holds the model's
-  verdict; `needs-review` means you should look.
+  get `needs-review`, and of them only the
+  [medium tier](../agents/pr-review-auto-merge.md) auto-merges, under
+  `PR_AUTO_MERGE=medium`. One `review:*` holds the model's verdict;
+  `needs-review` means you should look.
 - **Sticky comment.** The findings, kept up to date in one bot comment.
 - **`pr-review/verdict`.** Green once the review of this head is published,
   whatever the verdict, except at the review gate below. `error` means the

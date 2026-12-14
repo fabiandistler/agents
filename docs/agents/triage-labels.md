@@ -177,7 +177,7 @@ family, removing stale ones.
 | Label | Meaning | Action |
 | --- | --- | --- |
 | `risk:low` | Only plain Markdown (`*.md`, no dot-directory in the path) under `docs/` outside `docs/agents/`, `docs/adr/` and `docs/factory/`, or under `maintenance/reports/`; `GLOSSARY.md`, `MAINTENANCE.md`. An agent instruction file name is never low. Also a small skill edit: see below | Auto-merge eligible when every gate holds |
-| `risk:medium` | Skills (but a small skill edit), instructions, agent docs (`SKILL.md`, `AGENTS*.md`, `CLAUDE*.md` and `GEMINI.md` anywhere, `docs/agents/**`, `docs/factory/**`), `README.md`, ADRs, plugins, the `.claude/` mirror, tests, non-gate scripts | `needs-review`; never auto-merged |
+| `risk:medium` | Skills (but a small skill edit), instructions, agent docs (`SKILL.md`, `AGENTS*.md`, `CLAUDE*.md` and `GEMINI.md` anywhere, `docs/agents/**`, `docs/factory/**`), `README.md`, ADRs, plugins, the `.claude/` mirror, tests, non-gate scripts | `needs-review`; auto-merged only in the [medium tier](pr-review-auto-merge.md) under `PR_AUTO_MERGE=medium` |
 | `risk:high` | Workflows, installer, gate, guard, hook and build scripts, the review pipeline itself, config and pins, binary files, unknown paths (including anything under `docs/` or `maintenance/reports/` that is not plain Markdown), forks, unreadable diffs | `needs-review`; never auto-merged |
 
 Thresholds raise the path risk: more than 300 changed lines or 20 files makes
@@ -199,7 +199,7 @@ the risk reasons say why (`small-skill-edit: not applied, ...`).
 
 | Label | Meaning | Action |
 | --- | --- | --- |
-| `review:pass` | The model returned a parseable `pass` verdict | Auto-merge eligible with `risk:low` and a complete review |
+| `review:pass` | The model returned a parseable `pass` verdict | Auto-merge eligible with `risk:low` (or the medium tier) and a complete review |
 | `review:concerns`, `review:block` | Findings to read in the sticky comment | `needs-review`; read the findings first. On a reach path `pr-review/verdict` stays red until `human:released` ([review gate](pr-review-verdict-status.md#review-gate)) |
 | `review:unavailable` | Missing key, provider error or timeout | `needs-review`; no auto-merge until a review succeeds |
 

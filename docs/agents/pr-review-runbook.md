@@ -9,8 +9,8 @@ request. It is a thin caller: the jobs live in the reusable workflow
 pinned commit ([ADR-0018](../adr/0018-reusable-factory-workflows.md);
 [reusable workflow and inputs](pr-review-reusable-workflow.md)). The review
 keeps one sticky comment up to date and requests the maintainer's review. For
-a gated low-risk pull request it may also enable GitHub's native auto-merge,
-once `PR_AUTO_MERGE` is `true`. It never approves, requests changes or merges
+a gated pull request it may also enable GitHub's native
+[auto-merge](#auto-merge). It never approves, requests changes or merges
 directly: GitHub's auto-merge merges once the required checks pass. Why, and
 its limits: [ADR-0011](../adr/0011-pr-review-merge-exception.md),
 [ADR-0025](../adr/0025-small-skill-edits-low-risk.md).
@@ -104,12 +104,12 @@ Risk rules are `PATH_RULES` in `scripts/pr_risk.py`; the prompt is
 ## Auto-merge
 
 `publish` enables GitHub's native auto-merge only when every gate holds on
-the re-fetched data: `PR_AUTO_MERGE` is `true`, the risk is `low` with a
-complete `pass` review, the head is unchanged and mergeable, and the head
-branch does not start with `agent/consolidation-`. The bot owns only the
-auto-merge it labelled `auto-merge:bot`, disables it on a push or a worse
-verdict, and never merges directly. The gates, ownership, revocation and
-the already-mergeable case (decision D): [PR review auto-merge](pr-review-auto-merge.md).
+the re-fetched data: `PR_AUTO_MERGE` is `true` (risk `low`) or `medium` (also
+the medium tier), the review is a complete `pass`, the head is unchanged and
+mergeable, and the head branch is not `agent/consolidation-*`. The bot owns
+only the auto-merge it labelled `auto-merge:bot`, disables it on a push or a
+worse verdict, and never merges directly. Gates, tier, ownership,
+decision D: [PR review auto-merge](pr-review-auto-merge.md).
 
 ## Setup
 
@@ -131,8 +131,8 @@ All settings live under the repository's **Settings** tab.
    still holds an OpenCode Zen model ID: the CLI rejects it, and every review
    becomes `review:unavailable`.
 3. **Auto-merge switch.** *Variables*: `PR_AUTO_MERGE`. Leave it unset until
-   step 5 of the [rollout](#rollout). Any value but `true` keeps auto-merge
-   off.
+   step 5 of the [rollout](#rollout). Any value but `true` or `medium` keeps
+   auto-merge off.
 4. **Labels.** `publish` creates its ten labels on first use and leaves
    existing ones as they are. Create `review:rerun` and `human:released`
    (the [review gate](pr-review-verdict-status.md#review-gate)) once, one
@@ -321,9 +321,9 @@ pin loses its exact version. First rerun the ADR-0013 sandbox check.
 Before a step that stops reviews, remove `pr-review/verdict` from the
 ruleset, or merges wait.
 
-- **Stop auto-merge:** delete `PR_AUTO_MERGE` or set it to `false`. The next
-  run per pull request disables the bot's own auto-merge. To stop one pull
-  request at once, add `do-not-merge`.
+- **Stop auto-merge:** delete `PR_AUTO_MERGE` or set it to `false` (`true`
+  stops only the medium tier). The next run per pull request disables the
+  bot's own auto-merge. To stop one pull request at once, add `do-not-merge`.
 - **Stop model calls:** delete `CLAUDE_CODE_OAUTH_TOKEN` and
   `ANTHROPIC_API_KEY` (the token also stops
   the implementer, Rework, Retro, the issue triage and the skill audit), or

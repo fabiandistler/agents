@@ -296,8 +296,9 @@ def plan_publish(
 ) -> dict:
     """Return the planned actions for one pull request; never writes.
 
-    ``auto_merge`` is the repository variable: only ``True`` or the string
-    ``"true"`` enables auto-merge planning; ``None`` (unset) keeps it off.
+    ``auto_merge`` is the repository variable: ``True`` or the string
+    ``"true"`` enables auto-merge planning for low risk, ``"medium"`` also for
+    the medium tier (ADR-0038); any other value, ``None`` (unset) too, keeps it off.
     ``auto_merge_refused`` replans after GitHub refused to arm auto-merge on an
     already mergeable pull request or one with a failing check (decision D).
     ``status_url`` is the run the verdict status links to. The status comes

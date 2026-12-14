@@ -4,16 +4,18 @@ For the repository maintainer: when the PR review's `publish` job enables
 GitHub's native auto-merge, who owns it, and when the bot takes it back. The
 rest of the operation is in the [PR review runbook](pr-review-runbook.md).
 Why, and its limits: [ADR-0011](../adr/0011-pr-review-merge-exception.md),
-[ADR-0025](../adr/0025-small-skill-edits-low-risk.md).
+[ADR-0025](../adr/0025-small-skill-edits-low-risk.md),
+[ADR-0038](../adr/0038-medium-auto-merge-tier.md).
 
 ## Gates
 
 `publish` enables auto-merge only when every gate holds on the re-fetched
 data:
 
-- the repository variable `PR_AUTO_MERGE` is exactly `true`;
-- the effective risk is `low` and the review is complete (`ok`, not partial)
-  with verdict `pass`;
+- the repository variable `PR_AUTO_MERGE` is exactly `true` or `medium`;
+- the effective risk is `low`, or, with `medium`, it is `medium` and the pull
+  request is in the medium tier below;
+- the review is complete (`ok`, not partial) with verdict `pass`;
 - the pull request comes from this repository, is not a draft, targets the
   default branch and GitHub reports it mergeable;
 - the head SHA is unchanged since the assessment;
@@ -23,6 +25,13 @@ data:
   unprotected skill would otherwise qualify as `risk:low` under ADR-0025. Its
   pull request always waits for a human merge, whatever its risk and verdict
   (spec #1201).
+
+**Medium tier.** Every changed path carries one of
+`pr_auto_merge.MEDIUM_TIER_LABELS` (read through `pr_risk._classify_path`):
+`tests`, `skills` of a skill not in `.github/protected-skills.txt` (an
+unreadable list protects every skill), `plugins`, `catalogue`, `docs` or
+`maintenance-reports`. No size escalation applies (at most 300 changed lines
+and 20 files), and no file is removed, renamed or binary.
 
 The required checks are not a gate in the script (decision A). The default
 ruleset requires the six checks of [setup step 6](pr-review-runbook.md#setup); native auto-merge
