@@ -228,9 +228,9 @@ def test_triage_cli_passes_the_pinned_factory_along_to_the_transport(tmp_path, m
     assert issue_triage.main(local_args + factory_args[:2]) == pr_cli.EXIT_USAGE
 
 
-def test_triage_gets_a_larger_turn_budget_than_the_review(tmp_path, monkeypatch):
-    # ADR-0013's budget: orienting, the redundancy grep, .out-of-scope and a
-    # traced claim need more reads than the review's 10 turns (error_max_turns).
+def test_triage_passes_its_own_40_turn_budget(tmp_path, monkeypatch):
+    # ADR-0013's budget: orienting, the redundancy grep, .out-of-scope and a traced
+    # claim need 40 turns, passed explicitly so the review's default cannot lower it.
     context = assessed(FakeClient(api_issue()))
     monkeypatch.setenv(issue_triage.TOKEN_ENV, TOKEN)
     monkeypatch.delenv(issue_triage.API_KEY_ENV, raising=False)

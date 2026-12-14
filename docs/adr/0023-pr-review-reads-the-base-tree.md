@@ -10,6 +10,9 @@ empty directory". Every other part of ADR-0012 stands: the subscription
 token, the unmodified and pinned CLI, the replaced system prompt and the
 flags that load no settings, hooks or MCP servers.
 
+Amended 2026-12-14 by the maintainer (#1444): the turn cap rises from 10 to
+40, see the last consequence.
+
 ## Context
 
 The review model saw only the sanitized, capped diff and the base contents
@@ -39,7 +42,8 @@ claude --print --output-format json --tools Read,Grep,Glob --restricted
        --setting-sources ""
 ```
 
-with `pr-review-base` as its working directory and no `--add-dir`. Without
+(`--max-turns 40` since the 2026-12-14 amendment, #1444), with
+`pr-review-base` as its working directory and no `--add-dir`. Without
 `--workspace` (a local run) the call stays tool-less as in ADR-0012.
 
 `scripts/pr_review_prompt.md` names every workspace file untrusted and adds
@@ -107,6 +111,12 @@ no input to turn it off.
   10, not 40, because reviews share the subscription's 5-hour limit, which about
   30 tool-less reviews already reached on 2026-11-26; 10 turns leave room for
   the few searches and reads the PR #990 case needed.
+  *Amended 2026-12-14 (#1444):* the cap is 40. Wider pull requests stopped
+  at 10 with `error_max_turns` (#1169 on 2026-12-05; #1443, run
+  49315725845, after about 55 s), and the review retry (ADR-0029) re-runs
+  only usage-limit stops, so such a pull request stayed without a verdict.
+  The cap is not the use: a review that ends earlier costs what it did. At
+  about 5.5 s a turn, 40 turns fit the 600 s timeout.
 - The workspace is the base branch's tip when the run starts; the payload's
   base contents are from the pull request's base commit. When the base branch
   moved after the last push, the two differ.

@@ -38,8 +38,8 @@ TIMEOUT_SECONDS = 300
 MAX_REASON_CHARS = 300
 # The read-only tools a workspace call gets; nothing that runs code or writes.
 WORKSPACE_TOOLS = "Read,Grep,Glob"
-# The review's budget (ADR-0023); a caller that needs more reads passes its own.
-WORKSPACE_MAX_TURNS = 10
+# The review's budget (ADR-0023, 40 since #1444); a caller that needs another passes its own.
+WORKSPACE_MAX_TURNS = 40
 WORKSPACE_TIMEOUT_SECONDS = 600
 
 
