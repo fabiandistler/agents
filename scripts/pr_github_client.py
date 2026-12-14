@@ -1,10 +1,12 @@
-"""The GitHub REST transport shared by the PR review pipeline.
+"""The GitHub REST transport shared by the PR review pipeline and the factory tasks.
 
 ``GitHubClient`` is a small stdlib client with an injectable opener, so tests
 run without a network. ``FetchError`` is the one error every GitHub call
 raises; ``REPO_PATTERN`` is the OWNER/REPO shape every API path is built from.
 ``client_from_env`` builds the client from the GITHUB_TOKEN environment
 variable. ``get_json`` and ``paginate`` decode the JSON a ``ReadClient`` returns.
+``send_operation`` sends one ``Operation`` through a ``WriteClient``; it raises
+``WriteError`` for an error status and ``GraphQLRefused`` for a refused mutation.
 """
 
 from __future__ import annotations
@@ -25,6 +27,9 @@ JSON_ACCEPT = "application/vnd.github+json"
 USER_AGENT = "agents-pr-review"
 API_VERSION = "2022-11-28"
 
+# GitHub has no REST endpoint for some writes (auto-merge); they are GraphQL
+# mutations sent to this path.
+GRAPHQL_PATH = "/graphql"
 REPO_PATTERN = re.compile(r"^[^/\s]+/[^/\s]+$")
 PER_PAGE = 100
 HTTP_NOT_FOUND = 404
@@ -44,6 +49,22 @@ class FetchError(RuntimeError):
 
 class MissingTokenError(FetchError):
     """No token was supplied and no client was injected."""
+
+
+class WriteError(RuntimeError):
+    """A sent operation returned an error status or an unusable response."""
+
+
+class GraphQLRefused(WriteError):
+    """GitHub answered a GraphQL mutation with HTTP 200 and an errors list.
+
+    ``errors`` holds GitHub's error entries as returned (each normally a dict
+    with ``message`` and ``type``); it is empty when the body had no list.
+    """
+
+    def __init__(self, message: str, errors: list[object]) -> None:
+        super().__init__(message)
+        self.errors = errors
 
 
 @dataclass(frozen=True)
@@ -71,6 +92,16 @@ class ReadClient(Protocol):
         params: dict[str, object] | None = None,
         accept: str | None = None,
     ) -> Response: ...
+
+
+class WriteClient(Protocol):
+    """The write surface ``send_operation`` needs; ``GitHubClient`` and fakes implement it."""
+
+    def post(self, path: str, payload: dict[str, object] | None = None) -> Response: ...
+
+    def patch(self, path: str, payload: dict[str, object] | None = None) -> Response: ...
+
+    def delete(self, path: str, payload: dict[str, object] | None = None) -> Response: ...
 
 
 class GitHubClient:
@@ -197,3 +228,73 @@ def paginate(client: ReadClient, path: str, params: dict[str, object] | None = N
         if len(page_items) < PER_PAGE:
             return items
         page += 1
+
+
+# --- Writes ------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Operation:
+    """One HTTP request a write resolves to.
+
+    ``tolerate`` names a status that counts as done: ``"missing"`` tolerates
+    404, ``"already_exists"`` tolerates 422.
+    """
+
+    kind: str
+    method: str
+    path: str
+    payload: dict[str, object] | None = None
+    tolerate: str | None = None
+
+    def as_json(self) -> dict:
+        return {
+            "kind": self.kind,
+            "method": self.method,
+            "path": self.path,
+            "payload": self.payload,
+        }
+
+
+def _tolerated(operation: Operation, status: object) -> bool:
+    if operation.tolerate == "already_exists" and status == 422:
+        return True
+    return operation.tolerate == "missing" and status == 404
+
+
+def send_operation(client: WriteClient, operation: Operation) -> None:
+    """Send one operation; a status it tolerates is not an error."""
+    try:
+        if operation.method == "POST":
+            response = client.post(operation.path, operation.payload)
+        elif operation.method == "PATCH":
+            response = client.patch(operation.path, operation.payload)
+        elif operation.method == "DELETE":
+            response = client.delete(operation.path, operation.payload)
+        else:  # pragma: no cover - callers only build the three methods above
+            raise WriteError(f"unsupported method: {operation.method}")
+    except FetchError as error:
+        if _tolerated(operation, error.status):
+            return
+        raise
+    if _tolerated(operation, response.status):
+        return
+    if response.status >= 400:
+        raise WriteError(f"{operation.method} {operation.path} returned {response.status}")
+    if operation.path == GRAPHQL_PATH:
+        _check_graphql(operation, response)
+
+
+def _check_graphql(operation: Operation, response: Response) -> None:
+    """GraphQL reports a refused mutation with HTTP 200 and an errors list."""
+    try:
+        body = response.json()
+    except (UnicodeDecodeError, ValueError) as error:
+        raise WriteError(f"{operation.kind}: GraphQL returned no JSON") from error
+    errors = body.get("errors") if isinstance(body, dict) else None
+    if not isinstance(body, dict) or errors:
+        entries = errors if isinstance(errors, list) else []
+        messages = [str(entry.get("message")) for entry in entries if isinstance(entry, dict)]
+        raise GraphQLRefused(
+            f"{operation.kind}: {'; '.join(messages) or 'unexpected response'}", entries
+        )

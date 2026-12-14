@@ -72,17 +72,17 @@ from factory_handoff import (
     TASK_BRANCH_PREFIXES,
     workflow_path,
 )
-from pr_actions import Operation
-from pr_apply import send_operation
 from pr_cli import repo_argument
 from pr_github_client import (
     PER_PAGE,
     FetchError,
     GitHubClient,
     MissingTokenError,
+    Operation,
     ReadClient,
     get_json,
     paginate,
+    send_operation,
 )
 from retro_counter import FloorError, json_object, read_floor
 from retro_gate import GateClient, open_pull_with_prefix, section

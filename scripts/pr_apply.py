@@ -13,21 +13,23 @@ import os
 import sys
 import urllib.parse
 from collections.abc import Callable
-from typing import Protocol
 
 import pr_actions
 import pr_cli
 import pr_github_client
 import pr_verdict_status
-from pr_actions import Operation, PlanError
+from pr_actions import PlanError
+from pr_github_client import (
+    GraphQLRefused,
+    Operation,
+    WriteClient,
+    WriteError,
+    send_operation,
+)
 from pr_labels import AUTO_MERGE_BOT
 
 
-class ApplyError(RuntimeError):
-    """A resolved operation returned an error status."""
-
-
-class AutoMergeRefused(ApplyError):
+class AutoMergeRefused(WriteError):
     """GitHub would not arm auto-merge for a merge state named in STATUS_REFUSALS."""
 
 
@@ -47,67 +49,18 @@ STATUS_REFUSALS = {
 }
 
 
-class WriteClient(Protocol):
-    """The write surface ``apply_plan`` needs; ``GitHubClient`` and fakes implement it."""
-
-    def post(
-        self, path: str, payload: dict[str, object] | None = None
-    ) -> pr_github_client.Response: ...
-
-    def patch(
-        self, path: str, payload: dict[str, object] | None = None
-    ) -> pr_github_client.Response: ...
-
-    def delete(
-        self, path: str, payload: dict[str, object] | None = None
-    ) -> pr_github_client.Response: ...
-
-
 # --- Execution ---------------------------------------------------------------
 
 
-def _tolerated(operation: Operation, status: object) -> bool:
-    if operation.tolerate == "already_exists" and status == 422:
-        return True
-    return operation.tolerate == "missing" and status == 404
-
-
-def send_operation(client: WriteClient, operation: Operation) -> None:
-    """Send one resolved operation; a status it tolerates is not an error."""
+def _send(client: WriteClient, operation: Operation) -> None:
+    """``send_operation``, with a status refusal of an enable turned into ``AutoMergeRefused``."""
     try:
-        if operation.method == "POST":
-            response = client.post(operation.path, operation.payload)
-        elif operation.method == "PATCH":
-            response = client.patch(operation.path, operation.payload)
-        elif operation.method == "DELETE":
-            response = client.delete(operation.path, operation.payload)
-        else:  # pragma: no cover - the resolver only emits the three methods above
-            raise ApplyError(f"unsupported method: {operation.method}")
-    except pr_github_client.FetchError as error:
-        if _tolerated(operation, error.status):
-            return
+        send_operation(client, operation)
+    except GraphQLRefused as refused:
+        refusal = _status_refusal(refused.errors) if operation.kind == "enable_auto_merge" else None
+        if refusal is not None:
+            raise AutoMergeRefused(STATUS_REFUSALS[refusal]) from refused
         raise
-    if _tolerated(operation, response.status):
-        return
-    if response.status >= 400:
-        raise ApplyError(f"{operation.method} {operation.path} returned {response.status}")
-    if operation.path == pr_actions.GRAPHQL_PATH:
-        _check_graphql(operation, response)
-
-
-def _check_graphql(operation: Operation, response: pr_github_client.Response) -> None:
-    """GraphQL reports a refused mutation with HTTP 200 and an errors list."""
-    try:
-        body = response.json()
-    except (UnicodeDecodeError, ValueError) as error:
-        raise ApplyError(f"{operation.kind}: GraphQL returned no JSON") from error
-    errors = body.get("errors") if isinstance(body, dict) else None
-    refusal = _status_refusal(errors) if operation.kind == "enable_auto_merge" else None
-    if refusal is not None:
-        raise AutoMergeRefused(STATUS_REFUSALS[refusal])
-    if not isinstance(body, dict) or errors:
-        messages = [str(error.get("message")) for error in errors or [] if isinstance(error, dict)]
-        raise ApplyError(f"{operation.kind}: {'; '.join(messages) or 'unexpected response'}")
 
 
 def _status_refusal(errors: object) -> str | None:
@@ -161,7 +114,7 @@ def _written_labels(sent: list[Operation]) -> dict[str, list[str]]:
         elif operation.tolerate is None and operation.payload is not None:
             labels = operation.payload["labels"]
             if not isinstance(labels, list):  # pragma: no cover - the resolver builds a list
-                raise ApplyError("set_labels sent a label payload that is not a list")
+                raise WriteError("set_labels sent a label payload that is not a list")
             added.extend(str(label) for label in labels)
     return {"added": added, "removed": removed}
 
@@ -181,7 +134,7 @@ def _send_all(
 ) -> dict:
     try:
         for operation in operations:
-            send_operation(client, operation)
+            _send(client, operation)
             sent.append(operation)
     except pr_github_client.FetchError as error:
         detail = f"{error} (HTTP {error.status})" if error.status is not None else str(error)
@@ -190,7 +143,7 @@ def _send_all(
         # Decision D: no failure. The pull request waits for a human merge instead.
         detail = f"not armed: GitHub reports the pull request as {refusal}"
         return {"kind": kind, "ok": True, "armed": False, "detail": detail}
-    except ApplyError as error:
+    except WriteError as error:
         return {"kind": kind, "ok": False, "detail": str(error)}
     result = {"kind": kind, "ok": True, "detail": DETAILS[kind](operations)}
     if kind == "enable_auto_merge":

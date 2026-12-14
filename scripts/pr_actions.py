@@ -11,10 +11,10 @@ from __future__ import annotations
 import re
 import urllib.parse
 from collections.abc import Callable
-from dataclasses import dataclass
 
 import pr_github_client
 import pr_verdict_status
+from pr_github_client import GRAPHQL_PATH, Operation
 from pr_labels import LABELS
 
 SCHEMA_VERSION = 1
@@ -22,11 +22,10 @@ SCHEMA_VERSION = 1
 # The only login a plan may request as reviewer or assign.
 MAINTAINER_LOGIN = "fabiandistler"
 
-# GitHub has no REST endpoint for auto-merge; both writes are GraphQL mutations.
-# The merge method is fixed to a merge commit. Branch deletion after the merge
-# comes from the repository setting `delete_branch_on_merge`: the enable
-# mutation has no field for it.
-GRAPHQL_PATH = "/graphql"
+# GitHub has no REST endpoint for auto-merge; both writes are GraphQL mutations
+# to pr_github_client.GRAPHQL_PATH. The merge method is fixed to a merge commit.
+# Branch deletion after the merge comes from the repository setting
+# `delete_branch_on_merge`: the enable mutation has no field for it.
 MERGE_METHODS = {"merge": "MERGE"}
 ENABLE_AUTO_MERGE = """
 mutation(
@@ -47,25 +46,6 @@ HEAD_SHA_PATTERN = re.compile(r"[0-9a-f]{7,64}")
 
 class PlanError(ValueError):
     """The plan is malformed or names an action the writer must not perform."""
-
-
-@dataclass(frozen=True)
-class Operation:
-    """One HTTP request the plan resolves to."""
-
-    kind: str
-    method: str
-    path: str
-    payload: dict[str, object] | None = None
-    tolerate: str | None = None
-
-    def as_json(self) -> dict:
-        return {
-            "kind": self.kind,
-            "method": self.method,
-            "path": self.path,
-            "payload": self.payload,
-        }
 
 
 # --- Plan validation ---------------------------------------------------------
