@@ -299,8 +299,8 @@ def received(args: argparse.Namespace) -> list[str]:
     return [f"{name}={value}" for name, value in values.items() if value is not None]
 
 
-def leg_outcome(work_dir: Path, leg: dict, job: str) -> tuple[str | None, str]:
-    """The leg's recorded outcome, or None and why no valid one is recorded.
+def leg_record(work_dir: Path, leg: dict, job: str) -> tuple[dict | None, str]:
+    """The leg's recorded outcome file, or None and why no valid one is recorded.
 
     ``leg`` holds the gate's pull request, head and main; a record for another
     one is not this leg's. push-bundle replaces ``ready``, so in the push job
@@ -321,7 +321,13 @@ def leg_outcome(work_dir: Path, leg: dict, job: str) -> tuple[str | None, str]:
         return None, f"the outcome in {OUTCOME_FILE} is not in the closed list"
     if job == "push" and outcome == READY:
         return None, "push-bundle recorded no outcome"
-    return outcome, ""
+    return recorded, ""
+
+
+def leg_outcome(work_dir: Path, leg: dict, job: str) -> tuple[str | None, str]:
+    """The leg's recorded outcome, or None and why no valid one is recorded."""
+    recorded, reason = leg_record(work_dir, leg, job)
+    return (recorded["outcome"] if recorded is not None else None), reason
 
 
 def run_summary(leg: dict, outcome: str | None, reason: str) -> str:
