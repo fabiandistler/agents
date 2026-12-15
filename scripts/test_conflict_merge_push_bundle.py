@@ -196,6 +196,18 @@ def test_a_change_outside_the_conflicts_pushes_nothing_and_is_named(bundled):
     assert client.reads == client.posts == []
 
 
+def test_a_forged_bundle_with_a_leftover_marker_pushes_nothing_and_is_named(bundled):
+    """The fix job's code can skip ``bundle``'s marker check; push-bundle repeats it."""
+    marked = "notes: kept\n>>>>>>> main\n"
+    _forge(bundled, bundled.head, bundled.main, files={CONFLICTED: marked})
+    client = FakePull(sha=bundled.head)
+    assert bundled.push_bundle(client) == cmp.EXIT_OK
+    assert bundled.outcome()["outcome"] == cmp.OUT_OF_SCOPE
+    assert bundled.outcome()["paths"] == [CONFLICTED]
+    assert bundled.remote_tip() == bundled.head
+    assert client.reads == client.posts == []
+
+
 def test_a_github_api_error_leaves_the_bundle_ready(bundled, assert_exit_cause):
     failing = FakePull(sha=bundled.head, failing=True)
     _, stderr = assert_exit_cause(bundled.push_bundle(failing), cmp.EXIT_FAILED)
@@ -287,3 +299,17 @@ def test_no_git_call_rebases_forces_or_pushes_elsewhere(tmp_path, monkeypatch):
     ]
     for module in (SCRIPT, GIT_MODULE):
         assert "rebase" not in module.read_text(encoding="utf-8").replace("none rebases", "")
+
+
+def test_a_conflicted_submodule_has_no_marker_to_read(tmp_path, monkeypatch):
+    """A gitlink entry is a commit, not a blob; marked_in_commit skips it."""
+    for name, value in (("NAME", "t"), ("EMAIL", "t@t")):
+        monkeypatch.setenv(f"GIT_AUTHOR_{name}", value)
+        monkeypatch.setenv(f"GIT_COMMITTER_{name}", value)
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "a.txt").write_text("kept\n>>>>>>> main\n", encoding="utf-8")
+    _git(tmp_path, "add", "a.txt")
+    _git(tmp_path, "update-index", "--add", "--cacheinfo", f"160000,{'e' * 40},sub")
+    commit = _git(tmp_path, "commit-tree", _git(tmp_path, "write-tree"), "-m", "gitlink")
+    monkeypatch.chdir(tmp_path)
+    assert conflict_merge_git.marked_in_commit(commit, ["a.txt", "sub"]) == ["a.txt"]

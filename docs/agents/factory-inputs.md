@@ -104,14 +104,21 @@ caller's:
 | `consolidation_editable_paths` | `""` | the Consolidation caller's `editable_paths`, each `dir/` written `dir/*.md` (`*` crosses `/`): `AGENTS.md`, `docs/agents/*.md`, `skills/*.md` |
 | `python_version` | `"3.12"` | `"3.12"` |
 
-`factory-conflict-merge.yml` takes no secret yet and runs only in agents for
-now ([ADR-0040](../adr/0040-conflict-merge-task.md)); its examples are
-agents' `conflict-merge.yml`. So far every run only plans:
+`factory-conflict-merge.yml` runs only in agents for now
+([ADR-0040](../adr/0040-conflict-merge-task.md)); its examples are agents'
+`conflict-merge.yml`. A push run only plans; a scheduled run and a manual run
+with `dry_run: false` fix:
 
 | Name | Default | Example |
 | --- | --- | --- |
 | `pr` | `""` | `${{ inputs.pr }}`; empty plans every open pull request |
 | `dry_run` | `true` | `${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}` |
+| `check_command` | required | the implementer caller's value; it checks each resolution before the bundle |
+| `setup_command` | `""` | the implementer caller's value |
+| `submodules` | `false` | `true` |
+| `python_version` | `"3.12"` | `"3.12"` |
+| `model` | `opus` | `${{ vars.CONFLICT_MERGE_MODEL \|\| 'opus' }}` |
+| secret `CLAUDE_CODE_OAUTH_TOKEN` | required | `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` |
 
 `factory-fix-task.yml`:
 
@@ -149,8 +156,8 @@ triage, the factory's own `claude -p` calls, spend API credit first, through
 the job's GitHub OIDC token, and move on to `ANTHROPIC_API_KEY`, then the
 subscription token, after a failed call
 ([ADR-0041](../adr/0041-workload-identity-federation.md)). The
-`claude-code-action` tasks (the implementer, Rework, Retro, Consolidation and
-the skill audit) never read them and always run on `CLAUDE_CODE_OAUTH_TOKEN`:
+`claude-code-action` tasks (the implementer, Rework, Retro, Consolidation,
+Conflict merge and the skill audit) never read them and always run on `CLAUDE_CODE_OAUTH_TOKEN`:
 the Max plan's API credit does not cover the Action (ADR-0041, amendment of
 2026-12-15). They are identifiers from the Claude Console's federation rule,
 not secrets:

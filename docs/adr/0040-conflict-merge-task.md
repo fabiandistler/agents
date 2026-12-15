@@ -13,6 +13,10 @@ bots out of `claude/` branches; 0026's decision for Rework stands. Rework
 Amended 2026-12-14: the maintainer revised Q2 of the spec, so agents also
 runs the gate on a daily schedule (see *Trigger*).
 
+Amended 2026-12-15: spec #1461's *Revision 2026-12-15* splits the fix into
+a fix job without a push token and a push job with the App token (see *Two
+jobs*); a push run only plans until the action accepts the push event.
+
 ## Context
 
 When main moves, a pull request from a bot or Claude branch can stop merging
@@ -60,6 +64,9 @@ Evidence, read 2026-12-14:
   schedule that plans like a push run, as the medium tier
   ([ADR-0038](0038-medium-auto-merge-tier.md)) would have armed 44 of 112
   medium pull requests in a month. Other repositories keep push and manual.
+  *Amended 2026-12-15:* a push run only plans until `claude-code-action`
+  accepts `push`; the schedule and a manual run fix (see *Push runs only
+  plan* below).
 - **Lazy mergeability.** A model-free gate reads every in-scope pull request
   once, then re-reads those still `null` up to five more times, about two
   minutes in all. Only `mergeable: false` with `mergeable_state: dirty` is a
@@ -77,6 +84,10 @@ Evidence, read 2026-12-14:
   other path changed, the caller's check command passes, and a re-read of the
   pull request shows it still open, not a draft, not `do-not-merge` and at
   the same head. The push starts CI and a normal review.
+  *Amended 2026-12-15:* the push job checks the parents, the changed paths
+  and the markers again on the bundled commit. The check command runs only
+  in the fix job, beside code the model edited, so its result is as
+  trustworthy as that job; the pushed commit's CI is the binding check.
 - **Hand-off.** When the checks fail, the model is unsure, a conflicted path
   lies under `.github/workflows/` or `.claude/`, or the push is refused, the
   pull request gets one bot comment naming the outcome and `needs-review`;
@@ -87,6 +98,55 @@ Evidence, read 2026-12-14:
   permission. Whether GitHub refuses a merge commit that only carries
   workflow changes already on main is unverified; the script names such a
   refusal `workflow-permission`, and the first live run settles it.
+- **Two jobs (amended 2026-12-15, #1469).** The `fix` job holds only
+  `contents: read`: the model resolves, `conflict_merge_push.py bundle`
+  checks and commits, and the job uploads the bundle with its outcome
+  (artifact `conflict-merge-<pr>`). It passes `github_token:
+  ${{ secrets.GITHUB_TOKEN }}`, so the action mints no App token, and it has
+  no `id-token: write` either: any step there runs code the model edited,
+  and with that scope it could exchange an OIDC token for the App token
+  itself. The
+  `push` job, for a `ready` outcome only, checks out nothing but the factory
+  scripts and holds only `id-token: write`; a `claude-code-action` step
+  whose one allowed tool is the `push-bundle` command the job built from the
+  checked values gets the App token. Both model steps pass
+  `claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` and no
+  federation input
+  ([ADR-0041](0041-workload-identity-federation.md), amendment 2026-12-15).
+  The model's instructions live in `scripts/conflict_merge_prompt.md` in
+  the factory checkout.
+- **Push runs only plan (2026-12-15).** `claude-code-action` at the pinned
+  v1.0.295 throws `Unsupported event type: push` (`src/github/context.ts`),
+  so a push run would spend the try markers and then fail. It plans like a
+  dry run; the daily schedule and a manual run with `dry_run: false` fix.
+  Revisit when the action accepts `push`, or relay the push run to a
+  `workflow_dispatch`.
+- **Byte budget (2026-12-15).** #1469 capped both jobs at 9,000 bytes and
+  the file at 15,000. Each job carries the fetch, the check of the gate's
+  values, the model step, the report and the artifact step, so the two jobs
+  take 10,699 bytes and the file 15,527 (12,753 and 17,582 before the
+  credential probe went with ADR-0041's amendment). The hand-off job (#1471)
+  adds 1,804 bytes, so the file takes 17,331, under #1471's 18,500. Its
+  writes live in `scripts/conflict_merge_handoff.py`, not in the gate CLI as
+  the spec drafted: the gate CLI is near the 20,000-byte file-size hook.
+- **Live runs (2026-12-15).** The App token exchange accepts a dispatch
+  only while the calling workflow matches the default branch
+  ([ADR-0018](0018-reusable-factory-workflows.md)), and main's
+  `conflict-merge.yml` passes no secret. So the first run,
+  [49535788679](https://github.com/fabiandistler/agents/actions/runs/49535788679),
+  ran from a variant branch with main's caller and `id-token: write` in the
+  fix job, for throwaway #1491. The gate posted its try marker; the fix leg
+  classified one conflict, ran the setup command and started the merge; the
+  probe logged "agent_run_credential: API credit, the one-token call
+  succeeded". The model step then ended after 416 ms with `is_error` and no
+  model usage, as implementer run 49526078472 did (#1490), so the outcome
+  check reported RUN FAILED and the push leg ran no model. ADR-0041's
+  amendment of 2026-12-15 traces that failure to the action's billing
+  entrypoint: API credit does not cover action runs, so both model steps
+  now run on `CLAUDE_CODE_OAUTH_TOKEN`. No merge commit was pushed, so
+  neither the start of CI and `pr-review` on it nor Q3 is settled; the Q3
+  throwaway #1492 got no run. A further live run on the subscription is
+  still needed to settle both.
 - **Cap.** At most 3 fixes per main commit, lowest pull request number
   first, one at a time.
 - **Rework.** The gate skips an `agent/` pull request while a bot-written

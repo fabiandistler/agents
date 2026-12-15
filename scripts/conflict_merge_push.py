@@ -8,14 +8,14 @@ the model resolves the merge a plain step started and ends with ``bundle`` or
 unmerged path (a file still one side's counts until ``git add``) and no change
 beyond the conflicted paths, the third failure final (``out-of-scope``); a
 green check script (red is final, ``checks-red``); HEAD and MERGE_HEAD still
-the gate's. Then it commits and writes the commit to a git bundle. ``bundle``
-and ``give-up`` re-check classify's record; the record, the check script path
-and the failure counter stay trusted, so the work directory must lie outside
-what the model may write.
+the gate's. Then it commits and writes the commit to a git bundle. The work
+directory lies where the model may write, so these checks guide the model and
+bind nothing (ADR-0040, amended 2026-12-15).
 
 The ``push`` job runs no repository code and trusts nothing from the ``fix``
 job but a commit and notes it checks itself: ``push-bundle`` takes the gate's
-values again and checks the commit's parents and scope in an empty repository.
+values again and checks the commit's parents, scope and markers in an empty
+repository; those checks and the pushed commit's CI are the binding ones.
 It writes the commit's tree anew with its own message and identity, re-reads
 the pull request, pushes without force and comments.
 
@@ -43,6 +43,7 @@ from conflict_merge_git import (
     empty_repository,
     fetch_branch,
     git,
+    marked_in_commit,
     merge_head,
     nul_list,
     push_commit,
@@ -380,7 +381,9 @@ def _push_checked(
         return OUT_OF_SCOPE, {}
     tree, conflicted = auto_merge(target.head, target.main)
     changed = set(nul_list(git("diff", "--name-only", "-z", tree, commit, "--")))
-    outside = sorted((changed - noted) | (noted ^ set(conflicted)))
+    # A marker counts, as in bundle: the fix job's code can skip that check.
+    marked = set(marked_in_commit(commit, conflicted))
+    outside = sorted((changed - noted) | (noted ^ set(conflicted)) | marked)
     if outside:
         print(f"{SCRIPT}: {commit} is out of scope: {', '.join(outside)}", file=sys.stderr)
         return OUT_OF_SCOPE, {"paths": outside}

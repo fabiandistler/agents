@@ -92,6 +92,29 @@ def has_marker(path: str) -> bool:
     return file.is_file() and _MARKER.search(file.read_bytes()) is not None
 
 
+def marked_in_commit(commit: str, paths: Sequence[str]) -> list[str]:
+    """The ``paths`` whose blob in ``commit`` holds a conflict marker.
+
+    A deleted path has none, nor has a submodule: its entry is a commit, not a blob.
+    """
+    entries = nul_list(git("ls-tree", "-z", commit, "--", *paths)) if paths else []
+    fields = ((info.split(" "), path) for info, path in (e.split("\t", 1) for e in entries))
+    blobs = {path: info[2] for info, path in fields if info[1] == "blob"}
+    return sorted(path for path, blob in blobs.items() if _MARKER.search(_blob(blob)) is not None)
+
+
+def _blob(sha: str) -> bytes:
+    # Bytes, not git()'s text: a conflicted path may be binary.
+    completed = subprocess.run(  # noqa: S603 -- git with an argument list, no shell.
+        ["git", *NO_HOOKS, "cat-file", "blob", sha],  # noqa: S607 -- git resolves from PATH.
+        capture_output=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        raise GitError(f"git cat-file exited {completed.returncode}")
+    return completed.stdout
+
+
 def one_sided(paths: Sequence[str]) -> set[str]:
     """Unmerged ``paths`` whose file is still one side's version, without a marker.
 
