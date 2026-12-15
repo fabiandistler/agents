@@ -91,8 +91,10 @@ def _leg_env(tmp_path: Path, **values: str) -> dict[str, str]:
         (
             "push",
             ["gate", "fix"],
-            "${{ !cancelled() && needs.gate.result == 'success'"
-            " && needs.gate.outputs.fixes != '[]' }}",
+            (
+                "${{ !cancelled() && needs.gate.result == 'success'"
+                " && needs.gate.outputs.fixes != '[]' }}"
+            ),
             10,
             {"id-token": "write"},
         ),
@@ -160,7 +162,7 @@ def test_the_probe_chooses_the_credential_right_before_the_model(name):
 def test_only_the_push_job_gets_the_app_token():
     fix, push = (model_step(_jobs()[name])["with"] for name in ("fix", "push"))
     # With github_token the action mints no App token (src/github/token.ts).
-    assert fix["github_token"] == "${{ secrets.GITHUB_TOKEN }}"
+    assert fix["github_token"] == "${{ secrets.GITHUB_TOKEN }}"  # noqa: S105 -- an expression.
     assert "github_token" not in push
     assert model_step(_jobs()["fix"])["if"] == "steps.classify.outputs.conflict == 'true'"
     assert model_step(_jobs()["push"])["if"] == "steps.gate.outputs.outcome == 'ready'"
@@ -203,10 +205,14 @@ def test_the_fix_prompt_points_at_the_prompt_file():
     assert '"${{ steps.factory.outputs.dir }}/scripts/conflict_merge_prompt.md"' in prompt
     text = " ".join(PROMPT_FILE.read_text(encoding="utf-8").split())
     for rule in (
-        "Run every command in the foreground, `bundle` included, and wait for its result"
-        " before you end your turn",
-        "Give every Bash call `run_in_background: false` and `timeout: 600000`,"
-        " and every subagent `run_in_background: false`",
+        (
+            "Run every command in the foreground, `bundle` included, and wait for its result"
+            " before you end your turn"
+        ),
+        (
+            "Give every Bash call `run_in_background: false` and `timeout: 600000`,"
+            " and every subagent `run_in_background: false`"
+        ),
         "when your turn ends, the run ends and kills anything still running in the background",
         "Never stage, commit, reset, stash, rebase, merge, check out or push yourself.",
         "Never comment, label or write to GitHub.",
@@ -236,7 +242,7 @@ def test_the_fix_step_merges_main_after_the_setup_command(tmp_path, monkeypatch)
     assert run.returncode == 0, run.stderr
     assert _outputs(Path(env["GITHUB_OUTPUT"])) == {"conflict": "true"}
     assert (checkout.clone / "setup-ran.log").exists()
-    merge_head = subprocess.run(  # noqa: S603 -- fixed argv.
+    merge_head = subprocess.run(
         ["git", "rev-parse", "MERGE_HEAD"],  # noqa: S607
         cwd=checkout.clone,
         capture_output=True,
@@ -298,4 +304,11 @@ def test_the_legs_stay_within_their_byte_budget():
     legs = text[text.index("\n  fix:\n") :]
     assert len(legs.encode()) <= 13_000
     assert len(text.encode()) <= 18_000
-    assert sum(step.get("uses", "").startswith(ACTION) for job in _jobs().values() for step in job["steps"]) == 2
+    assert (
+        sum(
+            step.get("uses", "").startswith(ACTION)
+            for job in _jobs().values()
+            for step in job["steps"]
+        )
+        == 2
+    )
