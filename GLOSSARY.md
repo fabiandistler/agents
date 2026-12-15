@@ -371,7 +371,8 @@ Not a fix: it reports the failure; a person posts an agent brief to fix it.
 ## Conflict merge
 
 The task that merges main into a conflicted `agent/`, `maintenance/` or
-`claude/` pull request after a push to main: one model run resolves the
+`claude/` pull request once main has moved (throwaway hand-off wording): one
+model run resolves the
 conflicted files, and a merge commit is pushed only if the checks pass, else a
 person takes over ([ADR-0040](docs/adr/0040-conflict-merge-task.md)).
 
