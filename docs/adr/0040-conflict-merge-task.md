@@ -120,10 +120,10 @@ Evidence, read 2026-12-14:
   command from the caller's input through `env`, never from a file in the
   work directory, yet it still runs the factory scripts and the repository
   code, which the model could edit during its turn. A model that records
-  nothing still ends RUN FAILED; the push job and `push-bundle` are
-  unchanged. The step also runs after a failed model step (`!cancelled()`),
-  so a resolution submitted before the failure still gets checked and
-  bundled.
+  nothing still ends RUN FAILED; this amendment left the push job and
+  `push-bundle` unchanged. *Amended after run 49617760090:* the step also
+  runs after a failed model step (`!cancelled()`), so a resolution
+  submitted before the failure still gets checked and bundled.
 - **Hand-off.** When the checks fail, the model is unsure, a conflicted path
   lies under `.github/workflows/` or `.claude/`, or the push is refused, the
   pull request gets one bot comment naming the outcome and `needs-review`;
