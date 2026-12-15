@@ -191,9 +191,9 @@ class Target:
         return {"pull_request": self.pr, "head": self.head, "main": self.main}
 
 
-def _sha(value: str, flag: str) -> str:
+def _sha(value: str) -> str:
     if _SHA.fullmatch(value) is None:
-        raise argparse.ArgumentTypeError(f"{flag} must be a full lowercase commit SHA")
+        raise argparse.ArgumentTypeError("must be a full lowercase commit SHA")
     return value
 
 
@@ -203,6 +203,16 @@ def _branch(value: str) -> str:
             "must be a branch under agent/, maintenance/ or claude/ with a safe name"
         )
     return value
+
+
+# The gate's values for one pull request, and the type that checks each one.
+TARGET_ARGUMENTS = {
+    "repo": repo_argument,
+    "pr": positive_int_argument,
+    "branch": _branch,
+    "head": _sha,
+    "main": _sha,
+}
 
 
 def _outcome_path(work_dir: Path) -> Path:
@@ -234,8 +244,8 @@ def load_target(work_dir: Path) -> Target:
             repo=stored["repo"],
             pr=stored["pr"],
             branch=_branch(stored["branch"]),
-            head=_sha(stored["head"], "head"),
-            main=_sha(stored["main"], "main"),
+            head=_sha(stored["head"]),
+            main=_sha(stored["main"]),
             check_script=stored["check_script"],
             paths=tuple(stored["paths"]),
         )
@@ -409,11 +419,8 @@ def _parser() -> argparse.ArgumentParser:
         command = commands.add_parser(name)
         command.add_argument("--work-dir", type=Path, required=True, help="the run's work dir")
     classify_command = commands.choices["classify"]
-    classify_command.add_argument("--repo", required=True, type=repo_argument, help="OWNER/REPO")
-    classify_command.add_argument("--pr", required=True, type=positive_int_argument)
-    classify_command.add_argument("--branch", required=True, type=_branch)
-    classify_command.add_argument("--head", required=True, type=lambda v: _sha(v, "--head"))
-    classify_command.add_argument("--main", required=True, type=lambda v: _sha(v, "--main"))
+    for name, check in TARGET_ARGUMENTS.items():
+        classify_command.add_argument(f"--{name}", required=True, type=check)
     classify_command.add_argument(
         "--check-script", required=True, help="the caller's check command as a bash script"
     )
