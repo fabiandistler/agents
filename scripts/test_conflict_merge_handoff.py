@@ -70,7 +70,8 @@ def _store(outcomes: Path, number: int, outcome: str, **fields: object) -> None:
 
 def _run(github: FakeGitHub, fixes: list[dict], outcomes: Path, *, write: bool = True) -> dict:
     client = cast(GitHubClient, github)
-    return handoff.hand_off(client, REPO, fixes, MAIN, outcomes, RUN_URL, write=write)
+    run = handoff.HandoffRun(REPO, MAIN, outcomes, RUN_URL)
+    return handoff.hand_off(client, run, fixes, write=write)
 
 
 @pytest.mark.parametrize("outcome", handoff.HANDOFF_OUTCOMES)

@@ -23,6 +23,7 @@ import argparse
 import json
 import os
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import conflict_merge_policy as policy
@@ -60,23 +61,25 @@ example:
 """
 
 
-def hand_off(
-    client: GitHubClient,
-    repo: str,
-    fixes: list[dict],
-    main_sha: str,
-    outcomes: Path,
-    run_url: str,
-    *,
-    write: bool,
-) -> dict:
+@dataclass(frozen=True)
+class HandoffRun:
+    """The run being handed off: its repository, the gate's main, the artifacts, its link."""
+
+    repo: str
+    main_sha: str
+    outcomes: Path
+    run_url: str
+
+
+def hand_off(client: GitHubClient, run: HandoffRun, fixes: list[dict], *, write: bool) -> dict:
     """Hand off each fix whose outcome needs a person; with ``write``, make the writes."""
+    repo, main_sha = run.repo, run.main_sha
     report: dict[str, list[dict]] = {"handoffs": [], "skipped": [], "errors": []}
     for fix in fixes:
         number, head_sha = fix["number"], fix["head_sha"]
         leg = {"pr": number, "head": head_sha, "main": main_sha}
         # As the push job reads it: a ready left behind means push-bundle recorded nothing.
-        outcome, reason = leg_outcome(outcomes / f"{ARTIFACT_PREFIX}{number}", leg, "push")
+        outcome, reason = leg_outcome(run.outcomes / f"{ARTIFACT_PREFIX}{number}", leg, "push")
         if outcome is None:
             report["errors"].append({"number": number, "reason": reason})
             continue
@@ -99,7 +102,7 @@ def hand_off(
         if issue is not None:
             swap_to_human(client, f"/repos/{repo}/issues/{issue}")
         client.post(f"{path}/labels", {"labels": [NEEDS_REVIEW]})
-        body = policy.handoff_comment(head_sha, main_sha, outcome, run_url)
+        body = policy.handoff_comment(head_sha, main_sha, outcome, run.run_url)
         client.post(f"{path}/comments", {"body": body})
     return report
 
@@ -146,19 +149,12 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     run_url = f"https://github.com/{args.repo}/actions/runs/{args.run_id}"
+    run = HandoffRun(args.repo, args.main, args.outcomes, run_url)
     try:
         token = os.environ.get("GITHUB_TOKEN")
         if not token:
             raise MissingTokenError("GITHUB_TOKEN is not set")
-        report = hand_off(
-            GitHubClient(token),
-            args.repo,
-            args.fixes,
-            args.main,
-            args.outcomes,
-            run_url,
-            write=args.write,
-        )
+        report = hand_off(GitHubClient(token), run, args.fixes, write=args.write)
     except FetchError as error:
         print(json.dumps({"action": "failed", "reason": str(error)}))
         print(f"conflict_merge_handoff.py: {error}", file=sys.stderr)
