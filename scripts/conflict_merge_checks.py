@@ -95,22 +95,40 @@ def _failure_lines(blocks: list[list[str]], summaries: list[str]) -> list[str]:
         shown.append(fail)
         if len(details) <= per_block:
             shown += details
+        elif per_block == 1:
+            # No room for a marker: the last line, which names the failure, wins.
+            shown.append(details[-1])
         elif per_block:
             # The marker takes the place of one detail line.
             kept = details[len(details) - per_block + 1 :]
             shown += [f"  ({len(details) - len(kept)} lines omitted)", *kept]
-    return [*shown, *summaries][:MAX_EXCERPT_LINES]
+    # With more FAIL lines than the cap, the cut drops FAIL lines, never the summary.
+    summaries = summaries[-MAX_EXCERPT_LINES:]
+    return [*shown[: MAX_EXCERPT_LINES - len(summaries)], *summaries]
 
 
 def _cut(line: str) -> str:
     return line if len(line) <= MAX_LINE_CHARS else line[:MAX_LINE_CHARS] + "…"
 
 
+def _backtick_fence(lines: list[str], shortest: int) -> str:
+    """A run of backticks longer than any in ``lines``, so their text cannot close it."""
+    return "`" * max(
+        [shortest, *(len(run) + 1 for line in lines for run in re.findall("`+", line))]
+    )
+
+
 def _reason(recorded: object) -> str:
-    """The outcome file's reason; code the model edited can write that file, so one line only."""
+    """The outcome file's reason as inline code; code the model edited can write that file.
+
+    One line only, and inside a code span, so a path in it renders as text, never
+    as a Markdown link or image.
+    """
     if not isinstance(recorded, str) or len(recorded.splitlines()) != 1:
         return "no reason recorded"
-    return _cut(recorded)
+    reason = _cut(recorded)
+    ticks = _backtick_fence([reason], 1)
+    return f"{ticks} {reason} {ticks}" if "`" in reason else f"{ticks}{reason}{ticks}"
 
 
 def check_failure(log: Path, reason: object) -> str:
@@ -127,7 +145,6 @@ def check_failure(log: Path, reason: object) -> str:
         shown = lines[-MAX_EXCERPT_LINES:]
         heading = f"The last {len(shown)} of {len(lines)} lines of `{CHECK_LOG}`"
     shown = [_cut(line) for line in shown]
-    # A fence longer than any backtick run in the log, so the log cannot close it.
-    fence = "`" * max([3, *(len(run) + 1 for line in shown for run in re.findall("`+", line))])
+    fence = _backtick_fence(shown, 3)
     body = "\n".join(shown)
     return f"{text}\n{heading} (the artifact holds all of it):\n\n{fence}\n{body}\n{fence}\n"
