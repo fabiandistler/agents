@@ -37,10 +37,11 @@ OPTIONAL_FACTORY_FILES = (
     "factory-release.yml",
 )
 TEMPLATE_FILES = FACTORY_FILES + OPTIONAL_FACTORY_FILES
-# Run only in agents for now (ADR-0030): on the inputs page, without a caller template.
+# Run only in agents for now (ADR-0030, ADR-0040): on the inputs page, without a caller template.
 AGENTS_ONLY_FACTORY_FILES = (
     "factory-consolidation.yml",
     "factory-task-allowlist.yml",
+    "factory-conflict-merge.yml",
 )
 
 

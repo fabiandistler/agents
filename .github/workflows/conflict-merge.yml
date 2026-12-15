@@ -1,0 +1,47 @@
+# conflict-merge - this repository's caller of the factory's Conflict merge
+# task, .github/workflows/factory-conflict-merge.yml (ADR-0040, spec #1461):
+# when main moves, a model-free gate finds the open bot pull requests that
+# GitHub reports as conflicted. For now every run only plans. Triggers: a
+# push to main; the clock, as a merge by the bot's auto-merge starts no push
+# run (ADR-0011, ADR-0038); a manual run, dry by default.
+name: conflict-merge
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Daily, off the full hour; model-free, and agents is public, so it bills
+    # no minutes. Agents only (spec #1461, Q2 revised 2026-12-14). A cron line
+    # an agent wrote fires only after a squash merge (#864).
+    - cron: "37 4 * * *"
+      timezone: Europe/Berlin
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number; empty plans every open pull request
+        required: false
+        type: string
+      dry_run:
+        description: Plan and write nothing
+        required: false
+        type: boolean
+        default: true
+
+# No scope by default; the job below opts in to exactly what it needs.
+permissions: {}
+
+jobs:
+  conflict-merge:
+    # These cap the called jobs' permissions: the gate reads with contents and
+    # pull-requests; the fix and hand-off jobs to come write with
+    # pull-requests, issues and id-token (spec #1461).
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+    uses: ./.github/workflows/factory-conflict-merge.yml
+    with:
+      pr: ${{ inputs.pr }}
+      # A push and the clock are not dry runs; a manual run is unless set false.
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
