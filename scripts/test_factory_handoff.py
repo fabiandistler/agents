@@ -9,6 +9,10 @@ from factory_handoff import (
     AGENT_BRANCH_PREFIX,
     AGENT_NAMESPACE,
     APP_LOGIN,
+    CONFLICT_MERGE_HANDOFF,
+    CONFLICT_MERGE_NAMESPACES,
+    CONFLICT_MERGE_TRY,
+    CONFLICT_MERGE_WORKFLOW,
     CONSOLIDATION_WORKFLOW,
     FIX_ISSUE,
     FIX_RUN,
@@ -38,6 +42,7 @@ from factory_handoff import (
     implementer_run_issue,
     implementer_run_name,
     is_agent_branch,
+    is_conflict_merge_branch,
     read_markers,
     state_labels,
     workflow_path,
@@ -51,6 +56,8 @@ KINDS = {
     "fix run": (FIX_RUN, {"run_id": 111, "attempt": 2}),
     "round": (REWORK_ROUND, {"round": 2, "head": HEAD}),
     "handoff": (REWORK_HANDOFF, {"head": HEAD}),
+    "conflict merge try": (CONFLICT_MERGE_TRY, {"main": OTHER_HEAD, "head": HEAD}),
+    "conflict merge handoff": (CONFLICT_MERGE_HANDOFF, {"head": HEAD}),
     "sticky": (REVIEW_STICKY, {}),
     "triage": (ISSUE_TRIAGE, {}),
     "triage unavailable": (ISSUE_TRIAGE_UNAVAILABLE, {}),
@@ -76,6 +83,24 @@ def test_the_rework_round_text_is_as_stored_on_github():
 
 def test_the_rework_handoff_text_is_as_stored_on_github():
     assert format_marker(REWORK_HANDOFF, head=HEAD) == f"<!-- rework-handoff head:{HEAD} -->"
+
+
+def test_the_conflict_merge_marker_texts_are_as_in_the_spec():
+    assert (
+        format_marker(CONFLICT_MERGE_TRY, main=OTHER_HEAD, head=HEAD)
+        == f"<!-- conflict-merge main:{OTHER_HEAD} head:{HEAD} -->"
+    )
+    assert (
+        format_marker(CONFLICT_MERGE_HANDOFF, head=HEAD)
+        == f"<!-- conflict-merge-handoff head:{HEAD} -->"
+    )
+
+
+def test_a_conflict_merge_try_never_reads_as_a_handoff_and_back():
+    try_body = format_marker(CONFLICT_MERGE_TRY, main=OTHER_HEAD, head=HEAD)
+    handoff_body = format_marker(CONFLICT_MERGE_HANDOFF, head=HEAD)
+    assert read_markers(CONFLICT_MERGE_HANDOFF, [entry(try_body)]) == []
+    assert read_markers(CONFLICT_MERGE_TRY, [entry(handoff_body)]) == []
 
 
 def test_the_review_sticky_text_is_as_stored_on_github():
@@ -331,6 +356,7 @@ def test_the_caller_workflow_file_names():
         IMPLEMENTER_QUEUE_WORKFLOW,
         REVIEW_RETRY_WORKFLOW,
         CONSOLIDATION_WORKFLOW,
+        CONFLICT_MERGE_WORKFLOW,
     ) == (
         "implementer.yml",
         "pr-review.yml",
@@ -341,6 +367,7 @@ def test_the_caller_workflow_file_names():
         "implementer-queue.yml",
         "review-retry.yml",
         "consolidation.yml",
+        "conflict-merge.yml",
     )
     assert workflow_path(RETRO_WORKFLOW) == ".github/workflows/retro.yml"
 
@@ -416,3 +443,23 @@ def test_state_labels_picks_the_state_labels_in_vocabulary_order(labels, expecte
 
 def test_state_labels_matches_whole_names_only():
     assert state_labels(["needs-triage-later", "Wontfix", "ready-for"]) == []
+
+
+@pytest.mark.parametrize(
+    ("ref", "taken"),
+    [
+        ("agent/issue-889", True),
+        ("maintenance/weekly-2026-12-14", True),
+        ("claude/fix-merge_guard.v2", True),
+        ("feat/new", False),
+        ("dependabot/pip/ruff", False),
+        ("claude/", False),
+        ("claude/-x", False),
+        ("maintenance/a b", False),
+        ("agent/x;y", False),
+        (None, False),
+    ],
+)
+def test_a_conflict_merge_branch_has_a_task_prefix_and_safe_characters(ref, taken):
+    assert is_conflict_merge_branch(ref) is taken
+    assert CONFLICT_MERGE_NAMESPACES == ("agent/", "maintenance/", "claude/")

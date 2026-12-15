@@ -30,7 +30,16 @@ APP_LOGIN = "claude[bot]"
 # Rework may push to every branch under this prefix (ADR-0026); people and live
 # sessions keep theirs outside it. factory-rework.yml's filter and check repeat it.
 AGENT_NAMESPACE = "agent/"
-_AGENT_BRANCH = re.compile(rf"{AGENT_NAMESPACE}[A-Za-z0-9][A-Za-z0-9._/-]*")
+# The safe characters of a branch name after its prefix.
+_SAFE_BRANCH_NAME = r"[A-Za-z0-9][A-Za-z0-9._/-]*"
+_AGENT_BRANCH = re.compile(rf"{AGENT_NAMESPACE}{_SAFE_BRANCH_NAME}")
+# The Conflict merge task may merge main into branches under these prefixes
+# (spec #1461, ADR-0040): factory runs, maintenance routines and Claude sessions.
+CONFLICT_MERGE_NAMESPACES = (AGENT_NAMESPACE, "maintenance/", "claude/")
+_CONFLICT_MERGE_BRANCH = re.compile(
+    rf"(?:{'|'.join(re.escape(prefix) for prefix in CONFLICT_MERGE_NAMESPACES)})"
+    rf"{_SAFE_BRANCH_NAME}"
+)
 # The branch prefix of an implementer run's work, `agent/issue-<n>`. The
 # implementer may be called with another prefix; Retro, and Rework for the
 # issue, read this one.
@@ -54,6 +63,7 @@ ISSUE_TRIAGE_WORKFLOW = "issue-triage.yml"
 SKILL_AUDIT_WORKFLOW = "skill-audit.yml"
 REVIEW_RETRY_WORKFLOW = "review-retry.yml"
 CONSOLIDATION_WORKFLOW = "consolidation.yml"
+CONFLICT_MERGE_WORKFLOW = "conflict-merge.yml"
 
 # The issue state labels, in vocabulary order. An issue carries at most one.
 NEEDS_TRIAGE = "needs-triage"
@@ -154,6 +164,22 @@ REWORK_QUEUED = MarkerKind(
     name="rework queued",
     template="<!-- rework-queued head:{head} -->",
     pattern=re.compile(rf"<!-- rework-queued head:(?P<head>{_HEAD}) -->"),
+    fields={"head": _head},
+    parsers={"head": str},
+)
+# `<!-- conflict-merge main:<sha> head:<sha> -->`: the Conflict merge try for one main commit.
+CONFLICT_MERGE_TRY = MarkerKind(
+    name="conflict merge try",
+    template="<!-- conflict-merge main:{main} head:{head} -->",
+    pattern=re.compile(rf"<!-- conflict-merge main:(?P<main>{_HEAD}) head:(?P<head>{_HEAD}) -->"),
+    fields={"main": _head, "head": _head},
+    parsers={"main": str, "head": str},
+)
+# `<!-- conflict-merge-handoff head:<sha> -->`: a person resolves this head's conflict.
+CONFLICT_MERGE_HANDOFF = MarkerKind(
+    name="conflict merge handoff",
+    template="<!-- conflict-merge-handoff head:{head} -->",
+    pattern=re.compile(rf"<!-- conflict-merge-handoff head:(?P<head>{_HEAD}) -->"),
     fields={"head": _head},
     parsers={"head": str},
 )
@@ -307,6 +333,11 @@ def agent_branch(issue: int, prefix: str = AGENT_BRANCH_PREFIX) -> str:
 def is_agent_branch(ref: object) -> bool:
     """Whether the whole ref is a branch under ``agent/`` with a name of safe characters."""
     return isinstance(ref, str) and _AGENT_BRANCH.fullmatch(ref) is not None
+
+
+def is_conflict_merge_branch(ref: object) -> bool:
+    """Whether the whole ref is a branch under a Conflict merge prefix with safe characters."""
+    return isinstance(ref, str) and _CONFLICT_MERGE_BRANCH.fullmatch(ref) is not None
 
 
 def agent_branch_issue(ref: object, prefix: str = AGENT_BRANCH_PREFIX) -> int | None:
