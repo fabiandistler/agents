@@ -206,6 +206,19 @@ def test_a_github_api_error_leaves_the_bundle_ready(bundled, assert_exit_cause):
     assert bundled.outcome()["outcome"] == cmp.PUSHED
 
 
+def test_a_failed_comment_keeps_pushed_and_names_the_failure(bundled, capsys):
+    client = FakePull(sha=bundled.head, comment_fails=True)
+    assert bundled.push_bundle(client) == cmp.EXIT_OK
+    captured = capsys.readouterr()
+    outcome = bundled.outcome()
+    assert outcome["outcome"] == cmp.PUSHED
+    assert outcome["commit"] == bundled.remote_tip()
+    assert outcome["comment"] == "failed"
+    assert json.loads(captured.out) == outcome
+    assert "GitHub API returned 502" in captured.err
+    assert len(client.posts) == 1
+
+
 def test_push_bundle_alone_needs_gh_token(bundled, assert_exit_cause, monkeypatch):
     # classify and bundle ran without GH_TOKEN: the fixtures unset it until here.
     monkeypatch.delenv("GH_TOKEN")

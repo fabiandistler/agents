@@ -128,14 +128,16 @@ subcommands:
   give-up      records unsure with a category: {", ".join(GIVE_UP_CATEGORIES)}.
 outcome file: WORK_DIR/{OUTCOME_FILE}, one per run (push-bundle replaces {READY}):
   "outcome", "pull_request", "head", "main", and where they apply "category",
-  "paths", "commit", "resolutions". The check script logs to WORK_DIR/{CHECK_LOG}.
+  "paths", "commit", "resolutions", and "comment": "failed" when the comment
+  after {PUSHED} failed. The check script logs to WORK_DIR/{CHECK_LOG}.
 outcomes: {", ".join(OUTCOMES[:5])},
   {", ".join(OUTCOMES[5:])}.
 stdout: one JSON object, the outcome or {{"outcome": null, "paths": [...]}}, with
   "retry": n after a retryable bundle failure.
-exit codes: 0 outcome recorded, or classify found a conflict;
+exit codes: 0 outcome recorded (also {PUSHED} with a failed comment), or classify
+    found a conflict;
   1 git or GitHub API failure, or a broken merge state: nothing recorded, so
-    push-bundle may run again (a failed comment keeps pushed);
+    push-bundle may run again;
   2 usage error, also no record of classify, an outcome already recorded, a
     corrupt failure counter, a bad --resolution, or no {READY} outcome for push-bundle;
   3 bundle found a marker, an unmerged path (git add accepts a one-sided file)
@@ -407,7 +409,12 @@ def push_bundle(work_dir: Path, target: Target, client: PushClient | None) -> di
     report = record(work_dir, outcome, target, **extra)
     if outcome == PUSHED:
         body = resolution_comment(target.main, extra["commit"], notes)
-        client.post(f"/repos/{target.repo}/issues/{target.pr}/comments", {"body": body})
+        try:
+            client.post(f"/repos/{target.repo}/issues/{target.pr}/comments", {"body": body})
+        except FetchError as error:
+            # The merge is on the branch already: record the missing comment for the hand-off.
+            print(f"{SCRIPT}: the comment failed: {error}", file=sys.stderr)
+            report = record(work_dir, outcome, target, **extra, comment="failed")
     return report
 
 

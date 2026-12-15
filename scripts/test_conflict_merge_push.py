@@ -66,6 +66,7 @@ class FakePull:
     labels: list[str] = field(default_factory=list)
     ref: str = BRANCH
     failing: bool = False
+    comment_fails: bool = False
     reads: list[str] = field(default_factory=list)
     posts: list[tuple[str, dict]] = field(default_factory=list)
 
@@ -87,6 +88,8 @@ class FakePull:
 
     def post(self, path: str, payload: dict):
         self.posts.append((path, payload))
+        if self.comment_fails:
+            raise pr_github_client.FetchError(f"GitHub API returned 502 for {path}", status=502)
         return pr_github_client.Response(status=201, body=b"{}")
 
 
