@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from implementer_capacity import MAX_WORKING_RUNS
+from agent_run_capacity import MAX_WORKING_RUNS
 from pr_github_client import HTTP_NOT_FOUND, FetchError, ReadClient, get_json
 
 # The one workflow state that runs: GitHub's REST description also lists

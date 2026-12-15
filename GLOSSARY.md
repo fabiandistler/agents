@@ -417,12 +417,23 @@ to one place in a skill, this is a whole file the gate may pick.
 
 The implementer run's first write: `scripts/implementer_claim.py` creates
 branch `agent/issue-<n>`, or recovers one left behind, and builds only on
-`claimed` or `reclaimed`. Its intake gates stop a run with no contract,
-open blockers or no capacity
-([outcomes](docs/agents/implementer-queue.md#implementer-claim)).
+`claimed` or `reclaimed`. The [implementer intake](#implementer-intake)
+and the capacity gate stop a run with no contract, open blockers or no
+capacity ([outcomes](docs/agents/implementer-queue.md#implementer-claim)).
 
 Not a synonym for `ready-for-agent`: the label asks for a run, the claim is
 the run taking the issue.
+
+## Implementer intake
+
+The per-issue checks the implementer claim and the implementer queue share:
+whether a pull request holds the issue, whether it has a contract by a person
+with write access, whether its blockers are done, and the branch rule (a
+branch with commits of its own beyond the default branch goes to a person).
+`implementer_intake.assess` reads them and writes nothing; the claim acts on
+the answer, the queue reports it as a skip reason.
+
+Not the capacity gate: each caller asks about working runs itself.
 
 ## Agent brief
 

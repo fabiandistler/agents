@@ -26,6 +26,10 @@ from pr_github_client import PER_PAGE, FetchError, ReadClient, get_json
 
 CALLED_JOB_SEPARATOR = " / "
 
+# How many implementer runs may work at a time, per repository; the claim asks
+# how many work ahead of it, the queue whether any works.
+MAX_WORKING_RUNS = 1
+
 
 def _all_pages(
     client: ReadClient, path: str, items_key: str, params: dict[str, object] | None = None
