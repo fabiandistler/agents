@@ -11,11 +11,13 @@ from __future__ import annotations
 import re
 import urllib.parse
 from collections.abc import Callable
+from dataclasses import dataclass
 
+import pr_auto_merge
 import pr_github_client
 import pr_verdict_status
-from pr_github_client import GRAPHQL_PATH, Operation
-from pr_labels import LABELS, MAINTAINER_LOGIN
+from pr_github_client import GRAPHQL_PATH, Operation, WriteError
+from pr_labels import AUTO_MERGE_BOT, LABELS, MAINTAINER_LOGIN
 
 SCHEMA_VERSION = 1
 
@@ -272,25 +274,127 @@ def _status_operations(plan: dict, action: dict) -> list[Operation]:
     ]
 
 
-# Every action kind a plan may carry, with the operations it resolves to. A
-# kind missing here is refused before the first call.
-RESOLVERS: dict[str, Callable[[dict, dict], list[Operation]]] = {
-    "set_labels": _label_operations,
-    "upsert_comment": _comment_operations,
-    "request_reviewer": _request_reviewer_operations,
-    "assign": _assign_operations,
-    "enable_auto_merge": _enable_auto_merge_operations,
-    "disable_auto_merge": _disable_auto_merge_operations,
-    "set_status": _status_operations,
+# --- Result details and withhold rules ---------------------------------------
+
+
+def _label_detail(operations: list[Operation]) -> str:
+    created = sum(1 for operation in operations if operation.tolerate == "already_exists")
+    added = sum(
+        1 for operation in operations if operation.method == "POST" and operation.tolerate is None
+    )
+    removed = sum(1 for operation in operations if operation.method == "DELETE")
+    return f"created {created}, added {added}, removed {removed}"
+
+
+def _written_labels(sent: list[Operation]) -> dict[str, object]:
+    """The labels the sent operations put on or took off the pull request.
+
+    A failure stops the action, so they can be fewer than the plan asked for.
+    """
+    added: list[str] = []
+    removed: list[str] = []
+    for operation in sent:
+        if operation.method == "DELETE":
+            removed.append(urllib.parse.unquote(operation.path.rsplit("/", 1)[-1]))
+        elif operation.tolerate is None and operation.payload is not None:
+            labels = operation.payload["labels"]
+            if not isinstance(labels, list):  # pragma: no cover - the resolver builds a list
+                raise WriteError("set_labels sent a label payload that is not a list")
+            added.extend(str(label) for label in labels)
+    return {"added": added, "removed": removed}
+
+
+def _comment_detail(operations: list[Operation]) -> str:
+    if operations[0].method == "PATCH":
+        return f"updated comment {operations[0].path.rsplit('/', 1)[-1]}"
+    return "posted a comment"
+
+
+def _status_detail(operations: list[Operation]) -> str:
+    return f"set {pr_verdict_status.CONTEXT} to {(operations[0].payload or {})['state']}"
+
+
+# A green set_status and an auto-merge enable each let the merge go ahead, so a
+# run that failed to publish its verdict sends neither; the red job is the
+# signal, and re-running it sends them. A refused enable leaves auto-merge off,
+# the safe side, so it does not withhold the status; it stays a failed result.
+# Removing auto-merge:bot after a failed disable would leave an armed
+# auto-merge that every later run takes for a human's, so the label stays for
+# the next run to retry the disable.
+
+
+def _status_withheld(action: dict, failed: set[str]) -> str | None:
+    if failed - {"enable_auto_merge"} and action.get("state") == "success":
+        return "not set: an earlier action failed, so the verdict is not published"
+    return None
+
+
+def _enable_withheld(action: dict, failed: set[str]) -> str | None:
+    if failed:
+        return "not sent: an earlier action failed, so auto-merge stays off"
+    return None
+
+
+def _labels_withheld(action: dict, failed: set[str]) -> str | None:
+    if "disable_auto_merge" in failed and AUTO_MERGE_BOT in action.get("remove", []):
+        return f"not sent: the disable failed, so {AUTO_MERGE_BOT} stays for the next run"
+    return None
+
+
+def _no_fields(_sent: list[Operation]) -> dict[str, object]:
+    return {}
+
+
+@dataclass(frozen=True)
+class ActionKind:
+    """What the writer needs to know about one action kind.
+
+    ``resolve`` turns a plan action into operations; ``detail`` names the sent
+    operations in one result line; ``withheld`` gives the reason the action is
+    not sent after the failed kinds so far, or None. ``written`` adds result
+    fields from the operations sent before success or failure; ``refusal``
+    turns a GraphQL refusal into the fields of a result that is no failure,
+    or None to keep it a failure.
+    """
+
+    resolve: Callable[[dict, dict], list[Operation]]
+    detail: Callable[[list[Operation]], str]
+    withheld: Callable[[dict, set[str]], str | None] | None = None
+    written: Callable[[list[Operation]], dict[str, object]] = _no_fields
+    refusal: Callable[[object], dict[str, object] | None] | None = None
+
+
+# Every action kind a plan may carry. A kind missing here is refused before
+# the first call. The write order is pr_plan's.
+KINDS: dict[str, ActionKind] = {
+    "set_labels": ActionKind(
+        _label_operations, _label_detail, withheld=_labels_withheld, written=_written_labels
+    ),
+    "upsert_comment": ActionKind(_comment_operations, _comment_detail),
+    "request_reviewer": ActionKind(
+        _request_reviewer_operations, lambda _operations: f"requested {MAINTAINER_LOGIN}"
+    ),
+    "assign": ActionKind(_assign_operations, lambda _operations: f"assigned {MAINTAINER_LOGIN}"),
+    "enable_auto_merge": ActionKind(
+        _enable_auto_merge_operations,
+        lambda _operations: "enabled auto-merge with a merge commit",
+        withheld=_enable_withheld,
+        written=pr_auto_merge.enable_written,
+        refusal=pr_auto_merge.enable_refusal,
+    ),
+    "disable_auto_merge": ActionKind(
+        _disable_auto_merge_operations, lambda _operations: "disabled auto-merge"
+    ),
+    "set_status": ActionKind(_status_operations, _status_detail, withheld=_status_withheld),
 }
 
 
 def _resolve_action(plan: dict, action: dict) -> list[Operation]:
     kind = action.get("kind")
-    resolver = RESOLVERS.get(kind) if isinstance(kind, str) else None
-    if resolver is None:
+    record = KINDS.get(kind) if isinstance(kind, str) else None
+    if record is None:
         raise PlanError(f"unsupported action kind: {kind}")
-    return resolver(plan, action)
+    return record.resolve(plan, action)
 
 
 def resolve_plan(plan: object) -> list[tuple[dict, list[Operation]]]:

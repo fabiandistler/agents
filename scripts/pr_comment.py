@@ -181,7 +181,7 @@ def _input_notices(review: dict, auto_merge_state: str) -> list[str]:
     missing = omissions.get("base_content_missing") or []
     if missing:
         lines += ["", _base_missing_notice(missing, partial)]
-    if auto_merge_state == "refused":
+    if auto_merge_state == pr_auto_merge.AutoMergeOutcome.REFUSED:
         lines += [
             "",
             (

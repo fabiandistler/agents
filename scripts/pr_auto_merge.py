@@ -8,6 +8,7 @@ repository variable, for a low-risk pull request whose review passed, and with
 
 from __future__ import annotations
 
+import enum
 import re
 
 import pr_risk
@@ -38,6 +39,73 @@ MEDIUM_TIER_LABELS = frozenset(
     {"tests", "skills", "plugins", "catalogue", "docs", "maintenance-reports"}
 )
 SKILL_DIRECTORY = re.compile(rf"^skills/({pr_risk_skills.SKILL_NAME.pattern})/")
+
+
+class AutoMergeOutcome(str, enum.Enum):
+    """What the writer reports for an auto-merge enable.
+
+    ``REFUSED`` is also the plan state that waits for a human merge after a
+    refusal (decision D). The results JSON carries the outcome as the
+    ``armed`` key: true, false, or absent for a failure.
+    """
+
+    ARMED = "armed"
+    REFUSED = "refused"
+    FAILED = "failed"
+
+    def result_fields(self) -> dict[str, object]:
+        """The keys this outcome adds to the writer's result."""
+        if self is AutoMergeOutcome.FAILED:
+            return {}
+        return {"armed": self is AutoMergeOutcome.ARMED}
+
+    @classmethod
+    def of(cls, result: dict) -> AutoMergeOutcome | None:
+        """The outcome an enable's result reports; None for any other result."""
+        if result.get("kind") != "enable_auto_merge":
+            return None
+        if "armed" not in result:
+            return cls.FAILED
+        return cls.ARMED if result["armed"] is True else cls.REFUSED
+
+
+# GitHub's refusal to arm auto-merge on a pull request whose merge state is
+# CLEAN ("Pull request" twice, verbatim). It documents no error code; public
+# reports show this message with type UNPROCESSABLE. Matched exactly, so any
+# other refusal still fails the action.
+CLEAN_STATUS_REFUSAL = "Pull request Pull request is in clean status"
+# The same refusal while a check of the pull request fails (merge state
+# UNSTABLE, repo-maintenance run 48152783564); ADR-0011 amendment of 2026-12-09.
+UNSTABLE_STATUS_REFUSAL = "Pull request Pull request is in unstable status"
+
+# Each refusal decision D covers, with the reason the result detail names.
+STATUS_REFUSALS = {
+    CLEAN_STATUS_REFUSAL: "already mergeable",
+    UNSTABLE_STATUS_REFUSAL: "having a failing check",
+}
+
+
+def enable_refusal(errors: object) -> dict[str, object] | None:
+    """The result fields of an enable that GitHub refused under decision D, or None.
+
+    ``errors`` must consist of one STATUS_REFUSALS message; any other refusal
+    stays a failure.
+    """
+    if not isinstance(errors, list) or len(errors) != 1 or not isinstance(errors[0], dict):
+        return None
+    error = errors[0]
+    message = error.get("message")
+    if message not in STATUS_REFUSALS or error.get("type") not in (None, "UNPROCESSABLE"):
+        return None
+    detail = f"not armed: GitHub reports the pull request as {STATUS_REFUSALS[message]}"
+    return {**AutoMergeOutcome.REFUSED.result_fields(), "detail": detail}
+
+
+def enable_written(sent: list) -> dict[str, object]:
+    """The result fields of an enable GitHub did not refuse: armed once its mutation went out."""
+    outcome = AutoMergeOutcome.ARMED if sent else AutoMergeOutcome.FAILED
+    return outcome.result_fields()
+
 
 # Every function below takes a context that ``pr_plan`` validated: its labels
 # are a list of strings, and each file entry has every field.
@@ -190,7 +258,7 @@ def plan_auto_merge(
     """
     state = _state(context, _gates(context, risk, review, variable))
     if refused and state == "enabled":
-        return "refused", None
+        return AutoMergeOutcome.REFUSED, None
     return state, _action(context, state)
 
 
