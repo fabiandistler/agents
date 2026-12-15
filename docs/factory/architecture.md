@@ -163,7 +163,7 @@ sequenceDiagram
     I->>C: 5. first write: claim once
     C->>GH: 6. pr-exists? no-contract? blocked?
     C->>GH: 7. at-capacity? (working runs, job token)
-    C->>GH: 8. create refs/heads/agent/issue-n at main
+    C->>GH: 8. create refs/heads/agent/issue-n at the default branch head
     C-->>I: 9. outcome JSON: build only if claimed or reclaimed
     I->>GH: 10. checks green: push, open ready-for-review PR
     GH->>R: 11. pull_request_target (hold on a push)
@@ -181,8 +181,9 @@ trades the OIDC token for the App token. The model's first write is
 `implementer_claim.py`, which stops with `pr-exists`,
 `no-contract`, `blocked` or `at-capacity`, in that order, before any branch
 exists (`implementer_claim.claim_branch`). Otherwise it creates the branch at
-`main`. An existing branch (422) without commits of its own is
-fast-forwarded to `main` (`reclaimed`); one with commits goes to a person
+the head of the repository's default branch. An existing branch (422)
+without commits of its own is fast-forwarded to the head of the
+repository's default branch (`reclaimed`); one with commits goes to a person
 (`needs-human`). The model builds, runs the caller's
 `check_command` and opens a ready-for-review pull request. In the PR review,
 `assess` fetches the context and classifies the risk, `review` asks the
@@ -314,9 +315,7 @@ of a release PR ([0034](../adr/0034-release-on-merge.md)).
 Known weaknesses, as of 2026-12-07: a failed run leaves
 `ready-for-agent`, and the queue skips it, so nothing retries it, except
 one retry 5 hours after a usage-limit failure
-([0035](../adr/0035-implementer-retry-after-usage-limit.md)); the claim
-branches from `main`, not the caller's default branch
-(`implementer_claim.MAIN_BRANCH`). Still open (ADR-0018): whether Dependabot bumps the callers' agents pins
+([0035](../adr/0035-implementer-retry-after-usage-limit.md)). Still open (ADR-0018): whether Dependabot bumps the callers' agents pins
 (question 5), and how an event policy targets a caller, which matters only
 if a target goes public (question 2).
 

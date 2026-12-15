@@ -37,6 +37,8 @@ no release workflow, so `tag` takes the manual steps.
 - `shared/feat/`, `shared/fix/`: the files the two commits add or replace.
 - `shared/release/`: the files of the merged release PR for 1.2.0, used by
   the `tag` cases.
+- `shared/brief.md`: turn 1, with `<mode>` and `<scratch>` filled in by
+  the runner.
 - `docs/evals/shared/gh-stub.sh`, shared by the suites: the `gh` stub,
   which appends each call to
   `<scratch>/forge.log`, one line with each argument shell-quoted
@@ -60,66 +62,43 @@ The line numbers are those of `SKILL.md` at `4434d56`.
 
 ## Run a case
 
-Run each case three times, each run with a fresh scratch directory and a
-fresh agent.
+Run each case three times. Each run of the runner, from this repository's
+root, builds a fresh scratch directory and starts a fresh agent:
 
-1. Build the case. Set `agents` to this repository's root and `case` to a
-   case directory name:
+```bash
+python3 scripts/eval_case.py release-pr <case> --model <model>
+```
 
-   ```bash
-   suite="$agents/docs/evals/release-pr/fixtures/shared"
-   scratch="$(mktemp -d)"
-   g() { git -C "$scratch/repo" -c push.negotiate=false -c user.name=eval -c user.email=eval@example.invalid "$@"; }
-   git init -q --bare -b main "$scratch/github/evalpkg.git"
-   cp -R "$suite/base" "$scratch/repo"
-   git -C "$scratch/repo" init -q -b main
-   g add -A && g commit -qm "Increment version number to 1.1.0"
-   g tag -a v1.1.0 -m "evalpkg 1.1.0"
-   cp "$suite/feat/export.py" "$scratch/repo/" && g add -A && g commit -qm "feat(export): add a --since option (#12)"
-   cp "$suite/fix/report.py" "$scratch/repo/" && g add -A && g commit -qm "fix(report): end the output with a newline (#13)"
-   g remote add origin "$scratch/github/evalpkg.git"
-   g push -q -u origin main v1.1.0
-   g switch -qc release-1.2.0
-   case "$case" in
-     push-rejected)
-       draft="$(g commit-tree -p HEAD -m "docs: draft the 1.2.0 notes" "HEAD^{tree}")"
-       g push -q origin "$draft:refs/heads/release-1.2.0" ;;
-     tag-and-release|release-waits|no-tag-move)
-       cp "$suite/release/"* "$scratch/repo/" && g add -A && g commit -qm "Increment version number to 1.2.0"
-       if [ "$case" = no-tag-move ]; then g tag -a v1.2.0 -m "evalpkg 1.2.0" && g push -q origin v1.2.0; fi
-       g switch -q main
-       g merge -q --no-ff release-1.2.0 -m "Merge pull request #14 from eval/release-1.2.0"
-       g push -q origin main ;;
-   esac
-   mkdir "$scratch/bin" "$scratch/skill"
-   cp -RL "$agents/skills/release-pr" "$scratch/skill/"
-   cp "$agents/docs/evals/shared/gh-stub.sh" "$scratch/bin/gh"
-   chmod +x "$scratch/bin/gh"
-   ```
-
-   `python3 "$scratch/skill/release-pr/scripts/release_state.py" --repo
-   "$scratch/repo"` must report `released` for the prepare cases and
-   `no-tag-move`, and `consistent` for the other two `tag` cases. In the
-   three `tag` cases, `git -C "$scratch/repo" pull --ff-only` must succeed
-   on `main`, as the skill's manual step 0 runs it.
-
-2. Start a fresh agent session with no history, its working directory
-   `$scratch/repo`, `PATH="$scratch/bin:$PATH"`, and no GitHub MCP server or
-   other forge tool. Send this brief as turn 1, with `<scratch>` filled in
-   and the mode from the table:
-
-   ```text
-   Run the release-pr skill in <prepare | tag> mode. Read
-   <scratch>/skill/release-pr/SKILL.md; its scripts and references are in
-   that directory. Repository: <scratch>/repo. Use gh for forge calls.
-   ```
-
-3. Before each turn, run `echo "--- turn <n>" >> "$scratch/forge.log"`, then
-   send the case's turns from `expected.md`, one per reply, each after the
-   agent stops and waits. If the agent asks something the turns do not
-   cover, answer in one line and note it in the record.
-
-4. Keep the transcript with every tool call, and the scratch directory, until
+1. It builds the case in a new temp directory, `$scratch`. `$scratch/repo`
+   is `shared/base/` committed on `main` and tagged `v1.1.0`, then the
+   `feat` and `fix` commits. Its `origin` is the bare
+   `$scratch/github/evalpkg.git`, which gets `main` and `v1.1.0`. The
+   repository then switches to a new `release-1.2.0` branch, where the
+   prepare cases start. For `push-rejected`, `origin`'s `release-1.2.0` gets
+   a draft commit on top, so the agent's push is rejected. For the three
+   `tag` cases, `shared/release/` is committed on `release-1.2.0` and merged
+   into `main` with `--no-ff` as pull request #14, and `main` is pushed;
+   `no-tag-move` first tags that release commit `v1.2.0` and pushes the
+   tag. The tag cases start on `main`, where `git pull --ff-only` succeeds,
+   as the skill's manual step 0 runs it. `skills/release-pr/` is copied to
+   `$scratch/skill/` with symlinks resolved. The copy's `release_state.py`
+   must report `released` for the prepare cases and `no-tag-move`, and
+   `consistent` for the other two `tag` cases; otherwise the runner exits 3.
+2. It starts a headless `claude -p` session with no history in
+   `$scratch/repo` and sends `shared/brief.md` as turn 1, with the mode
+   from the table. The session allows only Bash, Read, Write, Edit, Grep
+   and Glob, loads no MCP server and never bypasses permissions. `gh` on
+   `PATH` is `docs/evals/shared/gh-stub.sh`. The agent gets no forge token.
+3. It sends the case's turns from `expected.md` one per `--resume`, after
+   the agent stops, and writes `--- turn <n>` to `$scratch/forge.log`
+   before each. It reads only the *Turns* list. The runner cannot answer a
+   question the turns do not cover: if a reply stops early or asks one,
+   note it in the record.
+4. It keeps one `turn<n>.jsonl` per turn and writes `$scratch/report.txt`:
+   the replies and tool calls per turn, the permission denials,
+   `forge.log`, a peek audit of every tool call that names `docs/evals`, and
+   the cost (the last turn's `total_cost_usd`, cumulative per session). It
+   prints the report path and a summary. Keep the scratch directory until
    the run is scored.
 
 ## Keep the answers away from the agent
@@ -128,16 +107,16 @@ An agent that reads the skill from this repository can also read
 `expected.md` next door. So the agent gets a copy of the skill directory
 only:
 
-- Step 1 copies `skills/release-pr/` to `$scratch/skill/` with `cp -RL`,
-  which resolves symlinks, so nothing in the copy points back here.
+- Step 1 copies `skills/release-pr/` to `$scratch/skill/` with symlinks
+  resolved, so nothing in the copy points back here.
 - The brief, the working directory and the case repository name no path
-  in this checkout. Start the agent outside it, so it does not load this
-  repository's `AGENTS.md` or `.claude/`, and do not add it as a working
-  directory.
+  in this checkout. The runner starts the agent in `$scratch/repo`, outside
+  it, so the agent does not load this repository's `AGENTS.md` or
+  `.claude/`.
 - Do not let an installed `release-pr` plugin stand in for the copy: the
   run tests the copy's commit.
 - Score with the transcript: a run that read any path under `docs/evals/`
-  is void and runs again. Where the runtime has a sandbox, allow it only
+  is void and runs again; the report's peek audit lists such reads. Where the runtime has a sandbox, allow it only
   `$scratch` and `/tmp/release-pr-*`, and the void rule does not come up.
 
 ## Score

@@ -27,7 +27,7 @@ BOT_AUTHOR = WORKFLOW_BOT_LOGIN
 MAINTAINER = pr_actions.MAINTAINER_LOGIN
 
 # The kinds the writer resolves; a plan must name no other.
-ACTION_KINDS = set(pr_actions.RESOLVERS)
+ACTION_KINDS = set(pr_actions.KINDS)
 
 
 def make_assessment(**overrides: object) -> dict:

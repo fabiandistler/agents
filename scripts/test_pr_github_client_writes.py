@@ -7,7 +7,7 @@ import inspect
 import json
 from pathlib import Path
 
-import pr_apply
+import pr_auto_merge
 import pr_github_client
 import pytest
 from pr_github_client import GraphQLRefused, Operation, Response, WriteError, send_operation
@@ -95,7 +95,7 @@ def test_send_operation_names_no_operation_kind_and_no_refusal_message():
     )
 
     assert "enable_auto_merge" not in source
-    for message in pr_apply.STATUS_REFUSALS:
+    for message in pr_auto_merge.STATUS_REFUSALS:
         assert message not in source
 
 

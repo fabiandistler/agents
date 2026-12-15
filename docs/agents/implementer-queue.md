@@ -36,7 +36,7 @@ The outcomes:
 | Situation | Outcome | What the run does | Who acts next |
 | --- | --- | --- | --- |
 | The branch does not exist | `claimed` | Builds on the new branch | Nobody |
-| The branch exists with no commits of its own and no pull request holds the issue (`needs-info` exit, or a crash before the first push) | `reclaimed` | Fast-forwards the branch to `main`, then builds on it | Nobody |
+| The branch exists with no commits of its own and no pull request holds the issue (`needs-info` exit, or a crash before the first push) | `reclaimed` | Fast-forwards the branch to the head of the repository's default branch, then builds on it | Nobody |
 | An open or merged pull request closes the issue, or an open pull request uses the branch (the stop rule's draft) | `pr-exists` | Ends without changes | The maintainer, on that pull request |
 | The branch has commits and no open pull request (a crash after pushing, or a pull request closed unmerged) | `needs-human` | Comments naming the branch, replaces `ready-for-agent` with `ready-for-human`, ends | A person: open a pull request from the branch, or rescue what is needed, delete the branch and add `ready-for-agent` again |
 | The issue was opened by an account without write access, is not an audit finding a person with write access released with its body unchanged since ([ADR-0020](../adr/0020-audit-finding-issues.md)), and no owner, member or collaborator has posted a comment containing a `## Agent Brief` heading | `no-contract` | Comments, removes `ready-for-agent`, ends before any branch exists | A person with write access: post the brief, then add `ready-for-agent` again |
@@ -169,13 +169,19 @@ usage limit, whose `RUN FAILED` annotation reads `Claude API rate limit (HTTP
 429)`: it waits as `usage-limit` for 5 hours after it ended, then is
 dispatched again once; if that retry fails too, the issue is `run-failed`
 ([ADR-0035](../adr/0035-implementer-retry-after-usage-limit.md)). Reading the
-annotation needs `checks: read`; a 403 reads as `run-failed`. The issue is
-also skipped when
-its branch has commits ahead of the default branch (`branch`: a run worked on
-it and ended without a pull request; a branch with none counts as absent, since
-the claim reclaims it as `reclaimed`), and by the claim's own checks when a pull
-request holds it, it has no contract or a blocker is not done (`pull-request`,
-`no-contract`, `blocked`; a blocker closed as not planned still blocks).
+annotation needs `checks: read`; a 403 reads as `run-failed`. A failed run
+whose job GitHub never started, as its annotation `The job was not started
+because …` says (a billing block or spending limit), is no attempt: the queue
+passes over it and judges the issue by the runs before it, or dispatches it if
+there are none. Such a run does not spend the usage-limit retry; a run whose
+reason cannot be read counts as started. The issue is
+also skipped by the claim's own checks, in the claim's order and under the
+claim's outcome names: a pull request holds it (`pr-exists`), it has no
+contract (`no-contract`), a blocker is not done (`blocked`; a blocker closed as
+not planned still blocks), or its branch has commits ahead of the default
+branch (`needs-human`: a run worked on it and ended without a pull request; a
+branch with none counts as absent, since the claim reclaims it as
+`reclaimed`).
 
 The starter dispatches nothing while a run works, so a dispatched run that
 stops `at-capacity` and ends starts no other run: no loop of model starts. The

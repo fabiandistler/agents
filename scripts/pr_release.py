@@ -26,9 +26,8 @@ from datetime import datetime
 from typing import NamedTuple
 
 from github_events import adds_label, parse_timestamp
-from pr_actions import MAINTAINER_LOGIN
 from pr_github_client import FetchError, ReadClient, get_json, paginate
-from pr_labels import HUMAN_RELEASED
+from pr_labels import HUMAN_RELEASED, MAINTAINER_LOGIN
 
 FORCE_PUSHED = "head_ref_force_pushed"
 # The largest page the activity endpoint serves; it pages by cursor, not number.

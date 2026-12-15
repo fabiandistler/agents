@@ -372,6 +372,7 @@ docs/adr/0034-release-on-merge.md#not-verified
 docs/adr/0034-release-on-merge.md#status
 docs/adr/0035-implementer-retry-after-usage-limit.md
 docs/adr/0035-implementer-retry-after-usage-limit.md#adr-0035-the-implementer-queue-retries-a-run-the-usage-limit-failed-once
+docs/adr/0035-implementer-retry-after-usage-limit.md#amendment-2026-12-15-a-run-that-never-started-is-no-attempt
 docs/adr/0035-implementer-retry-after-usage-limit.md#consequences
 docs/adr/0035-implementer-retry-after-usage-limit.md#considered-options
 docs/adr/0035-implementer-retry-after-usage-limit.md#context
@@ -433,6 +434,8 @@ docs/agents/domain.md#flag-adr-conflicts
 docs/agents/domain.md#use-the-glossarys-vocabulary
 docs/agents/factory-inputs.md
 docs/agents/factory-inputs.md#factory-workflow-inputs
+docs/agents/factory-onboarding-before-you-start.md
+docs/agents/factory-onboarding-before-you-start.md#factory-onboarding-before-you-start
 docs/agents/factory-onboarding-optional.md
 docs/agents/factory-onboarding-optional.md#hand-applied-follow-up
 docs/agents/factory-onboarding-optional.md#optional-callers
