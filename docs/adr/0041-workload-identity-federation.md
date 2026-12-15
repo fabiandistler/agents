@@ -138,7 +138,7 @@ its own.
   refuses to start the run.
 - Any step in the review and triage jobs, the caller's `setup_command`
   included, can mint an OIDC token that the rule accepts. The model there
-  has only Read, Grep and Glob.
+  has only Read, Grep and Glob, and no tool that writes.
 - Whether the maintainer's credit is a Max plan's monthly grant, which the
   help article read in ADR-0036 excludes for the GitHub Action, or prepaid
   API credit is not recorded here; the Console's usage page shows what is
