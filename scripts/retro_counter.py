@@ -19,8 +19,9 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import factory_handoff
+from factory_github import default_branch
 from factory_handoff import workflow_path
-from pr_github_client import FetchError, ReadClient, get_json, paginate
+from pr_github_client import FetchError, ReadClient, paginate
 
 RETRO_WORKFLOW = workflow_path(factory_handoff.RETRO_WORKFLOW)
 RETRO_DONE = "retro:done"
@@ -116,10 +117,7 @@ def read_floor(client: ReadClient, repo: str, workflow: str = RETRO_WORKFLOW) ->
     The Retro workflow by default; the Consolidation gate passes its own caller.
     """
     try:
-        repository = get_json(client, f"/repos/{repo}")
-        branch = repository.get("default_branch") if isinstance(repository, dict) else None
-        if not isinstance(branch, str) or not branch:
-            raise FloorError(f"GitHub API returned no default branch for /repos/{repo}")
+        branch = default_branch(client, repo)
         commits = paginate(
             client, f"/repos/{repo}/commits", params={"path": workflow, "sha": branch}
         )

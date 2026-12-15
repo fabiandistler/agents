@@ -17,6 +17,7 @@ import sys
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
+from factory_github import dispatch_workflow
 from factory_handoff import (
     REVIEW_LIMIT,
     REVIEW_RETRY,
@@ -139,9 +140,8 @@ def _retry(client, repo: str, ref: str, choice: Choice) -> None:
     marker = format_marker(REVIEW_RETRY, head=choice.head)
     note = f"Re-running the review of `{choice.head[:7]}`: {choice.reason} (ADR-0029)."
     client.post(f"/repos/{repo}/issues/{choice.pr}/comments", {"body": f"{marker}\n{note}"})
-    client.post(
-        f"/repos/{repo}/actions/workflows/{REVIEW_WORKFLOW}/dispatches",
-        {"ref": ref, "inputs": {"pr": str(choice.pr), "dry_run": "false"}},
+    dispatch_workflow(
+        client, repo, REVIEW_WORKFLOW, ref, {"pr": str(choice.pr), "dry_run": "false"}
     )
 
 

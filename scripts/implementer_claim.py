@@ -45,6 +45,7 @@ from pathlib import Path
 
 from agent_run_capacity import MAX_WORKING_RUNS, runs_working_ahead
 from agent_run_report import FAILED_PREFIX
+from factory_github import default_branch
 from factory_handoff import READY_FOR_AGENT, READY_FOR_HUMAN
 from implementer_contract import NO_CONTRACT_COMMENT
 from implementer_intake import (
@@ -53,7 +54,6 @@ from implementer_intake import (
     NO_CONTRACT,
     PR_EXISTS,
     assess,
-    default_branch,
     has_own_commits,
     read_ref_sha,
 )

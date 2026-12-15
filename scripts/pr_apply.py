@@ -15,8 +15,9 @@ import sys
 import pr_actions
 import pr_cli
 import pr_github_client
+from factory_github import send_operation
 from pr_actions import ActionKind, PlanError
-from pr_github_client import GraphQLRefused, Operation, WriteClient, WriteError, send_operation
+from pr_github_client import GraphQLRefused, Operation, WriteClient, WriteError
 
 # --- Execution ---------------------------------------------------------------
 

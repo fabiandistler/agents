@@ -146,11 +146,12 @@ def test_cli_labels_before_it_prints(monkeypatch, capsys):
 def test_selection_names_the_implementer_run_with_a_summary():
     routes = gate_routes(ten_after_floor())
     routes[f"/repos/{REPO}/actions/workflows/implementer.yml/runs"] = {
+        "total_count": 3,
         "workflow_runs": [
             {"id": 7, "event": "issues", "display_title": "implementer: issue #1009"},
             {"id": 8, "event": "issues", "display_title": "implementer: issue #1010"},
             {"id": 9, "event": "issues", "display_title": "implementer: issue #1010"},
-        ]
+        ],
     }
     routes[f"/repos/{REPO}/actions/runs/8/artifacts"] = {"artifacts": []}
     routes[f"/repos/{REPO}/actions/runs/9/artifacts"] = {
@@ -163,13 +164,17 @@ def test_the_implementer_run_is_found_past_the_first_page_of_runs():
     runs_path = f"/repos/{REPO}/actions/workflows/implementer.yml/runs"
     routes = gate_routes(ten_after_floor())
     routes[f"{runs_path}?page=1"] = {
+        "total_count": 101,
         "workflow_runs": [
             {"id": 100 + n, "event": "issues", "display_title": f"implementer: issue #{n}"}
             for n in range(100)
-        ]
+        ],
     }
     routes[f"{runs_path}?page=2"] = {
-        "workflow_runs": [{"id": 9, "event": "issues", "display_title": "implementer: issue #1010"}]
+        "total_count": 101,
+        "workflow_runs": [
+            {"id": 9, "event": "issues", "display_title": "implementer: issue #1010"}
+        ],
     }
     routes[f"/repos/{REPO}/actions/runs/9/artifacts"] = {
         "artifacts": [{"name": "run-summary", "expired": False}]
@@ -182,10 +187,11 @@ def test_a_pull_request_run_with_the_implementer_title_is_not_read():
     reuse the run-name; only issues and workflow_dispatch run the file on main."""
     routes = gate_routes(ten_after_floor())
     routes[f"/repos/{REPO}/actions/workflows/implementer.yml/runs"] = {
+        "total_count": 2,
         "workflow_runs": [
             {"id": 9, "event": "pull_request", "display_title": "implementer: issue #1010"},
             {"id": 8, "event": "workflow_dispatch", "display_title": "implementer: issue #1010"},
-        ]
+        ],
     }
     summary = {"artifacts": [{"name": "run-summary", "expired": False}]}
     routes[f"/repos/{REPO}/actions/runs/9/artifacts"] = summary
@@ -204,9 +210,10 @@ def test_a_failed_implementer_run_lookup_still_selects_and_labels(failing, capsy
         routes[runs_path] = error
     else:
         routes[runs_path] = {
+            "total_count": 1,
             "workflow_runs": [
                 {"id": 9, "event": "issues", "display_title": "implementer: issue #1010"}
-            ]
+            ],
         }
         routes[f"/repos/{REPO}/actions/runs/9/artifacts"] = error
     client = RoutedClient(routes)
