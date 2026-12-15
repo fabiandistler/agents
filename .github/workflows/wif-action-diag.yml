@@ -1,0 +1,92 @@
+# Throwaway diagnosis (2026-12-15), not for main: why claude-code-action fails
+# on workload identity federation while pr-review's CLI call works.
+name: wif-action-diag
+on:
+  push:
+    branches: [claude/wif-action-diag-1797338691]
+permissions:
+  contents: read
+  id-token: write
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    env:
+      FED_RULE: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+      FED_ORG: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+      FED_SVAC: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      FED_WS: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+    steps:
+      - name: A action path, opus
+        id: a
+        continue-on-error: true
+        uses: anthropics/claude-code-action/base-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19
+        with:
+          prompt: Reply with the single word OK.
+          claude_args: --model opus --max-turns 1
+          show_full_output: "true"
+          anthropic_federation_rule_id: ${{ env.FED_RULE }}
+          anthropic_organization_id: ${{ env.FED_ORG }}
+          anthropic_service_account_id: ${{ env.FED_SVAC }}
+          anthropic_workspace_id: ${{ env.FED_WS }}
+      - name: A result
+        if: always()
+        env:
+          EXEC_FILE: ${{ steps.a.outputs.execution_file }}
+        run: jq -c '.[] | select(.type == "result") | {is_error, result, subtype}' "$EXEC_FILE" || true
+      - name: B action path, haiku
+        id: b
+        continue-on-error: true
+        uses: anthropics/claude-code-action/base-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19
+        with:
+          prompt: Reply with the single word OK.
+          claude_args: --model haiku --max-turns 1
+          show_full_output: "true"
+          anthropic_federation_rule_id: ${{ env.FED_RULE }}
+          anthropic_organization_id: ${{ env.FED_ORG }}
+          anthropic_service_account_id: ${{ env.FED_SVAC }}
+          anthropic_workspace_id: ${{ env.FED_WS }}
+      - name: B result
+        if: always()
+        env:
+          EXEC_FILE: ${{ steps.b.outputs.execution_file }}
+        run: jq -c '.[] | select(.type == "result") | {is_error, result, subtype}' "$EXEC_FILE" || true
+      - name: C same CLI, identity token in env (pr-review style), opus
+        if: always()
+        continue-on-error: true
+        run: |
+          token=$(curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -r .value)
+          echo "::add-mask::$token"
+          "$HOME/.local/bin/claude" --version
+          env -u ANTHROPIC_CONFIG_DIR -u ANTHROPIC_PROFILE -u ANTHROPIC_IDENTITY_TOKEN_FILE \
+            ANTHROPIC_IDENTITY_TOKEN="$token" ANTHROPIC_FEDERATION_RULE_ID="$FED_RULE" \
+            ANTHROPIC_ORGANIZATION_ID="$FED_ORG" ANTHROPIC_SERVICE_ACCOUNT_ID="$FED_SVAC" \
+            ANTHROPIC_WORKSPACE_ID="$FED_WS" \
+            "$HOME/.local/bin/claude" -p "Reply with the single word OK." --model opus \
+            --max-turns 1 --output-format json | jq -c '{is_error, result, subtype}'
+      - name: D same CLI, token file + profile like the action, opus
+        if: always()
+        continue-on-error: true
+        run: |
+          dir="$RUNNER_TEMP/diag-wif"
+          mkdir -p "$dir/config/configs"
+          curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -r .value > "$dir/token"
+          echo "::add-mask::$(cat "$dir/token")"
+          echo '{"version":"1.0","authentication":{"type":"oidc_federation"}}' > "$dir/config/configs/default.json"
+          for variant in file-only file-and-profile; do
+            echo "== $variant"
+            extra=()
+            if [ "$variant" = file-and-profile ]; then
+              extra=(ANTHROPIC_CONFIG_DIR="$dir/config" ANTHROPIC_PROFILE=default)
+              curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+                "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -r .value > "$dir/token"
+              echo "::add-mask::$(cat "$dir/token")"
+            fi
+            env -u ANTHROPIC_CONFIG_DIR -u ANTHROPIC_PROFILE "${extra[@]}" \
+              ANTHROPIC_IDENTITY_TOKEN_FILE="$dir/token" ANTHROPIC_FEDERATION_RULE_ID="$FED_RULE" \
+              ANTHROPIC_ORGANIZATION_ID="$FED_ORG" ANTHROPIC_SERVICE_ACCOUNT_ID="$FED_SVAC" \
+              ANTHROPIC_WORKSPACE_ID="$FED_WS" \
+              "$HOME/.local/bin/claude" -p "Reply with the single word OK." --model opus \
+              --max-turns 1 --output-format json | jq -c '{is_error, result, subtype}' || true
+          done
