@@ -23,6 +23,7 @@ import re
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import conflict_merge_policy as policy
@@ -69,6 +70,14 @@ examples:
   conflict_merge_gate.py decide --repo owner/repo --main "$GITHUB_SHA" --write
   GITHUB_TOKEN="$(gh auth token)" conflict_merge_gate.py plan --repo owner/repo
 """
+
+
+@dataclass(frozen=True)
+class Clock:
+    """The gate's time: it waits before each re-read and dates the live skips."""
+
+    sleep: Callable[[float], None]
+    now: Callable[[], datetime]
 
 
 def _default_branch(client: ReadClient, repo: str) -> str:
@@ -206,15 +215,14 @@ def plan(
     repo: str,
     main_sha: str | None,
     *,
-    sleep: Callable[[float], None],
+    clock: Clock,
     log: Callable[[str], None],
-    now: Callable[[], datetime],
 ) -> dict:
     """Decide every open pull request; writes nothing.
 
-    ``main_sha`` is the main commit to merge, main's tip when None. ``sleep``
-    waits between re-reads; ``log`` reports each pull request still unknown;
-    ``now`` is the gate's clock. The report's ``fixes`` is the fix jobs' list.
+    ``main_sha`` is the main commit to merge, main's tip when None. ``clock``
+    waits between re-reads and dates the live skips; ``log`` reports each pull
+    request still unknown. The report's ``fixes`` is the fix jobs' list.
     """
     default_branch = _default_branch(client, repo)
     main_sha = main_sha or _main_tip(client, repo, default_branch)
@@ -228,12 +236,12 @@ def plan(
             candidates.append(number)
         else:
             entries[number] = policy.PlanEntry(number, policy.SKIP, reason)
-    settled, conflicted = _settle(client, repo, candidates, sleep=sleep, log=log)
+    settled, conflicted = _settle(client, repo, candidates, sleep=clock.sleep, log=log)
     entries.update(settled)
-    clock = now()
+    now = clock.now()
     fixes: dict[int, dict] = {}
     for number in sorted(conflicted):
-        entries[number], fix = _live_fix(client, repo, conflicted[number], main_sha, clock)
+        entries[number], fix = _live_fix(client, repo, conflicted[number], main_sha, now)
         if fix is not None:
             fixes[number] = fix
     decided = policy.cap(list(entries.values()))
@@ -306,9 +314,8 @@ def main(argv: list[str] | None = None) -> int:
             client,
             args.repo,
             args.main,
-            sleep=time.sleep,
+            clock=Clock(time.sleep, lambda: datetime.now(tz=timezone.utc)),
             log=_log,
-            now=lambda: datetime.now(tz=timezone.utc),
         )
         if getattr(args, "write", False):
             post_try_markers(client, report)
