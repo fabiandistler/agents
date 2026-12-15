@@ -28,7 +28,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -39,16 +38,16 @@ from typing import Any, Protocol
 from conflict_merge_git import (
     GitError,
     auto_merge,
+    blocking_paths,
     changed_paths,
     empty_repository,
     fetch_branch,
     git,
-    has_marker,
     merge_head,
     nul_list,
-    one_sided,
     push_commit,
     recommit,
+    refused_for_workflows,
     unbundle,
 )
 from conflict_merge_policy import (
@@ -110,11 +109,6 @@ OUTCOME_FILE = "outcome.json"
 FAILURES_FILE = "scope-failures"
 CHECK_LOG = "check.log"
 BUNDLE_FILE = "merge.bundle"
-
-# GitHub's refusal of a push that touches `.github/workflows/` without the
-# workflows permission: "refusing to allow a GitHub App to create or update
-# workflow `<path>` without `workflows` permission" (an OAuth App: `workflow` scope).
-_WORKFLOW_REFUSAL = re.compile(r"refusing to allow an? .+ to create or update workflow")
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -260,11 +254,7 @@ def scope_failures(target: Target) -> list[str]:
     tree, paths = auto_merge(target.head, target.main)
     if tuple(paths) != target.paths:
         raise BrokenMergeError(f"the paths in {STATE_FILE} differ from git's automatic merge")
-    allowed = set(paths)
-    unmerged = set(nul_list(git("diff", "--name-only", "-z", "--diff-filter=U")))
-    outside = changed_paths(tree) - allowed
-    marked = {path for path in allowed if has_marker(path)}
-    return sorted(outside | marked | one_sided(paths) | (unmerged - allowed))
+    return blocking_paths(tree, paths)
 
 
 def _count_failure(work_dir: Path) -> int:
@@ -401,7 +391,7 @@ def _push_checked(
     completed = push_commit(target.repo, commit, target.branch, token)
     if completed.returncode == 0:
         return PUSHED, {"commit": commit}
-    if _WORKFLOW_REFUSAL.search(completed.stderr):
+    if refused_for_workflows(completed):
         return WORKFLOW_PERMISSION, {}
     return PUSH_REFUSED, {}
 

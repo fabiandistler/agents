@@ -4,7 +4,8 @@ Every git call of the merge-and-push script goes through ``git_status``:
 none rebases, none forces a push, and none runs a hook. This module reads
 git's automatic merge and the merge the model left in the checkout. In the
 push job's empty repository it fetches from GitHub, reads the bundle, writes
-the bundled commit's tree anew and pushes one commit. It knows nothing about
+the bundled commit's tree anew and pushes one commit, and tells GitHub's
+refusal for want of the workflows permission apart. It knows nothing about
 outcomes, the work directory or the pull request on GitHub. Standard library
 only.
 
@@ -32,6 +33,10 @@ NO_HOOKS = ("-c", "core.hooksPath=/dev/null")
 # A conflict marker at the start of a line: ours, the diff3 base, or theirs.
 # `=======` alone is left out: it also underlines a Markdown heading.
 _MARKER = re.compile(rb"^(?:<{7}|\|{7}|>{7})(?: |\r?$)", re.MULTILINE)
+# GitHub's refusal of a push that touches `.github/workflows/` without the
+# workflows permission: "refusing to allow a GitHub App to create or update
+# workflow `<path>` without `workflows` permission" (an OAuth App: `workflow` scope).
+_WORKFLOW_REFUSAL = re.compile(r"refusing to allow an? .+ to create or update workflow")
 
 
 class GitError(RuntimeError):
@@ -115,6 +120,19 @@ def changed_paths(tree: str) -> set[str]:
     }
 
 
+def blocking_paths(tree: str, paths: Sequence[str]) -> list[str]:
+    """What blocks a commit of the merge in the checkout, against git's automatic ``tree``.
+
+    A conflict marker in one of the conflicted ``paths``, an unmerged path
+    (one of ``paths`` still one side's file counts), or a change outside ``paths``.
+    """
+    allowed = set(paths)
+    unmerged = set(nul_list(git("diff", "--name-only", "-z", "--diff-filter=U")))
+    outside = changed_paths(tree) - allowed
+    marked = {path for path in allowed if has_marker(path)}
+    return sorted(outside | marked | one_sided(paths) | (unmerged - allowed))
+
+
 def _with_token(token: str) -> dict[str, str]:
     basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
     return {
@@ -174,3 +192,8 @@ def push_commit(
         f"{commit}:refs/heads/{branch}",
         env=_with_token(token),
     )
+
+
+def refused_for_workflows(push: subprocess.CompletedProcess[str]) -> bool:
+    """Whether GitHub refused ``push`` for want of the permission to write workflows."""
+    return _WORKFLOW_REFUSAL.search(push.stderr) is not None
