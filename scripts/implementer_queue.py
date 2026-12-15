@@ -195,38 +195,47 @@ def latest_runs(client: GitHubClient, repo: str, workflow: str) -> dict[int, lis
     return newest
 
 
-def _usage_limited(client: GitHubClient, repo: str, run: dict) -> bool:
-    """True when the failed run's first failed job reports the usage limit.
+def _failure_reason(client: GitHubClient, repo: str, run: dict) -> str | None:
+    """The failed run's reason, the first line of its first failed job's annotation.
 
-    Read as the Fix task reads it (factory_failure.py). A reason that cannot be
-    read reads as False, so the issue waits for a person as before ADR-0035 and
-    one odd run does not stop the queue for the others: a 403 (a token without
-    `checks: read`), a 404 (a missing attempt or check run) or a payload
+    Read as the Fix task reads it (factory_failure.py). None when it cannot be
+    read, so one odd run does not stop the queue for the others: a 403 (a token
+    without `checks: read`), a 404 (a missing attempt or check run) or a payload
     without a job list.
     """
     run_id, attempt = run.get("id"), run.get("run_attempt") or 1
     if not isinstance(run_id, int) or isinstance(run_id, bool):
-        return False
+        return None
     path = f"/repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs"
     try:
         listing = get_json(client, path, params={"per_page": PER_PAGE})
     except FetchError as error:
         if error.status in UNREADABLE_REASON_STATUSES:
-            return False
+            return None
         raise
     jobs = listing.get("jobs") if isinstance(listing, dict) else None
     if not isinstance(jobs, list):
-        return False
+        return None
     job_id = first_failure([job for job in jobs if isinstance(job, dict)])["job_id"]
     if job_id is None:
-        return False
+        return None
     try:
         annotations = paginate(client, f"/repos/{repo}/check-runs/{job_id}/annotations")
     except FetchError as error:
         if error.status in UNREADABLE_REASON_STATUSES:
-            return False
+            return None
         raise
-    return normalize_reason(failure_reason(annotations)) == USAGE_LIMIT_REASON
+    return failure_reason(annotations)
+
+
+def _usage_limited(client: GitHubClient, repo: str, run: dict) -> bool:
+    """True when the failed run's reason is the usage limit.
+
+    An unreadable reason reads as False, so the issue waits for a person as
+    before ADR-0035.
+    """
+    reason = _failure_reason(client, repo, run)
+    return reason is not None and normalize_reason(reason) == USAGE_LIMIT_REASON
 
 
 def _ended_at(run: dict) -> datetime.datetime | None:
