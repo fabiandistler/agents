@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 import time
 from collections.abc import Callable
@@ -31,7 +30,7 @@ import conflict_merge_policy as policy
 import factory_github
 from factory_handoff import is_conflict_merge_branch
 from github_events import parse_timestamp
-from pr_cli import positive_int_argument, repo_argument
+from pr_cli import SHA_PATTERN, positive_int_argument, repo_argument, sha_argument
 from pr_github import comment_entry
 from pr_github_client import (
     FetchError,
@@ -45,8 +44,6 @@ from pr_github_client import (
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
-
-HEAD_SHA = re.compile(r"[0-9a-f]{40}")
 
 HELP_EPILOG = """\
 stdout: plan and decide {"repository", "default_branch", "main_sha",
@@ -104,7 +101,7 @@ def _main_tip(client: ReadClient, repo: str, branch: str) -> str:
     payload = get_json(client, path)
     commit = payload.get("commit") if isinstance(payload, dict) else None
     sha = commit.get("sha") if isinstance(commit, dict) else None
-    if not isinstance(sha, str) or not HEAD_SHA.fullmatch(sha):
+    if not isinstance(sha, str) or not SHA_PATTERN.fullmatch(sha):
         raise FetchError(f"GitHub API returned a malformed branch for GET {path}")
     return sha
 
@@ -146,7 +143,7 @@ def _live_fix(
         not isinstance(branch, str)
         or not is_conflict_merge_branch(branch)
         or not isinstance(head_sha, str)
-        or not HEAD_SHA.fullmatch(head_sha)
+        or not SHA_PATTERN.fullmatch(head_sha)
     ):
         raise FetchError(
             f"GitHub API returned a malformed head for GET /repos/{repo}/pulls/{number}"
@@ -274,12 +271,6 @@ def _log(message: str) -> None:
     print(f"conflict_merge_gate.py: {message}", file=sys.stderr)
 
 
-def _main_sha(value: str) -> str:
-    if not HEAD_SHA.fullmatch(value):
-        raise argparse.ArgumentTypeError("expected a 40-character lowercase hex commit SHA")
-    return value
-
-
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Decide which bot pull requests the Conflict merge task fixes.",
@@ -298,7 +289,7 @@ def _parser() -> argparse.ArgumentParser:
             formatter_class=argparse.RawDescriptionHelpFormatter,
         )
         command.add_argument("--repo", required=True, type=repo_argument, help="OWNER/REPO")
-        command.add_argument("--main", type=_main_sha, help="main commit SHA (default: the tip)")
+        command.add_argument("--main", type=sha_argument, help="main commit SHA (default: the tip)")
         command.add_argument(
             "--pr", type=positive_int_argument, help="only this pull request (manual run)"
         )

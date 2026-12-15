@@ -62,7 +62,7 @@ def _is_rendered_markdown(file_header: str) -> bool:
     return file_header.rstrip().rstrip('"').lower().endswith(".md")
 
 
-def _neutralize_html_comments(text: str) -> str:
+def neutralize_html_comments(text: str) -> str:
     """Make HTML comment delimiters visible and inert: hyphens become U+2212."""
     return text.replace("<!--", "<!\u2212\u2212").replace("-->", "\u2212\u2212>")
 
@@ -82,7 +82,7 @@ def sanitize_diff(diff: str) -> tuple[str, bool]:
         if section.startswith("diff --git ") and not _is_rendered_markdown(
             section.split("\n", 1)[0]
         ):
-            section = _neutralize_html_comments(section)
+            section = neutralize_html_comments(section)
         cleaned = sanitize_text(section)
         removed = removed or cleaned != section
         sanitized.append(cleaned)
