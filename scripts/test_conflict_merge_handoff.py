@@ -277,3 +277,46 @@ def test_a_push_whose_comment_failed_is_an_error_not_a_handoff(tmp_path):
         {"number": 5, "reason": "pushed, but the resolution comment failed"}
     ]
     assert github.writes == []
+
+
+def test_a_single_artifact_extracted_into_the_outcomes_directory_hands_off(tmp_path):
+    """Run 49603865875: with one match, download-artifact writes outcomes/outcome.json."""
+    github = FakeGitHub(pulls={5: _pull(5, "claude/topic")})
+    record = {"outcome": cmp.UNSURE, "pull_request": 5, "head": HEAD, "main": MAIN}
+    (tmp_path / cmp.OUTCOME_FILE).write_text(json.dumps(record), encoding="utf-8")
+    report = _run(github, [_fix(5, "claude/topic")], tmp_path)
+    assert report["handoffs"] == [{"number": 5, "outcome": cmp.UNSURE, "issue": None}]
+    assert report["errors"] == []
+
+
+def test_a_single_artifact_push_whose_comment_failed_is_an_error(tmp_path):
+    github = FakeGitHub(pulls={5: _pull(5, "claude/topic")})
+    record = {"outcome": cmp.PUSHED, "pull_request": 5, "head": HEAD, "main": MAIN}
+    record["comment"] = "failed"
+    (tmp_path / cmp.OUTCOME_FILE).write_text(json.dumps(record), encoding="utf-8")
+    report = _run(github, [_fix(5, "claude/topic")], tmp_path)
+    assert report["errors"] == [
+        {"number": 5, "reason": "pushed, but the resolution comment failed"}
+    ]
+    assert github.writes == []
+
+
+def test_a_record_stored_under_another_legs_name_still_matches_its_own_pull_request(tmp_path):
+    """The record's pull_request field decides, not the artifact directory's name."""
+    github = FakeGitHub(pulls={5: _pull(5, "claude/topic")})
+    _store(tmp_path, 5, cmp.UNSURE)
+    (tmp_path / "conflict-merge-5").rename(tmp_path / "conflict-merge-9")
+    report = _run(github, [_fix(5, "claude/topic")], tmp_path)
+    assert [entry["number"] for entry in report["handoffs"]] == [5]
+
+
+def test_two_records_for_one_pull_request_are_an_error_never_a_handoff(tmp_path):
+    github = FakeGitHub(pulls={5: _pull(5, "claude/topic")})
+    _store(tmp_path, 5, cmp.UNSURE)
+    record = {"outcome": cmp.CHECKS_RED, "pull_request": 5, "head": HEAD, "main": MAIN}
+    (tmp_path / cmp.OUTCOME_FILE).write_text(json.dumps(record), encoding="utf-8")
+    report = _run(github, [_fix(5, "claude/topic")], tmp_path)
+    assert report["handoffs"] == []
+    ((error),) = report["errors"]
+    assert error["number"] == 5 and "2 outcome.json files" in error["reason"]
+    assert github.writes == []
