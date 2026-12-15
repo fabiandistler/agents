@@ -211,7 +211,7 @@ def test_several_waiting_issues_dispatch_the_lowest_dispatchable_one_once():
     assert outcome.issue == 25
     assert dispatched_issue(fake) == 25
     assert [(skip.issue, skip.reason) for skip in outcome.skipped] == [
-        (21, "pull-request"),
+        (21, "pr-exists"),
         (22, "blocked"),
     ]
 
@@ -261,7 +261,7 @@ def test_an_issue_with_a_branch_is_skipped():
     fake.branches = {12}
     outcome = start(fake)
     assert dispatched_issue(fake) == 13
-    assert outcome.skipped == [implementer_queue.Skip(12, "branch")]
+    assert outcome.skipped == [implementer_queue.Skip(12, "needs-human")]
 
 
 def test_an_issue_without_a_contract_is_skipped():
@@ -446,7 +446,7 @@ def test_cli_dry_run_prints_the_pick_and_writes_nothing(monkeypatch, capsys):
         "outcome": "dispatched",
         "issue": 13,
         "dry_run": True,
-        "skipped": [{"issue": 12, "reason": "branch"}],
+        "skipped": [{"issue": 12, "reason": "needs-human"}],
     }
     assert fake.writes == []
 
