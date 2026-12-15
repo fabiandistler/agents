@@ -17,7 +17,7 @@ import sys
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
-from factory_github import dispatch_workflow
+from factory_github import default_branch, dispatch_workflow
 from factory_handoff import (
     REVIEW_LIMIT,
     REVIEW_RETRY,
@@ -28,7 +28,7 @@ from factory_handoff import (
 )
 from pr_cli import print_json, repo_argument
 from pr_github import comment_entry
-from pr_github_client import FetchError, client_from_env, get_json, paginate
+from pr_github_client import FetchError, client_from_env, paginate
 from pr_labels import VERDICT_PREFIX
 from pr_review_limit import TIME_FORMAT, UNKNOWN
 
@@ -158,7 +158,7 @@ def sweep(client, repo: str, now: datetime, write: bool) -> tuple[list[Choice], 
     errors = []
     retries = [choice for choice in choices if choice.action == RETRY]
     if write and retries:
-        ref = str(get_json(client, f"/repos/{repo}").get("default_branch"))
+        ref = default_branch(client, repo)
         for choice in retries:
             try:
                 _retry(client, repo, ref, choice)
