@@ -343,6 +343,26 @@ def test_each_leg_reports_its_outcome_and_hands_it_on(name, job_flag):
     assert job["steps"][-1] is upload
 
 
+def test_the_push_report_shows_why_push_bundle_failed_and_fails_the_job(tmp_path):
+    """Run 49617760090: push-bundle recorded nothing and its cause reached no log."""
+    work = tmp_path / "conflict-merge"
+    work.mkdir()
+    ready = {"outcome": cmp.READY, "pull_request": PR, "head": HEAD, "main": MAIN}
+    (work / cmp.OUTCOME_FILE).write_text(json.dumps(ready), encoding="utf-8")
+    why = "conflict_merge_push.py push-bundle failed: git fetch exited 128"
+    (work / cmp.DIAGNOSTIC_FILE).write_text(f"{why}\n::error::forged\n", encoding="utf-8")
+    page = tmp_path / "step-summary.md"
+    env = _leg_env(tmp_path, EXECUTION_FILE="", GITHUB_STEP_SUMMARY=str(page))
+    run = _run_step(report_step(_jobs()["push"]), env, tmp_path)
+    assert run.returncode == 1, "a missing outcome still fails the step"
+    assert run.stdout.splitlines()[-1].startswith("::error::RUN FAILED: the conflict merge")
+    assert f"conflict_merge_gate.py: {cmp.DIAGNOSTIC_FILE}: {why}" in run.stderr.splitlines()
+    assert "\n::" not in "\n" + run.stderr
+    # agent_run_report.py ran after the outcome check: its diagnosis is on the job page.
+    text = page.read_text(encoding="utf-8")
+    assert text.startswith("RUN FAILED") and why in text and "No execution file" in text
+
+
 def test_the_fix_job_hands_on_the_check_log():
     """A checks-red leg's full check output stays on the run page (run 49589387371)."""
     (upload,) = _uses(_jobs()["fix"], "actions/upload-artifact@")

@@ -42,7 +42,9 @@ _WORKFLOW_REFUSAL = re.compile(r"refusing to allow an? .+ to create or update wo
 class GitError(RuntimeError):
     """A git command failed; the message names the subcommand and its exit status.
 
-    ``stderr`` holds what git wrote there, for a diagnosis; the message never does.
+    ``stderr`` holds what git wrote there, for a diagnosis; the message never
+    does. A config value the call set in git's environment, such as the
+    token's header, is hidden in it.
     """
 
     def __init__(self, message: str, stderr: str = "") -> None:
@@ -71,7 +73,12 @@ def git(*args: str, env: Mapping[str, str] | None = None) -> str:
     """Run git and return its stdout; GitError names the subcommand when it fails."""
     completed = git_status(*args, env=env)
     if completed.returncode != 0:
-        raise GitError(f"git {args[0]} exited {completed.returncode}", completed.stderr)
+        stderr = completed.stderr
+        # Git prints a config value when asked to (GIT_TRACE2_CONFIG_PARAMS).
+        for name, value in (env or {}).items():
+            if name.startswith("GIT_CONFIG_VALUE_"):
+                stderr = stderr.replace(value, f"<{name}>")
+        raise GitError(f"git {args[0]} exited {completed.returncode}", stderr)
     return completed.stdout
 
 
