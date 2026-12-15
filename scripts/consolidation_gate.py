@@ -66,6 +66,7 @@ from consolidation_signals import (
     timestamp,
 )
 from consolidation_threads import Threads, ThreadsError, read_threads, write_threads
+from factory_github import create_label, run_jobs, send_operation, workflow_runs
 from factory_handoff import (
     CONSOLIDATION_BRANCH_PREFIX,
     CONSOLIDATION_WORKFLOW,
@@ -74,15 +75,12 @@ from factory_handoff import (
 )
 from pr_cli import repo_argument
 from pr_github_client import (
-    PER_PAGE,
     FetchError,
     GitHubClient,
     MissingTokenError,
     Operation,
     ReadClient,
-    get_json,
     paginate,
-    send_operation,
 )
 from retro_counter import FloorError, json_object, read_floor
 from retro_gate import GateClient, open_pull_with_prefix, section
@@ -143,40 +141,13 @@ def week_start(today: date) -> date:
 MODEL_JOB = "consolidation"
 
 
-def _runs_page(client: ReadClient, repo: str, since: date, page: int) -> list[dict]:
-    path = f"/repos/{repo}/actions/workflows/{CONSOLIDATION_WORKFLOW}/runs"
-    payload = get_json(
-        client,
-        path,
-        params={
-            "status": "success",
-            "created": f">={since.isoformat()}",
-            "per_page": PER_PAGE,
-            "page": page,
-        },
-    )
-    runs = payload.get("workflow_runs") if isinstance(payload, dict) else None
-    if not isinstance(runs, list) or not all(isinstance(run, dict) for run in runs):
-        raise FetchError(
-            f"GitHub API returned an unexpected payload for {CONSOLIDATION_WORKFLOW} runs"
-        )
-    return runs
-
-
 def _model_job_ran(client: ReadClient, repo: str, run: dict) -> bool:
     run_id = run.get("id")
     if isinstance(run_id, bool) or not isinstance(run_id, int):
         raise FetchError(f"GitHub API returned a run without an id for {CONSOLIDATION_WORKFLOW}")
-    path = f"/repos/{repo}/actions/runs/{run_id}/jobs"
-    payload = get_json(client, path, params={"per_page": PER_PAGE})
-    jobs = payload.get("jobs") if isinstance(payload, dict) else None
-    if not isinstance(jobs, list):
-        raise FetchError(f"GitHub API returned an unexpected payload for {path}")
     return any(
-        isinstance(job, dict)
-        and is_job(job.get("name"), MODEL_JOB)
-        and job.get("conclusion") == "success"
-        for job in jobs
+        is_job(job.get("name"), MODEL_JOB) and job.get("conclusion") == "success"
+        for job in run_jobs(client, repo, run_id)
     )
 
 
@@ -186,14 +157,11 @@ def successful_runs_since(client: ReadClient, repo: str, since: date) -> int:
     Any event counts. A run whose gate skipped also ends green, with the model
     job skipped: it does not count, so a skip never blocks a later run that week.
     """
-    count = 0
-    page = 1
-    while True:
-        runs = _runs_page(client, repo, since, page)
-        count += sum(_model_job_ran(client, repo, run) for run in runs)
-        if len(runs) < PER_PAGE:
-            return count
-        page += 1
+    params = {"status": "success", "created": f">={since.isoformat()}"}
+    return sum(
+        _model_job_ran(client, repo, run)
+        for run in workflow_runs(client, repo, CONSOLIDATION_WORKFLOW, params)
+    )
 
 
 def repo_labels(client: ReadClient, repo: str) -> frozenset[str]:
@@ -244,17 +212,7 @@ def label_watermark(client: GateClient, repo: str, pull: dict) -> None:
     watermark, and a failed model run does not count the same signals again.
     """
     number = pull_number(pull)
-    color, description = CONSOLIDATION_DONE_LABEL
-    send_operation(
-        client,
-        Operation(
-            kind="set_labels",
-            method="POST",
-            path=f"/repos/{repo}/labels",
-            payload={"name": CONSOLIDATION_DONE, "color": color, "description": description},
-            tolerate="already_exists",
-        ),
-    )
+    create_label(client, repo, CONSOLIDATION_DONE, *CONSOLIDATION_DONE_LABEL)
     if CONSOLIDATION_DONE in label_names(pull):
         send_operation(
             client,

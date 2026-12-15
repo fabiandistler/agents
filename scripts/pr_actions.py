@@ -16,6 +16,7 @@ from dataclasses import dataclass
 import pr_auto_merge
 import pr_github_client
 import pr_verdict_status
+from factory_github import create_label_operation
 from pr_github_client import GRAPHQL_PATH, Operation, WriteError
 from pr_labels import AUTO_MERGE_BOT, LABELS, MAINTAINER_LOGIN
 
@@ -99,16 +100,7 @@ def _label_operations(plan: dict, action: dict) -> list[Operation]:
     number = plan["number"]
     operations: list[Operation] = []
     for label in dict.fromkeys(add):
-        color, description = LABELS[label]
-        operations.append(
-            Operation(
-                kind="set_labels",
-                method="POST",
-                path=f"/repos/{repo}/labels",
-                payload={"name": label, "color": color, "description": description},
-                tolerate="already_exists",
-            )
-        )
+        operations.append(create_label_operation(repo, label, *LABELS[label]))
     if add:
         operations.append(
             Operation(

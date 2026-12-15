@@ -29,6 +29,7 @@ from pathlib import Path
 
 import rework_policy
 from agent_run_capacity import runs_working_ahead, working_runs
+from factory_github import dispatch_workflow, uploaded_artifact
 from factory_handoff import REVIEW_WORKFLOW, REWORK_WORKFLOW
 from implementer_claim import swap_to_human
 from pr_cli import positive_int_argument, repo_argument
@@ -83,17 +84,7 @@ examples:
 
 def _uploaded(client: ReadClient, repo: str, run_id: int, name: str) -> bool:
     """Whether the run still holds the artifact `name`; a do-not-merge run uploads no review."""
-    path = f"/repos/{repo}/actions/runs/{run_id}/artifacts"
-    listing = get_json(client, path, params={"name": name})
-    artifacts = listing.get("artifacts") if isinstance(listing, dict) else None
-    if not isinstance(artifacts, list):
-        raise FetchError(f"GitHub API returned an unexpected payload for {path}")
-    return any(
-        isinstance(artifact, dict)
-        and artifact.get("name") == name
-        and artifact.get("expired") is False
-        for artifact in artifacts
-    )
+    return uploaded_artifact(client, repo, run_id, name)
 
 
 def locate_run(client: ReadClient, repo: str, pr: int) -> int:
@@ -279,10 +270,7 @@ def start_next(client: GitHubClient, repo: str, own_run_id: int, ref: str, *, wr
         comment = f"/repos/{repo}/issues/comments/{comment_id}"
         client.patch(comment, {"body": rework_policy.started_comment(head_sha)})
         try:
-            client.post(
-                f"/repos/{repo}/actions/workflows/{REWORK_WORKFLOW}/dispatches",
-                {"ref": ref, "inputs": {"pr": str(number)}},
-            )
+            dispatch_workflow(client, repo, REWORK_WORKFLOW, ref, {"pr": str(number)})
         except FetchError:
             client.patch(comment, {"body": rework_policy.queued_comment(head_sha)})
             raise
