@@ -20,8 +20,6 @@ import pytest
 from agent_run_workflow_testkit import (
     ACTION,
     EXPRESSION,
-    MODEL_AUTH_INPUTS,
-    PROBE_STEP_ID,
     REPO_ROOT,
     WORKFLOWS,
     checkouts,
@@ -45,6 +43,7 @@ LEG_ENV = {
 ARTIFACT = "conflict-merge-${{ matrix.fix.number }}"
 SETTINGS = "${{ runner.temp }}/agent-run-settings.json"
 PUSH_TOOL = "${{ steps.gate.outputs.push }}"
+SUBSCRIPTION_TOKEN = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"  # noqa: S105 -- a reference
 
 
 def _jobs() -> dict:
@@ -150,13 +149,11 @@ def test_the_fix_job_checks_out_the_received_branch_without_credentials():
 
 
 @pytest.mark.parametrize("name", ["fix", "push"])
-def test_the_probe_chooses_the_credential_right_before_the_model(name):
-    job = _jobs()[name]
-    probe, model = step_with_id(job, PROBE_STEP_ID), model_step(job)
-    assert job["steps"].index(probe) == job["steps"].index(model) - 1
-    assert probe["if"] == model["if"]
-    assert {key: model["with"].get(key) for key in MODEL_AUTH_INPUTS} == MODEL_AUTH_INPUTS
-    assert model["with"]["settings"] == SETTINGS
+def test_the_model_runs_on_the_subscription(name):
+    """ADR-0041, amendment 2026-12-15: API credit does not cover action runs."""
+    model = model_step(_jobs()[name])["with"]
+    assert model["claude_code_oauth_token"] == SUBSCRIPTION_TOKEN
+    assert model["settings"] == SETTINGS
 
 
 def test_only_the_push_job_gets_the_app_token():
@@ -302,8 +299,8 @@ def test_the_legs_stay_within_their_byte_budget():
     """Ticket #1469 capped both jobs at 9,000 bytes; ADR-0040 (2026-12-15) records the overshoot."""
     text = FACTORY.read_text(encoding="utf-8")
     legs = text[text.index("\n  fix:\n") :]
-    assert len(legs.encode()) <= 13_000
-    assert len(text.encode()) <= 18_000
+    assert len(legs.encode()) <= 11_000
+    assert len(text.encode()) <= 16_000
     assert (
         sum(
             step.get("uses", "").startswith(ACTION)

@@ -98,11 +98,14 @@ Evidence, read 2026-12-14:
   ${{ secrets.GITHUB_TOKEN }}`, so the action mints no App token, and it has
   no `id-token: write` either: any step there runs code the model edited,
   and with that scope it could exchange an OIDC token for the App token
-  itself. So its model runs on the subscription, which the probe logs. The
+  itself. The
   `push` job, for a `ready` outcome only, checks out nothing but the factory
   scripts and holds only `id-token: write`; a `claude-code-action` step
   whose one allowed tool is the `push-bundle` command the job built from the
-  checked values gets the App token, on federation when the probe allows.
+  checked values gets the App token. Both model steps pass
+  `claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` and no
+  federation input
+  ([ADR-0041](0041-workload-identity-federation.md), amendment 2026-12-15).
   The model's instructions live in `scripts/conflict_merge_prompt.md` in
   the factory checkout.
 - **Push runs only plan (2026-12-15).** `claude-code-action` at the pinned
@@ -113,10 +116,11 @@ Evidence, read 2026-12-14:
   `workflow_dispatch`.
 - **Byte budget (2026-12-15).** #1469 capped both jobs at 9,000 bytes and
   the file at 15,000. Each job carries the fetch, the check of the gate's
-  values, the credential probe, the model step, the report and the artifact
-  step, so the two jobs take 12,753 bytes and the file 17,582. The
-  hand-off job (T9, about 3,500 bytes) does not fit under the 20,000-byte
-  file-size hook beside them; it needs its own file or a shared step.
+  values, the model step, the report and the artifact step, so the two jobs
+  take 10,699 bytes and the file 15,527 (12,753 and 17,582 before the
+  credential probe went with ADR-0041's amendment). The hand-off job (T9,
+  about 3,500 bytes) would leave the file just under the 20,000-byte
+  file-size hook; with any growth it needs its own file or a shared step.
 - **Live runs (2026-12-15).** The App token exchange accepts a dispatch
   only while the calling workflow matches the default branch
   ([ADR-0018](0018-reusable-factory-workflows.md)), and main's
@@ -128,11 +132,13 @@ Evidence, read 2026-12-14:
   probe logged "agent_run_credential: API credit, the one-token call
   succeeded". The model step then ended after 416 ms with `is_error` and no
   model usage, as implementer run 49526078472 did (#1490), so the outcome
-  check reported RUN FAILED and the push leg ran no model. No merge commit
-  was pushed, so neither the start of CI and `pr-review` on it nor Q3 is
-  settled; the Q3 throwaway #1492 got no run. Every further run would hit
-  the same wall: with main's caller only federation is at hand, and a
-  caller that passes the token fails the default-branch rule.
+  check reported RUN FAILED and the push leg ran no model. ADR-0041's
+  amendment of 2026-12-15 traces that failure to the action's billing
+  entrypoint: API credit does not cover action runs, so both model steps
+  now run on `CLAUDE_CODE_OAUTH_TOKEN`. No merge commit was pushed, so
+  neither the start of CI and `pr-review` on it nor Q3 is settled; the Q3
+  throwaway #1492 got no run. A further live run on the subscription is
+  still needed to settle both.
 - **Cap.** At most 3 fixes per main commit, lowest pull request number
   first, one at a time.
 - **Rework.** The gate skips an `agent/` pull request while a bot-written

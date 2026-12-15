@@ -188,28 +188,12 @@ jobs:
             merge --no-ff --no-commit "$MAIN_SHA" || true
           test "$(git rev-parse -q --verify MERGE_HEAD)" = "$MAIN_SHA"
 
-      # Without id-token: write the probe chooses the subscription and logs why.
-      - name: Choose the model credential
-        id: credential
-        if: steps.classify.outputs.conflict == 'true'
-        env:
-          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
-          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
-          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
-          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
-          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
-        run: python3 "$FACTORY_DIR/scripts/agent_run_credential.py" >> "$GITHUB_OUTPUT"
-
       - name: Resolve the conflicts
         id: claude
         if: steps.classify.outputs.conflict == 'true'
         uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
         with:
-          claude_code_oauth_token: ${{ !steps.credential.outputs.federation_rule_id && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
-          anthropic_federation_rule_id: ${{ steps.credential.outputs.federation_rule_id }}
-          anthropic_organization_id: ${{ steps.credential.outputs.organization_id }}
-          anthropic_service_account_id: ${{ steps.credential.outputs.service_account_id }}
-          anthropic_workspace_id: ${{ steps.credential.outputs.workspace_id }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # The read-only job token: the action mints no App token.
           github_token: ${{ secrets.GITHUB_TOKEN }}
           claude_args: --model ${{ steps.gate.outputs.model }} --allowedTools "Bash,Read,Edit,Write,Glob,Grep"
@@ -251,7 +235,7 @@ jobs:
         fix: ${{ fromJSON(needs.gate.outputs.fixes) }}
       max-parallel: 1
       fail-fast: false
-    # Only id-token: write, for the App token exchange and federation. No
+    # Only id-token: write, for the App token exchange. No
     # repository code runs here; the action revokes the App token after its step.
     permissions:
       id-token: write
@@ -299,28 +283,13 @@ jobs:
           python3 "$FACTORY_DIR/scripts/agent_run_settings.py" --factory-dir "$FACTORY_DIR" \
             --default-branch "$DEFAULT_BRANCH" --output "$RUNNER_TEMP/agent-run-settings.json"
 
-      - name: Choose the model credential
-        id: credential
-        if: steps.gate.outputs.outcome == 'ready'
-        env:
-          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
-          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
-          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
-          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
-          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
-        run: python3 "$FACTORY_DIR/scripts/agent_run_credential.py" >> "$GITHUB_OUTPUT"
-
       - name: Push the merge
         id: claude
         if: steps.gate.outputs.outcome == 'ready'
         uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
         with:
-          # ADR-0041: the credential the probe chose, federation or the token.
-          claude_code_oauth_token: ${{ !steps.credential.outputs.federation_rule_id && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
-          anthropic_federation_rule_id: ${{ steps.credential.outputs.federation_rule_id }}
-          anthropic_organization_id: ${{ steps.credential.outputs.organization_id }}
-          anthropic_service_account_id: ${{ steps.credential.outputs.service_account_id }}
-          anthropic_workspace_id: ${{ steps.credential.outputs.workspace_id }}
+          # ADR-0041, amendment 2026-12-15: action steps run on the subscription.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # No github_token: the App token's push starts the checks and the review.
           # The one allowed tool is the checked command; a settings file keeps auto mode off.
           claude_args: --model haiku --max-turns 3 --allowedTools "Bash(${{ steps.gate.outputs.push }})"
