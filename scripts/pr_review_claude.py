@@ -106,9 +106,22 @@ class CliCallFailed(ProviderError):
     ProviderError: another credential would not help."""
 
 
+class OidcTokenUnavailable(CliCallFailed):
+    """The runner issued no GitHub OIDC token, so federation cannot start.
+
+    For a CLI call that is a failed attempt like any other: the next
+    credential may still succeed. The message names the cause, never a token.
+    """
+
+
 def federation_configured() -> bool:
     """Whether the switch to workload identity federation is set."""
     return bool(os.environ.get(FEDERATION_RULE_ENV, "").strip())
+
+
+def federation_settings() -> dict[str, str]:
+    """The federation variables that are set, by name, the switch first."""
+    return {name: os.environ[name] for name in FEDERATION_ENVS if os.environ.get(name)}
 
 
 def _federation_credential() -> dict[str, str]:
@@ -117,10 +130,18 @@ def _federation_credential() -> dict[str, str]:
     The CLI exchanges the token once, and the exchange refuses a reused one,
     so each call gets its own.
     """
+    return {**federation_settings(), IDENTITY_TOKEN_ENV: github_oidc_token()}
+
+
+def github_oidc_token() -> str:
+    """A fresh GitHub OIDC token for the Anthropic audience, from the runner.
+
+    Every request mints a new token, so each exchange can have its own.
+    """
     url = os.environ.get(OIDC_REQUEST_ENVS[0])
     request_token = os.environ.get(OIDC_REQUEST_ENVS[1])
     if not (url and request_token):
-        raise CliCallFailed("no GitHub OIDC token: the job lacks id-token: write")
+        raise OidcTokenUnavailable("no GitHub OIDC token: the job lacks id-token: write")
     separator = "&" if urllib.parse.urlsplit(url).query else "?"
     audience = urllib.parse.urlencode({"audience": OIDC_AUDIENCE})
     request = urllib.request.Request(  # noqa: S310 -- the runner's own https endpoint
@@ -130,12 +151,13 @@ def _federation_credential() -> dict[str, str]:
         with urllib.request.urlopen(request, timeout=OIDC_TIMEOUT_SECONDS) as response:  # noqa: S310 -- as above
             answer = json.load(response)
     except (urllib.error.URLError, TimeoutError, ValueError) as err:
-        raise CliCallFailed(f"the GitHub OIDC token request failed: {type(err).__name__}") from err
+        raise OidcTokenUnavailable(
+            f"the GitHub OIDC token request failed: {type(err).__name__}"
+        ) from err
     identity_token = answer.get("value") if isinstance(answer, dict) else None
     if not isinstance(identity_token, str) or not identity_token:
-        raise CliCallFailed("the GitHub OIDC token response has no token")
-    settings = {name: os.environ[name] for name in FEDERATION_ENVS if os.environ.get(name)}
-    return {**settings, IDENTITY_TOKEN_ENV: identity_token}
+        raise OidcTokenUnavailable("the GitHub OIDC token response has no token")
+    return identity_token
 
 
 def claude_command(

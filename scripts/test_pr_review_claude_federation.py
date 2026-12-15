@@ -8,27 +8,16 @@ stands in for the runner's OIDC endpoint.
 
 from __future__ import annotations
 
-import json
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 
 import pr_review
 import pr_review_claude
 import pytest
+from federation_testkit import FAKE_JWT, FEDERATION, REQUEST_TOKEN, serve_federation
 from pr_context_testkit import make_context
 from pr_review_testkit import FAKE_TOKEN, ClaudeCalls, install_fake_claude, result_json
 
 FAKE_KEY = "sk-ant-test-key-value"
-FAKE_JWT = "eyJ-test-identity-token"
-REQUEST_TOKEN = "runner-request-token"  # noqa: S105
-FEDERATION = {
-    "ANTHROPIC_FEDERATION_RULE_ID": "fdrl_test",
-    "ANTHROPIC_ORGANIZATION_ID": "00000000-0000-0000-0000-000000000000",
-    "ANTHROPIC_SERVICE_ACCOUNT_ID": "svac_test",
-    "ANTHROPIC_WORKSPACE_ID": "wrkspc_test",
-}
 OUT_OF_CREDITS = result_json(text="Credit balance is too low", is_error=True, api_error_status=400)
 
 
@@ -40,38 +29,8 @@ def fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ClaudeCalls:
 @pytest.fixture
 def oidc(monkeypatch: pytest.MonkeyPatch):
     """Serve the runner's OIDC endpoint and configure federation; return its requests."""
-    requests: list[dict] = []
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self) -> None:
-            requests.append(
-                {
-                    "query": parse_qs(urlsplit(self.path).query),
-                    "auth": self.headers["Authorization"],
-                }
-            )
-            body = json.dumps({"value": FAKE_JWT}).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, format: str, *args: object) -> None:
-            pass
-
-    server = HTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    url = f"http://127.0.0.1:{server.server_port}/token?api-version=2.0"
-    monkeypatch.setenv("ACTIONS_ID_TOKEN_REQUEST_URL", url)
-    monkeypatch.setenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", REQUEST_TOKEN)
-    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
-    monkeypatch.setenv("no_proxy", "127.0.0.1")
-    for name, value in FEDERATION.items():
-        monkeypatch.setenv(name, value)
-    yield requests
-    server.shutdown()
-    server.server_close()
+    with serve_federation(monkeypatch) as fake:
+        yield fake.oidc_requests
 
 
 def credentials(call: dict) -> tuple:
