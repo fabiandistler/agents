@@ -117,7 +117,22 @@ Evidence, read 2026-12-14:
   step, so the two jobs take 12,753 bytes and the file 17,582. The
   hand-off job (T9, about 3,500 bytes) does not fit under the 20,000-byte
   file-size hook beside them; it needs its own file or a shared step.
-- **Live runs (2026-12-15).** LIVE_RUNS
+- **Live runs (2026-12-15).** The App token exchange accepts a dispatch
+  only while the calling workflow matches the default branch
+  ([ADR-0018](0018-reusable-factory-workflows.md)), and main's
+  `conflict-merge.yml` passes no secret. So the first run,
+  [49535788679](https://github.com/fabiandistler/agents/actions/runs/49535788679),
+  ran from a variant branch with main's caller and `id-token: write` in the
+  fix job, for throwaway #1491. The gate posted its try marker; the fix leg
+  classified one conflict, ran the setup command and started the merge; the
+  probe logged "agent_run_credential: API credit, the one-token call
+  succeeded". The model step then ended after 416 ms with `is_error` and no
+  model usage, as implementer run 49526078472 did (#1490), so the outcome
+  check reported RUN FAILED and the push leg ran no model. No merge commit
+  was pushed, so neither the start of CI and `pr-review` on it nor Q3 is
+  settled; the Q3 throwaway #1492 got no run. Every further run would hit
+  the same wall: with main's caller only federation is at hand, and a
+  caller that passes the token fails the default-branch rule.
 - **Cap.** At most 3 fixes per main commit, lowest pull request number
   first, one at a time.
 - **Rework.** The gate skips an `agent/` pull request while a bot-written
