@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 from factory_handoff import STATE_LABELS
+from pr_review_claude import FEDERATION_ENVS
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "factory-issue-triage.yml"
@@ -70,7 +71,12 @@ def test_caller_triggers_and_empty_default_permissions():
 
 def test_caller_grants_the_union_of_the_called_scopes_and_nothing_else():
     job = _caller_job()
-    assert job["permissions"] == {"actions": "write", "contents": "read", "issues": "write"}
+    assert job["permissions"] == {
+        "actions": "write",
+        "contents": "read",
+        "id-token": "write",
+        "issues": "write",
+    }
     granted = {scope for called in _jobs().values() for scope in called["permissions"]}
     assert granted == set(job["permissions"])
 
@@ -124,8 +130,18 @@ def test_each_job_has_exactly_its_own_scope():
     jobs = _jobs()
     assert list(jobs) == ["assess", "triage", "publish"]
     assert jobs["assess"]["permissions"] == {"issues": "read"}
-    assert jobs["triage"]["permissions"] == {"contents": "read"}
+    # id-token: write for workload identity federation (ADR-0041).
+    assert jobs["triage"]["permissions"] == {"contents": "read", "id-token": "write"}
     assert jobs["publish"]["permissions"] == {"actions": "write", "issues": "write"}
+
+
+def test_the_triage_step_reads_the_federation_switch():
+    """ADR-0041: the caller repository's variables reach the triage step by name."""
+    steps = _jobs()["triage"]["steps"]
+    env = next(step for step in steps if step.get("name") == "Triage the issue")["env"]
+    assert {name: env.get(name) for name in FEDERATION_ENVS} == {
+        name: f"${{{{ vars.{name} }}}}" for name in FEDERATION_ENVS
+    }
 
 
 @pytest.mark.parametrize("key", [MODEL_KEY, API_KEY])

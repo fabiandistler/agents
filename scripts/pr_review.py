@@ -42,6 +42,7 @@ from pr_review_claude import (
     PROVIDER_LIMIT_STATUSES,
     TOKEN_ENV,
     ProviderError,
+    federation_configured,
     run_claude,
 )
 from pr_review_comments import render_comments
@@ -106,9 +107,10 @@ unavailable artifact with exit 0, never a pass.
   --output FILE     with --dry-run, write the full request JSON to FILE
   --response FILE   parse this canned response instead of calling the model
   -h, --help        show this message
-env: ANTHROPIC_API_KEY and/or CLAUDE_CODE_OAUTH_TOKEN (one is needed for a live
-  call; the key is tried first, the token from `claude setup-token` is the
-  fallback), PR_REVIEW_MODEL (Claude Code model alias or name, default opus)
+env: ANTHROPIC_FEDERATION_RULE_ID with its federation settings, ANTHROPIC_API_KEY
+  and/or CLAUDE_CODE_OAUTH_TOKEN (one is needed for a live call; tried in
+  that order, the token from `claude setup-token` is the last fallback),
+  PR_REVIEW_MODEL (Claude Code model alias or name, default opus)
 
 examples:
   python3 scripts/pr_review.py --context context.json --dry-run --output request.json
@@ -373,7 +375,7 @@ def review(
     def respond(request: dict, coverage: InputCoverage) -> dict:
         oauth_token = token if token is not None else os.environ.get(TOKEN_ENV)
         api_key = os.environ.get(API_KEY_ENV)
-        if not (oauth_token or api_key):
+        if not (oauth_token or api_key or federation_configured()):
             return _unavailable_artifact(context, MISSING_KEY_SUMMARY, coverage)
         try:
             text = (

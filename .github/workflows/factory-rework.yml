@@ -1,24 +1,22 @@
 # factory-rework - the software factory's Rework task as a reusable workflow
-# (ADR-0015, ADR-0018, ADR-0026): when the automated review of a pull request
-# from an `agent/<name>` branch ends with `concerns` or `block`, one model run
-# fixes only the findings it was handed and pushes. After MAX_REWORK_ROUNDS (2)
-# rounds the next non-pass verdict hands the pull request to a person. This
-# repository's rework.yml calls it with `./`; another repository calls it
-# pinned to a full commit SHA and passes CLAUDE_CODE_OAUTH_TOKEN by name.
+# (ADR-0015, ADR-0018, ADR-0026): when the review of a pull request from an
+# `agent/<name>` branch ends with `concerns` or `block`, one model run fixes
+# only the findings it was handed and pushes. After MAX_REWORK_ROUNDS (2) the
+# next non-pass verdict hands the pull request to a person. rework.yml calls
+# it with `./`; another repository pins a full commit SHA and passes
+# CLAUDE_CODE_OAUTH_TOKEN by name.
 #
 # The `github` context is the caller's: the completion of its `pr-review` run
 # (scripts/rework_policy.py checks it) or a manual run for one pull request.
 #
-# gate is model-free and writes with the caller's GITHUB_TOKEN: it reads the
-# review run's artifacts by run id, re-checks the live pull request and its
-# issue, if any (scripts/rework_policy.py), posts the round marker that counts the
-# rounds, or hands off, or stops without a write. rework runs only after a
-# `proceed`; a gate stopped by another working rework run queues the review,
-# and next, after every gate, starts the oldest one once none works (ADR-0031).
-# Like factory-implementer.yml, rework holds the Claude GitHub App token (no
-# github_token input): a GITHUB_TOKEN push would start no checks or review.
-# The capacity check in scripts/rework_gate.py matches the job names
-# `<caller job> / gate` and `<caller job> / rework`.
+# gate is model-free, writes with the caller's GITHUB_TOKEN, reads the review
+# run's artifacts by run id, re-checks the live pull request and its issue
+# (scripts/rework_policy.py), then posts the round marker, hands off, or stops
+# without a write. rework runs only after `proceed`; a gate stopped by another
+# working rework queues the review, and next, after every gate, starts the
+# oldest once none works (ADR-0031). As in factory-implementer.yml, rework
+# holds the App token (no github_token): a GITHUB_TOKEN push starts no checks.
+# rework_gate.py's capacity check matches `<caller job> / gate` and `/ rework`.
 name: factory-rework
 
 on:
@@ -52,8 +50,7 @@ on:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
 
-# No scope by default; each job below opts in to exactly what it needs. The
-# calling job's permissions cap these.
+# No scope by default; each job opts in to what it needs, capped by the caller.
 permissions: {}
 
 jobs:
@@ -67,18 +64,17 @@ jobs:
       startsWith(github.event.workflow_run.head_branch, 'agent/'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # One gate per pull request, so two reviews cannot both post a round marker
-    # or a handoff (the script's capacity check is the second guard). A
-    # workflow_run keys on its head branch, agent/<name>, since a review run's
-    # pull_requests list is often empty; a manual run keys on its number.
+    # One gate per pull request: two reviews cannot both post a round marker or
+    # handoff (the capacity check is the second guard). A workflow_run keys on
+    # its head branch, agent/<name> (its pull_requests list is often empty); a
+    # manual run on its number.
     concurrency:
       group: rework-gate-${{ github.event.workflow_run.head_branch || format('pr-{0}', inputs.pr) }}
       cancel-in-progress: false
     # actions: read for the review run, its artifacts and the capacity check;
-    # pull-requests: write for the round marker and the handoff comment, which
-    # land on the pull request: through the issues API too, a comment on a
-    # pull request needs it, and with read GitHub answers 403 (run
-    # 43613599819). issues: write for the issue's state label.
+    # pull-requests: write for the round marker and handoff comment on the pull
+    # request (via the issues API too; read gets 403, run 43613599819).
+    # issues: write for the issue's state label.
     permissions:
       contents: read
       actions: read
@@ -91,10 +87,9 @@ jobs:
       branch: ${{ steps.decide.outputs.branch }}
       round: ${{ steps.decide.outputs.round }}
     steps:
-      # The factory's scripts at the commit of this workflow file, so they match
-      # it exactly (ADR-0018). Fetched as in factory-pr-review.yml: anonymously,
-      # so no token is involved, and straight into $RUNNER_TEMP/factory, outside
-      # the workspace.
+      # The factory's scripts at this workflow file's commit, so they match it
+      # (ADR-0018). Fetched as in factory-pr-review.yml: anonymously, with no
+      # token, into $RUNNER_TEMP/factory, outside the workspace.
       - name: Fetch the factory scripts
         id: factory
         env:
@@ -182,7 +177,7 @@ jobs:
       group: rework-${{ needs.gate.outputs.pr }}
       cancel-in-progress: false
     # contents: read for the checkout; id-token: write for the App token
-    # exchange. Every GitHub write goes through the App token.
+    # exchange and federation. Every GitHub write goes through the App token.
     permissions:
       contents: read
       id-token: write
@@ -304,11 +299,15 @@ jobs:
         if: steps.head.outputs.fresh == 'true'
         uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # The review run this one follows is often started by the App's own
-          # push. The action stops runs by bot actors unless listed here
-          # (src/github/validation/actor.ts): the App, and github-actions for
-          # the next job's GITHUB_TOKEN dispatch, whose number the gate re-checks.
+          # ADR-0041: federation while the caller sets ANTHROPIC_FEDERATION_RULE_ID.
+          claude_code_oauth_token: ${{ !vars.ANTHROPIC_FEDERATION_RULE_ID && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          # The App's own push often starts the review run before this one. The
+          # action stops bot actors not listed (validation/actor.ts): the App, and
+          # github-actions for next's dispatch, whose number the gate re-checks.
           allowed_bots: claude,github-actions
           claude_args: >-
             --model ${{ steps.setup.outputs.model }}
@@ -336,8 +335,8 @@ jobs:
             Hard limits: never push to main, never merge, approve or force-push, never enable auto-merge, never delete branches, never touch other branches or repositories, never open or edit a pull request, never edit files under .github/workflows/, never set labels other than ready-for-human.
 
       - name: Report the run
-        # Runs also after a failed or cancelled model step. The summary lands on
-        # the run page; a "RUN FAILED" line fails the job, so GitHub notifies.
+        # Runs after a failed or cancelled model step too. The summary lands on the
+        # run page; a "RUN FAILED" line fails the job, so GitHub notifies.
         if: always()
         env:
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}

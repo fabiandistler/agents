@@ -118,6 +118,19 @@ def dry_run_request(tmp_path: Path, context: dict, **env: str) -> dict:
     return json.loads(output.read_text(encoding="utf-8"))
 
 
+# The federation settings and the OIDC request the fake CLI records: the
+# CLI reads the first six, the runner hands every step the last two.
+FEDERATION_RECORD = (
+    "ANTHROPIC_FEDERATION_RULE_ID",
+    "ANTHROPIC_ORGANIZATION_ID",
+    "ANTHROPIC_SERVICE_ACCOUNT_ID",
+    "ANTHROPIC_WORKSPACE_ID",
+    "ANTHROPIC_IDENTITY_TOKEN",
+    "ANTHROPIC_IDENTITY_TOKEN_FILE",
+    "ACTIONS_ID_TOKEN_REQUEST_URL",
+    "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+)
+
 FAKE_CLAUDE = """\
 #!{python}
 import json, os, sys
@@ -129,12 +142,19 @@ record = {{
     "token": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"),
     "api_key": os.environ.get("ANTHROPIC_API_KEY"),
     "load_added_instructions": os.environ.get("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"),
+    "federation": {{
+        name: os.environ[name]
+        for name in {federation_names!r}
+        if name in os.environ
+    }},
 }}
 with open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8") as handle:
     handle.write(json.dumps(record) + "\\n")
 # A call on the API key may answer differently, as when the credits run out.
 keyed = record["api_key"] and "FAKE_CLAUDE_KEY_STDOUT" in os.environ
-prefix = "FAKE_CLAUDE_KEY_" if keyed else "FAKE_CLAUDE_"
+# Likewise a call through workload identity federation.
+federated = record["federation"] and "FAKE_CLAUDE_FEDERATION_STDOUT" in os.environ
+prefix = "FAKE_CLAUDE_KEY_" if keyed else "FAKE_CLAUDE_FEDERATION_" if federated else "FAKE_CLAUDE_"
 sys.stdout.write(os.environ[prefix + "STDOUT"])
 sys.exit(int(os.environ.get(prefix + "EXIT", "0")))
 """
@@ -164,13 +184,23 @@ def install_fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Clau
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     script = bin_dir / "claude"
-    script.write_text(FAKE_CLAUDE.format(python=sys.executable), encoding="utf-8")
+    script.write_text(
+        FAKE_CLAUDE.format(python=sys.executable, federation_names=FEDERATION_RECORD),
+        encoding="utf-8",
+    )
     script.chmod(0o755)
     log = tmp_path / "claude-call.json"
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_CLAUDE_LOG", str(log))
     monkeypatch.setenv("FAKE_CLAUDE_STDOUT", result_json())
     monkeypatch.delenv("FAKE_CLAUDE_EXIT", raising=False)
-    for name in ("FAKE_CLAUDE_KEY_STDOUT", "FAKE_CLAUDE_KEY_EXIT", pr_review_claude.API_KEY_ENV):
+    for name in (
+        "FAKE_CLAUDE_KEY_STDOUT",
+        "FAKE_CLAUDE_KEY_EXIT",
+        "FAKE_CLAUDE_FEDERATION_STDOUT",
+        "FAKE_CLAUDE_FEDERATION_EXIT",
+        pr_review_claude.API_KEY_ENV,
+        *FEDERATION_RECORD,
+    ):
         monkeypatch.delenv(name, raising=False)
     return ClaudeCalls(log)

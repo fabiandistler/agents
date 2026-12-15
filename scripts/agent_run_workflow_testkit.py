@@ -36,6 +36,18 @@ CONSOLIDATION = WORKFLOWS / "factory-consolidation.yml"
 ACTION = "anthropics/claude-code-action@"
 SHA_PIN = re.compile(r"^anthropics/claude-code-action@[0-9a-f]{40}$")
 EXPRESSION = re.compile(r"\$\{\{\s*(.*?)\s*\}\}")
+# The model step's credential inputs (ADR-0041): workload identity federation
+# while the caller repository sets ANTHROPIC_FEDERATION_RULE_ID, else the
+# subscription token. Never both: the action lets the token win.
+MODEL_AUTH_INPUTS = {
+    "claude_code_oauth_token": (
+        "${{ !vars.ANTHROPIC_FEDERATION_RULE_ID && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}"
+    ),
+    "anthropic_federation_rule_id": "${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}",
+    "anthropic_organization_id": "${{ vars.ANTHROPIC_ORGANIZATION_ID }}",
+    "anthropic_service_account_id": "${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}",
+    "anthropic_workspace_id": "${{ vars.ANTHROPIC_WORKSPACE_ID }}",
+}
 
 
 def workflow(path: Path) -> dict:

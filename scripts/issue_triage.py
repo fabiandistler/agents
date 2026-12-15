@@ -53,7 +53,14 @@ from issue_triage_policy import (
 )
 from pr_github import author_login, comment_entry
 from pr_github_client import get_json, paginate
-from pr_review_claude import API_KEY_ENV, NO_CREDENTIAL, TOKEN_ENV, ProviderError, run_claude
+from pr_review_claude import (
+    API_KEY_ENV,
+    NO_CREDENTIAL,
+    TOKEN_ENV,
+    ProviderError,
+    federation_configured,
+    run_claude,
+)
 
 SCRIPT = "issue_triage.py"
 SCHEMA_VERSION = 1
@@ -90,8 +97,9 @@ implementer-queue.yml; a failed dispatch only warns.
   --run-url URL     link to the workflow run, shown in the comment
   --write           apply the plan; only inside GitHub Actions
   -h, --help        show this message
-env: GITHUB_TOKEN (assess, publish), ANTHROPIC_API_KEY (triage, tried first) and/or
-  CLAUDE_CODE_OAUTH_TOKEN (triage, fallback),
+env: GITHUB_TOKEN (assess, publish), ANTHROPIC_FEDERATION_RULE_ID with its
+  federation settings (triage, tried first), ANTHROPIC_API_KEY (triage, next)
+  and/or CLAUDE_CODE_OAUTH_TOKEN (triage, last fallback),
   ISSUE_TRIAGE_MODEL (Claude Code model alias or name, default sonnet),
   TRIAGE_READY_FOR_AGENT_DAILY_CAP (publish; a positive integer, else off)
 
@@ -215,7 +223,7 @@ def triage(
         raise pr_cli.InputError("the context is not eligible for triage")
     oauth_token = token if token is not None else os.environ.get(TOKEN_ENV)
     api_key = os.environ.get(API_KEY_ENV)
-    if not (oauth_token or api_key):
+    if not (oauth_token or api_key or federation_configured()):
         print(f"{SCRIPT}: {NO_CREDENTIAL}", file=sys.stderr)
         return artifact(context, "unavailable", reason=NO_CREDENTIAL_REASON)
     request = build_request(context, factory)

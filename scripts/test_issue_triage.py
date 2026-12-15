@@ -272,6 +272,16 @@ def test_triage_with_only_an_api_key_hands_it_to_the_call(tmp_path, monkeypatch)
     assert seen == [(None, "api-key-for-tests")]
 
 
+def test_triage_with_only_federation_calls_the_model(tmp_path, monkeypatch):
+    # ADR-0041: run_claude reads the federation settings itself.
+    context = assessed(FakeClient(api_issue()))
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    monkeypatch.delenv(issue_triage.API_KEY_ENV, raising=False)
+    monkeypatch.setenv("ANTHROPIC_FEDERATION_RULE_ID", "fdrl_test")
+    monkeypatch.setattr(issue_triage, "run_claude", lambda *_args, **_options: ANSWER)
+    assert issue_triage.triage(context, tmp_path)["status"] == "ok"
+
+
 def test_triage_of_an_off_format_answer_is_invalid(tmp_path: Path):
     context = assessed(FakeClient(api_issue()))
     result = issue_triage.triage(context, tmp_path, lambda _r: "I think it's fine", TOKEN)

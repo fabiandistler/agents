@@ -205,8 +205,8 @@ def test_findings_reach_the_model_as_a_file_artifact():
 def test_action_uses_the_app_token_and_allows_the_app_and_the_queues_dispatch():
     inputs = _model_step()["with"]
     assert "github_token" not in inputs
-    secret_ref = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"  # noqa: S105 -- a reference, not a value.
-    assert inputs["claude_code_oauth_token"] == secret_ref
+    # The credential inputs: test_agent_run_workflows.py (ADR-0041).
+    assert "claude_code_oauth_token" in inputs
     # A run the next job dispatched with GITHUB_TOKEN has the actor github-actions[bot].
     assert inputs["allowed_bots"] == "claude,github-actions"
     assert "--model ${{ steps.setup.outputs.model }}" in inputs["claude_args"]

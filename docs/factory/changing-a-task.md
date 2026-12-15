@@ -41,7 +41,10 @@ is watching. So check each layer before you push:
 6. **A new task** gets `permissions: {}`, the narrowest job scopes, a
    structure test, and its workflow name in `fix-task.yml` plus its path in
    `factory_failure_policy.WATCHED_WORKFLOWS`. A model step that
-   pushes uses `claude-code-action` without `github_token`, writes
+   pushes uses `claude-code-action` without `github_token`, passes the
+   credential inputs of `MODEL_AUTH_INPUTS` in
+   `scripts/agent_run_workflow_testkit.py` (federation or the token,
+   [ADR-0041](../adr/0041-workload-identity-federation.md)), writes
    `RUN FAILED: <reason>` into its run summary, is followed by an
    `agent_run_report.py` step, and loads both guards as the implementer does:
    `agent_run_settings.py` renders `agent_run_settings.json` for the action's

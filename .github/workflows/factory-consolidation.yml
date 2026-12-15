@@ -172,7 +172,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # contents: read for the checkout; id-token: write for the App token
-    # exchange. Every GitHub write goes through the App token, not this one.
+    # exchange and federation. Every GitHub write goes through the App token,
+    # not this one.
     permissions:
       contents: read
       id-token: write
@@ -251,7 +252,12 @@ jobs:
         id: claude
         uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # ADR-0041: federation while the caller sets ANTHROPIC_FEDERATION_RULE_ID.
+          claude_code_oauth_token: ${{ !vars.ANTHROPIC_FEDERATION_RULE_ID && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           # No github_token input: the action uses the Claude GitHub App token,
           # whose pull requests start the checks and the PR review. The model
           # is the caller's CONSOLIDATION_MODEL, opus when it is empty.
