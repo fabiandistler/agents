@@ -28,18 +28,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import subprocess
 import sys
-from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+from conflict_merge_checks import CHECK_LOG, run_checks
 from conflict_merge_git import (
+    BrokenMergeError,
     GitError,
     auto_merge,
     blocking_paths,
-    changed_paths,
     empty_repository,
     fetch_branch,
     git,
@@ -49,6 +48,7 @@ from conflict_merge_git import (
     push_commit,
     recommit,
     refused_for_workflows,
+    stage,
     unbundle,
 )
 from conflict_merge_policy import (
@@ -108,7 +108,6 @@ MAX_SCOPE_FAILURES = 3
 STATE_FILE = "conflicts.json"
 OUTCOME_FILE = "outcome.json"
 FAILURES_FILE = "scope-failures"
-CHECK_LOG = "check.log"
 BUNDLE_FILE = "merge.bundle"
 
 EXIT_OK = 0
@@ -129,8 +128,9 @@ subcommands:
   give-up      records unsure with a category: {", ".join(GIVE_UP_CATEGORIES)}.
 outcome file: WORK_DIR/{OUTCOME_FILE}, one per run (push-bundle replaces {READY}):
   "outcome", "pull_request", "head", "main", and where they apply "category",
-  "paths", "commit", "resolutions", and "comment": "failed" when the comment
-  after {PUSHED} failed. The check script logs to WORK_DIR/{CHECK_LOG}.
+  "paths", "commit", "resolutions", "check" (why {CHECKS_RED}), and
+  "comment": "failed" when the comment after {PUSHED} failed. The check script
+  logs to WORK_DIR/{CHECK_LOG}.
 outcomes: {", ".join(OUTCOMES[:5])},
   {", ".join(OUTCOMES[5:])}.
 stdout: one JSON object, the outcome or {{"outcome": null, "paths": [...]}}, with
@@ -155,10 +155,6 @@ examples:
 
 class UsageError(RuntimeError):
     """The work directory or the checkout does not fit the subcommand."""
-
-
-class BrokenMergeError(RuntimeError):
-    """The merge the push expects is no longer in progress."""
 
 
 class PushClient(ReadClient, Protocol):
@@ -270,42 +266,6 @@ def _count_failure(work_dir: Path) -> int:
     return count
 
 
-def _stage(paths: Sequence[str]) -> None:
-    git("add", "-A", "--", *paths)
-    if git("ls-files", "-u", "-z"):
-        raise BrokenMergeError("unmerged index entries remain after staging the conflicted paths")
-
-
-def run_checks(work_dir: Path, target: Target) -> bool:
-    """Run the check script, once more after it rewrote conflicted paths; True when green.
-
-    A change outside the conflicted paths (written, staged or new), or a second
-    rewrite, is not green.
-    """
-    log = work_dir / CHECK_LOG
-    tree, _ = auto_merge(target.head, target.main)
-    for attempt in (1, 2):
-        with log.open("a", encoding="utf-8") as output:
-            completed = subprocess.run(  # noqa: S603 -- bash runs the caller's check script.
-                ["bash", target.check_script],  # noqa: S607 -- bash resolves from PATH.
-                stdout=output,
-                stderr=subprocess.STDOUT,
-                check=False,
-            )
-        outside = sorted(changed_paths(tree) - set(target.paths))
-        if outside:
-            print(f"{SCRIPT}: the check script changed {', '.join(outside)}", file=sys.stderr)
-            return False
-        rewritten = nul_list(git("diff", "--name-only", "-z"))
-        if not rewritten:
-            return completed.returncode == 0
-        if attempt == 2:
-            print(f"{SCRIPT}: the check script rewrote {', '.join(rewritten)}", file=sys.stderr)
-            return False
-        _stage(rewritten)
-    return False
-
-
 def pull_stop(client: ReadClient, target: Target) -> str | None:
     """``closed`` or ``moved`` when the live pull request must get nothing, else None."""
     pull = get_json(client, f"/repos/{target.repo}/pulls/{target.pr}")
@@ -346,9 +306,12 @@ def bundle(work_dir: Path, notes: dict[str, str]) -> tuple[int, dict]:
         if count >= MAX_SCOPE_FAILURES:
             return EXIT_OK, record(work_dir, OUT_OF_SCOPE, target, paths=blocking)
         return EXIT_RETRY, {"outcome": None, "retry": count, "paths": blocking}
-    _stage(target.paths)
-    if not run_checks(work_dir, target):
-        return EXIT_OK, record(work_dir, CHECKS_RED, target)
+    stage(target.paths)
+    red = run_checks(
+        work_dir / CHECK_LOG, target.check_script, target.head, target.main, target.paths
+    )
+    if red is not None:
+        return EXIT_OK, record(work_dir, CHECKS_RED, target, check=red)
     # The check script runs code the model edited: it may have moved HEAD or MERGE_HEAD.
     _merge_in_progress(target)
     git("commit", "--no-verify", "--no-edit", "-q")

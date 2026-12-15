@@ -43,6 +43,10 @@ class GitError(RuntimeError):
     """A git command failed; the message names the subcommand and its exit status."""
 
 
+class BrokenMergeError(RuntimeError):
+    """The merge the push expects is no longer in progress."""
+
+
 def git_status(
     *args: str, env: Mapping[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
@@ -141,6 +145,13 @@ def changed_paths(tree: str) -> set[str]:
         *nul_list(git("diff", "--cached", "--name-only", "-z", tree, "--")),
         *nul_list(git("ls-files", "--others", "--exclude-standard", "-z")),
     }
+
+
+def stage(paths: Sequence[str]) -> None:
+    """Stage the paths; BrokenMergeError when unmerged index entries remain."""
+    git("add", "-A", "--", *paths)
+    if git("ls-files", "-u", "-z"):
+        raise BrokenMergeError("unmerged index entries remain after staging the conflicted paths")
 
 
 def blocking_paths(tree: str, paths: Sequence[str]) -> list[str]:

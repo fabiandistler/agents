@@ -171,7 +171,7 @@ def test_help_documents_subcommands_outcome_file_and_exit_codes():
     )
     for text in ("classify", "bundle", "push-bundle", "give-up", "outcome file", "exit codes"):
         assert text in completed.stdout
-    for text in (*cmp.OUTCOMES, cmp.BUNDLE_FILE, "GH_TOKEN", '"comment": "failed"'):
+    for text in (*cmp.OUTCOMES, cmp.BUNDLE_FILE, "GH_TOKEN", '"comment": "failed"', '"check"'):
         assert text in completed.stdout
     for code in (cmp.EXIT_FAILED, cmp.EXIT_USAGE, cmp.EXIT_RETRY):
         assert f"{code} " in completed.stdout

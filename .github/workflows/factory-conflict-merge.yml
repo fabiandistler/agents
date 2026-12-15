@@ -223,6 +223,7 @@ jobs:
           path: |
             ${{ runner.temp }}/conflict-merge/outcome.json
             ${{ runner.temp }}/conflict-merge/merge.bundle
+            ${{ runner.temp }}/conflict-merge/check.log
           if-no-files-found: ignore
 
   push:
