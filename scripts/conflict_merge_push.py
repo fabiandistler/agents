@@ -22,6 +22,10 @@ repository; those checks and the pushed commit's CI are the binding ones.
 It writes the commit's tree anew with its own message and identity, re-reads
 the pull request, pushes without force and comments.
 
+A subcommand that exits 1, or 2 where its work directory exists, records no
+outcome but leaves a diagnostic there, which the report step prints: inside a
+model step only the model reads stderr (run 49617760090).
+
 Standard library only. Log and error lines name paths, SHAs and outcomes, never
 file contents, notes or pull request text.
 """
@@ -61,6 +65,7 @@ from conflict_merge_workdir import (
     CHECKS_RED,
     CLEAN,
     CLOSED,
+    DIAGNOSTIC_FILE,
     GIVE_UP_CATEGORIES,
     MOVED,
     OUT_OF_SCOPE,
@@ -83,6 +88,7 @@ from conflict_merge_workdir import (
     load_target,
     path_notes,
     record,
+    store_diagnostic,
     store_submission,
     store_target,
 )
@@ -142,6 +148,9 @@ exit codes: 0 outcome recorded (also {PUSHED} with a failed comment), classify
   3 submit found a marker, an unmerged path (git add accepts a one-sided file)
     or a change outside the conflicted paths, named on stderr: fix them and run
     submit again; the {MAX_SCOPE_FAILURES}rd failure records {OUT_OF_SCOPE} and exits 0.
+  On 1, and on 2 where WORK_DIR exists, WORK_DIR/{DIAGNOSTIC_FILE} says why: the error,
+    the end of git's stderr, the names of the GIT_* and proxy variables set, and
+    whether GH_TOKEN is set, never a token.
 env: GH_TOKEN, read by push-bundle alone. No git call runs a hook.
 examples:
   {SCRIPT} submit --work-dir "$RUNNER_TEMP/conflict-merge" \\
@@ -349,12 +358,12 @@ def main(argv: list[str] | None = None, client: PushClient | None = None) -> int
         else:
             target = load_target(args.work_dir)
             report = record(args.work_dir, UNSURE, target, category=args.category)
-    except UsageError as error:
+    except (UsageError, GitError, BrokenMergeError, FetchError, OSError) as error:
         print(f"{SCRIPT}: {error}", file=sys.stderr)
-        return EXIT_USAGE
-    except (GitError, BrokenMergeError, FetchError, OSError) as error:
-        print(f"{SCRIPT}: {error}", file=sys.stderr)
-        return EXIT_FAILED
+        if args.work_dir.is_dir():
+            stderr = error.stderr if isinstance(error, GitError) else ""
+            store_diagnostic(args.work_dir, f"{SCRIPT} {args.command}", str(error), stderr)
+        return EXIT_USAGE if isinstance(error, UsageError) else EXIT_FAILED
     print(json.dumps(report))
     return code
 

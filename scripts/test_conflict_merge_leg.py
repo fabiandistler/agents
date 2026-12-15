@@ -12,7 +12,7 @@ import json
 import conflict_merge_gate
 import pytest
 from conflict_merge_checks import CHECK_LOG
-from conflict_merge_workdir import OUTCOME_FILE
+from conflict_merge_workdir import DIAGNOSTIC_FILE, OUTCOME_FILE
 
 PR = 8
 BRANCH = "agent/issue-8"
@@ -121,9 +121,10 @@ def test_no_valid_outcome_fails_the_run(tmp_path, capsys, job, fields, reason):
         _record(tmp_path / "work", **fields)
     outputs, summary = _outcome(tmp_path, capsys, job)
     assert outputs == ["outcome="]
-    first, second = summary.splitlines()
+    first, second, third = summary.splitlines()
     assert first == "RUN FAILED: the conflict merge recorded no valid outcome"
     assert reason in second and f"#{PR}" in second
+    assert third == f"No `{DIAGNOSTIC_FILE}` in the work directory."
 
 
 def test_an_outcome_file_that_is_not_json_fails_the_run(tmp_path, capsys):

@@ -4,19 +4,22 @@ The fix leg's steps hand each other files in ``WORK_DIR``: classify's record
 of the conflict, the resolution the model submitted for the plain ``bundle``
 step, a count of scope failures, the bundle, and one outcome file per run
 from the closed list of outcomes, which the push leg and the hand-off job
-read again from the leg's artifact. This module holds those names, the gate's
-values a record carries (``Target``) and each record's writer beside its
-reader; ``conflict_merge_push.py`` runs the steps. The model may write
-anywhere in the work directory, so each reader checks what it reads.
+read again from the leg's artifact. A step that fails without an outcome
+leaves a diagnostic for its job's report step. This module holds those
+names, the gate's values a record carries (``Target``) and each record's
+writer beside its reader; ``conflict_merge_push.py`` runs the steps. The
+model may write anywhere in the work directory, so each reader checks what
+it reads.
 
 Standard library only. Log and error lines name files, SHAs and outcomes,
-never notes.
+never notes; the diagnostic never holds a token.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -60,8 +63,17 @@ RESOLUTION_FILE = "resolution.json"
 OUTCOME_FILE = "outcome.json"
 FAILURES_FILE = "scope-failures"
 BUNDLE_FILE = "merge.bundle"
+DIAGNOSTIC_FILE = "diagnostic.txt"
 
 LOG = "conflict_merge_workdir.py"
+
+# The diagnostic keeps the end of git's stderr, where git names the error.
+MAX_GIT_STDERR = 400
+# The fix job's code can write the diagnostic: the report step prints this much of it.
+MAX_DIAGNOSTIC_BYTES = 2_000
+MAX_DIAGNOSTIC_LINES = 20
+# Beside GIT_*, the proxy variables git's curl reads; the diagnostic names them in any case.
+PROXY_VARIABLES = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY")
 
 
 class UsageError(RuntimeError):
@@ -186,3 +198,49 @@ def load_ready(work_dir: Path) -> dict[str, str]:
     if not isinstance(ready, dict) or ready.get("outcome") != READY:
         raise UsageError(f"{OUTCOME_FILE} holds no {READY} outcome")
     return resolution_notes(ready.get("resolutions"))
+
+
+def _without_token(text: str) -> str:
+    token = os.environ.get("GH_TOKEN")
+    return text.replace(token, "<GH_TOKEN>") if token else text
+
+
+def store_diagnostic(work_dir: Path, command: str, error: str, git_stderr: str) -> None:
+    """Write why ``command`` ended without a record, for the report step to print.
+
+    It names the GIT_* and proxy variables set, never their values, and whether
+    GH_TOKEN is set; GH_TOKEN's value is hidden wherever it shows up.
+    """
+    names = [
+        name
+        for name in sorted(os.environ)
+        if name.upper().startswith("GIT_") or name.upper() in PROXY_VARIABLES
+    ]
+    lines = [
+        f"{command} failed: {_without_token(error)}",
+        f"GH_TOKEN set: {'yes' if os.environ.get('GH_TOKEN') else 'no'}",
+        f"GIT_* and proxy variables set: {', '.join(names) or 'none'}",
+    ]
+    stderr = _without_token(git_stderr).strip()
+    if stderr:
+        heading = f"git's stderr (at most its last {MAX_GIT_STDERR} characters):"
+        lines += [heading, stderr[-MAX_GIT_STDERR:]]
+    (work_dir / DIAGNOSTIC_FILE).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def diagnostic_lines(work_dir: Path) -> list[str]:
+    """The diagnostic as lines a step may print; none without one.
+
+    The fix job's code can write the file, so only its start is read, each
+    unprintable character becomes ``?``, the runner's older ``##[`` command
+    form is broken up, and each line starts with the file name: no line can
+    start a workflow command (``::``).
+    """
+    path = work_dir / DIAGNOSTIC_FILE
+    if not path.is_file():
+        return []
+    with path.open("rb") as diagnostic:
+        text = diagnostic.read(MAX_DIAGNOSTIC_BYTES).decode("utf-8", errors="replace")
+    lines = text.splitlines()[:MAX_DIAGNOSTIC_LINES]
+    printable = ("".join(c if c.isprintable() else "?" for c in line) for line in lines)
+    return [f"{DIAGNOSTIC_FILE}: " + line.replace("##[", "# #[") for line in printable]

@@ -247,8 +247,9 @@ def test_a_plain_step_after_the_model_checks_commits_and_bundles():
     step = named_step(job, BUNDLE_STEP)
     assert "uses" not in step
     assert steps.index(model_step(job)) < steps.index(step) < steps.index(report_step(job))
-    # Skipped, like every step without always(), when the model step failed.
-    assert step["if"] == "steps.classify.outputs.conflict == 'true'"
+    # Also after a failed model step: a resolution submitted before it still
+    # gets checked and bundled, and without one bundle leaves its diagnostic.
+    assert step["if"] == "${{ !cancelled() && steps.classify.outputs.conflict == 'true' }}"
     assert step["env"] == {
         "FACTORY_DIR": "${{ steps.factory.outputs.dir }}",
         "CHECK_COMMAND": "${{ inputs.check_command }}",
@@ -307,6 +308,16 @@ def test_the_fix_step_merges_main_after_the_setup_command(tmp_path, monkeypatch)
     assert conflicts["paths"] == [CONFLICTED]
 
 
+def test_a_failed_setup_leaves_the_bundle_step_skipped(tmp_path, monkeypatch):
+    """The bundle step runs under !cancelled(): only a started merge may set conflict."""
+    checkout = conflicted_checkout(tmp_path, monkeypatch)
+    step = step_with_id(_jobs()["fix"], "classify")
+    env = _leg_env(tmp_path, HEAD_SHA=checkout.head, MAIN_SHA=checkout.main, SETUP_COMMAND="exit 3")
+    run = _run_step(step, env, checkout.clone)
+    assert run.returncode == 3
+    assert _outputs(Path(env["GITHUB_OUTPUT"])) == {}
+
+
 def test_the_push_step_gets_the_command_only_for_a_ready_fix(tmp_path):
     work = tmp_path / "conflict-merge"
     work.mkdir()
@@ -341,6 +352,26 @@ def test_each_leg_reports_its_outcome_and_hands_it_on(name, job_flag):
     assert upload["with"]["name"] == ARTIFACT
     assert upload["if"] == report["if"]
     assert job["steps"][-1] is upload
+
+
+def test_the_push_report_shows_why_push_bundle_failed_and_fails_the_job(tmp_path):
+    """Run 49617760090: push-bundle recorded nothing and its cause reached no log."""
+    work = tmp_path / "conflict-merge"
+    work.mkdir()
+    ready = {"outcome": cmp.READY, "pull_request": PR, "head": HEAD, "main": MAIN}
+    (work / cmp.OUTCOME_FILE).write_text(json.dumps(ready), encoding="utf-8")
+    why = "conflict_merge_push.py push-bundle failed: git fetch exited 128"
+    (work / cmp.DIAGNOSTIC_FILE).write_text(f"{why}\n::error::forged\n", encoding="utf-8")
+    page = tmp_path / "step-summary.md"
+    env = _leg_env(tmp_path, EXECUTION_FILE="", GITHUB_STEP_SUMMARY=str(page))
+    run = _run_step(report_step(_jobs()["push"]), env, tmp_path)
+    assert run.returncode == 1, "a missing outcome still fails the step"
+    assert run.stdout.splitlines()[-1].startswith("::error::RUN FAILED: the conflict merge")
+    assert f"conflict_merge_gate.py: {cmp.DIAGNOSTIC_FILE}: {why}" in run.stderr.splitlines()
+    assert "\n::" not in "\n" + run.stderr
+    # agent_run_report.py ran after the outcome check: its diagnosis is on the job page.
+    text = page.read_text(encoding="utf-8")
+    assert text.startswith("RUN FAILED") and why in text and "No execution file" in text
 
 
 def test_the_fix_job_hands_on_the_check_log():

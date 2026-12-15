@@ -21,6 +21,10 @@ Amended 2026-12-15 by the maintainer after run 49603865875: the model only
 resolves, and a plain step after the model step runs the check command,
 commits and bundles (see *The fix*).
 
+Amended 2026-12-15 by the maintainer after run 49617760090: diagnose first;
+a failed merge-and-push subcommand leaves a diagnostic that the report step
+prints (see *Live runs*).
+
 ## Context
 
 When main moves, a pull request from a bot or Claude branch can stop merging
@@ -114,8 +118,14 @@ Evidence, read 2026-12-14:
   of conflicted paths, red on a change outside them, the reason recorded),
   commits as the workflow bot and writes the bundle. It takes the check
   command from the caller's input through `env`, never from a file in the
-  work directory. A model that records nothing still ends RUN FAILED; the
-  push job and `push-bundle` are unchanged.
+  work directory, yet it still runs the factory scripts and the repository
+  code, which the model could edit during its turn. A model that records
+  nothing still ends RUN FAILED; this amendment left the push job and
+  `push-bundle` unchanged. *Amended after run 49617760090:* the step also
+  runs after a failed model step (`!cancelled()`), so a resolution
+  submitted before the failure still gets checked and bundled. The classify
+  step sets `conflict` only once the merge is under way, so a failed setup
+  command still skips the model and `bundle`.
 - **Hand-off.** When the checks fail, the model is unsure, a conflicted path
   lies under `.github/workflows/` or `.claude/`, or the push is refused, the
   pull request gets one bot comment naming the outcome and `needs-review`;
@@ -160,7 +170,10 @@ Evidence, read 2026-12-14:
   the spec drafted: the gate CLI is near the 20,000-byte file-size hook.
   The plain check step brings the two jobs from 10,755 to 10,985 bytes and
   the file from 17,477 to 17,820: the check command moved from the classify
-  step to it, and its reason went to the file's header comment.
+  step to it, and its reason went to the file's header comment. Its
+  `!cancelled()` costs 23 bytes, joining its `run` lines saves 26, and
+  writing classify's `conflict` only after the merge started saves 34, so
+  the jobs take 10,948 bytes and the file 17,783.
 - **Live runs (2026-12-15).** The App token exchange accepts a dispatch
   only while the calling workflow matches the default branch
   ([ADR-0018](0018-reusable-factory-workflows.md)), and main's
@@ -179,6 +192,29 @@ Evidence, read 2026-12-14:
   neither the start of CI and `pr-review` on it nor Q3 is settled; the Q3
   throwaway #1492 got no run. A further live run on the subscription is
   still needed to settle both.
+  *2026-12-15, run
+  [49617760090](https://github.com/fabiandistler/agents/actions/runs/49617760090)*
+  (throwaway #1506, closed since): the fix job (152804452258) ended `ready`;
+  its plain step ran `scripts/check_all.sh` green in about 6 minutes. The push
+  job (152809486882) pushed nothing: its Haiku step ran `push-bundle` with 3
+  turns in 6 s, `is_error: false` and no denials, which fits an exit 1, one
+  more run and the end; its report step logged `push-bundle recorded no
+  outcome` and failed the job through `agent_run_report.py`'s `RUN FAILED`.
+  The hand-off job (152809908084) failed on the same missing outcome. The
+  action also logged `Failed to configure git authentication` (`fatal: not
+  in a git directory`, `git-config.ts`, `configureGitAuth`), as that job
+  checks nothing out, and carried on. The cause is unknown: `push-bundle`
+  wrote its error to stderr, which only the model reads, and the action
+  hides tool output. Q3 and the start of CI on a pushed merge commit stay
+  open. Since then a subcommand of `conflict_merge_push.py` that exits 1,
+  or 2 where its work directory exists, writes `diagnostic.txt` there: the
+  error, the last 400 characters of git's stderr (a config value the call
+  set, the token's header, hidden), the names of the `GIT_*` and proxy
+  variables set, never their values, and whether `GH_TOKEN` is set, never
+  its value. Without a valid outcome, `conflict_merge_gate.py outcome`
+  prints the file's first 2,000 bytes, at most 20 lines, each behind the
+  file name, in the job log and the run summary; the file stays out of the
+  artifact.
 - **Cap.** At most 3 fixes per main commit, lowest pull request number
   first, one at a time.
 - **Rework.** The gate skips an `agent/` pull request while a bot-written
