@@ -128,8 +128,9 @@ subcommands:
   give-up      records unsure with a category: {", ".join(GIVE_UP_CATEGORIES)}.
 outcome file: WORK_DIR/{OUTCOME_FILE}, one per run (push-bundle replaces {READY}):
   "outcome", "pull_request", "head", "main", and where they apply "category",
-  "paths", "commit", "resolutions", and "comment": "failed" when the comment
-  after {PUSHED} failed. The check script logs to WORK_DIR/{CHECK_LOG}.
+  "paths", "commit", "resolutions", "check" (why {CHECKS_RED}), and
+  "comment": "failed" when the comment after {PUSHED} failed. The check script
+  logs to WORK_DIR/{CHECK_LOG}.
 outcomes: {", ".join(OUTCOMES[:5])},
   {", ".join(OUTCOMES[5:])}.
 stdout: one JSON object, the outcome or {{"outcome": null, "paths": [...]}}, with
@@ -306,10 +307,11 @@ def bundle(work_dir: Path, notes: dict[str, str]) -> tuple[int, dict]:
             return EXIT_OK, record(work_dir, OUT_OF_SCOPE, target, paths=blocking)
         return EXIT_RETRY, {"outcome": None, "retry": count, "paths": blocking}
     stage(target.paths)
-    if not run_checks(
+    red = run_checks(
         work_dir / CHECK_LOG, target.check_script, target.head, target.main, target.paths
-    ):
-        return EXIT_OK, record(work_dir, CHECKS_RED, target)
+    )
+    if red is not None:
+        return EXIT_OK, record(work_dir, CHECKS_RED, target, check=red)
     # The check script runs code the model edited: it may have moved HEAD or MERGE_HEAD.
     _merge_in_progress(target)
     git("commit", "--no-verify", "--no-edit", "-q")

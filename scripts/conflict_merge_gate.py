@@ -33,7 +33,8 @@ from pathlib import Path
 
 import conflict_merge_policy as policy
 import factory_github
-from conflict_merge_push import OUTCOME_FILE, OUTCOMES, READY, TARGET_ARGUMENTS
+from conflict_merge_checks import CHECK_LOG, check_failure
+from conflict_merge_push import CHECKS_RED, OUTCOME_FILE, OUTCOMES, READY, TARGET_ARGUMENTS
 from factory_handoff import is_conflict_merge_branch
 from github_events import parse_timestamp
 from implementer_setup import MODEL_PATTERN
@@ -76,7 +77,8 @@ receive (a leg, no token) prints the gate's values it checked as key=value lines
   for $GITHUB_OUTPUT: pr, branch, head, main, and model with --model.
 outcome (a leg, no token) prints outcome=<outcome> from WORK_DIR/{OUTCOME_FILE}, empty
   when none is valid: missing, not this leg's, outside the closed list, or {READY}
-  after push-bundle (--job push). --summary FILE gets one line, or RUN FAILED.
+  after push-bundle (--job push). --summary FILE gets one line, or RUN FAILED;
+  after checks-red also why, from the outcome's "check" and the capped check log.
 exit codes: 0 decided; 1 GitHub API error; 2 usage error. receive and outcome
   exit 0, or 2 for a value they refuse.
 env: GITHUB_TOKEN (plan and decide).
@@ -330,10 +332,17 @@ def leg_outcome(work_dir: Path, leg: dict, job: str) -> tuple[str | None, str]:
     return (recorded["outcome"] if recorded is not None else None), reason
 
 
-def run_summary(leg: dict, outcome: str | None, reason: str) -> str:
-    """The run summary; a ``RUN FAILED`` first line makes the report step fail the job."""
-    if outcome is not None:
-        return f"Conflict merge of main `{leg['main'][:7]}` into #{leg['pr']}: {outcome}.\n"
+def run_summary(leg: dict, recorded: dict | None, reason: str, work_dir: Path) -> str:
+    """The run summary; a ``RUN FAILED`` first line makes the report step fail the job.
+
+    After ``checks-red`` it also shows why, from the outcome file and the check log.
+    """
+    if recorded is not None:
+        outcome = recorded["outcome"]
+        line = f"Conflict merge of main `{leg['main'][:7]}` into #{leg['pr']}: {outcome}.\n"
+        if outcome != CHECKS_RED:
+            return line
+        return line + check_failure(work_dir / CHECK_LOG, recorded.get("check"))
     return (
         "RUN FAILED: the conflict merge recorded no valid outcome\n"
         f"Pull request #{leg['pr']}, main `{leg['main'][:7]}`: {reason}.\n"
@@ -376,12 +385,13 @@ def _leg(args: argparse.Namespace) -> int:
         print("\n".join(received(args)))
         return EXIT_OK
     leg = {name: getattr(args, name) for name in LEG_FIELDS}
-    outcome, reason = leg_outcome(args.work_dir, leg, args.job)
+    recorded, reason = leg_record(args.work_dir, leg, args.job)
     if args.summary is not None:
-        args.summary.write_text(run_summary(leg, outcome, reason), encoding="utf-8")
-    if outcome is None:
+        summary = run_summary(leg, recorded, reason, args.work_dir)
+        args.summary.write_text(summary, encoding="utf-8")
+    if recorded is None:
         _log(f"pull request #{args.pr}: {reason}")
-    print(f"outcome={outcome or ''}")
+    print(f"outcome={recorded['outcome'] if recorded is not None else ''}")
     return EXIT_OK
 
 

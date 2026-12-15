@@ -321,6 +321,8 @@ def test_a_red_check_is_final_and_bundles_nothing(resolved):
     resolved.set_check("exit 1")
     assert resolved.bundle() == cmp.EXIT_OK
     assert resolved.outcome()["outcome"] == cmp.CHECKS_RED
+    # The reason goes to the outcome file: stderr is hidden in the model's output.
+    assert resolved.outcome()["check"] == "the check script exited 1"
     assert (resolved.work_dir / cmp.CHECK_LOG).exists()
     assert not (resolved.work_dir / cmp.BUNDLE_FILE).exists()
 
@@ -334,18 +336,23 @@ def test_a_check_that_rewrites_a_conflicted_path_runs_once_more(resolved):
 
 
 @pytest.mark.parametrize(
-    "body",
+    ("body", "reason"),
     [
-        "printf 'other: rewritten\\n' > other.txt",  # outside the conflicted paths
-        "printf 'other: staged\\n' > other.txt\ngit add other.txt\ngit checkout -- other.txt",
-        "printf 'new\\n' > extra.txt",  # a new untracked file
-        f"date +%N >> {CONFLICTED}",  # rewrites on every run
+        # outside the conflicted paths
+        ("printf 'other: rewritten\\n' > other.txt", "changed other.txt"),
+        (
+            "printf 'other: staged\\n' > other.txt\ngit add other.txt\ngit checkout -- other.txt",
+            "changed other.txt",
+        ),
+        ("printf 'new\\n' > extra.txt", "changed extra.txt"),  # a new untracked file
+        (f"date +%N >> {CONFLICTED}", f"rewrote {CONFLICTED}"),  # rewrites on every run
     ],
 )
-def test_a_check_that_keeps_rewriting_is_red(resolved, body):
+def test_a_check_that_keeps_rewriting_is_red(resolved, body, reason):
     resolved.set_check(body)
     assert resolved.bundle() == cmp.EXIT_OK
     assert resolved.outcome()["outcome"] == cmp.CHECKS_RED
+    assert resolved.outcome()["check"] == f"the check script {reason}"
 
 
 def test_an_aborted_merge_is_a_broken_state(resolved, assert_exit_cause):

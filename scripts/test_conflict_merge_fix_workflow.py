@@ -29,6 +29,7 @@ from agent_run_workflow_testkit import (
     step_with_id,
     workflow,
 )
+from conflict_merge_checks import CHECK_LOG
 from test_conflict_merge_push import BRANCH, CONFLICTED, PR, REPO, conflicted_checkout
 
 FACTORY = WORKFLOWS / "factory-conflict-merge.yml"
@@ -285,6 +286,12 @@ def test_each_leg_reports_its_outcome_and_hands_it_on(name, job_flag):
     assert upload["with"]["name"] == ARTIFACT
     assert upload["if"] == report["if"]
     assert job["steps"][-1] is upload
+
+
+def test_the_fix_job_hands_on_the_check_log():
+    """A checks-red leg's full check output stays on the run page (run 49589387371)."""
+    (upload,) = _uses(_jobs()["fix"], "actions/upload-artifact@")
+    assert f"/conflict-merge/{CHECK_LOG}" in upload["with"]["path"]
 
 
 def test_the_push_job_replaces_the_fix_artifact():
