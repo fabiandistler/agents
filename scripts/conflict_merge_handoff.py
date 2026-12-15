@@ -10,8 +10,8 @@ closes its issue, ``ready-for-agent`` swapped for ``ready-for-human`` on that
 issue; ``needs-review`` on the pull request; last, one bot comment with the
 hand-off marker for the head, which the gate reads as "skip this head". A
 head that already has a bot hand-off marker gets nothing new. Any other
-outcome writes nothing. A leg without a valid outcome is an error, never a
-hand-off.
+outcome writes nothing. A leg without a valid outcome, or a push whose
+resolution comment failed, is an error, never a hand-off.
 
 Runs with GITHUB_TOKEN. Standard library only. Prints one JSON object; errors
 name the pull request, file or API call, never pull request text.
@@ -28,7 +28,15 @@ from pathlib import Path
 
 import conflict_merge_policy as policy
 from conflict_merge_gate import leg_outcome
-from conflict_merge_push import CHECKS_RED, OUT_OF_SCOPE, PUSH_REFUSED, UNSURE, WORKFLOW_PERMISSION
+from conflict_merge_push import (
+    CHECKS_RED,
+    OUT_OF_SCOPE,
+    OUTCOME_FILE,
+    PUSH_REFUSED,
+    PUSHED,
+    UNSURE,
+    WORKFLOW_PERMISSION,
+)
 from factory_handoff import is_conflict_merge_branch
 from implementer_claim import swap_to_human
 from pr_cli import SHA_PATTERN, positive_int_argument, repo_argument, sha_argument
@@ -51,8 +59,9 @@ stdout: {"handoffs": [{"number", "outcome", "issue"}], "skipped": [{"number",
 --fixes is the gate's fix list as JSON: [{"number", "branch", "head_sha"}].
 --outcomes holds one conflict-merge-<pr>/outcome.json per leg, as
   actions/download-artifact writes them. Without --write nothing is written.
-exit codes: 0 every leg handled; 1 a leg has no valid outcome (the others are
-  still handed off) or a GitHub API error; 2 usage error.
+exit codes: 0 every leg handled; 1 a leg has no valid outcome or pushed without
+  its resolution comment (the others are still handed off), or a GitHub API
+  error; 2 usage error.
 env: GITHUB_TOKEN.
 
 example:
@@ -83,6 +92,12 @@ def hand_off(client: GitHubClient, run: HandoffRun, fixes: list[dict], *, write:
         if outcome is None:
             report["errors"].append({"number": number, "reason": reason})
             continue
+        if outcome == PUSHED and _comment_failed(run.outcomes / f"{ARTIFACT_PREFIX}{number}"):
+            # Not a hand-off: the merge is on the branch, only its explanation is missing.
+            report["errors"].append(
+                {"number": number, "reason": "pushed, but the resolution comment failed"}
+            )
+            continue
         if outcome not in HANDOFF_OUTCOMES:
             continue
         path = f"/repos/{repo}/issues/{number}"
@@ -105,6 +120,12 @@ def hand_off(client: GitHubClient, run: HandoffRun, fixes: list[dict], *, write:
         body = policy.handoff_comment(head_sha, main_sha, outcome, run.run_url)
         client.post(f"{path}/comments", {"body": body})
     return report
+
+
+def _comment_failed(leg_dir: Path) -> bool:
+    """Whether push-bundle recorded that the comment after its push failed."""
+    record = json.loads((leg_dir / OUTCOME_FILE).read_text(encoding="utf-8"))
+    return record.get("comment") == "failed"
 
 
 def _fixes(value: str) -> list[dict]:

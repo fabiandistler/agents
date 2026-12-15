@@ -265,3 +265,15 @@ def test_a_github_api_error_exits_1(tmp_path, monkeypatch, capsys):
     ]
     assert handoff.main(argv) == handoff.EXIT_FAILED
     assert "502" in capsys.readouterr().err
+
+
+def test_a_push_whose_comment_failed_is_an_error_not_a_handoff(tmp_path):
+    """push-bundle records a failed resolution comment; the run goes red so it is seen."""
+    github = FakeGitHub(pulls={5: _pull(5, "claude/topic")})
+    _store(tmp_path, 5, cmp.PUSHED, comment="failed")
+    report = _run(github, [_fix(5, "claude/topic")], tmp_path)
+    assert report["handoffs"] == []
+    assert report["errors"] == [
+        {"number": 5, "reason": "pushed, but the resolution comment failed"}
+    ]
+    assert github.writes == []
