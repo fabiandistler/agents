@@ -1,12 +1,14 @@
 # factory-conflict-merge - the software factory's Conflict merge task as a
 # reusable workflow (ADR-0040, spec #1461), called by conflict-merge.yml with
 # `./`. A model-free gate picks the conflicted bot pull requests and posts
-# their try markers; a fix leg each merges main and has the model resolve and
-# bundle it, with no token that can push; a push leg pushes the checked bundle
-# with the Claude GitHub App token; a hand-off job labels and comments on
-# what was not pushed, so the gate skips that head. A push run only plans: the pinned
-# claude-code-action throws "Unsupported event type: push"
-# (src/github/context.ts). A scheduled run writes like a manual one.
+# their try markers; a fix leg each merges main and has the model resolve it,
+# and a plain step after the model's turn checks and bundles it, with no token
+# that can push (the check ran red inside the action in run 49603865875); a
+# push leg pushes the checked bundle with the Claude GitHub App token; a
+# hand-off job labels and comments on what was not pushed, so the gate skips
+# that head. A push run only plans: the pinned claude-code-action throws
+# "Unsupported event type: push" (src/github/context.ts). A scheduled run
+# writes like a manual one.
 name: factory-conflict-merge
 
 on:
@@ -173,13 +175,11 @@ jobs:
         id: classify
         env:
           FACTORY_DIR: ${{ steps.factory.outputs.dir }}
-          CHECK_COMMAND: ${{ inputs.check_command }}
           SETUP_COMMAND: ${{ inputs.setup_command }}
         run: |
-          printf '%s\n' "$CHECK_COMMAND" > "$RUNNER_TEMP/check-command.sh"
           python3 "$FACTORY_DIR/scripts/conflict_merge_push.py" classify --work-dir "$RUNNER_TEMP/conflict-merge" \
             --repo "$GITHUB_REPOSITORY" --pr "$PR" --branch "$BRANCH" --head "$HEAD_SHA" --main "$MAIN_SHA" \
-            --check-script "$RUNNER_TEMP/check-command.sh" > "$RUNNER_TEMP/classify.json"
+            > "$RUNNER_TEMP/classify.json"
           conflict=$(jq '.outcome == null' "$RUNNER_TEMP/classify.json")
           echo "conflict=$conflict" >> "$GITHUB_OUTPUT"
           [[ "$conflict" == true ]] || exit 0
@@ -202,6 +202,15 @@ jobs:
           settings: ${{ runner.temp }}/agent-run-settings.json
           prompt: |
             Conflict merge run for pull request #${{ steps.gate.outputs.pr }} in ${{ github.repository }}: main commit `${{ steps.gate.outputs.main }}` into branch `${{ steps.gate.outputs.branch }}` at `${{ steps.gate.outputs.head }}`. Your instructions are in the factory's file "${{ steps.factory.outputs.dir }}/scripts/conflict_merge_prompt.md": read it first and follow it.
+
+      - name: Check, commit and bundle the resolution
+        if: steps.classify.outputs.conflict == 'true'
+        env:
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+          CHECK_COMMAND: ${{ inputs.check_command }}
+        run: |
+          python3 "$FACTORY_DIR/scripts/conflict_merge_push.py" bundle --work-dir "$RUNNER_TEMP/conflict-merge" \
+            --check-command="$CHECK_COMMAND"
 
       - name: Report the run
         # The outcome check writes the summary; "RUN FAILED" fails the job.

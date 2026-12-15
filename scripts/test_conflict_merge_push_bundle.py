@@ -38,13 +38,14 @@ from test_conflict_merge_push import (
     _git,
     conflicted_checkout,
     resolve_checkout,
+    submit_checkout,
 )
 
 
 @pytest.fixture
 def bundled(tmp_path, monkeypatch) -> Checkout:
     """The fix job's ready outcome and bundle; push-bundle runs outside the clone."""
-    checkout = resolve_checkout(conflicted_checkout(tmp_path, monkeypatch))
+    checkout = submit_checkout(conflicted_checkout(tmp_path, monkeypatch))
     assert checkout.bundle() == cmp.EXIT_OK
     monkeypatch.setenv("GH_TOKEN", PUSH_TOKEN)
     monkeypatch.chdir(tmp_path)
@@ -276,6 +277,7 @@ def test_no_git_call_rebases_forces_or_pushes_elsewhere(tmp_path, monkeypatch):
         return real(*args, **kwargs)
 
     monkeypatch.setattr(conflict_merge_git, "git_status", recording)
+    assert checkout.submit() == cmp.EXIT_OK
     assert checkout.bundle() == cmp.EXIT_OK
     ready = checkout.outcome()
     assert ready is not None

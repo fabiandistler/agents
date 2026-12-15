@@ -1,11 +1,12 @@
 """The work directory of one Conflict merge leg (spec #1461, ADR-0040).
 
 The fix leg's steps hand each other files in ``WORK_DIR``: classify's record
-of the conflict, a count of scope failures, the bundle, and one outcome file
-per run from the closed list of outcomes, which the push leg and the hand-off
-job read again from the leg's artifact. This module holds those names, the
-gate's values a record carries (``Target``) and each record's writer beside
-its reader; ``conflict_merge_push.py`` runs the steps. The model may write
+of the conflict, the resolution the model submitted for the plain ``bundle``
+step, a count of scope failures, the bundle, and one outcome file per run
+from the closed list of outcomes, which the push leg and the hand-off job
+read again from the leg's artifact. This module holds those names, the gate's
+values a record carries (``Target``) and each record's writer beside its
+reader; ``conflict_merge_push.py`` runs the steps. The model may write
 anywhere in the work directory, so each reader checks what it reads.
 
 Standard library only. Log and error lines name files, SHAs and outcomes,
@@ -55,6 +56,7 @@ PROTECTED_PATH = "protected-path"
 GIVE_UP_CATEGORIES = ("conflicting-intent", "needs-context", "unreadable-file")
 
 STATE_FILE = "conflicts.json"
+RESOLUTION_FILE = "resolution.json"
 OUTCOME_FILE = "outcome.json"
 FAILURES_FILE = "scope-failures"
 BUNDLE_FILE = "merge.bundle"
@@ -75,7 +77,6 @@ class Target:
     branch: str
     head: str
     main: str
-    check_script: str = ""
     paths: tuple[str, ...] = ()
 
     def fields(self) -> dict:
@@ -125,7 +126,7 @@ def load_target(work_dir: Path) -> Target:
         given: dict[str, Any] = {
             name: check(str(stored[name])) for name, check in TARGET_ARGUMENTS.items()
         }
-        return Target(**given, check_script=stored["check_script"], paths=tuple(stored["paths"]))
+        return Target(**given, paths=tuple(stored["paths"]))
     except (KeyError, TypeError, argparse.ArgumentTypeError) as error:
         raise UsageError(f"{STATE_FILE} is not a record that classify wrote") from error
 
@@ -149,6 +150,31 @@ def resolution_notes(notes: object) -> dict[str, str]:
             "without <!-- or -->"
         )
     return notes
+
+
+def path_notes(notes: object, target: Target) -> dict[str, str]:
+    """``notes`` when they hold one note per conflicted path; UsageError otherwise."""
+    checked = resolution_notes(notes)
+    if set(checked) != set(target.paths):
+        raise UsageError(f"give one --resolution per conflicted path: {', '.join(target.paths)}")
+    return checked
+
+
+def store_submission(work_dir: Path, tree: str, notes: dict[str, str]) -> dict:
+    """Write the model's resolution: the tree it staged and its notes; a later one replaces it."""
+    submitted = {"tree": tree, "resolutions": notes}
+    (work_dir / RESOLUTION_FILE).write_text(json.dumps(submitted) + "\n", encoding="utf-8")
+    return submitted
+
+
+def load_submission(work_dir: Path, target: Target) -> tuple[str, dict[str, str]]:
+    """The staged tree and the notes of the model's last submit; UsageError without one."""
+    try:
+        submitted = json.loads((work_dir / RESOLUTION_FILE).read_text(encoding="utf-8"))
+        tree, notes = sha_argument(str(submitted["tree"])), submitted["resolutions"]
+    except (OSError, ValueError, KeyError, TypeError, argparse.ArgumentTypeError) as error:
+        raise UsageError(f"no resolution recorded by submit in {RESOLUTION_FILE}") from error
+    return tree, path_notes(notes, target)
 
 
 def load_ready(work_dir: Path) -> dict[str, str]:

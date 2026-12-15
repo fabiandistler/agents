@@ -156,8 +156,12 @@ def changed_paths(tree: str) -> set[str]:
 
 
 def stage(paths: Sequence[str]) -> None:
-    """Stage the paths; BrokenMergeError when unmerged index entries remain."""
-    git("add", "-A", "--", *paths)
+    """Stage the paths; BrokenMergeError when unmerged index entries remain.
+
+    Unlike ``git add``, ``update-index`` stages a deletion that is staged
+    already, so the plain step can stage again what the model's call staged.
+    """
+    git("update-index", "--add", "--remove", "--", *paths)
     if git("ls-files", "-u", "-z"):
         raise BrokenMergeError("unmerged index entries remain after staging the conflicted paths")
 
@@ -211,9 +215,12 @@ def fetch_branch(repo: str, branch: str, main: str, token: str) -> str:
     return git("rev-parse", "FETCH_HEAD").strip()
 
 
-def commit_to_bundle(bundle: Path, head: str, main: str) -> str:
-    """Commit the merge in progress and write that one commit to ``bundle``; the commit."""
-    git("commit", "--no-verify", "--no-edit", "-q")
+def commit_to_bundle(bundle: Path, head: str, main: str, identity: tuple[str, str]) -> str:
+    """Commit the merge in progress as ``identity`` and write that one commit to ``bundle``.
+
+    A plain step has no git identity of its own. Returns the commit.
+    """
+    git("commit", "--no-verify", "--no-edit", "-q", env=_as_author(identity))
     commit = git("rev-parse", "HEAD").strip()
     git("bundle", "create", str(bundle), "HEAD", f"^{head}", f"^{main}")
     return commit

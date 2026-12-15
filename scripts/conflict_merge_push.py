@@ -3,12 +3,15 @@
 
 The ``fix`` job runs code the model edited and holds no token that can push.
 ``classify`` decides before any model run whether the merge needs the model;
-the model resolves the merge a plain step started and ends with ``bundle`` or
-``give-up``. ``bundle`` checks in code what the prompt asks: no marker or
+the model resolves the merge a plain step started and ends with ``submit`` or
+``give-up``. ``submit`` checks in code what the prompt asks: no marker or
 unmerged path (a file still one side's counts until ``git add``) and no change
-beyond the conflicted paths, the third failure final (``out-of-scope``); a
-green check script (red is final, ``checks-red``); HEAD and MERGE_HEAD still
-the gate's. Then it commits and writes the commit to a git bundle. The work
+beyond the conflicted paths, the third failure final (``out-of-scope``); HEAD
+and MERGE_HEAD still the gate's. It stages the resolution and records it; it
+runs no check (run 49603865875). ``bundle``, a plain step after the model's
+turn, repeats those checks, and a resolution changed after the last
+``submit`` is final too. Then it runs the check command (red is final,
+``checks-red``), commits and writes the commit to a git bundle. The work
 directory lies where the model may write, so these checks guide the model and
 bind nothing (ADR-0040, amended 2026-12-15).
 
@@ -67,6 +70,7 @@ from conflict_merge_workdir import (
     PUSH_REFUSED,
     PUSHED,
     READY,
+    RESOLUTION_FILE,
     STATE_FILE,
     TARGET_ARGUMENTS,
     UNSURE,
@@ -75,9 +79,11 @@ from conflict_merge_workdir import (
     UsageError,
     count_scope_failure,
     load_ready,
+    load_submission,
     load_target,
+    path_notes,
     record,
-    resolution_notes,
+    store_submission,
     store_target,
 )
 from factory_handoff import WORKFLOWS_DIR
@@ -107,8 +113,11 @@ subcommands:
   classify     before the setup command: records moved, clean or unsure (a conflicted
                path under {", ".join(PROTECTED_PREFIXES)}), else writes the
                conflicted paths to WORK_DIR/{STATE_FILE} for the model.
-  bundle       fix job: checks the resolved merge, runs the check script, commits,
-               writes WORK_DIR/{BUNDLE_FILE}, records {READY}. Reads no token, pushes nothing.
+  submit       the model: checks and stages its resolution, writes its tree and notes to
+               WORK_DIR/{RESOLUTION_FILE}; runs no check, commits nothing.
+  bundle       a plain step after the model: checks the submitted resolution again, runs
+               --check-command, commits, writes WORK_DIR/{BUNDLE_FILE}, records {READY}.
+               Does nothing after an outcome. Reads no token, pushes nothing.
   push-bundle  push job, WORK_DIR holding the fix job's {OUTCOME_FILE} and bundle: checks
                the commit in an empty repository, re-reads the pull request, pushes
                without force, and comments the notes after pushed.
@@ -120,21 +129,24 @@ outcome file: WORK_DIR/{OUTCOME_FILE}, one per run (push-bundle replaces {READY}
   logs to WORK_DIR/{CHECK_LOG}.
 outcomes: {", ".join(OUTCOMES[:5])},
   {", ".join(OUTCOMES[5:])}.
-stdout: one JSON object, the outcome or {{"outcome": null, "paths": [...]}}, with
-  "retry": n after a retryable bundle failure.
-exit codes: 0 outcome recorded (also {PUSHED} with a failed comment), or classify
-    found a conflict;
+stdout: one JSON object: the outcome, submit's record, {{"outcome": null}} after an
+  outcome, or {{"outcome": null, "paths": [...]}}, with "retry": n after a
+  retryable submit failure.
+exit codes: 0 outcome recorded (also {PUSHED} with a failed comment), classify
+    found a conflict, submit recorded the resolution, or bundle found an outcome;
   1 git or GitHub API failure, or a broken merge state: nothing recorded, so
     push-bundle may run again;
-  2 usage error, also no record of classify, an outcome already recorded, a
-    corrupt failure counter, a bad --resolution, or no {READY} outcome for push-bundle;
-  3 bundle found a marker, an unmerged path (git add accepts a one-sided file)
+  2 usage error, also no record of classify or submit, an outcome already
+    recorded, a corrupt failure counter, a bad --resolution, or no {READY}
+    outcome for push-bundle;
+  3 submit found a marker, an unmerged path (git add accepts a one-sided file)
     or a change outside the conflicted paths, named on stderr: fix them and run
-    bundle again; the {MAX_SCOPE_FAILURES}rd failure records {OUT_OF_SCOPE} and exits 0.
+    submit again; the {MAX_SCOPE_FAILURES}rd failure records {OUT_OF_SCOPE} and exits 0.
 env: GH_TOKEN, read by push-bundle alone. No git call runs a hook.
 examples:
-  {SCRIPT} bundle --work-dir "$RUNNER_TEMP/conflict-merge" \\
+  {SCRIPT} submit --work-dir "$RUNNER_TEMP/conflict-merge" \\
       --resolution notes.txt "kept both sides' lines"
+  {SCRIPT} bundle --work-dir "$RUNNER_TEMP/conflict-merge" --check-command="make check"
   {SCRIPT} push-bundle --work-dir "$RUNNER_TEMP/conflict-merge" --repo owner/repo \\
       --pr 42 --branch agent/issue-7 --head <sha> --main <sha>
 """
@@ -162,6 +174,10 @@ def classify(work_dir: Path, target: Target) -> dict:
     return {"outcome": None, "paths": paths}
 
 
+# What blocks a commit of the resolution, in submit's and bundle's words.
+BLOCKED = "conflict marker, unmerged path or change outside the conflicted paths"
+
+
 def scope_failures(target: Target) -> list[str]:
     """The paths that block a bundle: a marker, an unmerged path, or a change out of scope."""
     merge_in_progress(target.head, target.main)
@@ -186,31 +202,51 @@ def pull_stop(client: ReadClient, target: Target) -> str | None:
     return None
 
 
-def bundle(work_dir: Path, notes: dict[str, str]) -> tuple[int, dict]:
+def submit(work_dir: Path, notes: dict[str, str]) -> tuple[int, dict]:
+    """The model's call: check and stage its resolution, and record it for ``bundle``."""
     target = load_target(work_dir)
-    if set(resolution_notes(notes)) != set(target.paths):
-        raise UsageError(f"give one --resolution per conflicted path: {', '.join(target.paths)}")
+    notes = path_notes(notes, target)
     blocking = scope_failures(target)
     if blocking:
         count = count_scope_failure(work_dir)
         print(
-            f"{SCRIPT}: failure {count} of {MAX_SCOPE_FAILURES}: conflict marker, unmerged "
-            f"path or change outside the conflicted paths: {', '.join(blocking)}",
+            f"{SCRIPT}: failure {count} of {MAX_SCOPE_FAILURES}: {BLOCKED}: {', '.join(blocking)}",
             file=sys.stderr,
         )
         if count >= MAX_SCOPE_FAILURES:
             return EXIT_OK, record(work_dir, OUT_OF_SCOPE, target, paths=blocking)
         return EXIT_RETRY, {"outcome": None, "retry": count, "paths": blocking}
     stage(target.paths)
-    red = run_checks(
-        work_dir / CHECK_LOG, target.check_script, target.head, target.main, target.paths
-    )
+    submitted = store_submission(work_dir, git("write-tree").strip(), notes)
+    print(f"{SCRIPT}: resolution of #{target.pr} submitted for the bundle step", file=sys.stderr)
+    return EXIT_OK, submitted
+
+
+def bundle(work_dir: Path, check_command: str) -> dict:
+    """The plain step after the model's turn: check what it submitted, run the check, commit."""
+    if (work_dir / OUTCOME_FILE).exists():
+        # give-up, submit's last failure or an earlier bundle decided the run.
+        print(f"{SCRIPT}: an outcome is recorded already; nothing to bundle", file=sys.stderr)
+        return {"outcome": None}
+    target = load_target(work_dir)
+    tree, notes = load_submission(work_dir, target)
+    blocking = scope_failures(target)
+    if not blocking:
+        stage(target.paths)
+        # Changed after the model's last submit, by the model or a process it left running.
+        blocking = nul_list(git("diff", "--name-only", "-z", tree, git("write-tree").strip(), "--"))
+    if blocking:
+        print(
+            f"{SCRIPT}: {BLOCKED}, or changed after submit: {', '.join(blocking)}", file=sys.stderr
+        )
+        return record(work_dir, OUT_OF_SCOPE, target, paths=blocking)
+    red = run_checks(work_dir / CHECK_LOG, check_command, target.head, target.main, target.paths)
     if red is not None:
-        return EXIT_OK, record(work_dir, CHECKS_RED, target, check=red)
-    # The check script runs code the model edited: it may have moved HEAD or MERGE_HEAD.
+        return record(work_dir, CHECKS_RED, target, check=red)
+    # The check command runs code the model edited: it may have moved HEAD or MERGE_HEAD.
     merge_in_progress(target.head, target.main)
-    commit = commit_to_bundle(work_dir / BUNDLE_FILE, target.head, target.main)
-    return EXIT_OK, record(work_dir, READY, target, commit=commit, resolutions=notes)
+    commit = commit_to_bundle(work_dir / BUNDLE_FILE, target.head, target.main, MERGE_IDENTITY)
+    return record(work_dir, READY, target, commit=commit, resolutions=notes)
 
 
 def _push_checked(
@@ -279,17 +315,17 @@ def _parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("classify", "bundle", "push-bundle", "give-up"):
+    for name in ("classify", "submit", "bundle", "push-bundle", "give-up"):
         command = commands.add_parser(name)
         command.add_argument("--work-dir", type=Path, required=True, help="the run's work dir")
         if name in ("classify", "push-bundle"):
             for flag, check in TARGET_ARGUMENTS.items():
                 command.add_argument(f"--{flag}", required=True, type=check)
-    commands.choices["classify"].add_argument(
-        "--check-script", required=True, help="the caller's check command as a bash script"
+    commands.choices["submit"].add_argument(
+        "--resolution", nargs=2, action="append", required=True, metavar=("PATH", "NOTE")
     )
     commands.choices["bundle"].add_argument(
-        "--resolution", nargs=2, action="append", required=True, metavar=("PATH", "NOTE")
+        "--check-command", required=True, help="the caller's check command, run by bash"
     )
     commands.choices["give-up"].add_argument(
         "--category", required=True, choices=GIVE_UP_CATEGORIES
@@ -303,9 +339,11 @@ def main(argv: list[str] | None = None, client: PushClient | None = None) -> int
     given = {name: value for name, value in vars(args).items() if name in TARGET_ARGUMENTS}
     try:
         if args.command == "classify":
-            report = classify(args.work_dir, Target(**given, check_script=args.check_script))
+            report = classify(args.work_dir, Target(**given))
+        elif args.command == "submit":
+            code, report = submit(args.work_dir, dict(args.resolution))
         elif args.command == "bundle":
-            code, report = bundle(args.work_dir, dict(args.resolution))
+            report = bundle(args.work_dir, args.check_command)
         elif args.command == "push-bundle":
             report = push_bundle(args.work_dir, Target(**given), client)
         else:
