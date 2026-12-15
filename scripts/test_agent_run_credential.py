@@ -61,6 +61,7 @@ def test_a_successful_one_token_call_chooses_api_credit(api: FakeFederation, cap
     assert "API credit" in logged
     exchange, call = api.api_requests
     assert exchange["path"] == EXCHANGE_PATH
+    # The fields of a real exchange; their sources are cited next to `exchange` in _probe.
     assert exchange["body"] == {
         "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
         "assertion": FAKE_JWT,
