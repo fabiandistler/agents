@@ -34,7 +34,7 @@ from pathlib import Path
 import conflict_merge_policy as policy
 import factory_github
 from conflict_merge_checks import CHECK_LOG, check_failure
-from conflict_merge_push import CHECKS_RED, OUTCOME_FILE, OUTCOMES, READY, TARGET_ARGUMENTS
+from conflict_merge_workdir import CHECKS_RED, OUTCOME_FILE, OUTCOMES, READY, TARGET_ARGUMENTS
 from factory_handoff import is_conflict_merge_branch
 from github_events import parse_timestamp
 from implementer_setup import MODEL_PATTERN

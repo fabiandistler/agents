@@ -15,6 +15,7 @@ import sys
 import conflict_merge_push as cmp
 import pytest
 from conflict_merge_policy import MAX_NOTE_CHARS
+from conflict_merge_workdir import FAILURES_FILE
 from test_conflict_merge_push import (
     BRANCH,
     CONFLICTED,
@@ -100,10 +101,10 @@ def test_a_tampered_record_is_a_usage_error(resolved, assert_exit_cause, changes
 
 
 def test_a_corrupt_failure_counter_is_a_usage_error(resolved, assert_exit_cause):
-    (resolved.work_dir / cmp.FAILURES_FILE).write_text("not a count\n", encoding="utf-8")
+    (resolved.work_dir / FAILURES_FILE).write_text("not a count\n", encoding="utf-8")
     edit_outside(resolved)
     _, stderr = assert_exit_cause(resolved.bundle(), cmp.EXIT_USAGE)
-    assert cmp.FAILURES_FILE in stderr
+    assert FAILURES_FILE in stderr
     assert resolved.outcome() is None
 
 
@@ -129,7 +130,7 @@ def test_bundle_needs_one_line_per_conflicted_path(resolved, assert_exit_cause, 
     _, stderr = assert_exit_cause(resolved.bundle(*resolutions), cmp.EXIT_USAGE)
     assert "review-retry" not in stderr
     assert resolved.outcome() is None
-    assert not (resolved.work_dir / cmp.FAILURES_FILE).exists()
+    assert not (resolved.work_dir / FAILURES_FILE).exists()
 
 
 def test_a_second_classify_is_a_usage_error(conflicted, assert_exit_cause):

@@ -29,9 +29,9 @@ import argparse
 import json
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import replace
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
 from conflict_merge_checks import CHECK_LOG, run_checks
 from conflict_merge_git import (
@@ -52,15 +52,35 @@ from conflict_merge_git import (
     stage,
     unbundle,
 )
-from conflict_merge_policy import (
-    MAX_NOTE_CHARS,
-    MERGE_IDENTITY,
-    is_resolution_note,
-    merge_message,
-    resolution_comment,
+from conflict_merge_policy import MERGE_IDENTITY, merge_message, resolution_comment
+from conflict_merge_workdir import (
+    BUNDLE_FILE,
+    CHECKS_RED,
+    CLEAN,
+    CLOSED,
+    GIVE_UP_CATEGORIES,
+    MOVED,
+    OUT_OF_SCOPE,
+    OUTCOME_FILE,
+    OUTCOMES,
+    PROTECTED_PATH,
+    PUSH_REFUSED,
+    PUSHED,
+    READY,
+    STATE_FILE,
+    TARGET_ARGUMENTS,
+    UNSURE,
+    WORKFLOW_PERMISSION,
+    Target,
+    UsageError,
+    count_scope_failure,
+    load_ready,
+    load_target,
+    record,
+    resolution_notes,
+    store_target,
 )
-from factory_handoff import WORKFLOWS_DIR, is_conflict_merge_branch
-from pr_cli import positive_int_argument, repo_argument, sha_argument
+from factory_handoff import WORKFLOWS_DIR
 from pr_github_client import (
     FetchError,
     GitHubClient,
@@ -73,43 +93,9 @@ from pr_labels import DO_NOT_MERGE
 
 SCRIPT = "conflict_merge_push.py"
 
-# The closed list of outcomes (spec #1461, "Outcomes"). The first four end the
-# fix; `ready` waits for push-bundle; the others hand the pull request to a person.
-PUSHED = "pushed"
-CLEAN = "clean"
-MOVED = "moved"
-CLOSED = "closed"
-READY = "ready"
-UNSURE = "unsure"
-CHECKS_RED = "checks-red"
-OUT_OF_SCOPE = "out-of-scope"
-PUSH_REFUSED = "push-refused"
-WORKFLOW_PERMISSION = "workflow-permission"
-OUTCOMES = (
-    PUSHED,
-    CLEAN,
-    MOVED,
-    CLOSED,
-    READY,
-    UNSURE,
-    CHECKS_RED,
-    OUT_OF_SCOPE,
-    PUSH_REFUSED,
-    WORKFLOW_PERMISSION,
-)
-
-# Why an outcome is `unsure`: classify's own, then the ones the model may give.
-PROTECTED_PATH = "protected-path"
-GIVE_UP_CATEGORIES = ("conflicting-intent", "needs-context", "unreadable-file")
-
 # The App token cannot write workflows; the headless model cannot edit `.claude/`.
 PROTECTED_PREFIXES = (f"{WORKFLOWS_DIR}/", ".claude/")
 MAX_SCOPE_FAILURES = 3
-
-STATE_FILE = "conflicts.json"
-OUTCOME_FILE = "outcome.json"
-FAILURES_FILE = "scope-failures"
-BUNDLE_FILE = "merge.bundle"
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -154,71 +140,8 @@ examples:
 """
 
 
-class UsageError(RuntimeError):
-    """The work directory or the checkout does not fit the subcommand."""
-
-
 class PushClient(ReadClient, Protocol):
     def post(self, path: str, payload: dict[str, object]) -> Response: ...
-
-
-@dataclass(frozen=True)
-class Target:
-    """The gate's values for one pull request, and classify's record of its conflict."""
-
-    repo: str
-    pr: int
-    branch: str
-    head: str
-    main: str
-    check_script: str = ""
-    paths: tuple[str, ...] = ()
-
-    def fields(self) -> dict:
-        return {"pull_request": self.pr, "head": self.head, "main": self.main}
-
-
-def _branch(value: str) -> str:
-    if not is_conflict_merge_branch(value):
-        raise argparse.ArgumentTypeError(
-            "must be a branch under agent/, maintenance/ or claude/ with a safe name"
-        )
-    return value
-
-
-# The type that checks each of the gate's values.
-TARGET_ARGUMENTS = {
-    "repo": repo_argument,
-    "pr": positive_int_argument,
-    "branch": _branch,
-    "head": sha_argument,
-    "main": sha_argument,
-}
-
-
-def record(work_dir: Path, outcome: str, target: Target, **extra: object) -> dict:
-    """Write the run's outcome file; each subcommand first refuses a decided run."""
-    payload = {"outcome": outcome, **target.fields(), **extra}
-    (work_dir / OUTCOME_FILE).write_text(json.dumps(payload) + "\n", encoding="utf-8")
-    print(f"{SCRIPT}: outcome {outcome} for #{target.pr} at main {target.main}", file=sys.stderr)
-    return payload
-
-
-def load_target(work_dir: Path) -> Target:
-    """Classify's record of a conflict; UsageError when there is none or the run is decided."""
-    if (work_dir / OUTCOME_FILE).exists():
-        raise UsageError(f"an outcome is already recorded in {OUTCOME_FILE}")
-    try:
-        stored = json.loads((work_dir / STATE_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        raise UsageError(f"no conflict recorded by classify in {STATE_FILE}") from error
-    try:
-        given: dict[str, Any] = {
-            name: check(str(stored[name])) for name, check in TARGET_ARGUMENTS.items()
-        }
-        return Target(**given, check_script=stored["check_script"], paths=tuple(stored["paths"]))
-    except (KeyError, TypeError, argparse.ArgumentTypeError) as error:
-        raise UsageError(f"{STATE_FILE} is not a record that classify wrote") from error
 
 
 def classify(work_dir: Path, target: Target) -> dict:
@@ -234,8 +157,7 @@ def classify(work_dir: Path, target: Target) -> dict:
     protected = [path for path in paths if path.startswith(PROTECTED_PREFIXES)]
     if protected:
         return record(work_dir, UNSURE, target, category=PROTECTED_PATH, paths=protected)
-    stored = {**target.__dict__, "paths": paths}
-    (work_dir / STATE_FILE).write_text(json.dumps(stored) + "\n", encoding="utf-8")
+    store_target(work_dir, replace(target, paths=tuple(paths)))
     print(f"{SCRIPT}: {len(paths)} conflicted path(s) for #{target.pr}", file=sys.stderr)
     return {"outcome": None, "paths": paths}
 
@@ -247,16 +169,6 @@ def scope_failures(target: Target) -> list[str]:
     if tuple(paths) != target.paths:
         raise BrokenMergeError(f"the paths in {STATE_FILE} differ from git's automatic merge")
     return blocking_paths(tree, paths)
-
-
-def _count_failure(work_dir: Path) -> int:
-    counter = work_dir / FAILURES_FILE
-    try:
-        count = int(counter.read_text(encoding="utf-8")) + 1 if counter.exists() else 1
-    except ValueError as error:
-        raise UsageError(f"{FAILURES_FILE} does not hold a failure count") from error
-    counter.write_text(f"{count}\n", encoding="utf-8")
-    return count
 
 
 def pull_stop(client: ReadClient, target: Target) -> str | None:
@@ -274,23 +186,13 @@ def pull_stop(client: ReadClient, target: Target) -> str | None:
     return None
 
 
-def _resolutions(notes: object) -> dict[str, str]:
-    """``notes`` when it maps paths to notes the comment takes; UsageError otherwise."""
-    if not isinstance(notes, dict) or not all(map(is_resolution_note, notes.values())):
-        raise UsageError(
-            f"each resolution note must be one line of 1 to {MAX_NOTE_CHARS} characters "
-            "without <!-- or -->"
-        )
-    return notes
-
-
 def bundle(work_dir: Path, notes: dict[str, str]) -> tuple[int, dict]:
     target = load_target(work_dir)
-    if set(_resolutions(notes)) != set(target.paths):
+    if set(resolution_notes(notes)) != set(target.paths):
         raise UsageError(f"give one --resolution per conflicted path: {', '.join(target.paths)}")
     blocking = scope_failures(target)
     if blocking:
-        count = _count_failure(work_dir)
+        count = count_scope_failure(work_dir)
         print(
             f"{SCRIPT}: failure {count} of {MAX_SCOPE_FAILURES}: conflict marker, unmerged "
             f"path or change outside the conflicted paths: {', '.join(blocking)}",
@@ -309,17 +211,6 @@ def bundle(work_dir: Path, notes: dict[str, str]) -> tuple[int, dict]:
     merge_in_progress(target.head, target.main)
     commit = commit_to_bundle(work_dir / BUNDLE_FILE, target.head, target.main)
     return EXIT_OK, record(work_dir, READY, target, commit=commit, resolutions=notes)
-
-
-def load_ready(work_dir: Path) -> dict[str, str]:
-    """The notes of bundle's ``ready`` outcome; UsageError for any other outcome."""
-    try:
-        ready = json.loads((work_dir / OUTCOME_FILE).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as error:
-        raise UsageError(f"no outcome recorded in {OUTCOME_FILE}") from error
-    if not isinstance(ready, dict) or ready.get("outcome") != READY:
-        raise UsageError(f"{OUTCOME_FILE} holds no {READY} outcome")
-    return _resolutions(ready.get("resolutions"))
 
 
 def _push_checked(

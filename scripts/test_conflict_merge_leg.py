@@ -12,7 +12,7 @@ import json
 import conflict_merge_gate
 import pytest
 from conflict_merge_checks import CHECK_LOG
-from conflict_merge_push import OUTCOME_FILE
+from conflict_merge_workdir import OUTCOME_FILE
 
 PR = 8
 BRANCH = "agent/issue-8"
