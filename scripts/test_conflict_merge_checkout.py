@@ -86,3 +86,21 @@ def test_a_text_conflict_resolved_to_one_side_must_be_staged(resolved, assert_ex
     _git(resolved.clone, "add", CONFLICTED)
     assert resolved.push(FakePull(sha=resolved.head)) == cmp.EXIT_OK
     assert resolved.outcome()["outcome"] == cmp.PUSHED
+
+
+@pytest.mark.parametrize(
+    ("move", "cause"),
+    [
+        ("git update-ref HEAD HEAD~1", "HEAD is no longer the gate's head"),
+        ("git update-ref MERGE_HEAD HEAD", "no merge of"),
+    ],
+)
+def test_a_check_that_moves_head_or_merge_head_pushes_nothing(
+    resolved, assert_exit_cause, move, cause
+):
+    # `git reset --soft` is refused during a merge; update-ref is not.
+    resolved.set_check(move)
+    _, stderr = assert_exit_cause(resolved.push(FakePull(sha=resolved.head)), cmp.EXIT_FAILED)
+    assert cause in stderr
+    assert resolved.outcome() is None
+    assert resolved.remote_tip() == resolved.head

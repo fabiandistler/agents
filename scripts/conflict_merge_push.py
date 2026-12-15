@@ -17,10 +17,11 @@ counts as unmerged until the model stages it with ``git add``, or deletes the
 file to choose the deletion. A failed check names the paths and may be retried;
 the third failure is final (``out-of-scope``). It then runs the check script
 (once more after a tool rewrote conflicted paths; red is final,
-``checks-red``), reads the pull request again, commits with git's default merge
-message and pushes without force to the pull request's branch only. The re-read
-comes before the commit, so a GitHub API failure leaves the merge in progress
-and ``push`` can run again.
+``checks-red``), checks that HEAD and MERGE_HEAD are still the gate's commits
+(else a broken merge state), reads the pull request again, commits with git's
+default merge message and pushes without force to the pull request's branch
+only. The re-read comes before the commit, so a GitHub API failure leaves the
+merge in progress and ``push`` can run again.
 
 ``push`` and ``give-up`` re-check classify's record: the branch name and both
 SHAs, and the conflicted paths against git's automatic merge. The record, the
@@ -246,12 +247,17 @@ def classify(work_dir: Path, target: Target) -> dict:
     return {"outcome": None, "paths": paths}
 
 
-def scope_failures(target: Target) -> list[str]:
-    """The paths that block a push: a marker, an unmerged path, or a change out of scope."""
+def _merge_in_progress(target: Target) -> None:
+    """BrokenMergeError unless HEAD is the gate's head and the merge of its main is in progress."""
     if git("rev-parse", "HEAD").strip() != target.head:
         raise BrokenMergeError("HEAD is no longer the gate's head; do not commit yourself")
     if merge_head() != target.main:
         raise BrokenMergeError(f"no merge of {target.main} is in progress")
+
+
+def scope_failures(target: Target) -> list[str]:
+    """The paths that block a push: a marker, an unmerged path, or a change out of scope."""
+    _merge_in_progress(target)
     tree, paths = auto_merge(target.head, target.main)
     if tuple(paths) != target.paths:
         raise BrokenMergeError(f"the paths in {STATE_FILE} differ from git's automatic merge")
@@ -348,6 +354,8 @@ def push(work_dir: Path, client: ReadClient | None) -> tuple[int, dict]:
     _stage(target.paths)
     if not run_checks(work_dir, target):
         return EXIT_OK, record(work_dir, CHECKS_RED, target)
+    # The check script runs code the model edited: it may have moved HEAD or MERGE_HEAD.
+    _merge_in_progress(target)
     stop = pull_stop(client or GitHubClient(_token()), target)
     if stop is not None:
         return EXIT_OK, record(work_dir, stop, target)
