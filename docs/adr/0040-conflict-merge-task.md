@@ -10,6 +10,9 @@ bots out of `claude/` branches; 0026's decision for Rework stands. Rework
 ([ADR-0015](0015-rework-task.md)), the PR review and auto-merge
 ([ADR-0011](0011-pr-review-merge-exception.md)) are unchanged.
 
+Amended 2026-12-14: the maintainer revised Q2 of the spec, so agents also
+runs the gate on a daily schedule (see *Trigger*).
+
 ## Context
 
 When main moves, a pull request from a bot or Claude branch can stop merging
@@ -53,6 +56,10 @@ Evidence, read 2026-12-14:
   request, a dry run by default. No schedule (Q2): a merge by the bot's
   auto-merge starts no `push` run, so its main commit is checked at the next
   push by a person. Revisit when bot auto-merges become common.
+  *Amended 2026-12-14 (Q2 revised):* in agents also a model-free daily
+  schedule that plans like a push run, as the medium tier
+  ([ADR-0038](0038-medium-auto-merge-tier.md)) would have armed 44 of 112
+  medium pull requests in a month. Other repositories keep push and manual.
 - **Lazy mergeability.** A model-free gate reads every in-scope pull request
   once, then re-reads those still `null` up to five more times, about two
   minutes in all. Only `mergeable: false` with `mergeable_state: dirty` is a
@@ -105,7 +112,8 @@ Evidence, read 2026-12-14:
   fixed when the work starts, a label is not.
 - **A schedule as the main trigger, or a model-free schedule sweep (Q2 b).**
   Rejected: GitHub delays scheduled runs, and a `cron:` line the agent wrote
-  never fired (#864).
+  never fired (#864). *Amended 2026-12-14:* Q2 was revised to (b) for
+  agents only, daily beside the push trigger, which stays the main one.
 - **`git merge-tree` in the gate.** Rejected for now: exact, but every gate
   run would fetch every candidate head. Revisit if stale answers show up.
 - **A `merge-conflict` label.** Rejected: it needs onboarding, and GitHub

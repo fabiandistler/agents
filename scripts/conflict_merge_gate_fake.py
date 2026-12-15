@@ -142,9 +142,8 @@ def run_plan(
         client,
         REPO,
         main_sha,
-        sleep=clock.waits.append,
+        clock=conflict_merge_gate.Clock(clock.waits.append, lambda: NOW),
         log=clock.logged.append,
-        now=lambda: NOW,
     )
     if write:
         conflict_merge_gate.post_try_markers(client, report)

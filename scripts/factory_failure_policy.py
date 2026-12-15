@@ -1,8 +1,8 @@
 """The rules of the Fix task, free of I/O: one issue per factory failure signature.
 
 A failed factory run (implementer, skill-audit, issue-triage, pr-review,
-rework, retro, implementer-queue, review-retry, consolidation) is reduced to a
-signature: the workflow path, the job and step of the first failure, and a
+rework, retro, implementer-queue, review-retry, consolidation, conflict-merge)
+is reduced to a signature: the workflow path, the job and step of the first failure, and a
 normalized reason. The reason is the first annotation starting with
 ``RUN FAILED`` (``agent_run_report.py`` prints it),
 otherwise the job's first error annotation. Numbers, SHAs, URLs and ``#<n>`` become placeholders,
@@ -24,6 +24,7 @@ import re
 
 from agent_run_report import FAILED_PREFIX
 from factory_handoff import (
+    CONFLICT_MERGE_WORKFLOW,
     CONSOLIDATION_WORKFLOW,
     FIX_ISSUE,
     FIX_RUN,
@@ -69,6 +70,7 @@ WATCHED_WORKFLOWS = tuple(
         IMPLEMENTER_QUEUE_WORKFLOW,
         REVIEW_RETRY_WORKFLOW,
         CONSOLIDATION_WORKFLOW,
+        CONFLICT_MERGE_WORKFLOW,
     )
 )
 IMPLEMENTER = workflow_path(IMPLEMENTER_WORKFLOW)
