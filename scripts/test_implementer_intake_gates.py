@@ -6,6 +6,7 @@ import json
 from typing import cast
 
 import implementer_claim
+import implementer_intake
 import pr_github_client
 import pytest
 from pr_github_client import GitHubClient
@@ -348,3 +349,19 @@ def test_gates_keep_ticket_text_out_of_output_and_comments(monkeypatch, tmp_path
     assert code == implementer_claim.EXIT_BLOCKED
     assert private_text not in out.out + out.err
     assert private_text not in fake.writes[0][2]["body"]
+
+
+@pytest.mark.parametrize(
+    "intake",
+    [
+        implementer_intake.Intake(implementer_intake.BLOCKED),
+        implementer_intake.Intake("unknown-stop", contract="contract"),
+    ],
+    ids=["blocked-without-blockers", "unhandled-stop"],
+)
+def test_a_stop_the_claim_cannot_act_on_fails_closed_without_writes(monkeypatch, intake):
+    monkeypatch.setattr(implementer_claim, "assess", lambda *_args: intake)
+    fake = FakeGitHub()
+    with pytest.raises(pr_github_client.FetchError, match="intake returned"):
+        claim(fake)
+    assert fake.writes == []

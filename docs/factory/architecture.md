@@ -203,7 +203,7 @@ issue would become a merged change. Each brake stops one path:
 | Brake | What it stops | Where |
 | --- | --- | --- |
 | Trigger filter | A bot, or the run itself, starting a run from a label | `factory-implementer.yml`, job `implement`, `if:`; any `workflow_dispatch` passes, and the action admits only people and `allowed_bots: github-actions`, the queue's dispatch (#858) |
-| Claim outcomes | Building from an outsider's text, on open blockers, beside another run, or over a branch with work | `implementer_claim.claim_branch`; `implementer_capacity.MAX_WORKING_RUNS` |
+| Claim outcomes | Building from an outsider's text, on open blockers, beside another run, or over a branch with work | `implementer_claim.claim_branch`, `implementer_intake.assess`; `agent_run_capacity.MAX_WORKING_RUNS` |
 | Merge guard | An agent merging or enabling auto-merge | `pr_merge_guard.py`, loaded by `agent_run_settings.json` and `.claude/settings.json` |
 | Push guard | An agent pushing to the default branch | `default_branch_push_guard.py`, loaded by `agent_run_settings.json` in the model step of the implementer, Rework, Retro and Consolidation |
 | Prompt hard limits | Labels, branches and files outside the task | the `prompt:` of each model step |

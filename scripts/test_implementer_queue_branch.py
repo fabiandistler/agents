@@ -6,6 +6,7 @@ A sibling of test_implementer_queue.py, which holds the fake and is near the
 
 from __future__ import annotations
 
+import implementer_intake
 import implementer_queue
 from test_implementer_queue import (
     REPO,
@@ -75,10 +76,10 @@ def test_a_blocked_issue_with_a_branch_reports_blocked():
 
 def test_the_queue_reports_the_claims_names():
     assert {
-        implementer_queue.PR_EXISTS,
-        implementer_queue.NO_CONTRACT,
-        implementer_queue.BLOCKED,
-        implementer_queue.NEEDS_HUMAN,
+        implementer_intake.PR_EXISTS,
+        implementer_intake.NO_CONTRACT,
+        implementer_intake.BLOCKED,
+        implementer_intake.NEEDS_HUMAN,
     } == {"pr-exists", "no-contract", "blocked", "needs-human"}
     assert "pull-request" not in implementer_queue.HELP_EPILOG
     assert ", branch," not in implementer_queue.HELP_EPILOG

@@ -82,7 +82,6 @@ REVIEW_LIMITED = "the review was unavailable because of a provider limit; nothin
 
 MAX_REASON = 200
 NO_REASON = "(no error annotation)"
-UNKNOWN = "(unknown)"
 _URL = re.compile(r"https?://\S+")
 _ISSUE_REF = re.compile(r"#[0-9]+")
 # Hex of SHA length with at least one digit, so plain words like "defaced" stay.
@@ -98,25 +97,6 @@ def normalize_reason(text: str) -> str:
     line = _DIGITS.sub("<n>", line)
     line = " ".join(line.split())
     return line[:MAX_REASON] if line else NO_REASON
-
-
-def first_failure(jobs: list[dict]) -> dict:
-    """The first failed job and its first failed step, by name, and the job id."""
-    failed = [job for job in jobs if job.get("conclusion") in ("failure", "timed_out")]
-    if not failed:
-        failed = [job for job in jobs if job.get("conclusion") not in ("success", "skipped")]
-    if not failed:
-        return {"job": UNKNOWN, "step": UNKNOWN, "job_id": None}
-    job = failed[0]
-    steps = job.get("steps") or []
-    step = next((s for s in steps if s.get("conclusion") == "failure"), None)
-    if step is None:
-        step = next((s for s in steps if s.get("conclusion") in ("cancelled", "timed_out")), None)
-    return {
-        "job": str(job.get("name") or UNKNOWN),
-        "step": str((step or {}).get("name") or UNKNOWN),
-        "job_id": job.get("id"),
-    }
 
 
 def failure_reason(annotations: list[dict]) -> str:
