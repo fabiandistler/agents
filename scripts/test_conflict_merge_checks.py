@@ -42,7 +42,7 @@ def test_a_check_all_log_shows_its_fail_lines_details_and_summary(tmp_path):
         ],
     )
     summary = check_failure(log, REASON)
-    assert f"Why the check was red: {REASON}." in summary
+    assert f"Why the check was red: `{REASON}`." in summary
     assert _fenced(summary) == [
         "FAIL pytest (exit 1)",
         "  | FAILED scripts/test_x.py::test_y - AssertionError",
@@ -98,3 +98,51 @@ def test_a_missing_log_is_named(tmp_path):
     summary = check_failure(tmp_path / CHECK_LOG, REASON)
     assert f"No {CHECK_LOG} was written." in summary
     assert "```" not in summary
+
+
+def test_a_block_with_a_budget_of_one_keeps_its_last_detail_line(tmp_path):
+    # 19 blocks and a summary leave (40 - 19 - 1) // 19 == 1 detail line per block.
+    lines = []
+    for n in range(19):
+        lines += [f"FAIL check{n} (exit 1)", f"  | setup {n}", f"  | check{n} failed here"]
+    lines.append("summary: 19 failed")
+    shown = _fenced(check_failure(_log(tmp_path, lines), REASON))
+    for n in range(19):
+        assert f"  | check{n} failed here" in shown
+        assert f"  | setup {n}" not in shown
+    assert not [line for line in shown if "omitted" in line]
+    assert len(shown) <= MAX_EXCERPT_LINES
+
+
+def test_the_omitted_marker_appears_when_the_budget_is_two(tmp_path):
+    # (40 - 12 - 1) // 12 == 2: the marker and the last detail line.
+    lines = []
+    for n in range(12):
+        lines += [f"FAIL check{n} (exit 1)", "  | a", "  | b", f"  | check{n} failed here"]
+    lines.append("summary: 12 failed")
+    shown = _fenced(check_failure(_log(tmp_path, lines), REASON))
+    assert shown[:3] == ["FAIL check0 (exit 1)", "  (2 lines omitted)", "  | check0 failed here"]
+
+
+def test_the_summary_line_survives_more_fail_lines_than_the_cap(tmp_path):
+    lines = [f"FAIL check{n} (exit 1)" for n in range(MAX_EXCERPT_LINES + 10)]
+    lines.append("summary: 50 failed")
+    shown = _fenced(check_failure(_log(tmp_path, lines), REASON))
+    assert len(shown) == MAX_EXCERPT_LINES
+    assert shown[-1] == "summary: 50 failed"
+    assert shown[0] == "FAIL check0 (exit 1)"
+
+
+@pytest.mark.parametrize(
+    ("reason", "shown"),
+    [
+        (
+            "the check script changed [x](https://e.test)",
+            "`the check script changed [x](https://e.test)`",
+        ),
+        ("the check script rewrote a`b", "`` the check script rewrote a`b ``"),
+    ],
+)
+def test_the_reason_renders_as_inline_code(tmp_path, reason, shown):
+    summary = check_failure(_log(tmp_path, ["FAIL a (exit 1)"]), reason)
+    assert f"Why the check was red: {shown}." in summary

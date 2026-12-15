@@ -93,7 +93,7 @@ def test_a_checks_red_summary_shows_why_the_check_failed(tmp_path, capsys):
     _, summary = _outcome(tmp_path, capsys, "fix")
     first, *rest = summary.splitlines()
     assert first == f"Conflict merge of main `{MAIN[:7]}` into #{PR}: checks-red."
-    assert "Why the check was red: the check script exited 1." in rest
+    assert "Why the check was red: `the check script exited 1`." in rest
     assert lines[1:] == [line for line in rest if line in lines]
 
 
