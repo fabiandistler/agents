@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import cast
 
 import factory_handoff
+import implementer_setup
 import pytest
 import rework_gate
 import yaml
@@ -216,8 +217,8 @@ def test_action_uses_the_app_token_and_allows_the_app_and_the_queues_dispatch():
 def test_prompt_interpolates_only_validated_values_and_the_repository():
     prompt = _model_step()["with"]["prompt"]
     assert set(EXPRESSION.findall(prompt)) <= PROMPT_EXPRESSIONS
-    validate = _job("rework")["steps"][0]
-    assert validate["id"] == "gate" and "^[1-9][0-9]*$" in validate["run"]
+    validate = next(s for s in _job("rework")["steps"] if s.get("id") == "gate")
+    assert '/scripts/rework_gate.py" receive' in validate["run"]
     assert "${{" not in validate["run"]
 
 
@@ -370,6 +371,7 @@ def _gate_outputs(tmp_path: Path, **values: str) -> dict[str, str] | None:
     output = tmp_path / "output"
     output.write_text("", encoding="utf-8")
     env = {"PR": "42", "ISSUE": "", "ROUND": "1", "BRANCH": "agent/x", **values}
+    env["FACTORY_DIR"] = str(REPO_ROOT)
     result = subprocess.run(  # noqa: S603 -- runs the workflow's own validation step.
         ["bash", "-e", "-c", step["run"]],  # noqa: S607 -- bash intentionally resolves from PATH.
         env={**env, "GITHUB_OUTPUT": str(output), "PATH": step_path()},
@@ -421,6 +423,12 @@ def test_validation_rejects_bad_inputs():
         {"CHECK_COMMAND": "  "},
     ):
         assert _run_validation(**values).returncode != 0, values
+
+
+@pytest.mark.parametrize("model", ["opus", "claude-opus-4-8[1m]", "opus[1M]", "a b", ""])
+def test_the_model_check_agrees_with_the_implementers(model):
+    shell_ok = _run_validation(MODEL=model).returncode == 0
+    assert shell_ok is (implementer_setup.MODEL_PATTERN.fullmatch(model) is not None)
 
 
 def test_caller_calls_the_local_factory_workflow_with_this_repositorys_inputs():

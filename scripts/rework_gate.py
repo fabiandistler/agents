@@ -14,8 +14,10 @@ it stops and queues the review (ADR-0031). On `handoff` it swaps the issue, if
 any (ADR-0026), to `ready-for-human`, then comments on the pull request. Any
 other stop writes nothing, and neither does a run without `--write`. `next`
 starts the oldest queued review once no other rework run is working.
+`receive` runs in the model job: it checks the gate job's outputs again
+before the job checks out the branch they name.
 
-Runs with the workflow's GITHUB_TOKEN. Standard library only. Prints one JSON
+locate, decide and next run with the workflow's GITHUB_TOKEN. Standard library only. Prints one JSON
 object; errors name the API call and status, never pull request or issue text.
 """
 
@@ -29,9 +31,9 @@ from pathlib import Path
 
 import rework_policy
 from agent_run_capacity import runs_working_ahead, working_runs
-from factory_handoff import REVIEW_WORKFLOW, REWORK_WORKFLOW
+from factory_handoff import REVIEW_WORKFLOW, REWORK_WORKFLOW, agent_branch, is_agent_branch
 from implementer_claim import swap_to_human
-from pr_cli import positive_int_argument, repo_argument
+from pr_cli import POSITIVE_INT_PATTERN, positive_int_argument, repo_argument
 from pr_github import comment_entry
 from pr_github_client import (
     FetchError,
@@ -61,7 +63,7 @@ EXIT_USAGE = 2
 HELP_EPILOG = """\
 stdout: locate {"run_id", "action", "reason"};
   decide {"action", "reason", "pull_request", "issue", "branch", "round"};
-  next {"action", "pull_request"}.
+  next {"action", "pull_request"}; receive {"pr", "round", "branch", "about"}.
 locate actions: read, stop (the run uploaded no pr-context).
 decide actions: proceed (with --write: findings file written, marker posted),
   handoff (with --write: ready-for-human on any issue, then the comment), stop (with
@@ -70,14 +72,16 @@ next actions: start (with --write: queue comment edited, caller dispatched), bus
 Without --write decide and next plan only and write nothing, not even the findings file.
 A missing --review file is a stop: pr-review uploads none when it skips the review.
 --outputs FILE appends the same fields as key=value lines (numbers, words, branch names).
-exit codes: 0 decided; 1 GitHub API or artifact error; 2 usage error.
-env: GITHUB_TOKEN; GITHUB_RUN_ID (decide and next: the capacity check).
+exit codes: 0 decided; 1 GitHub API or artifact error, or receive refused an
+  output (named on stderr); 2 usage error.
+env: GITHUB_TOKEN (not receive); GITHUB_RUN_ID (decide and next: the capacity check).
 
 examples:
   rework_gate.py locate --repo owner/repo --pr 42
   rework_gate.py decide --repo owner/repo --run-id 123 --review review.json \\
       --context context.json --findings "$RUNNER_TEMP/rework/findings.json" --write
   rework_gate.py next --repo owner/repo --ref main --write
+  rework_gate.py receive --pr 42 --issue 7 --round 1 --branch agent/issue-7
 """
 
 
@@ -300,6 +304,24 @@ def _report(decision: rework_policy.Decision, pr: int | None) -> dict:
     }
 
 
+def received_outputs(pr: str, issue: str, round_number: str, branch: str) -> dict[str, str]:
+    """The gate job's outputs as the model job takes them; ValueError for one it refuses.
+
+    The branch must be an agent branch, and only ``agent/issue-<n>`` names an
+    issue; ``about`` says which issue, if any, for the prompt.
+    """
+    if not (POSITIVE_INT_PATTERN.fullmatch(pr) and POSITIVE_INT_PATTERN.fullmatch(round_number)):
+        raise ValueError("the gate's outputs must be positive integers")
+    if not is_agent_branch(branch):
+        raise ValueError("the gate's branch must be an agent branch")
+    about = "no linked issue"
+    if issue:
+        if not (POSITIVE_INT_PATTERN.fullmatch(issue) and branch == agent_branch(int(issue))):
+            raise ValueError("the gate's issue must be the one its branch names")
+        about = f"issue #{issue}"
+    return {"pr": pr, "round": round_number, "branch": branch, "about": about}
+
+
 def _append_outputs(path: Path | None, fields: dict) -> None:
     if path is None:
         return
@@ -332,14 +354,29 @@ def _parser() -> argparse.ArgumentParser:
     start = commands.add_parser("next", help="dispatch the oldest queued review")
     start.add_argument("--ref", required=True, help="the branch to dispatch the caller on")
     start.add_argument("--write", action="store_true", help="make the writes (default: plan)")
+    receive = commands.add_parser("receive", help="check the gate's outputs in the model job")
+    receive.add_argument("--pr", required=True, help="the gate's pr output")
+    receive.add_argument("--issue", required=True, help="the gate's issue output, maybe empty")
+    receive.add_argument("--round", required=True, help="the gate's round output")
+    receive.add_argument("--branch", required=True, help="the gate's branch output")
     for command in (locate, decide, start):
         command.add_argument("--repo", required=True, type=repo_argument, help="OWNER/REPO")
+    for command in (locate, decide, start, receive):
         command.add_argument("--outputs", type=Path, help="append key=value lines to FILE")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.command == "receive":
+        try:
+            received = received_outputs(args.pr, args.issue, args.round, args.branch)
+        except ValueError as error:
+            print(f"::error::{error}", file=sys.stderr)
+            return EXIT_FAILED
+        _append_outputs(args.outputs, received)
+        print(json.dumps(received))
+        return EXIT_OK
     try:
         token = os.environ.get("GITHUB_TOKEN")
         if not token:

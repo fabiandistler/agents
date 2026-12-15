@@ -141,7 +141,7 @@ def test_factory_run_steps_take_values_through_env_only():
 def _run_validation(output: str = os.devnull, **values: str) -> subprocess.CompletedProcess:
     step = step_with_id(agent_job(FACTORY_IMPLEMENTER), "setup")
     env = {"BRANCH_PREFIX": "agent/issue-", "MODEL": "opus", "CHECK_COMMAND": "make check"}
-    env["QUEUE_WORKFLOW"] = ""
+    env.update(QUEUE_WORKFLOW="", FACTORY_DIR=str(REPO_ROOT))
     assert set(step["env"]) == set(env)
     env.update(values)
     return subprocess.run(  # noqa: S603 -- runs the workflow's own validation step.

@@ -457,3 +457,17 @@ def test_cli_rejects_bad_usage(arguments, assert_exit_cause):
         rework_gate.main(arguments)
     _, stderr = assert_exit_cause(stopped.value.code, rework_gate.EXIT_USAGE)
     assert "error:" in stderr
+
+
+@pytest.mark.parametrize(
+    ("flags", "cause"),
+    [
+        (["--pr=0", "--issue=", "--branch=agent/x"], "must be positive integers"),
+        (["--pr=42", "--issue=", "--branch=feat/x"], "must be an agent branch"),
+        (["--pr=42", "--issue=12", "--branch=agent/x"], "must be the one its branch names"),
+    ],
+)
+def test_receive_refuses_a_gate_output_and_names_why(flags, cause, assert_exit_cause):
+    code = rework_gate.main(["receive", "--round=1", *flags])
+    _, stderr = assert_exit_cause(code, rework_gate.EXIT_FAILED)
+    assert cause in stderr

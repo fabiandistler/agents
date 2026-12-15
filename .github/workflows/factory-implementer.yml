@@ -115,35 +115,6 @@ jobs:
           fi
           echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
 
-      - name: Validate the caller's inputs
-        id: setup
-        env:
-          # Patterns as in scripts/implementer_setup.py; the claim checks again.
-          BRANCH_PREFIX: ${{ inputs.branch_prefix }}
-          MODEL: ${{ inputs.model }}
-          CHECK_COMMAND: ${{ inputs.check_command }}
-          QUEUE_WORKFLOW: ${{ inputs.queue_workflow }}
-        run: |
-          if ! [[ "$BRANCH_PREFIX" =~ ^([A-Za-z0-9._/-]+/|[A-Za-z0-9._/-]+-)$ ]]; then
-            echo "::error::branch_prefix must be letters, digits, ._/- and end in / or -"
-            exit 1
-          fi
-          if ! [[ "$MODEL" =~ ^[A-Za-z0-9._-]+(\[[0-9a-z]+\])?$ ]]; then
-            echo "::error::model must be a model alias or ID"
-            exit 1
-          fi
-          if [[ -z "${CHECK_COMMAND//[[:space:]]/}" ]]; then
-            echo "::error::check_command must not be empty"
-            exit 1
-          fi
-          if ! [[ "$QUEUE_WORKFLOW" =~ ^([A-Za-z0-9._-]+\.ya?ml)?$ ]]; then
-            echo "::error::queue_workflow must be a *.yml or *.yaml file name, or empty"
-            exit 1
-          fi
-          echo "branch_prefix=$BRANCH_PREFIX" >> "$GITHUB_OUTPUT"
-          echo "model=$MODEL" >> "$GITHUB_OUTPUT"
-          echo "queue_workflow=$QUEUE_WORKFLOW" >> "$GITHUB_OUTPUT"
-
       # The factory's scripts at the commit of this workflow file, so they match
       # it exactly (ADR-0018). Fetched as in factory-pr-review.yml: anonymously,
       # so no token is involved, and straight into $RUNNER_TEMP/factory, outside
@@ -163,6 +134,17 @@ jobs:
             "$SERVER_URL/$FACTORY_REPOSITORY" "$FACTORY_SHA"
           git -C "$dir" checkout --quiet --detach FETCH_HEAD
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - name: Validate the caller's inputs
+        id: setup
+        env:
+          # Checked by scripts/implementer_setup.py; the claim checks again.
+          BRANCH_PREFIX: ${{ inputs.branch_prefix }}
+          MODEL: ${{ inputs.model }}
+          CHECK_COMMAND: ${{ inputs.check_command }}
+          QUEUE_WORKFLOW: ${{ inputs.queue_workflow }}
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+        run: python3 "$FACTORY_DIR/scripts/implementer_setup.py" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
