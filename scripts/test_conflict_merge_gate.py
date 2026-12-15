@@ -3,101 +3,25 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
-from typing import cast
 
 import conflict_merge_gate
 import conflict_merge_policy as policy
-import pr_github_client
 import pytest
-from pr_github_client import GitHubClient
-
-REPO = "fabiandistler/agents"
-PR = 42
-REPO_PATH = f"/repos/{REPO}"
-PULLS_PATH = f"/repos/{REPO}/pulls"
-CONFLICTED = {"mergeable": False, "mergeable_state": "dirty"}
-UNKNOWN = {"mergeable": None, "mergeable_state": "unknown"}
-
-
-def pull(number: int = PR, **overrides: object) -> dict:
-    payload = {
-        "number": number,
-        "state": "open",
-        "draft": False,
-        "title": "secret pull request title",
-        "head": {"ref": f"agent/issue-{number}", "sha": "a" * 40, "repo": {"full_name": REPO}},
-        "base": {"ref": "main", "repo": {"full_name": REPO}},
-        "labels": [],
-    }
-    payload.update(overrides)
-    return payload
-
-
-def json_response(payload: object) -> pr_github_client.Response:
-    return pr_github_client.Response(status=200, body=json.dumps(payload).encode("utf-8"))
-
-
-@dataclass
-class FakeGitHub:
-    """Serves the open pull requests, and each one's single reads in turn (the last repeats)."""
-
-    pulls: list[dict] = field(default_factory=lambda: [pull()])
-    reads: dict[int, list[dict]] = field(default_factory=dict)
-    default_branch: str = "main"
-    errors: dict[str, int] = field(default_factory=dict)
-    calls: list[str] = field(default_factory=list)
-
-    def get(
-        self, path: str, params: dict | None = None, accept: str | None = None
-    ) -> pr_github_client.Response:
-        self.calls.append(path)
-        if path in self.errors:
-            status = self.errors[path]
-            raise pr_github_client.FetchError(
-                f"GitHub API returned {status} for GET {path}", status=status
-            )
-        if path == REPO_PATH:
-            return json_response({"default_branch": self.default_branch})
-        if path == PULLS_PATH:
-            assert (params or {}).get("state") == "open"
-            return json_response(self.pulls if (params or {}).get("page") == 1 else [])
-        number = int(path.rsplit("/", 1)[1])
-        sequence = self.reads.get(number, [{"mergeable": True, "mergeable_state": "clean"}])
-        state = sequence.pop(0) if len(sequence) > 1 else sequence[0]
-        listed = next(item for item in self.pulls if item["number"] == number)
-        return json_response({**listed, **state})
-
-    def single_reads(self, number: int) -> int:
-        return self.calls.count(f"{PULLS_PATH}/{number}")
-
-    def post(self, path: str, payload: dict | None = None) -> pr_github_client.Response:
-        raise AssertionError(f"plan wrote POST {path}")
-
-    def patch(self, path: str, payload: dict | None = None) -> pr_github_client.Response:
-        raise AssertionError(f"plan wrote PATCH {path}")
-
-    def delete(self, path: str, payload: dict | None = None) -> pr_github_client.Response:
-        raise AssertionError(f"plan wrote DELETE {path}")
-
-
-@dataclass
-class Clock:
-    waits: list[float] = field(default_factory=list)
-    logged: list[str] = field(default_factory=list)
-
-
-def run_plan(fake: FakeGitHub, clock: Clock | None = None) -> dict:
-    clock = clock or Clock()
-    return conflict_merge_gate.plan(
-        cast(GitHubClient, fake), REPO, sleep=clock.waits.append, log=clock.logged.append
-    )
-
-
-def decisions(report: dict) -> dict[int, tuple[str, str]]:
-    return {
-        entry["number"]: (entry["decision"], entry["reason"]) for entry in report["pull_requests"]
-    }
+from conflict_merge_gate_fake import (
+    CONFLICTED,
+    MAIN,
+    PR,
+    PULLS_PATH,
+    REPO,
+    REPO_PATH,
+    UNKNOWN,
+    Clock,
+    FakeGitHub,
+    cli,
+    decisions,
+    pull,
+    run_plan,
+)
 
 
 @pytest.mark.parametrize("branch", ["agent/issue-42", "maintenance/weekly-2026", "claude/fix-x"])
@@ -222,16 +146,11 @@ def test_no_candidate_means_no_wait_and_no_single_read():
     assert run_plan(fake, clock) == {
         "repository": REPO,
         "default_branch": "main",
+        "main_sha": MAIN,
         "pull_requests": [],
+        "fixes": [],
     }
-    assert clock.waits == [] and fake.calls == [REPO_PATH, PULLS_PATH]
-
-
-def _cli(monkeypatch, fake: FakeGitHub, arguments: list[str]) -> int:
-    monkeypatch.setattr(conflict_merge_gate, "GitHubClient", lambda token: fake)
-    monkeypatch.setattr(conflict_merge_gate.time, "sleep", lambda seconds: None)
-    monkeypatch.setenv("GITHUB_TOKEN", "token")
-    return conflict_merge_gate.main(arguments)
+    assert clock.waits == [] and fake.calls == [REPO_PATH, f"{REPO_PATH}/branches/main", PULLS_PATH]
 
 
 def test_cli_plan_prints_the_decisions_and_writes_nothing(monkeypatch, capsys):
@@ -242,7 +161,7 @@ def test_cli_plan_prints_the_decisions_and_writes_nothing(monkeypatch, capsys):
         ],
         reads={PR: [UNKNOWN, CONFLICTED]},
     )
-    code = _cli(monkeypatch, fake, ["plan", "--repo", REPO])
+    code = cli(monkeypatch, fake, ["plan", "--repo", REPO])
     assert code == conflict_merge_gate.EXIT_OK
     report = json.loads(capsys.readouterr().out)
     assert report["repository"] == REPO
@@ -253,7 +172,7 @@ def test_cli_plan_prints_the_decisions_and_writes_nothing(monkeypatch, capsys):
 
 
 def test_cli_logs_an_unknown_pull_request_on_stderr(monkeypatch, capsys):
-    code = _cli(monkeypatch, FakeGitHub(reads={PR: [UNKNOWN]}), ["plan", "--repo", REPO])
+    code = cli(monkeypatch, FakeGitHub(reads={PR: [UNKNOWN]}), ["plan", "--repo", REPO])
     assert code == conflict_merge_gate.EXIT_OK
     captured = capsys.readouterr()
     assert json.loads(captured.out)["pull_requests"][0]["decision"] == "skip"
@@ -268,7 +187,7 @@ def test_cli_fails_on_a_github_api_error_naming_the_call_and_status(
     monkeypatch, assert_exit_cause, failing, status
 ):
     fake = FakeGitHub(errors={failing: status})
-    code = _cli(monkeypatch, fake, ["plan", "--repo", REPO])
+    code = cli(monkeypatch, fake, ["plan", "--repo", REPO])
     stdout, stderr = assert_exit_cause(code, conflict_merge_gate.EXIT_FAILED)
     assert json.loads(stdout)["action"] == "failed"
     assert f"{status} for GET {failing}" in stderr
@@ -277,7 +196,7 @@ def test_cli_fails_on_a_github_api_error_naming_the_call_and_status(
 
 def test_cli_fails_on_a_malformed_pull_request_without_its_text(monkeypatch, assert_exit_cause):
     fake = FakeGitHub(pulls=[pull(number=0)])
-    code = _cli(monkeypatch, fake, ["plan", "--repo", REPO])
+    code = cli(monkeypatch, fake, ["plan", "--repo", REPO])
     stdout, stderr = assert_exit_cause(code, conflict_merge_gate.EXIT_FAILED)
     assert f"GET {PULLS_PATH}" in stderr and "secret pull request title" not in stderr + stdout
 
@@ -291,7 +210,15 @@ def test_cli_fails_without_a_token(monkeypatch, assert_exit_cause):
 
 @pytest.mark.parametrize(
     "arguments",
-    [[], ["plan"], ["plan", "--repo", "not-a-repo"], ["decide", "--repo", REPO]],
+    [
+        [],
+        ["plan"],
+        ["plan", "--repo", "not-a-repo"],
+        ["decide"],
+        ["plan", "--repo", REPO, "--write"],
+        ["decide", "--repo", REPO, "--main", "C" * 40],
+        ["decide", "--repo", REPO, "--main", "abc"],
+    ],
 )
 def test_cli_rejects_bad_usage(arguments, assert_exit_cause):
     with pytest.raises(SystemExit) as stopped:

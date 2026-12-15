@@ -63,6 +63,7 @@ ISSUE_TRIAGE_WORKFLOW = "issue-triage.yml"
 SKILL_AUDIT_WORKFLOW = "skill-audit.yml"
 REVIEW_RETRY_WORKFLOW = "review-retry.yml"
 CONSOLIDATION_WORKFLOW = "consolidation.yml"
+CONFLICT_MERGE_WORKFLOW = "conflict-merge.yml"
 
 # The issue state labels, in vocabulary order. An issue carries at most one.
 NEEDS_TRIAGE = "needs-triage"
@@ -163,6 +164,22 @@ REWORK_QUEUED = MarkerKind(
     name="rework queued",
     template="<!-- rework-queued head:{head} -->",
     pattern=re.compile(rf"<!-- rework-queued head:(?P<head>{_HEAD}) -->"),
+    fields={"head": _head},
+    parsers={"head": str},
+)
+# `<!-- conflict-merge main:<sha> head:<sha> -->`: the Conflict merge try for one main commit.
+CONFLICT_MERGE_TRY = MarkerKind(
+    name="conflict merge try",
+    template="<!-- conflict-merge main:{main} head:{head} -->",
+    pattern=re.compile(rf"<!-- conflict-merge main:(?P<main>{_HEAD}) head:(?P<head>{_HEAD}) -->"),
+    fields={"main": _head, "head": _head},
+    parsers={"main": str, "head": str},
+)
+# `<!-- conflict-merge-handoff head:<sha> -->`: a person resolves this head's conflict.
+CONFLICT_MERGE_HANDOFF = MarkerKind(
+    name="conflict merge handoff",
+    template="<!-- conflict-merge-handoff head:{head} -->",
+    pattern=re.compile(rf"<!-- conflict-merge-handoff head:(?P<head>{_HEAD}) -->"),
     fields={"head": _head},
     parsers={"head": str},
 )
