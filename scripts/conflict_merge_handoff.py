@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""The hand-off writes of the Conflict merge task (spec #1461, #1468, ADR-0040).
+
+The model-free hand-off job runs this after the fix and push legs. For each
+fix the gate listed it reads the leg's final outcome from the downloaded
+artifact ``conflict-merge-<pr>/outcome.json``. An outcome a person has to take
+over (unsure, checks-red, out-of-scope, push-refused, workflow-permission)
+gets, in Rework's order: on an ``agent/issue-<n>`` pull request whose body
+closes its issue, ``ready-for-agent`` swapped for ``ready-for-human`` on that
+issue; ``needs-review`` on the pull request; last, one bot comment with the
+hand-off marker for the head, which the gate reads as "skip this head". A
+head that already has a bot hand-off marker gets nothing new. Any other
+outcome writes nothing. A leg without a valid outcome is an error, never a
+hand-off.
+
+Runs with GITHUB_TOKEN. Standard library only. Prints one JSON object; errors
+name the pull request, file or API call, never pull request text.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+import conflict_merge_policy as policy
+from conflict_merge_gate import leg_outcome
+from conflict_merge_push import CHECKS_RED, OUT_OF_SCOPE, PUSH_REFUSED, UNSURE, WORKFLOW_PERMISSION
+from factory_handoff import is_conflict_merge_branch
+from implementer_claim import swap_to_human
+from pr_cli import SHA_PATTERN, positive_int_argument, repo_argument, sha_argument
+from pr_github import comment_entry
+from pr_github_client import FetchError, GitHubClient, MissingTokenError, get_json, paginate
+from pr_labels import NEEDS_REVIEW
+from rework_policy import linked_issue
+
+EXIT_OK = 0
+EXIT_FAILED = 1
+EXIT_USAGE = 2
+
+HANDOFF_OUTCOMES = (UNSURE, CHECKS_RED, OUT_OF_SCOPE, PUSH_REFUSED, WORKFLOW_PERMISSION)
+ARTIFACT_PREFIX = "conflict-merge-"
+
+HELP_EPILOG = """\
+stdout: {"handoffs": [{"number", "outcome", "issue"}], "skipped": [{"number",
+  "reason"}], "errors": [{"number", "reason"}]}; "issue" is the swapped issue
+  or null.
+--fixes is the gate's fix list as JSON: [{"number", "branch", "head_sha"}].
+--outcomes holds one conflict-merge-<pr>/outcome.json per leg, as
+  actions/download-artifact writes them. Without --write nothing is written.
+exit codes: 0 every leg handled; 1 a leg has no valid outcome (the others are
+  still handed off) or a GitHub API error; 2 usage error.
+env: GITHUB_TOKEN.
+
+example:
+  conflict_merge_handoff.py --repo owner/repo --main <sha> --fixes "$FIXES" \\
+      --outcomes "$RUNNER_TEMP/outcomes" --run-id "$GITHUB_RUN_ID" --write
+"""
+
+
+def hand_off(
+    client: GitHubClient,
+    repo: str,
+    fixes: list[dict],
+    main_sha: str,
+    outcomes: Path,
+    run_url: str,
+    *,
+    write: bool,
+) -> dict:
+    """Hand off each fix whose outcome needs a person; with ``write``, make the writes."""
+    report: dict[str, list[dict]] = {"handoffs": [], "skipped": [], "errors": []}
+    for fix in fixes:
+        number, head_sha = fix["number"], fix["head_sha"]
+        leg = {"pr": number, "head": head_sha, "main": main_sha}
+        # As the push job reads it: a ready left behind means push-bundle recorded nothing.
+        outcome, reason = leg_outcome(outcomes / f"{ARTIFACT_PREFIX}{number}", leg, "push")
+        if outcome is None:
+            report["errors"].append({"number": number, "reason": reason})
+            continue
+        if outcome not in HANDOFF_OUTCOMES:
+            continue
+        path = f"/repos/{repo}/issues/{number}"
+        comments = [comment_entry(entry) for entry in paginate(client, f"{path}/comments")]
+        if policy.handed_off(comments, head_sha):
+            report["skipped"].append(
+                {"number": number, "reason": "a hand-off already names this head"}
+            )
+            continue
+        pull = get_json(client, f"/repos/{repo}/pulls/{number}")
+        issue = linked_issue(pull, repo) if isinstance(pull, dict) else None
+        report["handoffs"].append({"number": number, "outcome": outcome, "issue": issue})
+        if not write:
+            continue
+        # Swap first and comment last, as Rework does: the marker stops later
+        # tries, so it lands only once the rest is in place.
+        if issue is not None:
+            swap_to_human(client, f"/repos/{repo}/issues/{issue}")
+        client.post(f"{path}/labels", {"labels": [NEEDS_REVIEW]})
+        body = policy.handoff_comment(head_sha, main_sha, outcome, run_url)
+        client.post(f"{path}/comments", {"body": body})
+    return report
+
+
+def _fixes(value: str) -> list[dict]:
+    try:
+        fixes = json.loads(value)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("must be a JSON list") from error
+    if not isinstance(fixes, list) or not all(_is_fix(fix) for fix in fixes):
+        raise argparse.ArgumentTypeError("must list objects with number, branch and head_sha")
+    return fixes
+
+
+def _is_fix(fix: object) -> bool:
+    if not isinstance(fix, dict):
+        return False
+    number, branch, head_sha = fix.get("number"), fix.get("branch"), fix.get("head_sha")
+    return (
+        isinstance(number, int)
+        and not isinstance(number, bool)
+        and number > 0
+        and is_conflict_merge_branch(branch)
+        and isinstance(head_sha, str)
+        and SHA_PATTERN.fullmatch(head_sha) is not None
+    )
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Hand off the Conflict merge legs a person has to take over.",
+        epilog=HELP_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--repo", required=True, type=repo_argument, help="OWNER/REPO")
+    parser.add_argument("--main", required=True, type=sha_argument, help="the gate's main SHA")
+    parser.add_argument("--fixes", required=True, type=_fixes, help="the gate's fix list")
+    parser.add_argument("--outcomes", required=True, type=Path, help="the artifacts' directory")
+    parser.add_argument("--run-id", required=True, type=positive_int_argument, help="this run")
+    parser.add_argument("--write", action="store_true", help="label and comment")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    run_url = f"https://github.com/{args.repo}/actions/runs/{args.run_id}"
+    try:
+        token = os.environ.get("GITHUB_TOKEN")
+        if not token:
+            raise MissingTokenError("GITHUB_TOKEN is not set")
+        report = hand_off(
+            GitHubClient(token),
+            args.repo,
+            args.fixes,
+            args.main,
+            args.outcomes,
+            run_url,
+            write=args.write,
+        )
+    except FetchError as error:
+        print(json.dumps({"action": "failed", "reason": str(error)}))
+        print(f"conflict_merge_handoff.py: {error}", file=sys.stderr)
+        return EXIT_FAILED
+    print(json.dumps(report))
+    for error in report["errors"]:
+        print(f"conflict_merge_handoff.py: #{error['number']}: {error['reason']}", file=sys.stderr)
+    return EXIT_FAILED if report["errors"] else EXIT_OK
+
+
+if __name__ == "__main__":
+    sys.exit(main())
