@@ -88,6 +88,18 @@ def test_a_failed_oidc_request_falls_back_without_naming_the_endpoint(
     assert REQUEST_TOKEN not in logged
 
 
+def test_an_oidc_answer_cut_off_mid_body_falls_back_to_the_next_credential(
+    fake_claude, monkeypatch, capsys
+):
+    # http.client.IncompleteRead: neither a URLError nor any other OSError.
+    with serve_federation(monkeypatch) as fake:
+        fake.oidc_cut_short = True
+        assert pr_review.review(make_context(), token=FAKE_TOKEN)["status"] == "ok"
+    assert len(fake.oidc_requests) == 1
+    assert [credentials(call) for call in fake_claude.all()] == [(None, FAKE_TOKEN, {})]
+    assert "the GitHub OIDC token request failed: IncompleteRead" in capsys.readouterr().err
+
+
 def test_without_the_rule_id_the_call_runs_as_before(fake_claude, oidc, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_FEDERATION_RULE_ID")
     monkeypatch.setenv(pr_review_claude.API_KEY_ENV, FAKE_KEY)
