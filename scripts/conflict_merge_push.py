@@ -135,11 +135,12 @@ stdout: one JSON object, {{"outcome": ...}} once recorded; classify of a conflic
 exit codes: 0 outcome recorded, or classify found a conflict for the model;
   1 git or GitHub API failure, or a broken merge state (no outcome recorded;
   a GitHub API failure comes before the commit, so push may run again);
-  2 usage error, also a work directory without classify's record or with an
-  outcome already recorded; 3 push found a conflict marker, an unmerged path (also
-  one still one side's file: git add accepts that side) or a change outside the
-  conflicted paths (named on stderr): fix them and run push again; the
-  {MAX_SCOPE_FAILURES}rd such failure records {OUT_OF_SCOPE} and exits 0.
+  2 usage error, also a work directory without classify's record, with an
+  outcome already recorded or a failure counter that holds no count;
+  3 push found a conflict marker, an unmerged path (also one still one side's
+  file: git add accepts that side) or a change outside the conflicted paths
+  (named on stderr): fix them and run push again; the {MAX_SCOPE_FAILURES}rd such failure
+  records {OUT_OF_SCOPE} and exits 0.
 env: GH_TOKEN (push: the re-read of the pull request; the check script runs
   without GH_TOKEN and GITHUB_TOKEN). No git call runs a hook of the checkout.
 
@@ -270,7 +271,10 @@ def scope_failures(target: Target) -> list[str]:
 
 def _count_failure(work_dir: Path) -> int:
     counter = work_dir / FAILURES_FILE
-    count = int(counter.read_text(encoding="utf-8")) + 1 if counter.exists() else 1
+    try:
+        count = int(counter.read_text(encoding="utf-8")) + 1 if counter.exists() else 1
+    except ValueError as error:
+        raise UsageError(f"{FAILURES_FILE} does not hold a failure count") from error
     counter.write_text(f"{count}\n", encoding="utf-8")
     return count
 

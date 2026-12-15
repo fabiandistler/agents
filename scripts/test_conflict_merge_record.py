@@ -90,6 +90,15 @@ def test_a_tampered_record_is_a_usage_error(resolved, assert_exit_cause, changes
     assert resolved.remote_tip() == resolved.head
 
 
+def test_a_corrupt_failure_counter_is_a_usage_error(resolved, assert_exit_cause):
+    (resolved.work_dir / cmp.FAILURES_FILE).write_text("not a count\n", encoding="utf-8")
+    edit_outside(resolved)
+    _, stderr = assert_exit_cause(resolved.push(FakePull(sha=resolved.head)), cmp.EXIT_USAGE)
+    assert cmp.FAILURES_FILE in stderr
+    assert resolved.outcome() is None
+    assert resolved.remote_tip() == resolved.head
+
+
 def test_push_without_a_classified_conflict_is_a_usage_error(conflicted, assert_exit_cause):
     _, stderr = assert_exit_cause(conflicted.push(FakePull(sha=conflicted.head)), cmp.EXIT_USAGE)
     assert cmp.STATE_FILE in stderr
