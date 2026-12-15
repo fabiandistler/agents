@@ -27,11 +27,12 @@ it is skipped when:
   issue on the page failed too (skipped, successful, cancelled and timed-out
   runs in between do not count): this run was the retry, and the issue waits
   for a person;
-- its branch exists with commits of its own (ahead of the default branch): a
-  run worked on it and ended without a pull request. A branch with none counts
-  as absent, as implementer_claim.py reclaims it (`reclaimed`);
-- a pull request holds it, it has no contract, or a blocker is not done, by the
-  claim's own checks.
+- by the claim's own checks, in the claim's order and under its names: a pull
+  request holds it (`pr-exists`), it has no contract (`no-contract`), a blocker
+  is not done (`blocked`), or its branch exists with commits of its own, ahead
+  of the default branch (`needs-human`): a run worked on it and ended without a
+  pull request. A branch with none counts as absent, as implementer_claim.py
+  reclaims it (`reclaimed`).
 
 The dispatch goes to the implementer's workflow file on the default branch,
 with `inputs.issue`. GITHUB_TOKEN may do that: a workflow_dispatch "always
@@ -63,8 +64,13 @@ from factory_handoff import READY_FOR_AGENT, implementer_run_issue
 from implementer_blockers import find_blockers
 from implementer_capacity import MAX_WORKING_RUNS
 from implementer_claim import (
+    BLOCKED,
     HTTP_NOT_FOUND,
+    NEEDS_HUMAN,
+    NO_CONTRACT,
+    PR_EXISTS,
     commits_ahead,
+    default_branch,
     pull_request_holding_issue,
     read_ref_sha,
 )
@@ -109,14 +115,11 @@ UNREADABLE_REASON_STATUSES = frozenset({HTTP_FORBIDDEN, HTTP_NOT_FOUND})
 USAGE_LIMIT_WINDOW = datetime.timedelta(hours=5)
 USAGE_LIMIT_REASON = normalize_reason(f"{FAILED_PREFIX}: {API_FAILURE_REASONS[429]} (HTTP 429)")
 
-# Why an issue was passed over; fixed codes, never issue text.
+# Why an issue was passed over; fixed codes, never issue text. The per-issue
+# gates reuse the claim's outcome names (PR_EXISTS, NO_CONTRACT, BLOCKED, NEEDS_HUMAN).
 RUN_ACTIVE = "run-active"
 RUN_FAILED = "run-failed"
 USAGE_LIMIT = "usage-limit"
-HAS_BRANCH = "branch"
-HELD_BY_PULL_REQUEST = "pull-request"
-NO_CONTRACT = "no-contract"
-BLOCKED = "blocked"
 
 HELP_EPILOG = """\
 stdout: JSON with outcome, issue, dry_run, skipped ({"issue", "reason"} per passed-over issue;
@@ -127,9 +130,11 @@ outcomes (exit 0 unless failed):
   empty       no issue waits, or every waiting one was skipped
   failed      an API error (exit 1); nothing more dispatched
 usage error: exit 2, no JSON.
-skip reasons: run-active, run-failed, usage-limit, branch, pull-request, no-contract, blocked.
+skip reasons: run-active, run-failed, usage-limit, then the claim's pr-exists, no-contract,
+  blocked, needs-human, checked in that order.
   usage-limit: the latest run failed on the usage limit; retried once, 5 hours after it ended.
-  branch: the issue's branch has commits ahead of the default branch; an empty one is ignored.
+  needs-human: the issue's branch has commits ahead of the default branch; an empty one is
+  ignored.
 order: lowest issue number first.
 env: GH_TOKEN (needs Actions write to dispatch; read access to issues, pulls, contents, Actions,
      checks; without checks a failed run reads as run-failed).
@@ -269,33 +274,28 @@ def _branch_has_own_commits(client: GitHubClient, repo: str, branch: str) -> boo
         if error.status == HTTP_NOT_FOUND:
             return False
         raise
-    return commits_ahead(client, repo, _default_branch(client, repo), branch_sha) > 0
+    return commits_ahead(client, repo, default_branch(client, repo), branch_sha) > 0
 
 
 def _skip_reason(
     client: GitHubClient, repo: str, issue: int, setup: ImplementerSetup
 ) -> str | None:
-    """Why ``issue`` must not be dispatched, besides its runs; None if it may be."""
+    """Why ``issue`` must not be dispatched, besides its runs; None if it may be.
+
+    The claim's gates in the claim's order (implementer_claim.claim_branch); the
+    capacity gate is start_next's own check.
+    """
     branch = setup.branch(issue)
-    if _branch_has_own_commits(client, repo, branch):
-        return HAS_BRANCH
     if pull_request_holding_issue(client, repo, issue, branch) is not None:
-        return HELD_BY_PULL_REQUEST
+        return PR_EXISTS
     ticket = read_ticket(client, repo, issue)
     if contract_text(ticket, issue) is None:
         return NO_CONTRACT
     if find_blockers(client, repo, issue, ticket).block:
         return BLOCKED
+    if _branch_has_own_commits(client, repo, branch):
+        return NEEDS_HUMAN
     return None
-
-
-def _default_branch(client: GitHubClient, repo: str) -> str:
-    path = f"/repos/{repo}"
-    repository = get_json(client, path)
-    branch = repository.get("default_branch") if isinstance(repository, dict) else None
-    if not isinstance(branch, str) or not branch:
-        raise FetchError(f"GitHub API returned a malformed repository for {path}")
-    return branch
 
 
 def start_next(
@@ -323,7 +323,7 @@ def start_next(
         if not dry_run:
             client.post(
                 f"/repos/{repo}/actions/workflows/{setup.workflow_file}/dispatches",
-                {"ref": _default_branch(client, repo), "inputs": {"issue": str(issue)}},
+                {"ref": default_branch(client, repo), "inputs": {"issue": str(issue)}},
             )
         return QueueOutcome(DISPATCHED, issue, dry_run, skipped)
     return QueueOutcome(EMPTY, dry_run=dry_run, skipped=skipped)
