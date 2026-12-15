@@ -280,7 +280,7 @@ draws the issue states as a state machine.
 | Red run, error says `pull_request_target` is not allowed | No event policy for the PR review caller | [Event policy](../agents/pr-review-event-policy.md) |
 | No Rework round after a `concerns` review | The gate stopped: see its outcome table | [Rework outcomes](../agents/triage-labels.md#rework); Actions, rework, Run workflow |
 | Retro did not run, or ran on the wrong pull request | The gate counts and labels `retro:done` | [Retro selection](../agents/retro.md#selection) |
-| In a target, the App token exchange fails with `401 … Workflow validation failed` | The caller is not on the target's default branch yet | [Onboarding, before you start](../agents/factory-onboarding.md#before-you-start) |
+| In a target, the App token exchange fails with `401 … Workflow validation failed` | The caller is not on the target's default branch yet | [Onboarding, before you start](../agents/factory-onboarding-before-you-start.md) |
 | Runs stay `queued` with zero jobs | A GitHub Actions incident | [Wiki](../wiki/problems/actions-runs-stuck-queued.md) |
 
 Runbooks: [PR review](../agents/pr-review-runbook.md),
