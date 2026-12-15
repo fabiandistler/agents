@@ -1,44 +1,25 @@
 #!/usr/bin/env python3
-"""Merge-and-push CLI of the Conflict merge task's fix job (spec #1461, ADR-0040).
+"""Merge-and-push CLI of the Conflict merge task (spec #1461, ADR-0040).
 
-The fix job merges the gate's main commit into a conflicted bot pull request.
-``classify`` runs on a checkout of the gate's head before any setup or model
-run: ``moved`` if the checked-out tip is not the gate's head, ``clean`` if git
-merges the main commit cleanly, ``unsure`` if a conflicted path lies where the
-App token cannot write or the headless model cannot edit; otherwise it records
-the conflicted paths and the run goes on. A plain step then starts the merge
-(``git merge --no-ff --no-commit``) and the model resolves the conflicted files.
+The ``fix`` job runs code the model edited and holds no token that can push.
+``classify`` decides before any model run whether the merge needs the model;
+the model resolves the merge a plain step started and ends with ``bundle`` or
+``give-up``. ``bundle`` checks in code what the prompt asks: no marker or
+unmerged path (a file still one side's counts until ``git add``) and no change
+beyond the conflicted paths, the third failure final (``out-of-scope``); a
+green check script (red is final, ``checks-red``); HEAD and MERGE_HEAD still
+the gate's. Then it commits and writes the commit to a git bundle. ``bundle``
+and ``give-up`` re-check classify's record; the record, the check script path
+and the failure counter stay trusted, so the work directory must lie outside
+what the model may write.
 
-The model ends with ``push`` or ``give-up``. ``push`` checks in code what the
-prompt asks: no conflict marker or unmerged path is left, and only conflicted
-paths differ from git's automatic merge result. A conflicted path whose file is
-still one side's version (git leaves a binary or modify/delete conflict so)
-counts as unmerged until the model stages it with ``git add``, or deletes the
-file to choose the deletion. A failed check names the paths and may be retried;
-the third failure is final (``out-of-scope``). It then runs the check script
-(once more after a tool rewrote conflicted paths; red is final,
-``checks-red``), checks that HEAD and MERGE_HEAD are still the gate's commits
-(else a broken merge state), reads the pull request again, commits with git's
-default merge message and pushes without force to the pull request's branch
-only. The re-read comes before the commit, so a GitHub API failure leaves the
-merge in progress and ``push`` can run again.
+The ``push`` job runs no repository code and trusts nothing from the ``fix``
+job but a commit it checks itself: ``push-bundle`` takes the gate's values
+again and checks the commit's parents and scope in an empty repository before
+it re-reads the pull request, pushes without force and comments.
 
-``push`` and ``give-up`` re-check classify's record: the branch name and both
-SHAs, and the conflicted paths against git's automatic merge. The record, the
-check script path and the failure counter stay trusted, so the work directory
-must lie outside what the model may write.
-
-The check script runs without GH_TOKEN and GITHUB_TOKEN, and ``push`` refuses
-to start it while the checkout's git config holds a credential it could push
-with (an http extraheader, also from an include, or a password in a URL). So the
-fix job checks out with ``persist-credentials: false``, and claude-code-action
-backs git with its GH_TOKEN credential helper (``allowed_bots``). The push alone
-gets GH_TOKEN, as an http extraheader in git's environment.
-
-Every argument the push needs is recorded by ``classify`` in the work
-directory, so the model passes only ``--work-dir``. The work directory receives
-exactly one outcome file per run. Standard library only. Log and error lines
-name paths, SHAs and outcomes, never file contents or pull request text.
+Standard library only. Log and error lines name paths, SHAs and outcomes, never
+file contents, notes or pull request text.
 """
 
 from __future__ import annotations
@@ -52,32 +33,44 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Protocol
 
 from conflict_merge_git import (
     GitError,
     auto_merge,
     changed_paths,
+    empty_repository,
+    fetch_branch,
     git,
     has_marker,
     merge_head,
     nul_list,
     one_sided,
-    push_head,
-    saved_credential,
+    push_commit,
+    unbundle,
 )
+from conflict_merge_policy import resolution_comment
 from factory_handoff import WORKFLOWS_DIR, is_conflict_merge_branch
 from pr_cli import positive_int_argument, repo_argument
-from pr_github_client import FetchError, GitHubClient, MissingTokenError, ReadClient, get_json
+from pr_github_client import (
+    FetchError,
+    GitHubClient,
+    MissingTokenError,
+    ReadClient,
+    Response,
+    get_json,
+)
 from pr_labels import DO_NOT_MERGE
 
 SCRIPT = "conflict_merge_push.py"
 
 # The closed list of outcomes (spec #1461, "Outcomes"). The first four end the
-# fix; the others hand the pull request to a person.
+# fix; `ready` waits for push-bundle; the others hand the pull request to a person.
 PUSHED = "pushed"
 CLEAN = "clean"
 MOVED = "moved"
 CLOSED = "closed"
+READY = "ready"
 UNSURE = "unsure"
 CHECKS_RED = "checks-red"
 OUT_OF_SCOPE = "out-of-scope"
@@ -88,13 +81,13 @@ OUTCOMES = (
     CLEAN,
     MOVED,
     CLOSED,
+    READY,
     UNSURE,
     CHECKS_RED,
     OUT_OF_SCOPE,
     PUSH_REFUSED,
     WORKFLOW_PERMISSION,
 )
-HANDOFF_OUTCOMES = (UNSURE, CHECKS_RED, OUT_OF_SCOPE, PUSH_REFUSED, WORKFLOW_PERMISSION)
 
 # Why an outcome is `unsure`: classify's own, then the ones the model may give.
 PROTECTED_PATH = "protected-path"
@@ -103,13 +96,12 @@ GIVE_UP_CATEGORIES = ("conflicting-intent", "needs-context", "unreadable-file")
 # The App token cannot write workflows; the headless model cannot edit `.claude/`.
 PROTECTED_PREFIXES = (f"{WORKFLOWS_DIR}/", ".claude/")
 MAX_SCOPE_FAILURES = 3
-# The check script runs repository code the model just edited: it gets no token.
-TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN")
 
 STATE_FILE = "conflicts.json"
 OUTCOME_FILE = "outcome.json"
 FAILURES_FILE = "scope-failures"
 CHECK_LOG = "check.log"
+BUNDLE_FILE = "merge.bundle"
 
 _SHA = re.compile(r"[0-9a-f]{40}")
 # GitHub's refusal of a push that touches `.github/workflows/` without the
@@ -124,46 +116,36 @@ EXIT_RETRY = 3
 
 HELP_EPILOG = f"""\
 subcommands:
-  classify  on a checkout of the gate's head, before the setup command: records
-            moved, clean or unsure (a conflicted path under {", ".join(PROTECTED_PREFIXES)}),
-            or writes the conflicted paths to WORK_DIR/{STATE_FILE} for the model.
-  push      after the model resolved the conflicted files of the merge in progress:
-            checks, runs the check script, commits and pushes; records the outcome.
-  give-up   records unsure with a category: {", ".join(GIVE_UP_CATEGORIES)}.
-
-outcome file: WORK_DIR/{OUTCOME_FILE}, written once per run, a JSON object with
-  "outcome", "pull_request", "head", "main", and "category" for unsure, "paths"
-  for out-of-scope and a protected unsure, "commit" for pushed.
-  The check script's output goes to WORK_DIR/{CHECK_LOG}.
+  classify     before the setup command: records moved, clean or unsure (a conflicted
+               path under {", ".join(PROTECTED_PREFIXES)}), else writes the
+               conflicted paths to WORK_DIR/{STATE_FILE} for the model.
+  bundle       fix job: checks the resolved merge, runs the check script, commits,
+               writes WORK_DIR/{BUNDLE_FILE}, records {READY}. Reads no token, pushes nothing.
+  push-bundle  push job, WORK_DIR holding the fix job's {OUTCOME_FILE} and bundle: checks
+               the commit in an empty repository, re-reads the pull request, pushes
+               without force, and comments the notes after pushed.
+  give-up      records unsure with a category: {", ".join(GIVE_UP_CATEGORIES)}.
+outcome file: WORK_DIR/{OUTCOME_FILE}, one per run (push-bundle replaces {READY}):
+  "outcome", "pull_request", "head", "main", and where they apply "category",
+  "paths", "commit", "resolutions". The check script logs to WORK_DIR/{CHECK_LOG}.
 outcomes: {", ".join(OUTCOMES[:5])},
   {", ".join(OUTCOMES[5:])}.
-stdout: one JSON object, {{"outcome": ...}} once recorded; classify of a conflict
-  {{"outcome": null, "paths": [...]}}; a retryable push failure {{"outcome": null,
-  "retry": n, "paths": [...]}}.
-exit codes: 0 outcome recorded, or classify found a conflict for the model;
-  1 git or GitHub API failure, or a broken merge state (no outcome recorded;
-  a GitHub API failure comes before the commit, so push may run again);
-  2 usage error, also a work directory without classify's record, with an
-  outcome already recorded or a failure counter that holds no count, or a
-  checkout whose git config holds a credential (see env);
-  3 push found a conflict marker, an unmerged path (also one still one side's
-  file: git add accepts that side) or a change outside the conflicted paths
-  (named on stderr): fix them and run push again; the {MAX_SCOPE_FAILURES}rd such failure
-  records {OUT_OF_SCOPE} and exits 0.
-env: GH_TOKEN (push: the re-read of the pull request, and the push, as an http
-  extraheader in git's environment). The check script runs without GH_TOKEN and
-  GITHUB_TOKEN; push exits 2 before it while the checkout's git config holds an
-  http extraheader or a password in a URL, so check out with
-  persist-credentials: false. A credential helper that reads GH_TOKEN
-  (claude-code-action's) is fine.
-  No git call runs a hook of the checkout.
-
+stdout: one JSON object, the outcome or {{"outcome": null, "paths": [...]}}, with
+  "retry": n after a retryable bundle failure.
+exit codes: 0 outcome recorded, or classify found a conflict;
+  1 git or GitHub API failure, or a broken merge state: nothing recorded, so
+    push-bundle may run again (a failed comment keeps pushed);
+  2 usage error, also no record of classify, an outcome already recorded, a
+    corrupt failure counter, a bad --resolution, or no {READY} outcome for push-bundle;
+  3 bundle found a marker, an unmerged path (git add accepts a one-sided file)
+    or a change outside the conflicted paths, named on stderr: fix them and run
+    bundle again; the {MAX_SCOPE_FAILURES}rd failure records {OUT_OF_SCOPE} and exits 0.
+env: GH_TOKEN, read by push-bundle alone. No git call runs a hook.
 examples:
-  {SCRIPT} classify --work-dir "$RUNNER_TEMP/conflict-merge" --repo owner/repo \\
-      --pr 42 --branch agent/issue-7 --head <sha> --main <sha> \\
-      --check-script "$RUNNER_TEMP/check-command.sh"
-  {SCRIPT} push --work-dir "$RUNNER_TEMP/conflict-merge"
-  {SCRIPT} give-up --work-dir "$RUNNER_TEMP/conflict-merge" --category needs-context
+  {SCRIPT} bundle --work-dir "$RUNNER_TEMP/conflict-merge" \\
+      --resolution notes.txt "kept both sides' lines"
+  {SCRIPT} push-bundle --work-dir "$RUNNER_TEMP/conflict-merge" --repo owner/repo \\
+      --pr 42 --branch agent/issue-7 --head <sha> --main <sha>
 """
 
 
@@ -175,16 +157,20 @@ class BrokenMergeError(RuntimeError):
     """The merge the push expects is no longer in progress."""
 
 
+class PushClient(ReadClient, Protocol):
+    def post(self, path: str, payload: dict[str, object]) -> Response: ...
+
+
 @dataclass(frozen=True)
 class Target:
-    """What classify verified, and what every later subcommand acts on."""
+    """The gate's values for one pull request, and classify's record of its conflict."""
 
     repo: str
     pr: int
     branch: str
     head: str
     main: str
-    check_script: str
+    check_script: str = ""
     paths: tuple[str, ...] = ()
 
     def fields(self) -> dict:
@@ -205,7 +191,7 @@ def _branch(value: str) -> str:
     return value
 
 
-# The gate's values for one pull request, and the type that checks each one.
+# The type that checks each of the gate's values.
 TARGET_ARGUMENTS = {
     "repo": repo_argument,
     "pr": positive_int_argument,
@@ -215,40 +201,27 @@ TARGET_ARGUMENTS = {
 }
 
 
-def _outcome_path(work_dir: Path) -> Path:
-    return work_dir / OUTCOME_FILE
-
-
 def record(work_dir: Path, outcome: str, target: Target, **extra: object) -> dict:
-    """Write the run's one outcome file; a second one is a usage error."""
+    """Write the run's outcome file; each subcommand first refuses a decided run."""
     payload = {"outcome": outcome, **target.fields(), **extra}
-    try:
-        with _outcome_path(work_dir).open("x", encoding="utf-8") as handle:
-            handle.write(json.dumps(payload) + "\n")
-    except FileExistsError as error:
-        raise UsageError(f"an outcome is already recorded in {OUTCOME_FILE}") from error
+    (work_dir / OUTCOME_FILE).write_text(json.dumps(payload) + "\n", encoding="utf-8")
     print(f"{SCRIPT}: outcome {outcome} for #{target.pr} at main {target.main}", file=sys.stderr)
     return payload
 
 
 def load_target(work_dir: Path) -> Target:
     """Classify's record of a conflict; UsageError when there is none or the run is decided."""
-    if _outcome_path(work_dir).exists():
+    if (work_dir / OUTCOME_FILE).exists():
         raise UsageError(f"an outcome is already recorded in {OUTCOME_FILE}")
     try:
         stored = json.loads((work_dir / STATE_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         raise UsageError(f"no conflict recorded by classify in {STATE_FILE}") from error
     try:
-        return Target(
-            repo=stored["repo"],
-            pr=stored["pr"],
-            branch=_branch(stored["branch"]),
-            head=_sha(stored["head"]),
-            main=_sha(stored["main"]),
-            check_script=stored["check_script"],
-            paths=tuple(stored["paths"]),
-        )
+        given: dict[str, Any] = {
+            name: check(str(stored[name])) for name, check in TARGET_ARGUMENTS.items()
+        }
+        return Target(**given, check_script=stored["check_script"], paths=tuple(stored["paths"]))
     except (KeyError, TypeError, argparse.ArgumentTypeError) as error:
         raise UsageError(f"{STATE_FILE} is not a record that classify wrote") from error
 
@@ -256,7 +229,7 @@ def load_target(work_dir: Path) -> Target:
 def classify(work_dir: Path, target: Target) -> dict:
     """Decide before any model run whether the merge needs the model."""
     work_dir.mkdir(parents=True, exist_ok=True)
-    if _outcome_path(work_dir).exists() or (work_dir / STATE_FILE).exists():
+    if (work_dir / OUTCOME_FILE).exists() or (work_dir / STATE_FILE).exists():
         raise UsageError(f"classify already ran for {work_dir.name}")
     if git("rev-parse", "HEAD").strip() != target.head:
         return record(work_dir, MOVED, target)
@@ -281,7 +254,7 @@ def _merge_in_progress(target: Target) -> None:
 
 
 def scope_failures(target: Target) -> list[str]:
-    """The paths that block a push: a marker, an unmerged path, or a change out of scope."""
+    """The paths that block a bundle: a marker, an unmerged path, or a change out of scope."""
     _merge_in_progress(target)
     tree, paths = auto_merge(target.head, target.main)
     if tuple(paths) != target.paths:
@@ -313,17 +286,10 @@ def run_checks(work_dir: Path, target: Target) -> bool:
     """Run the check script, once more after it rewrote conflicted paths; True when green.
 
     A change outside the conflicted paths (written, staged or new), or a second
-    rewrite, is not green. The script runs without the GitHub token, and not at
-    all while the checkout's git config holds a secret it could push with.
+    rewrite, is not green.
     """
-    if saved_credential():
-        raise UsageError(
-            "the checkout's git config holds a credential (an http extraheader or a "
-            "password in a URL); check out with persist-credentials: false"
-        )
     log = work_dir / CHECK_LOG
     tree, _ = auto_merge(target.head, target.main)
-    check_env = {k: v for k, v in os.environ.items() if k not in TOKEN_VARIABLES}
     for attempt in (1, 2):
         with log.open("a", encoding="utf-8") as output:
             completed = subprocess.run(  # noqa: S603 -- bash runs the caller's check script.
@@ -331,7 +297,6 @@ def run_checks(work_dir: Path, target: Target) -> bool:
                 stdout=output,
                 stderr=subprocess.STDOUT,
                 check=False,
-                env=check_env,
             )
         outside = sorted(changed_paths(tree) - set(target.paths))
         if outside:
@@ -362,18 +327,20 @@ def pull_stop(client: ReadClient, target: Target) -> str | None:
     return None
 
 
-def push_branch(target: Target, token: str) -> str:
-    """Push HEAD to the pull request's branch without force; the outcome it gives."""
-    completed = push_head(target.branch, token)
-    if completed.returncode == 0:
-        return PUSHED
-    if _WORKFLOW_REFUSAL.search(completed.stderr):
-        return WORKFLOW_PERMISSION
-    return PUSH_REFUSED
+def _resolutions(notes: object) -> dict[str, str]:
+    """``notes`` when it maps paths to one non-empty line each; UsageError otherwise."""
+    if not isinstance(notes, dict) or not all(
+        isinstance(note, str) and note.strip() and note.splitlines() == [note]
+        for note in notes.values()
+    ):
+        raise UsageError("each resolution note must be one non-empty line")
+    return notes
 
 
-def push(work_dir: Path, client: ReadClient | None) -> tuple[int, dict]:
+def bundle(work_dir: Path, notes: dict[str, str]) -> tuple[int, dict]:
     target = load_target(work_dir)
+    if set(_resolutions(notes)) != set(target.paths):
+        raise UsageError(f"give one --resolution per conflicted path: {', '.join(target.paths)}")
     blocking = scope_failures(target)
     if blocking:
         count = _count_failure(work_dir)
@@ -390,15 +357,64 @@ def push(work_dir: Path, client: ReadClient | None) -> tuple[int, dict]:
         return EXIT_OK, record(work_dir, CHECKS_RED, target)
     # The check script runs code the model edited: it may have moved HEAD or MERGE_HEAD.
     _merge_in_progress(target)
-    token = _token()
-    stop = pull_stop(client or GitHubClient(token), target)
-    if stop is not None:
-        return EXIT_OK, record(work_dir, stop, target)
     git("commit", "--no-verify", "--no-edit", "-q")
     commit = git("rev-parse", "HEAD").strip()
-    outcome = push_branch(target, token)
-    extra = {"commit": commit} if outcome == PUSHED else {}
-    return EXIT_OK, record(work_dir, outcome, target, **extra)
+    bundle_file = str(work_dir / BUNDLE_FILE)
+    git("bundle", "create", bundle_file, "HEAD", f"^{target.head}", f"^{target.main}")
+    return EXIT_OK, record(work_dir, READY, target, commit=commit, resolutions=notes)
+
+
+def load_ready(work_dir: Path) -> dict[str, str]:
+    """The notes of bundle's ``ready`` outcome; UsageError for any other outcome."""
+    try:
+        ready = json.loads((work_dir / OUTCOME_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise UsageError(f"no outcome recorded in {OUTCOME_FILE}") from error
+    if not isinstance(ready, dict) or ready.get("outcome") != READY:
+        raise UsageError(f"{OUTCOME_FILE} holds no {READY} outcome")
+    return _resolutions(ready.get("resolutions"))
+
+
+def _push_checked(
+    bundle_file: Path, target: Target, noted: set[str], client: ReadClient, token: str
+) -> tuple[str, dict]:
+    """The outcome of pushing the bundle's commit, in an empty repository."""
+    if fetch_branch(target.repo, target.branch, target.main, token) != target.head:
+        return MOVED, {}
+    commit = unbundle(bundle_file)
+    if git("rev-list", "--parents", "-n", "1", commit).split()[1:] != [target.head, target.main]:
+        print(f"{SCRIPT}: {commit} is not a merge of the head and the main commit", file=sys.stderr)
+        return OUT_OF_SCOPE, {}
+    tree, conflicted = auto_merge(target.head, target.main)
+    changed = set(nul_list(git("diff", "--name-only", "-z", tree, commit, "--")))
+    outside = sorted((changed - noted) | (noted ^ set(conflicted)))
+    if outside:
+        print(f"{SCRIPT}: {commit} is out of scope: {', '.join(outside)}", file=sys.stderr)
+        return OUT_OF_SCOPE, {"paths": outside}
+    stop = pull_stop(client, target)
+    if stop is not None:
+        return stop, {}
+    completed = push_commit(target.repo, commit, target.branch, token)
+    if completed.returncode == 0:
+        return PUSHED, {"commit": commit}
+    if _WORKFLOW_REFUSAL.search(completed.stderr):
+        return WORKFLOW_PERMISSION, {}
+    return PUSH_REFUSED, {}
+
+
+def push_bundle(work_dir: Path, target: Target, client: PushClient | None) -> dict:
+    """Check the fix job's bundle, push its commit, and comment after ``pushed``."""
+    notes = load_ready(work_dir)
+    token = _token()
+    client = client or GitHubClient(token)
+    bundle_file = (work_dir / BUNDLE_FILE).resolve()
+    with empty_repository():
+        outcome, extra = _push_checked(bundle_file, target, set(notes), client, token)
+    report = record(work_dir, outcome, target, **extra)
+    if outcome == PUSHED:
+        body = resolution_comment(target.main, extra["commit"], notes)
+        client.post(f"/repos/{target.repo}/issues/{target.pr}/comments", {"body": body})
+    return report
 
 
 def _token() -> str:
@@ -415,14 +431,17 @@ def _parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("classify", "push", "give-up"):
+    for name in ("classify", "bundle", "push-bundle", "give-up"):
         command = commands.add_parser(name)
         command.add_argument("--work-dir", type=Path, required=True, help="the run's work dir")
-    classify_command = commands.choices["classify"]
-    for name, check in TARGET_ARGUMENTS.items():
-        classify_command.add_argument(f"--{name}", required=True, type=check)
-    classify_command.add_argument(
+        if name in ("classify", "push-bundle"):
+            for flag, check in TARGET_ARGUMENTS.items():
+                command.add_argument(f"--{flag}", required=True, type=check)
+    commands.choices["classify"].add_argument(
         "--check-script", required=True, help="the caller's check command as a bash script"
+    )
+    commands.choices["bundle"].add_argument(
+        "--resolution", nargs=2, action="append", required=True, metavar=("PATH", "NOTE")
     )
     commands.choices["give-up"].add_argument(
         "--category", required=True, choices=GIVE_UP_CATEGORIES
@@ -430,17 +449,17 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None, client: ReadClient | None = None) -> int:
+def main(argv: list[str] | None = None, client: PushClient | None = None) -> int:
     args = _parser().parse_args(argv)
     code = EXIT_OK
+    given = {name: value for name, value in vars(args).items() if name in TARGET_ARGUMENTS}
     try:
         if args.command == "classify":
-            target = Target(
-                args.repo, args.pr, args.branch, args.head, args.main, args.check_script
-            )
-            report = classify(args.work_dir, target)
-        elif args.command == "push":
-            code, report = push(args.work_dir, client)
+            report = classify(args.work_dir, Target(**given, check_script=args.check_script))
+        elif args.command == "bundle":
+            code, report = bundle(args.work_dir, dict(args.resolution))
+        elif args.command == "push-bundle":
+            report = push_bundle(args.work_dir, Target(**given), client)
         else:
             target = load_target(args.work_dir)
             report = record(args.work_dir, UNSURE, target, category=args.category)

@@ -1,40 +1,36 @@
-"""Git of the Conflict merge fix job (spec #1461, ADR-0040), for conflict_merge_push.py.
+"""Git of the Conflict merge task (spec #1461, ADR-0040), for conflict_merge_push.py.
 
 Every git call of the merge-and-push script goes through ``git_status``:
-none rebases, none forces a push, and none runs a hook of the checkout. This
-module also reads git's automatic merge and the merge the model left in the
-checkout, and pushes HEAD to the pull request's branch. It knows nothing about
-outcomes, the work directory or the pull request on GitHub. Standard library
-only.
+none rebases, none forces a push, and none runs a hook. This module reads
+git's automatic merge and the merge the model left in the checkout. In the
+push job's empty repository it fetches from GitHub, reads the bundle and
+pushes one commit. It knows nothing about outcomes, the work directory or the
+pull request on GitHub. Standard library only.
 
-The push credential stays out of the checkout: ``push_head`` hands the token to
-git as an http extraheader for github.com in the environment of that one call,
-never in argv or the git config, and ``saved_credential`` finds a secret that
-the checkout's git config holds, where the check script could read it.
+The token reaches git as an http extraheader for github.com in the
+environment of the fetch and the push, never in argv or a git config file.
 """
 
 from __future__ import annotations
 
 import base64
+import contextlib
 import os
 import re
 import subprocess
-from collections.abc import Mapping, Sequence
+import tempfile
+from collections.abc import Generator, Mapping, Sequence
 from pathlib import Path
 
-REMOTE = "origin"
-# No hook of the checkout runs: the model could plant one, and a hook the setup
-# installed could rewrite the merge commit after the scope check.
+# Where push-bundle fetches and pushes: `<GITHUB><owner>/<repo>`.
+GITHUB = "https://github.com/"
+# No hook runs: the model could plant one in the checkout, and a hook the
+# setup installed could rewrite the merge commit after the scope check.
 NO_HOOKS = ("-c", "core.hooksPath=/dev/null")
 
 # A conflict marker at the start of a line: ours, the diff3 base, or theirs.
 # `=======` alone is left out: it also underlines a Markdown heading.
 _MARKER = re.compile(rb"^(?:<{7}|\|{7}|>{7})(?: |\r?$)", re.MULTILINE)
-# The header actions/checkout saves, here given to the push alone.
-PUSH_HEADER_KEY = "http.https://github.com/.extraheader"
-# A secret in `git config --list`: an http extraheader, or a password in a URL,
-# where claude-code-action puts its token when it installs no credential helper.
-_SAVED_SECRET = re.compile(r"^http\.[^=\n]*extraheader=|://[^/@\s]*:[^/@\s]*@", re.MULTILINE)
 
 
 class GitError(RuntimeError):
@@ -54,9 +50,9 @@ def git_status(
     )
 
 
-def git(*args: str) -> str:
+def git(*args: str, env: Mapping[str, str] | None = None) -> str:
     """Run git and return its stdout; GitError names the subcommand when it fails."""
-    completed = git_status(*args)
+    completed = git_status(*args, env=env)
     if completed.returncode != 0:
         raise GitError(f"git {args[0]} exited {completed.returncode}")
     return completed.stdout
@@ -118,25 +114,45 @@ def changed_paths(tree: str) -> set[str]:
     }
 
 
-def saved_credential() -> bool:
-    """True when the checkout's git config, with its includes, holds a secret."""
-    return _SAVED_SECRET.search(git("config", "--local", "--includes", "--list")) is not None
-
-
-def push_head(branch: str, token: str) -> subprocess.CompletedProcess[str]:
-    """Push HEAD to ``branch`` on the remote with ``token``, without force, tags or hooks."""
+def _with_token(token: str) -> dict[str, str]:
     basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
-    header = {
+    return {
         "GIT_CONFIG_COUNT": "1",
-        "GIT_CONFIG_KEY_0": PUSH_HEADER_KEY,
+        "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
         "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
     }
+
+
+@contextlib.contextmanager
+def empty_repository() -> Generator[None, None, None]:
+    """Run the block's git calls in a new bare repository, removed afterwards."""
+    with tempfile.TemporaryDirectory(prefix="conflict-merge-") as empty, contextlib.chdir(empty):
+        git("init", "-q", "--bare")
+        yield
+
+
+def fetch_branch(repo: str, branch: str, main: str, token: str) -> str:
+    """Fetch ``branch`` and the commit ``main`` of ``repo``; the branch's tip."""
+    url = f"{GITHUB}{repo}"
+    git("fetch", "-q", "--no-tags", url, f"refs/heads/{branch}", main, env=_with_token(token))
+    # FETCH_HEAD lists the fetched commits in the order asked for: the branch first.
+    return git("rev-parse", "FETCH_HEAD").strip()
+
+
+def unbundle(bundle: Path) -> str:
+    """Read ``bundle`` into the repository; the one commit it carries."""
+    heads = git("bundle", "unbundle", str(bundle)).split()
+    if len(heads) != 2:
+        raise GitError("git bundle unbundle did not list exactly one commit")
+    return git("rev-parse", "-q", "--verify", f"{heads[0]}^{{commit}}").strip()
+
+
+def push_commit(
+    repo: str, commit: str, branch: str, token: str
+) -> subprocess.CompletedProcess[str]:
+    """Push ``commit`` to ``branch`` of ``repo`` without force, tags or hooks."""
     return git_status(
-        "push",
-        "--no-verify",
-        "--porcelain",
-        "--no-follow-tags",
-        REMOTE,
-        f"HEAD:refs/heads/{branch}",
-        env=header,
+        *("push", "--no-verify", "--porcelain", "--no-follow-tags", f"{GITHUB}{repo}"),
+        f"{commit}:refs/heads/{branch}",
+        env=_with_token(token),
     )

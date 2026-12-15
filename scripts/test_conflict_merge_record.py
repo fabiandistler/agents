@@ -1,7 +1,8 @@
 """Classify's record and the CLI surface of the merge-and-push script (spec #1461).
 
-``push`` and ``give-up`` act only on the record ``classify`` wrote, and refuse
-one whose branch, SHAs or conflicted paths no longer match git.
+``bundle`` and ``give-up`` act only on the record ``classify`` wrote, and refuse
+one whose repository, pull request, branch, SHAs or conflicted paths no longer
+fit.
 """
 
 from __future__ import annotations
@@ -16,11 +17,11 @@ import pytest
 from test_conflict_merge_push import (
     BRANCH,
     CONFLICTED,
+    HOW,
     PR,
     REPO,
     SCRIPT,
     Checkout,
-    FakePull,
     conflicted_checkout,
     edit_outside,
     resolve_checkout,
@@ -57,7 +58,7 @@ def test_give_up_records_unsure_with_its_category(resolved, capsys, assert_exit_
     assert resolved.remote_tip() == resolved.head
     # Exactly one outcome file per run.
     assert_exit_cause(cmp.main(argv), cmp.EXIT_USAGE)
-    assert_exit_cause(resolved.push(FakePull(sha=resolved.head)), cmp.EXIT_USAGE)
+    assert_exit_cause(resolved.bundle(), cmp.EXIT_USAGE)
     assert resolved.outcome()["category"] == "needs-context"
 
 
@@ -73,35 +74,56 @@ def _store(checkout: Checkout, **changes: object) -> None:
 def test_a_widened_path_list_is_a_broken_state(resolved, assert_exit_cause):
     _store(resolved, paths=[CONFLICTED, "other.txt"])
     edit_outside(resolved)
-    _, stderr = assert_exit_cause(resolved.push(FakePull(sha=resolved.head)), cmp.EXIT_FAILED)
+    widened = resolved.bundle((CONFLICTED, HOW), ("other.txt", HOW))
+    _, stderr = assert_exit_cause(widened, cmp.EXIT_FAILED)
     assert cmp.STATE_FILE in stderr
     assert resolved.outcome() is None
-    assert resolved.remote_tip() == resolved.head
 
 
 @pytest.mark.parametrize(
     "changes",
-    [{"branch": "main"}, {"head": "HEAD"}, {"main": "A" * 40}, {"paths": None}],
+    [
+        {"repo": "owner/repo/pulls"},
+        {"pr": "42/comments"},
+        {"pr": 0},
+        {"branch": "main"},
+        {"head": "HEAD"},
+        {"main": "A" * 40},
+        {"paths": None},
+    ],
 )
 def test_a_tampered_record_is_a_usage_error(resolved, assert_exit_cause, changes):
     _store(resolved, **changes)
-    _, stderr = assert_exit_cause(resolved.push(FakePull(sha=resolved.head)), cmp.EXIT_USAGE)
+    _, stderr = assert_exit_cause(resolved.bundle(), cmp.EXIT_USAGE)
     assert cmp.STATE_FILE in stderr
-    assert resolved.remote_tip() == resolved.head
 
 
 def test_a_corrupt_failure_counter_is_a_usage_error(resolved, assert_exit_cause):
     (resolved.work_dir / cmp.FAILURES_FILE).write_text("not a count\n", encoding="utf-8")
     edit_outside(resolved)
-    _, stderr = assert_exit_cause(resolved.push(FakePull(sha=resolved.head)), cmp.EXIT_USAGE)
+    _, stderr = assert_exit_cause(resolved.bundle(), cmp.EXIT_USAGE)
     assert cmp.FAILURES_FILE in stderr
     assert resolved.outcome() is None
-    assert resolved.remote_tip() == resolved.head
 
 
-def test_push_without_a_classified_conflict_is_a_usage_error(conflicted, assert_exit_cause):
-    _, stderr = assert_exit_cause(conflicted.push(FakePull(sha=conflicted.head)), cmp.EXIT_USAGE)
+def test_bundle_without_a_classified_conflict_is_a_usage_error(conflicted, assert_exit_cause):
+    _, stderr = assert_exit_cause(conflicted.bundle(), cmp.EXIT_USAGE)
     assert cmp.STATE_FILE in stderr
+
+
+@pytest.mark.parametrize(
+    "resolutions",
+    [
+        (("other.txt", HOW),),
+        ((CONFLICTED, HOW), ("other.txt", HOW)),
+        ((CONFLICTED, "two\nlines"),),
+        ((CONFLICTED, " "),),
+    ],
+)
+def test_bundle_needs_one_line_per_conflicted_path(resolved, assert_exit_cause, resolutions):
+    assert_exit_cause(resolved.bundle(*resolutions), cmp.EXIT_USAGE)
+    assert resolved.outcome() is None
+    assert not (resolved.work_dir / cmp.FAILURES_FILE).exists()
 
 
 def test_a_second_classify_is_a_usage_error(conflicted, assert_exit_cause):
@@ -141,9 +163,9 @@ def test_help_documents_subcommands_outcome_file_and_exit_codes():
     completed = subprocess.run(  # noqa: S603 -- a fixed interpreter and this repository's script.
         [sys.executable, str(SCRIPT), "--help"], capture_output=True, text=True, check=True
     )
-    for text in ("classify", "push", "give-up", "outcome file", "exit codes", *cmp.OUTCOMES):
+    for text in ("classify", "bundle", "push-bundle", "give-up", "outcome file", "exit codes"):
         assert text in completed.stdout
-    assert "persist-credentials: false" in completed.stdout
-    assert cmp.__doc__ is not None and "persist-credentials: false" in cmp.__doc__
+    for text in (*cmp.OUTCOMES, cmp.BUNDLE_FILE, "GH_TOKEN"):
+        assert text in completed.stdout
     for code in (cmp.EXIT_FAILED, cmp.EXIT_USAGE, cmp.EXIT_RETRY):
         assert f"{code} " in completed.stdout
