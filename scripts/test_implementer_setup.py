@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import cast
 
 import implementer_claim
+import implementer_setup
 import pr_github_client
 import pytest
 from implementer_setup import ImplementerSetup
@@ -226,3 +227,50 @@ def test_the_script_runs_from_another_checkout(tmp_path, assert_exit_cause):
     _, stderr = assert_exit_cause(completed, implementer_claim.EXIT_FAILED)
     assert stderr == "implementer_claim.py: GH_TOKEN is not set\n"
     assert json.loads(completed.stdout) == {"outcome": "failed", "reason": "GH_TOKEN is not set"}
+
+
+CALLER_INPUTS = {
+    "BRANCH_PREFIX": "agent/issue-",
+    "MODEL": "opus",
+    "CHECK_COMMAND": "make check",
+    "QUEUE_WORKFLOW": "implementer-queue.yml",
+}
+
+
+def test_the_input_check_prints_the_step_outputs(monkeypatch, capsys):
+    for name, value in CALLER_INPUTS.items():
+        monkeypatch.setenv(name, value)
+    assert implementer_setup.main([]) == implementer_setup.EXIT_OK
+    assert capsys.readouterr().out.splitlines() == [
+        "branch_prefix=agent/issue-",
+        "model=opus",
+        "queue_workflow=implementer-queue.yml",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "cause"),
+    [
+        ("BRANCH_PREFIX", "agent/issue", "branch_prefix must be"),
+        ("MODEL", "opus --dangerously-skip-permissions", "model must be"),
+        ("CHECK_COMMAND", " \t", "check_command must not be empty"),
+        ("QUEUE_WORKFLOW", "../queue.yml", "queue_workflow does not name"),
+    ],
+)
+def test_the_input_check_names_the_unusable_input(
+    monkeypatch, assert_exit_cause, name, value, cause
+):
+    for variable, default in {**CALLER_INPUTS, name: value}.items():
+        monkeypatch.setenv(variable, default)
+    code = implementer_setup.main([])
+    stdout, stderr = assert_exit_cause(code, implementer_setup.EXIT_BAD_INPUT)
+    assert cause in stderr and stdout == ""
+
+
+def test_the_input_check_takes_no_arguments(assert_exit_cause):
+    script = Path(implementer_setup.__file__).resolve()
+    run = subprocess.run(  # noqa: S603 -- the script under test, fixed argv
+        [sys.executable, str(script), "--bogus"], capture_output=True, text=True, check=False
+    )
+    _, stderr = assert_exit_cause(run, 2)
+    assert "--bogus" in stderr

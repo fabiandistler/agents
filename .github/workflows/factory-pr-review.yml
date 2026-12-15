@@ -2,8 +2,9 @@
 # calls it from its own pr-review.yml; this repository's caller is
 # .github/workflows/pr-review.yml.
 #
-# Three stages: assess (model-free), review (Claude subscription token and
-# the optional API key of ADR-0036, read-only GitHub token) and publish (write token, no model token). The run
+# Three stages: assess (model-free), review (workload identity federation of
+# ADR-0041, the optional API key of ADR-0036, then the Claude subscription
+# token; read-only GitHub token) and publish (write token, no model token). The run
 # takes the caller's base-commit workflow on pull_request_target and never
 # checks out or executes the pull request head: metadata, diff and base file
 # contents arrive through the REST API. Every job holds only the credential its
@@ -270,9 +271,11 @@ jobs:
     runs-on: ubuntu-latest
     # The caller's base checkout is for standards_path and setup_command; the
     # model reads only pr-review-base. The model response leaves the job as an
-    # artifact, never as a GitHub write.
+    # artifact, never as a GitHub write. id-token: write mints the OIDC token
+    # for workload identity federation (ADR-0041); it grants no GitHub write.
     permissions:
       contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -324,6 +327,11 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # ADR-0041: the caller's variables; with the rule ID set, federation goes first.
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           PR_REVIEW_MODEL: ${{ vars.PR_REVIEW_MODEL }}
           STANDARDS_PATH: ${{ inputs.standards_path }}
         run: |

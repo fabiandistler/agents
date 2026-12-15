@@ -1,9 +1,10 @@
 # conflict-merge - this repository's caller of the factory's Conflict merge
 # task, .github/workflows/factory-conflict-merge.yml (ADR-0040, spec #1461):
 # when main moves, a model-free gate finds the open bot pull requests that
-# GitHub reports as conflicted. For now every run only plans. Triggers: a
-# push to main; the clock, as a merge by the bot's auto-merge starts no push
-# run (ADR-0011, ADR-0038); a manual run, dry by default.
+# GitHub reports as conflicted, and a fix and a push leg merge main into each.
+# Triggers: a push to main, which only plans (the factory file says why); the
+# clock, as a merge by the bot's auto-merge starts no push run (ADR-0011,
+# ADR-0038); a manual run, dry by default.
 name: conflict-merge
 
 on:
@@ -32,9 +33,11 @@ permissions: {}
 
 jobs:
   conflict-merge:
-    # These cap the called jobs' permissions: the gate reads with contents and
-    # pull-requests; the fix and hand-off jobs to come write with
-    # pull-requests, issues and id-token (spec #1461).
+    # These cap the called jobs' permissions: the gate posts try markers with
+    # pull-requests, the fix job reads contents, the push job exchanges
+    # id-token for the App token, and the hand-off job labels and comments with
+    # pull-requests and issues
+    # (spec #1461).
     permissions:
       contents: read
       pull-requests: write
@@ -45,3 +48,9 @@ jobs:
       pr: ${{ inputs.pr }}
       # A push and the clock are not dry runs; a manual run is unless set false.
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      check_command: scripts/check_all.sh
+      setup_command: pip install -r scripts/check_all.requirements.txt && prek install
+      submodules: true
+      model: ${{ vars.CONFLICT_MERGE_MODEL || 'opus' }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

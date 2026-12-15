@@ -1,11 +1,11 @@
 # Factory onboarding runbook
 
 For the maintainer who puts another repository on the factory: the triage
-label, the issue triage, the PR review, the implementer and its queue, the
-Rework task and the Fix task, each called from the target as a reusable workflow of this
+label, the issue triage, the PR review, the implementer and its queue, Rework
+and Fix, each called from the target as a reusable workflow of this
 repository
 ([ADR-0018](../adr/0018-reusable-factory-workflows.md)). This page lists what
-to add, what to set by hand and in which order, and how to check the result
+to add, what to set by hand and in which order, and how to check it
 with `scripts/factory_onboarding_check.py`. For a new repository, start with
 the [setup wizard](#setup-wizard); the [manual steps](#manual-steps-in-order)
 are the fallback. The factory's day-to-day use is in the
@@ -43,9 +43,9 @@ ADR-0018's table (the PR review with `statuses: write` as well), pins the
 reusable workflow to a full 40-hex commit SHA with the comment
 `# agents main, <date>`, and passes `CLAUDE_CODE_OAUTH_TOKEN` (for the triage
 and the PR review also the optional `ANTHROPIC_API_KEY`) by name under
-`secrets:`, never with `secrets: inherit`. The comment has more than one word
-because zizmor's online `ref-version-mismatch` audit reads a one-word comment
-after a SHA as a version and flags it when that SHA carries no such tag. This
+`secrets:`, never with `secrets: inherit`. The comment has more than one word:
+zizmor's online `ref-version-mismatch` audit reads a one-word comment after a
+SHA as a version and flags it when no such tag is on that SHA. This
 repository's `triage-label.yml`, `issue-triage.yml`, `pr-review.yml`,
 `implementer.yml`, `implementer-queue.yml`, `rework.yml` and `fix-task.yml`
 are the model, with `./` replaced by the pinned path (the triage caller
@@ -91,6 +91,7 @@ jobs:
     permissions:
       actions: write
       contents: read
+      id-token: write
       issues: write
     uses: fabiandistler/agents/.github/workflows/factory-issue-triage.yml@<SHA> # agents main, <date>
     with:
@@ -136,6 +137,7 @@ jobs:
       pull-requests: write
       issues: write
       statuses: write
+      id-token: write
     uses: fabiandistler/agents/.github/workflows/factory-pr-review.yml@<SHA> # agents main, <date>
     with:
       pr: ${{ inputs.pr || '' }}
@@ -148,9 +150,9 @@ jobs:
 `.github/workflows/implementer.yml`. Keep the `run-name`: the claim script
 and the Fix and Retro tasks find a run by it. `actions: write` is the cap for
 the model-free `follow-up` job (#863); the model job asks for `actions: read`
-only. GitHub refuses to start the run if the cap is lower, so a caller that
-pins a commit from before #863 with `actions: read` must raise it in the same
-pull request that bumps the pin. `queue_workflow` names the queue caller
+only. GitHub refuses to start the run under a lower cap, so a caller pinned
+before #863 with `actions: read` raises it in the pull request that bumps the
+pin. `queue_workflow` names the queue caller
 below: only with it does a `blocked` or `at-capacity` issue keep
 `ready-for-agent` and wait, and only such a run fails if the queue is
 missing or not active. `fix_task_workflow` names the Fix caller; the
@@ -190,10 +192,10 @@ dispatches `implementer.yml` for the lowest waiting issue after an implementer
 run, when an issue closes, hourly, once when this file lands or changes on the
 default branch, and by hand (a dry run by default;
 [implementer queue](implementer-queue.md#implementer-queue)). It needs the
-implementer caller above under the name `implementer`. A pin from before #910
-has no `fix_task_workflow` input. A bump past #1279 asks for `checks: read`
-([ADR-0035](../adr/0035-implementer-retry-after-usage-limit.md)); add it to the
-caller in or before the bump, or the queue run fails to start.
+implementer caller above, named `implementer`. A pin before #910 has no
+`fix_task_workflow` input. Past #1279 it asks for `checks: read`
+([ADR-0035](../adr/0035-implementer-retry-after-usage-limit.md)); add it in or
+before the bump, or the queue run fails to start.
 
 ```yaml
 name: implementer-queue
@@ -271,22 +273,20 @@ jobs:
 last stages, with their own page: [Optional callers](factory-onboarding-optional.md).
 Add `retro` to the Fix caller's `workflow_run` list below only when the target
 has it. [Consolidation](consolidation.md) and the task allowlist check run
-only in agents for now ([ADR-0030](../adr/0030-consolidation-task.md)), so
-they have no caller template: rollout waits until four Consolidation pull
-requests in a row merged without the maintainer's own rework (spec #1201,
-story 38). Add `consolidation` to the list only after that rollout.
+only in agents for now ([ADR-0030](../adr/0030-consolidation-task.md)), with
+no caller template, until four Consolidation pull requests in a row merge
+without the maintainer's own rework (spec #1201, story 38). Add
+`consolidation` to the list only after that rollout.
 
 `.github/workflows/fix-task.yml`. The `workflow_run` list names this
 repository's own caller workflows by their `name:`, never `fix-task` itself
 and never a `factory-*.yml` file: a called workflow fails inside its caller's
-run. List only callers the target has. Each caller's path must be in
-`WATCHED_WORKFLOWS` of `scripts/factory_failure_policy.py`
+run. List only callers the target has. Fix files a run only if its caller's
+path is in `WATCHED_WORKFLOWS` of `scripts/factory_failure_policy.py`
 (`implementer.yml`, `implementer-queue.yml`, `issue-triage.yml`,
 `pr-review.yml`, `rework.yml`, `retro.yml`, `review-retry.yml`,
-`consolidation.yml`, and this repository's `skill-audit.yml`); a run of any
-other path
-is not filed. The triage label caller is not watched. Fix is model-free and
-needs no secret.
+`consolidation.yml`, and this repository's `skill-audit.yml`), not the triage
+label caller. Fix is model-free and needs no secret.
 
 ```yaml
 name: fix-task
@@ -338,11 +338,12 @@ All callers of a target pin the same commit of `fabiandistler/agents` `main`,
 and one pull request bumps them together. A bump takes effect once it is
 merged (default-branch rule). Whether Dependabot bumps reusable-workflow refs
 is open (ADR-0018, open question 5): bump by hand until a Dependabot run shows
-otherwise. A bump raises a caller's `actions` cap to `write` in the same pull
-request, or GitHub refuses to start that run: past #863 the implementer's
-([template](#caller-templates)), past #1225 the Rework's
-([ADR-0031](../adr/0031-rework-queue.md)), past #1442 the triage's
-([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)).
+otherwise. A bump raises a caller's cap in the same pull request, or GitHub
+refuses to start that run: `actions: write` past #863 for the implementer
+([template](#caller-templates)), past #1225 for the Rework
+([ADR-0031](../adr/0031-rework-queue.md)), past #1442 for the triage
+([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)); `id-token: write`
+past ADR-0041 for the triage and the PR review.
 
 ```bash
 gh api repos/fabiandistler/agents/commits/main --jq .sha
@@ -359,16 +360,17 @@ The fallback for the [setup wizard](#setup-wizard), and the order it follows.
    and variables", "Actions"). Optionally add `ANTHROPIC_API_KEY` from the
    Console organization linked to the Max plan; the review and the triage try
    it first ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)).
+   The [federation variables](factory-inputs.md#workload-identity-federation)
+   put federation before the key there; the action tasks keep the token.
 3. If Actions is limited to selected actions and reusable workflows, allow
    `fabiandistler/agents/.github/workflows/*`. GitHub documents that the
    caller's Actions permissions must allow the reusable workflows it uses
    ([Reusing workflow configurations](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations),
-   checked 2026-11-14). Whether the actions the factory
-   workflows use (`actions/checkout`, `actions/setup-python`,
+   checked 2026-11-14). That page does not say whether the actions the
+   factory workflows use (`actions/checkout`, `actions/setup-python`,
    `actions/upload-artifact`, `actions/download-artifact`,
-   `anthropics/claude-code-action`) must be on the caller's list too is
-   unverified: that page does not say. Allow them as well, or record the
-   first run's result.
+   `anthropics/claude-code-action`) must be listed too: allow them, or record
+   the first run's result.
 4. Create the five state labels and the pull request labels
    `do-not-merge`, `human:released` and `review:rerun` if missing
    (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`,
@@ -388,7 +390,7 @@ The fallback for the [setup wizard](#setup-wizard), and the order it follows.
    and an event policy allowing `pull_request_target` for the PR review
    caller's path ([event policy](pr-review-event-policy.md)). Private on
    GitHub Free: write down in the onboarding issue that nothing can be
-   required and that the maintainer merges only on green.
+   required and the maintainer merges only on green.
 6. Merge the callers to the default branch.
 7. Run the check and act on every `MISSING` line; check every
    `CANNOT-VERIFY` line by hand:
@@ -400,47 +402,45 @@ The fallback for the [setup wizard](#setup-wizard), and the order it follows.
 The check prints `<STATUS>\t<item>\t<detail>` lines for `labels`,
 `visibility`, `rulesets`, `app-installation`,
 `secret:CLAUDE_CODE_OAUTH_TOKEN`, `actions-policy`, one `caller:<file>` per
-factory workflow, and `pin`. The App installation, the secret and the Actions
-policy are not readable with a session token, so they are always
-`CANNOT-VERIFY`. Exit 0: no `MISSING` line; 1: at least one; 2: usage error;
+factory workflow, and `pin`. A session token cannot read the App
+installation, the secret or the Actions policy: always `CANNOT-VERIFY`. Exit 0: no `MISSING` line; 1: at least one; 2: usage error;
 3: a GitHub API error, named on stderr.
 
 ## Start slow
 
-Enable the stages one at a time: the triage label and the triage first, then
-the PR review, then the implementer with its queue, then the Rework task. The Fix task can
-come with the first caller it watches. Until a stage is enabled, its
-`caller:<file>` line reads `MISSING`, and the `pin` line covers only the
-callers present.
+Enable the stages one at a time: the triage label and the triage, the PR
+review, the implementer with its queue, then Rework. Fix can come with the
+first caller it watches. Until a stage is enabled, its `caller:<file>` line
+reads `MISSING`, and the `pin` line covers only the callers present.
 
 ## First implementer run probes the token's rights
 
 The token exchange from a private caller is proven (ADR-0018, "Token
-exchange"), and so are the App token's rights in a target: on 2026-11-14 the
-first implementer run in dotfiles and in repo-maintenance claimed its branch,
-pushed and opened a pull request that the target's PR review reviewed, and
-both merged ([cross-repo specifics](../factory/cross-repo.md)). A new target
-can still differ, in the App installation or its Actions policy, so make its
-first `ready-for-agent` ticket a trivial one. Its run shows whether the App
-token can create the claimed branch, comment, set labels, push and open a
-ready-for-review pull request there, and whether that pull request starts
-the target's checks and PR review.
+exchange"), and so are the App token's rights: on 2026-11-14 the first
+implementer run in dotfiles and in repo-maintenance claimed its branch, pushed
+and opened a pull request that the target's PR review reviewed, and both
+merged ([cross-repo specifics](../factory/cross-repo.md)). A new target's App
+installation or Actions policy can differ, so make its first
+`ready-for-agent` ticket trivial. Its run shows whether the App token can
+create the branch, comment, label, push and open a ready pull request there,
+and whether that starts the target's checks and PR review.
 
-If one of these fails, disable the implementer caller ([Rollback](#rollback))
-and record the run and the failed operation in a new agents issue; #786,
-where the first targets recorded theirs, is closed. No fallback is decided
-for missing rights.
+If one fails, disable the implementer caller ([Rollback](#rollback)) and
+record the run and the failed operation in a new agents issue (#786, where
+the first targets recorded theirs, is closed). No fallback is decided for
+missing rights.
 
 ## Rollback
 
 Disable the caller workflow in the target's Actions UI ("Disable workflow"),
-or remove the caller file in a pull request. Nothing else in the target
-depends on it.
+or remove the caller file in a pull request; nothing else depends on it.
 
 ## Cost
 
 Runner minutes are billed to the caller's repository: a private repository
 draws from the owner's included Actions compute usage
 ([GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).
-All targets share one Claude subscription with interactive use and with
-this repository's runs (ADR-0018, "Billing and capacity").
+All targets share one Claude subscription with interactive use and
+this repository's runs (ADR-0018, "Billing and capacity"); with the
+federation variables, a target's review and triage spend API credit first
+(ADR-0041).

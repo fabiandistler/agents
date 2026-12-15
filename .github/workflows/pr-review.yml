@@ -40,12 +40,14 @@ jobs:
   pr-review:
     # The Actions jobs API lists the called jobs as `pr-review / <job>`.
     # The union of the called jobs' scopes; each called job asks for less.
-    # statuses: write is for pr-review/verdict, which only publish sets.
+    # statuses: write is for pr-review/verdict, which only publish sets;
+    # id-token: write for the review's federation (ADR-0041).
     permissions:
       contents: write
       pull-requests: write
       issues: write
       statuses: write
+      id-token: write
     uses: ./.github/workflows/factory-pr-review.yml
     with:
       # Empty on a pull request event, where the called workflow reads the

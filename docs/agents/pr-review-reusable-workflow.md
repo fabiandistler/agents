@@ -22,7 +22,8 @@ person adds `human:released` ([review gate](pr-review-verdict-status.md#review-g
   `dry_run` (as `WRITE`), `quiet_logs` and `fail_on_unavailable` to
   `pr_publish_step.py`, which turns them into `pr_publish.py` flags.
 - **Permission cap.** The calling job grants the union of the called jobs'
-  scopes: `contents`, `pull-requests`, `issues` and `statuses`, all `write`.
+  scopes: `contents`, `pull-requests`, `issues`, `statuses` and `id-token`
+  (federation, ADR-0041), all `write`.
   Each called job asks for less; a caller that grants less breaks a job.
 - **Secrets.** `CLAUDE_CODE_OAUTH_TOKEN`, required, and `ANTHROPIC_API_KEY`,
   optional and tried first
@@ -62,6 +63,7 @@ jobs:
       pull-requests: write
       issues: write
       statuses: write
+      id-token: write
     uses: fabiandistler/agents/.github/workflows/factory-pr-review.yml@<full commit SHA>
     with:
       pr: ${{ inputs.pr || '' }}

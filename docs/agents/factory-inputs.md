@@ -104,14 +104,21 @@ caller's:
 | `consolidation_editable_paths` | `""` | the Consolidation caller's `editable_paths`, each `dir/` written `dir/*.md` (`*` crosses `/`): `AGENTS.md`, `docs/agents/*.md`, `skills/*.md` |
 | `python_version` | `"3.12"` | `"3.12"` |
 
-`factory-conflict-merge.yml` takes no secret yet and runs only in agents for
-now ([ADR-0040](../adr/0040-conflict-merge-task.md)); its examples are
-agents' `conflict-merge.yml`. So far every run only plans:
+`factory-conflict-merge.yml` runs only in agents for now
+([ADR-0040](../adr/0040-conflict-merge-task.md)); its examples are agents'
+`conflict-merge.yml`. A push run only plans; a scheduled run and a manual run
+with `dry_run: false` fix:
 
 | Name | Default | Example |
 | --- | --- | --- |
 | `pr` | `""` | `${{ inputs.pr }}`; empty plans every open pull request |
 | `dry_run` | `true` | `${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}` |
+| `check_command` | required | the implementer caller's value; it checks each resolution before the bundle |
+| `setup_command` | `""` | the implementer caller's value |
+| `submodules` | `false` | `true` |
+| `python_version` | `"3.12"` | `"3.12"` |
+| `model` | `opus` | `${{ vars.CONFLICT_MERGE_MODEL \|\| 'opus' }}` |
+| secret `CLAUDE_CODE_OAUTH_TOKEN` | required | `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` |
 
 `factory-fix-task.yml`:
 
@@ -141,3 +148,32 @@ review's model), `ISSUE_TRIAGE_MODEL` (the triage's model) and
 `ready-for-agent` on that many issues a day, ADR-0039; unset is off). Leave
 `PR_AUTO_MERGE` unset in a target: auto-merge is this repository's alone
 (ADR-0011, ADR-0018).
+
+## Workload identity federation
+
+Four optional repository variables of the caller let the PR review and the
+triage, the factory's own `claude -p` calls, spend API credit first, through
+the job's GitHub OIDC token, and move on to `ANTHROPIC_API_KEY`, then the
+subscription token, after a failed call
+([ADR-0041](../adr/0041-workload-identity-federation.md)). The
+`claude-code-action` tasks (the implementer, Rework, Retro, Consolidation,
+Conflict merge and the skill audit) never read them and always run on `CLAUDE_CODE_OAUTH_TOKEN`:
+the Max plan's API credit does not cover the Action (ADR-0041, amendment of
+2026-12-15). They are identifiers from the Claude Console's federation rule,
+not secrets:
+
+- `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_...`) is the switch. Set, the review
+  and the triage try federation first; unset or empty, they run as before.
+  Deleting it is never needed for the fallback; it only skips federation,
+  for example while the rule is broken.
+- `ANTHROPIC_ORGANIZATION_ID`, the organization UUID, is required with it.
+- `ANTHROPIC_SERVICE_ACCOUNT_ID` (`svac_...`) names the service account.
+- `ANTHROPIC_WORKSPACE_ID` (`wrkspc_...`) may stay empty when the rule
+  targets one workspace.
+
+Keep the `CLAUDE_CODE_OAUTH_TOKEN` secret: the action tasks and the fallback
+need it. The review's and the triage's caller jobs need `id-token: write`
+for it, as the action tasks' callers do for the App token
+([caller templates](factory-onboarding.md#caller-templates)), and the rule's
+subject condition must accept the OIDC `sub` of each event those callers run
+on; the list is in ADR-0041.

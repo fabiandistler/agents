@@ -11,6 +11,10 @@ markers) and, on a `claude/` branch, the head commit. It writes nothing.
 `decide --write` decides the same and posts the try marker on each picked
 pull request before it prints the list the fix jobs read.
 
+`receive` and `outcome` run in a fix or push leg, without a token: `receive`
+checks the gate job's values before the leg uses them, as Rework's gate does,
+and `outcome` reads the outcome file the leg's `conflict_merge_push.py` wrote.
+
 Runs with GITHUB_TOKEN. Standard library only. Prints one JSON object; errors
 name the API call and status, never pull request text.
 """
@@ -20,18 +24,20 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 
 import conflict_merge_policy as policy
 import factory_github
+from conflict_merge_push import OUTCOME_FILE, OUTCOMES, READY, TARGET_ARGUMENTS
 from factory_handoff import is_conflict_merge_branch
 from github_events import parse_timestamp
-from pr_cli import positive_int_argument, repo_argument
+from implementer_setup import MODEL_PATTERN
+from pr_cli import SHA_PATTERN, positive_int_argument, repo_argument, sha_argument
 from pr_github import comment_entry
 from pr_github_client import (
     FetchError,
@@ -46,9 +52,8 @@ EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
 
-HEAD_SHA = re.compile(r"[0-9a-f]{40}")
-
-HELP_EPILOG = """\
+HELP_EPILOG = (
+    """\
 stdout: plan and decide {"repository", "default_branch", "main_sha",
   "pull_requests": [{"number", "decision", "reason"}], "fixes": [{"number",
   "branch", "head_sha"}]}, one entry per open pull request, lowest number first;
@@ -65,15 +70,28 @@ requests whose mergeable is still null are re-read up to five times, about
 two minutes in all.
 --main SHA names the main commit to merge; default: the default branch's tip.
 --pr N reads and decides only pull request N (a manual run), open or not.
-exit codes: 0 decided; 1 GitHub API error; 2 usage error.
-env: GITHUB_TOKEN.
+"""
+    + f"""\
+receive (a leg, no token) prints the gate's values it checked as key=value lines
+  for $GITHUB_OUTPUT: pr, branch, head, main, and model with --model.
+outcome (a leg, no token) prints outcome=<outcome> from WORK_DIR/{OUTCOME_FILE}, empty
+  when none is valid: missing, not this leg's, outside the closed list, or {READY}
+  after push-bundle (--job push). --summary FILE gets one line, or RUN FAILED.
+exit codes: 0 decided; 1 GitHub API error; 2 usage error. receive and outcome
+  exit 0, or 2 for a value they refuse.
+env: GITHUB_TOKEN (plan and decide).
 
 examples:
   conflict_merge_gate.py plan --repo owner/repo
   conflict_merge_gate.py decide --repo owner/repo --main "$GITHUB_SHA" --write
   conflict_merge_gate.py plan --repo owner/repo --pr 42
   GITHUB_TOKEN="$(gh auth token)" conflict_merge_gate.py plan --repo owner/repo
+  conflict_merge_gate.py receive --repo owner/repo --pr 42 --branch agent/issue-7 \\
+      --head <sha> --main <sha> --model opus --check-command="make check"
+  conflict_merge_gate.py outcome --work-dir "$RUNNER_TEMP/conflict-merge" --job fix \\
+      --pr 42 --head <sha> --main <sha> --summary "$RUNNER_TEMP/run-summary.md"
 """
+)
 
 
 @dataclass(frozen=True)
@@ -104,7 +122,7 @@ def _main_tip(client: ReadClient, repo: str, branch: str) -> str:
     payload = get_json(client, path)
     commit = payload.get("commit") if isinstance(payload, dict) else None
     sha = commit.get("sha") if isinstance(commit, dict) else None
-    if not isinstance(sha, str) or not HEAD_SHA.fullmatch(sha):
+    if not isinstance(sha, str) or not SHA_PATTERN.fullmatch(sha):
         raise FetchError(f"GitHub API returned a malformed branch for GET {path}")
     return sha
 
@@ -146,7 +164,7 @@ def _live_fix(
         not isinstance(branch, str)
         or not is_conflict_merge_branch(branch)
         or not isinstance(head_sha, str)
-        or not HEAD_SHA.fullmatch(head_sha)
+        or not SHA_PATTERN.fullmatch(head_sha)
     ):
         raise FetchError(
             f"GitHub API returned a malformed head for GET /repos/{repo}/pulls/{number}"
@@ -270,14 +288,95 @@ def post_try_markers(client: GitHubClient, report: dict) -> None:
         )
 
 
+# The leg's values and the outcome file's fields that must hold them.
+LEG_FIELDS = {"pr": "pull_request", "head": "head", "main": "main"}
+
+
+def received(args: argparse.Namespace) -> list[str]:
+    """The gate job's values as a leg takes them; argparse checked each one."""
+    values = {"pr": args.pr, "branch": args.branch, "head": args.head, "main": args.main}
+    values["model"] = args.model
+    return [f"{name}={value}" for name, value in values.items() if value is not None]
+
+
+def leg_outcome(work_dir: Path, leg: dict, job: str) -> tuple[str | None, str]:
+    """The leg's recorded outcome, or None and why no valid one is recorded.
+
+    ``leg`` holds the gate's pull request, head and main; a record for another
+    one is not this leg's. push-bundle replaces ``ready``, so in the push job
+    ``ready`` means it recorded nothing.
+    """
+    try:
+        recorded = json.loads((work_dir / OUTCOME_FILE).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None, f"no outcome file {OUTCOME_FILE}"
+    except ValueError:
+        recorded = None
+    if not isinstance(recorded, dict):
+        return None, f"{OUTCOME_FILE} is not a JSON object"
+    if {name: recorded.get(field) for name, field in LEG_FIELDS.items()} != leg:
+        return None, f"{OUTCOME_FILE} names another pull request or commit"
+    outcome = recorded.get("outcome")
+    if outcome not in OUTCOMES:
+        return None, f"the outcome in {OUTCOME_FILE} is not in the closed list"
+    if job == "push" and outcome == READY:
+        return None, "push-bundle recorded no outcome"
+    return outcome, ""
+
+
+def run_summary(leg: dict, outcome: str | None, reason: str) -> str:
+    """The run summary; a ``RUN FAILED`` first line makes the report step fail the job."""
+    if outcome is not None:
+        return f"Conflict merge of main `{leg['main'][:7]}` into #{leg['pr']}: {outcome}.\n"
+    return (
+        "RUN FAILED: the conflict merge recorded no valid outcome\n"
+        f"Pull request #{leg['pr']}, main `{leg['main'][:7]}`: {reason}.\n"
+    )
+
+
 def _log(message: str) -> None:
     print(f"conflict_merge_gate.py: {message}", file=sys.stderr)
 
 
-def _main_sha(value: str) -> str:
-    if not HEAD_SHA.fullmatch(value):
-        raise argparse.ArgumentTypeError("expected a 40-character lowercase hex commit SHA")
+def _model(value: str) -> str:
+    if not MODEL_PATTERN.fullmatch(value):
+        raise argparse.ArgumentTypeError("must be a model alias or ID")
     return value
+
+
+def _check_command(value: str) -> str:
+    if not value.strip():
+        raise argparse.ArgumentTypeError("must not be empty")
+    return value
+
+
+def _leg_parsers(commands: argparse._SubParsersAction) -> None:
+    """`receive` and `outcome`, the checks one fix or push leg runs."""
+    receive = commands.add_parser("receive", help="check the gate's values in a leg")
+    for flag, check in TARGET_ARGUMENTS.items():
+        receive.add_argument(f"--{flag}", required=True, type=check)
+    receive.add_argument("--model", type=_model, help="the caller's model input")
+    receive.add_argument("--check-command", type=_check_command, help="the caller's input")
+    outcome = commands.add_parser("outcome", help="read a leg's outcome file")
+    outcome.add_argument("--work-dir", type=Path, required=True, help="the leg's work dir")
+    outcome.add_argument("--job", required=True, choices=("fix", "push"))
+    for flag in LEG_FIELDS:
+        outcome.add_argument(f"--{flag}", required=True, type=TARGET_ARGUMENTS[flag])
+    outcome.add_argument("--summary", type=Path, help="write the run summary to FILE")
+
+
+def _leg(args: argparse.Namespace) -> int:
+    if args.command == "receive":
+        print("\n".join(received(args)))
+        return EXIT_OK
+    leg = {name: getattr(args, name) for name in LEG_FIELDS}
+    outcome, reason = leg_outcome(args.work_dir, leg, args.job)
+    if args.summary is not None:
+        args.summary.write_text(run_summary(leg, outcome, reason), encoding="utf-8")
+    if outcome is None:
+        _log(f"pull request #{args.pr}: {reason}")
+    print(f"outcome={outcome or ''}")
+    return EXIT_OK
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -298,7 +397,7 @@ def _parser() -> argparse.ArgumentParser:
             formatter_class=argparse.RawDescriptionHelpFormatter,
         )
         command.add_argument("--repo", required=True, type=repo_argument, help="OWNER/REPO")
-        command.add_argument("--main", type=_main_sha, help="main commit SHA (default: the tip)")
+        command.add_argument("--main", type=sha_argument, help="main commit SHA (default: the tip)")
         command.add_argument(
             "--pr", type=positive_int_argument, help="only this pull request (manual run)"
         )
@@ -306,11 +405,14 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument(
                 "--write", action="store_true", help="post a try marker on each picked pull request"
             )
+    _leg_parsers(commands)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
+    if args.command in ("receive", "outcome"):
+        return _leg(args)
     try:
         token = os.environ.get("GITHUB_TOKEN")
         if not token:
