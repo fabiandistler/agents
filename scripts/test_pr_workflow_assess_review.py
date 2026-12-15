@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pr_review_claude import FEDERATION_ENVS
 from pr_workflow_testkit import (
     CLAUDE_PACKAGE,
     CONTEXT_ARTIFACT,
@@ -44,7 +45,12 @@ def workflow(workflow_text: str) -> dict[Any, Any]:
 def test_assess_and_review_hold_no_write_scope(workflow: dict[Any, Any]) -> None:
     for name in ("assess", "review"):
         permissions = job_named(workflow, name).get("permissions") or {}
-        writes = sorted(scope for scope, level in permissions.items() if level == "write")
+        # id-token: write only mints the review's OIDC token (ADR-0041).
+        writes = sorted(
+            scope
+            for scope, level in permissions.items()
+            if level == "write" and scope != "id-token"
+        )
         assert not writes, f"{name} must not be able to write; it holds write on {writes}"
 
 
@@ -124,6 +130,18 @@ def test_only_the_review_job_holds_the_model_key(
     assert workflow_text.count(f"secrets.{key}") == 1, (
         "the model secret must appear exactly once, in the review job"
     )
+
+
+def test_the_review_step_reads_the_federation_switch_and_may_mint_an_oidc_token(
+    workflow: dict[Any, Any],
+) -> None:
+    """ADR-0041: the caller repository's variables reach the review step by name."""
+    job = job_named(workflow, "review")
+    env = next(step for step in steps_of(job) if step.get("name") == "Review the diff")["env"]
+    assert {name: env.get(name) for name in FEDERATION_ENVS} == {
+        name: f"${{{{ vars.{name} }}}}" for name in FEDERATION_ENVS
+    }
+    assert job["permissions"].get("id-token") == "write"
 
 
 def test_review_model_comes_from_a_repository_variable(workflow: dict[Any, Any]) -> None:

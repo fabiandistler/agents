@@ -50,6 +50,7 @@ governs; the replacement ADR or current record is named).
 | [0038](0038-medium-auto-merge-tier.md) | Accepted (2026-12-14); amended the same day (skill scripts and frontmatter out; no `needs-review` once armed); inert until `PR_AUTO_MERGE=medium` | With `PR_AUTO_MERGE=medium` the publisher may also arm auto-merge on a medium pull request whose paths are tests, unprotected skills (not their scripts or frontmatter), plugins, the catalogue or low docs, with at most 300 lines in 20 files and no deletion, rename or binary file. Partly supersedes 0011. |
 | [0039](0039-triage-sets-ready-for-agent.md) | Accepted (2026-12-14); inert until `TRIAGE_READY_FOR_AGENT_DAILY_CAP` is set | Under a caller's daily cap the triage bot sets `ready-for-agent` itself, counted model-free from the issue events; a failed count sets no label. Supersedes a rejected option of 0013 and 0028. |
 | [0040](0040-conflict-merge-task.md) | Accepted (2026-12-14); departs from [0026](0026-rework-serves-all-agent-branches.md)'s reason for `claude/` branches | After a push to main a model-free gate finds conflicted `agent/`, `maintenance/` and `claude/` pull requests; one model run per pull request and main commit resolves a merge of main, pushed only if the checks pass, else handed to a person. |
+| [0041](0041-workload-identity-federation.md) | Accepted (2026-12-15); inert until `ANTHROPIC_FEDERATION_RULE_ID` is set | With the caller's repository variable `ANTHROPIC_FEDERATION_RULE_ID` set, every model task runs on workload identity federation (the job's GitHub OIDC token) while the API credit lasts, and falls back to `CLAUDE_CODE_OAUTH_TOKEN` by itself: a model-free probe before each `claude-code-action` run spends one output token, and the review and the triage move on to the key, then the token, after a failed call. Amends 0012, 0013, 0014 and 0036. |
 
 ## Supersession
 
@@ -82,6 +83,11 @@ governs; the replacement ADR or current record is named).
   0012 stand.
 - **0012, 0013 ↔ 0036:** the review and the triage try an optional
   `ANTHROPIC_API_KEY` before the subscription token. The rest stands.
+- **0012, 0013, 0014, 0036 ↔ 0041:** with the caller's
+  `ANTHROPIC_FEDERATION_RULE_ID` set, the model tasks run on workload
+  identity federation while the credit lasts and fall back to the token by
+  themselves; 0036's rejected option for the action tasks is taken this way,
+  without a key. Unset, the rest stands unchanged.
 - **0013 ↔ 0021:** 0021 supersedes 0013's "the bot applies `needs-info`
   only": the bot also sets `ready-for-human`. The rest of 0013 stands.
 - **0013, 0028 ↔ 0039:** 0039 supersedes their rejected option: under a

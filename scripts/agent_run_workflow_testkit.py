@@ -36,6 +36,30 @@ CONSOLIDATION = WORKFLOWS / "factory-consolidation.yml"
 ACTION = "anthropics/claude-code-action@"
 SHA_PIN = re.compile(r"^anthropics/claude-code-action@[0-9a-f]{40}$")
 EXPRESSION = re.compile(r"\$\{\{\s*(.*?)\s*\}\}")
+# The step before each model step that chooses its credential (ADR-0041):
+# scripts/agent_run_credential.py prints the federation settings as outputs
+# only after a successful one-token call on API credit, and nothing otherwise.
+PROBE_STEP_ID = "credential"
+FEDERATION_VARIABLES = (
+    "ANTHROPIC_FEDERATION_RULE_ID",
+    "ANTHROPIC_ORGANIZATION_ID",
+    "ANTHROPIC_SERVICE_ACCOUNT_ID",
+    "ANTHROPIC_WORKSPACE_ID",
+)
+PROBE_ENV = {name: f"${{{{ vars.{name} }}}}" for name in FEDERATION_VARIABLES}
+# The model step's credential inputs: the federation settings the probe chose,
+# and the subscription token only while the probe chose no federation rule.
+# Never both: the action lets the token win.
+MODEL_AUTH_INPUTS = {
+    "claude_code_oauth_token": (
+        "${{ !steps.credential.outputs.federation_rule_id"
+        " && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}"
+    ),
+    "anthropic_federation_rule_id": "${{ steps.credential.outputs.federation_rule_id }}",
+    "anthropic_organization_id": "${{ steps.credential.outputs.organization_id }}",
+    "anthropic_service_account_id": "${{ steps.credential.outputs.service_account_id }}",
+    "anthropic_workspace_id": "${{ steps.credential.outputs.workspace_id }}",
+}
 
 
 def workflow(path: Path) -> dict:

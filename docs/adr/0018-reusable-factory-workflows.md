@@ -57,8 +57,8 @@ callers:
 | Task | Reusable workflow (proposed) | Caller triggers | Calling job's permissions |
 | --- | --- | --- | --- |
 | implementer | `factory-implementer.yml` | `issues: labeled`, `workflow_dispatch` | `contents: read`, `actions: read`, `id-token: write` |
-| PR review | `factory-pr-review.yml` | `pull_request_target`, `workflow_dispatch` | `contents: write`, `pull-requests: write`, `issues: write` |
-| issue triage | `factory-issue-triage.yml` | `issues: opened, labeled`, `issue_comment`, `workflow_dispatch` | `contents: read`, `issues: write`, `actions: write` |
+| PR review | `factory-pr-review.yml` | `pull_request_target`, `workflow_dispatch` | `contents: write`, `pull-requests: write`, `issues: write`, `id-token: write` |
+| issue triage | `factory-issue-triage.yml` | `issues: opened, labeled`, `issue_comment`, `workflow_dispatch` | `contents: read`, `issues: write`, `actions: write`, `id-token: write` |
 | triage label | `factory-triage-label.yml` | `issues: opened` | `issues: write` |
 | Rework | `factory-rework.yml` | `workflow_run` on `pr-review`, `workflow_dispatch` | `contents: read`, `actions: write`, `pull-requests: write`, `issues: write`, `id-token: write` |
 | Fix | `factory-fix-task.yml` | `workflow_run` on the repository's callers, `workflow_dispatch` | `issues: write`, `actions: read`, `checks: read` |
@@ -77,7 +77,10 @@ the PR review's calling job also needs `statuses: write`, because `publish`
 sets the `pr-review/verdict` status (#764), which #786 predates. Amended
 2026-12-14 (#1442): the issue triage's calling job also needs `actions: write`,
 because `publish` dispatches the implementer queue
-([ADR-0039](0039-triage-sets-ready-for-agent.md)). Because the calling job
+([ADR-0039](0039-triage-sets-ready-for-agent.md)). Amended 2026-12-15
+([ADR-0041](0041-workload-identity-federation.md)): the PR review's and the
+issue triage's calling jobs also need `id-token: write`, because their model
+jobs exchange the OIDC token for API credit. Because the calling job
 caps the called workflow, a caller that grants less breaks the task, and one
 that grants more gives the called workflow nothing it does not ask for.
 

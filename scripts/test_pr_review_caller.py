@@ -106,6 +106,8 @@ def test_the_cap_is_the_union_of_the_called_jobs_scopes(
         "pull-requests": "write",
         "issues": "write",
         "statuses": "write",
+        # The review's OIDC token for federation (ADR-0041), no GitHub write.
+        "id-token": "write",
     }
     assert calling_job(caller).get("permissions") == union, (
         "the calling job caps the called jobs: less breaks one, more grants nothing used"
