@@ -12,11 +12,13 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import conflict_merge_git
 import conflict_merge_push as cmp
 import pr_github_client
 import pytest
 
 SCRIPT = Path(__file__).resolve().parent / "conflict_merge_push.py"
+GIT_MODULE = SCRIPT.with_name("conflict_merge_git.py")
 REPO = "fabiandistler/agents"
 PR = 42
 BRANCH = "agent/issue-7"
@@ -385,13 +387,13 @@ def test_a_check_that_keeps_rewriting_is_red(resolved, body):
 
 def test_no_git_call_rebases_forces_or_pushes_elsewhere(resolved, monkeypatch):
     calls: list[tuple[str, ...]] = []
-    real = cmp._git_status
+    real = conflict_merge_git.git_status
 
     def recording(*args: str):
         calls.append(args)
         return real(*args)
 
-    monkeypatch.setattr(cmp, "_git_status", recording)
+    monkeypatch.setattr(conflict_merge_git, "git_status", recording)
     assert resolved.push(FakePull(sha=resolved.head)) == cmp.EXIT_OK
     flat = [arg for call in calls for arg in call]
     assert "rebase" not in flat
@@ -410,7 +412,8 @@ def test_no_git_call_rebases_forces_or_pushes_elsewhere(resolved, monkeypatch):
     ]
     commits = [call for call in calls if call[0] == "commit"]
     assert commits == [("commit", "--no-verify", "--no-edit", "-q")]
-    assert "rebase" not in SCRIPT.read_text(encoding="utf-8").replace("none rebases", "")
+    for module in (SCRIPT, GIT_MODULE):
+        assert "rebase" not in module.read_text(encoding="utf-8").replace("none rebases", "")
 
 
 def test_a_github_api_error_records_nothing(resolved, assert_exit_cause):

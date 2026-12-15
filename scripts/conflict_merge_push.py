@@ -42,6 +42,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from conflict_merge_git import (
+    GitError,
+    auto_merge,
+    changed_paths,
+    git,
+    has_marker,
+    merge_head,
+    nul_list,
+    push_head,
+)
 from factory_handoff import WORKFLOWS_DIR, is_conflict_merge_branch
 from pr_cli import positive_int_argument, repo_argument
 from pr_github_client import FetchError, GitHubClient, MissingTokenError, ReadClient, get_json
@@ -80,21 +90,14 @@ GIVE_UP_CATEGORIES = ("conflicting-intent", "needs-context", "unreadable-file")
 # The App token cannot write workflows; the headless model cannot edit `.claude/`.
 PROTECTED_PREFIXES = (f"{WORKFLOWS_DIR}/", ".claude/")
 MAX_SCOPE_FAILURES = 3
-REMOTE = "origin"
 # The check script runs repository code the model just edited: it gets no token.
 TOKEN_VARIABLES = ("GH_TOKEN", "GITHUB_TOKEN")
-# No hook of the checkout runs: the model could plant one, and a hook the setup
-# installed could rewrite the merge commit after the scope check.
-NO_HOOKS = ("-c", "core.hooksPath=/dev/null")
 
 STATE_FILE = "conflicts.json"
 OUTCOME_FILE = "outcome.json"
 FAILURES_FILE = "scope-failures"
 CHECK_LOG = "check.log"
 
-# A conflict marker at the start of a line: ours, the diff3 base, or theirs.
-# `=======` alone is left out: it also underlines a Markdown heading.
-_MARKER = re.compile(rb"^(?:<{7}|\|{7}|>{7})(?: |\r?$)", re.MULTILINE)
 _SHA = re.compile(r"[0-9a-f]{40}")
 # GitHub's refusal of a push that touches `.github/workflows/` without the
 # workflows permission: "refusing to allow a GitHub App to create or update
@@ -143,10 +146,6 @@ examples:
 """
 
 
-class GitError(RuntimeError):
-    """A git command failed; the message names the subcommand and its exit status."""
-
-
 class UsageError(RuntimeError):
     """The work directory does not fit the subcommand."""
 
@@ -169,47 +168,6 @@ class Target:
 
     def fields(self) -> dict:
         return {"pull_request": self.pr, "head": self.head, "main": self.main}
-
-
-def _git_status(*args: str) -> subprocess.CompletedProcess[str]:
-    """Run git with fixed arguments in the working directory, whatever its exit status.
-
-    Every git call of this script goes through here: none rebases, none forces
-    a push, and none runs a hook of the checkout.
-    """
-    return subprocess.run(  # noqa: S603 -- git with an argument list, no shell.
-        ["git", *NO_HOOKS, *args],  # noqa: S607 -- git resolves from PATH.
-        capture_output=True,
-        text=True,
-        check=False,
-        env={**os.environ, "GIT_LITERAL_PATHSPECS": "1"},
-    )
-
-
-def git(*args: str) -> str:
-    """Run git and return its stdout; GitError names the subcommand when it fails."""
-    completed = _git_status(*args)
-    if completed.returncode != 0:
-        raise GitError(f"git {args[0]} exited {completed.returncode}")
-    return completed.stdout
-
-
-def _nul_list(output: str) -> list[str]:
-    return [entry for entry in output.split("\0") if entry]
-
-
-def auto_merge(head: str, main: str) -> tuple[str, list[str]]:
-    """Git's automatic merge of ``main`` into ``head``: its tree and its conflicted paths."""
-    for commit in (head, main):
-        git("rev-parse", "-q", "--verify", f"{commit}^{{commit}}")
-    completed = _git_status(
-        "merge-tree", "--write-tree", "--name-only", "-z", "--no-messages", head, main
-    )
-    listed = _nul_list(completed.stdout)
-    if completed.returncode not in (0, 1) or not listed:
-        raise GitError(f"git merge-tree exited {completed.returncode}")
-    tree, *paths = listed
-    return tree, sorted(set(paths))
 
 
 def _sha(value: str, flag: str) -> str:
@@ -283,33 +241,19 @@ def classify(work_dir: Path, target: Target) -> dict:
     return {"outcome": None, "paths": paths}
 
 
-def _has_marker(path: str) -> bool:
-    file = Path(path)
-    return file.is_file() and _MARKER.search(file.read_bytes()) is not None
-
-
-def _changed_paths(tree: str) -> set[str]:
-    """Paths whose worktree or index differs from ``tree``, and new untracked files."""
-    return {
-        *_nul_list(git("diff", "--name-only", "-z", tree, "--")),
-        *_nul_list(git("diff", "--cached", "--name-only", "-z", tree, "--")),
-        *_nul_list(git("ls-files", "--others", "--exclude-standard", "-z")),
-    }
-
-
 def scope_failures(target: Target) -> list[str]:
     """The paths that block a push: a marker, an unmerged path, or a change out of scope."""
     if git("rev-parse", "HEAD").strip() != target.head:
         raise BrokenMergeError("HEAD is no longer the gate's head; do not commit yourself")
-    if _git_status("rev-parse", "-q", "--verify", "MERGE_HEAD").stdout.strip() != target.main:
+    if merge_head() != target.main:
         raise BrokenMergeError(f"no merge of {target.main} is in progress")
     tree, paths = auto_merge(target.head, target.main)
     if tuple(paths) != target.paths:
         raise BrokenMergeError(f"the paths in {STATE_FILE} differ from git's automatic merge")
     allowed = set(paths)
-    unmerged = set(_nul_list(git("diff", "--name-only", "-z", "--diff-filter=U")))
-    outside = _changed_paths(tree) - allowed
-    marked = {path for path in allowed if _has_marker(path)}
+    unmerged = set(nul_list(git("diff", "--name-only", "-z", "--diff-filter=U")))
+    outside = changed_paths(tree) - allowed
+    marked = {path for path in allowed if has_marker(path)}
     return sorted(outside | marked | (unmerged - allowed))
 
 
@@ -344,11 +288,11 @@ def run_checks(work_dir: Path, target: Target) -> bool:
                 check=False,
                 env=check_env,
             )
-        outside = sorted(_changed_paths(tree) - set(target.paths))
+        outside = sorted(changed_paths(tree) - set(target.paths))
         if outside:
             print(f"{SCRIPT}: the check script changed {', '.join(outside)}", file=sys.stderr)
             return False
-        rewritten = _nul_list(git("diff", "--name-only", "-z"))
+        rewritten = nul_list(git("diff", "--name-only", "-z"))
         if not rewritten:
             return completed.returncode == 0
         if attempt == 2:
@@ -375,14 +319,7 @@ def pull_stop(client: ReadClient, target: Target) -> str | None:
 
 def push_branch(target: Target) -> str:
     """Push HEAD to the pull request's branch without force; the outcome it gives."""
-    completed = _git_status(
-        "push",
-        "--no-verify",
-        "--porcelain",
-        "--no-follow-tags",
-        REMOTE,
-        f"HEAD:refs/heads/{target.branch}",
-    )
+    completed = push_head(target.branch)
     if completed.returncode == 0:
         return PUSHED
     if _WORKFLOW_REFUSAL.search(completed.stderr):
