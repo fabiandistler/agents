@@ -13,6 +13,10 @@ bots out of `claude/` branches; 0026's decision for Rework stands. Rework
 Amended 2026-12-14: the maintainer revised Q2 of the spec, so agents also
 runs the gate on a daily schedule (see *Trigger*).
 
+Amended 2026-12-15: spec #1461's *Revision 2026-12-15* splits the fix into
+a fix job without a push token and a push job with the App token (see *Two
+jobs*); a push run only plans until the action accepts the push event.
+
 ## Context
 
 When main moves, a pull request from a bot or Claude branch can stop merging
@@ -87,6 +91,33 @@ Evidence, read 2026-12-14:
   permission. Whether GitHub refuses a merge commit that only carries
   workflow changes already on main is unverified; the script names such a
   refusal `workflow-permission`, and the first live run settles it.
+- **Two jobs (amended 2026-12-15, #1469).** The `fix` job holds only
+  `contents: read`: the model resolves, `conflict_merge_push.py bundle`
+  checks and commits, and the job uploads the bundle with its outcome
+  (artifact `conflict-merge-<pr>`). It passes `github_token:
+  ${{ secrets.GITHUB_TOKEN }}`, so the action mints no App token, and it has
+  no `id-token: write` either: any step there runs code the model edited,
+  and with that scope it could exchange an OIDC token for the App token
+  itself. So its model runs on the subscription, which the probe logs. The
+  `push` job, for a `ready` outcome only, checks out nothing but the factory
+  scripts and holds only `id-token: write`; a `claude-code-action` step
+  whose one allowed tool is the `push-bundle` command the job built from the
+  checked values gets the App token, on federation when the probe allows.
+  The model's instructions live in `scripts/conflict_merge_prompt.md` in
+  the factory checkout.
+- **Push runs only plan (2026-12-15).** `claude-code-action` at the pinned
+  v1.0.295 throws `Unsupported event type: push` (`src/github/context.ts`),
+  so a push run would spend the try markers and then fail. It plans like a
+  dry run; the daily schedule and a manual run with `dry_run: false` fix.
+  Revisit when the action accepts `push`, or relay the push run to a
+  `workflow_dispatch`.
+- **Byte budget (2026-12-15).** #1469 capped both jobs at 9,000 bytes and
+  the file at 15,000. Each job carries the fetch, the check of the gate's
+  values, the credential probe, the model step, the report and the artifact
+  step, so the two jobs take 12,753 bytes and the file 17,582. The
+  hand-off job (T9, about 3,500 bytes) does not fit under the 20,000-byte
+  file-size hook beside them; it needs its own file or a shared step.
+- **Live runs (2026-12-15).** LIVE_RUNS
 - **Cap.** At most 3 fixes per main commit, lowest pull request number
   first, one at a time.
 - **Rework.** The gate skips an `agent/` pull request while a bot-written

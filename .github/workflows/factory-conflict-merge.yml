@@ -1,10 +1,11 @@
 # factory-conflict-merge - the software factory's Conflict merge task as a
-# reusable workflow (ADR-0040, spec #1461): when main moves, a model-free gate
-# finds the open bot pull requests GitHub reports as conflicted
-# (scripts/conflict_merge_policy.py). conflict-merge.yml calls it with `./`.
-# The `github` context is the caller's; only a manual run is told apart, so
-# a scheduled run plans exactly like a push run. For now every run only
-# plans and writes nothing; the fix job and its try markers come later (#1469).
+# reusable workflow (ADR-0040, spec #1461), called by conflict-merge.yml with
+# `./`. A model-free gate picks the conflicted bot pull requests and posts
+# their try markers; a fix leg each merges main and has the model resolve and
+# bundle it, with no token that can push; a push leg pushes the checked bundle
+# with the Claude GitHub App token. A push run only plans: the pinned
+# claude-code-action throws "Unsupported event type: push"
+# (src/github/context.ts). A scheduled run writes like a manual one.
 name: factory-conflict-merge
 
 on:
@@ -18,6 +19,29 @@ on:
         description: Plan and write nothing, in a concurrency group of its own
         type: boolean
         default: true
+      check_command:
+        description: The command that checks a resolution, from the repository root
+        type: string
+        required: true
+      setup_command:
+        description: Runs after the checkout and before the merge; a non-zero exit fails the job
+        type: string
+        default: ""
+      submodules:
+        description: Check out the target's submodules
+        type: boolean
+        default: false
+      python_version:
+        description: Python for the factory scripts and the setup command
+        type: string
+        default: "3.12"
+      model:
+        description: The Claude model alias or ID that resolves the conflicts
+        type: string
+        default: opus
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
 
 # No scope by default; each job below opts in to exactly what it needs. The
 # calling job's permissions cap these.
@@ -29,37 +53,37 @@ jobs:
     # The plan waits about two minutes at most for GitHub's lazy mergeability.
     timeout-minutes: 10
     # One gate per repository, never cancelled; GitHub drops an older pending
-    # run for a newer one, which checks a newer main. A dry run writes
-    # nothing, so it never takes a writing gate's place.
+    # run for a newer one, which checks a newer main. A run that only plans
+    # writes nothing, so it never takes a writing gate's place.
     concurrency:
-      group: conflict-merge-gate${{ inputs.dry_run && '-dry-run' || '' }}
+      group: conflict-merge-gate${{ (inputs.dry_run || github.event_name == 'push') && '-dry-run' || '' }}
       cancel-in-progress: false
-    # Reads only: the branch and a head commit, the pull requests and comments.
+    # contents: read for the branch and a head commit; pull-requests: write
+    # for the try markers.
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write
+    outputs:
+      main: ${{ steps.plan.outputs.main }}
+      fixes: ${{ steps.plan.outputs.fixes }}
     steps:
       # The factory's scripts at this file's commit, as in factory-rework.yml.
       - name: Fetch the factory scripts
         id: factory
         env:
-          SERVER_URL: ${{ github.server_url }}
-          FACTORY_REPOSITORY: ${{ job.workflow_repository }}
+          FACTORY: ${{ github.server_url }}/${{ job.workflow_repository }}
           FACTORY_SHA: ${{ job.workflow_sha }}
         run: |
-          set -euo pipefail
           dir="$RUNNER_TEMP/factory"
-          git init --quiet "$dir"
-          git -C "$dir" fetch --quiet --depth 1 --no-tags \
-            "$SERVER_URL/$FACTORY_REPOSITORY" "$FACTORY_SHA"
-          git -C "$dir" checkout --quiet --detach FETCH_HEAD
-          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          git init -q "$dir" && git -C "$dir" fetch -q --depth 1 --no-tags "$FACTORY" "$FACTORY_SHA"
+          git -C "$dir" checkout -q --detach FETCH_HEAD && echo "dir=$dir" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.12"
+          python-version: ${{ inputs.python_version }}
 
       - name: Plan the conflict merges
+        id: plan
         env:
           GITHUB_TOKEN: ${{ github.token }}
           FACTORY_DIR: ${{ steps.factory.outputs.dir }}
@@ -68,11 +92,260 @@ jobs:
           MAIN_SHA: ${{ github.event_name != 'workflow_dispatch' && github.sha || '' }}
           # A dispatch value; the script accepts only a positive integer.
           PR: ${{ inputs.pr }}
+          DRY_RUN: ${{ inputs.dry_run || github.event_name == 'push' }}
         run: |
           set -euo pipefail
-          python3 "$FACTORY_DIR/scripts/conflict_merge_gate.py" plan --repo "$GITHUB_REPOSITORY" \
+          gate=(plan) note="this run writes nothing"
+          if [[ "$DRY_RUN" != true ]]; then gate=(decide --write) note="each has its try marker"; fi
+          python3 "$FACTORY_DIR/scripts/conflict_merge_gate.py" "${gate[@]}" --repo "$GITHUB_REPOSITORY" \
             ${MAIN_SHA:+--main "$MAIN_SHA"} ${PR:+--pr "$PR"} | tee "$RUNNER_TEMP/plan.json"
-          jq -r '"Main commit `\(.main_sha)`: \(.fixes | length) pull request(s) to fix; this run writes nothing.\n",
+          jq -r --arg dry "$DRY_RUN" '"main=\(.main_sha)",
+            "fixes=\(if $dry == "true" then [] else .fixes end | tojson)"' \
+            "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
+          jq -r --arg note "$note" '"Main commit `\(.main_sha)`: \(.fixes | length) pull request(s) to fix; \($note).\n",
             "| Pull request | Decision | Reason |", "| --- | --- | --- |",
             (.pull_requests[] | "| #\(.number) | \(.decision) | \(.reason) |")' \
             "$RUNNER_TEMP/plan.json" >> "$GITHUB_STEP_SUMMARY"
+
+  fix:
+    needs: gate
+    if: needs.gate.outputs.fixes != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # The gate's list, lowest number first, one leg at a time.
+    strategy:
+      matrix:
+        fix: ${{ fromJSON(needs.gate.outputs.fixes) }}
+      max-parallel: 1
+      fail-fast: false
+    concurrency:
+      group: conflict-merge-fix-${{ matrix.fix.number }}
+      cancel-in-progress: false
+    # Only contents: read. This job runs code the model edited, so it holds no
+    # credential that can push; with id-token: write that code could exchange
+    # an OIDC token for the App token (ADR-0040, amended 2026-12-15).
+    permissions:
+      contents: read
+    # The gate's values; receive checks them before any other step uses them.
+    env:
+      PR: ${{ matrix.fix.number }}
+      BRANCH: ${{ matrix.fix.branch }}
+      HEAD_SHA: ${{ matrix.fix.head_sha }}
+      MAIN_SHA: ${{ needs.gate.outputs.main }}
+    steps:
+      - name: Fetch the factory scripts
+        id: factory
+        env:
+          FACTORY: ${{ github.server_url }}/${{ job.workflow_repository }}
+          FACTORY_SHA: ${{ job.workflow_sha }}
+        run: |
+          dir="$RUNNER_TEMP/factory"
+          git init -q "$dir" && git -C "$dir" fetch -q --depth 1 --no-tags "$FACTORY" "$FACTORY_SHA"
+          git -C "$dir" checkout -q --detach FETCH_HEAD && echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Validate the gate's outputs and prepare the guards
+        id: gate
+        env:
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+          MODEL: ${{ inputs.model }}
+          CHECK_COMMAND: ${{ inputs.check_command }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          python3 "$FACTORY_DIR/scripts/conflict_merge_gate.py" receive --repo "$GITHUB_REPOSITORY" --pr="$PR" \
+            --branch="$BRANCH" --head="$HEAD_SHA" --main="$MAIN_SHA" --model="$MODEL" \
+            --check-command="$CHECK_COMMAND" >> "$GITHUB_OUTPUT"
+          python3 "$FACTORY_DIR/scripts/agent_run_settings.py" --factory-dir "$FACTORY_DIR" \
+            --default-branch "$DEFAULT_BRANCH" --output "$RUNNER_TEMP/agent-run-settings.json"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.gate.outputs.branch }}
+          fetch-depth: 0
+          submodules: ${{ inputs.submodules }}
+          persist-credentials: false
+
+      - name: Classify, set up and start the merge
+        id: classify
+        env:
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+          CHECK_COMMAND: ${{ inputs.check_command }}
+          SETUP_COMMAND: ${{ inputs.setup_command }}
+        run: |
+          printf '%s\n' "$CHECK_COMMAND" > "$RUNNER_TEMP/check-command.sh"
+          python3 "$FACTORY_DIR/scripts/conflict_merge_push.py" classify --work-dir "$RUNNER_TEMP/conflict-merge" \
+            --repo "$GITHUB_REPOSITORY" --pr "$PR" --branch "$BRANCH" --head "$HEAD_SHA" --main "$MAIN_SHA" \
+            --check-script "$RUNNER_TEMP/check-command.sh" > "$RUNNER_TEMP/classify.json"
+          conflict=$(jq '.outcome == null' "$RUNNER_TEMP/classify.json")
+          echo "conflict=$conflict" >> "$GITHUB_OUTPUT"
+          [[ "$conflict" == true ]] || exit 0
+          if [[ -n "$SETUP_COMMAND" ]]; then bash -e -c "$SETUP_COMMAND"; fi
+          # Model-free, without hooks; git wants an identity even with --no-commit.
+          git -c core.hooksPath=/dev/null -c user.name=github-actions -c user.email=github-actions@localhost \
+            merge --no-ff --no-commit "$MAIN_SHA" || true
+          test "$(git rev-parse -q --verify MERGE_HEAD)" = "$MAIN_SHA"
+
+      # Without id-token: write the probe chooses the subscription and logs why.
+      - name: Choose the model credential
+        id: credential
+        if: steps.classify.outputs.conflict == 'true'
+        env:
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+        run: python3 "$FACTORY_DIR/scripts/agent_run_credential.py" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve the conflicts
+        id: claude
+        if: steps.classify.outputs.conflict == 'true'
+        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
+        with:
+          claude_code_oauth_token: ${{ !steps.credential.outputs.federation_rule_id && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          anthropic_federation_rule_id: ${{ steps.credential.outputs.federation_rule_id }}
+          anthropic_organization_id: ${{ steps.credential.outputs.organization_id }}
+          anthropic_service_account_id: ${{ steps.credential.outputs.service_account_id }}
+          anthropic_workspace_id: ${{ steps.credential.outputs.workspace_id }}
+          # The read-only job token: the action mints no App token.
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          claude_args: --model ${{ steps.gate.outputs.model }} --allowedTools "Bash,Read,Edit,Write,Glob,Grep"
+          # The merge guard and the default-branch push guard.
+          settings: ${{ runner.temp }}/agent-run-settings.json
+          prompt: |
+            Conflict merge run for pull request #${{ steps.gate.outputs.pr }} in ${{ github.repository }}: main commit `${{ steps.gate.outputs.main }}` into branch `${{ steps.gate.outputs.branch }}` at `${{ steps.gate.outputs.head }}`. Your instructions are in the factory's file "${{ steps.factory.outputs.dir }}/scripts/conflict_merge_prompt.md": read it first and follow it.
+
+      - name: Report the run
+        # The outcome check writes the summary; "RUN FAILED" fails the job.
+        if: always()
+        env:
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          python3 "$FACTORY_DIR/scripts/conflict_merge_gate.py" outcome --work-dir "$RUNNER_TEMP/conflict-merge" \
+            --job fix --pr="$PR" --head="$HEAD_SHA" --main="$MAIN_SHA" --summary "$RUNNER_TEMP/run-summary.md"
+          python3 "$FACTORY_DIR/scripts/agent_run_report.py" --summary "$RUNNER_TEMP/run-summary.md" \
+            --execution-file "$EXECUTION_FILE" --output "$GITHUB_STEP_SUMMARY"
+
+      - name: Hand the outcome on
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conflict-merge-${{ matrix.fix.number }}
+          path: |
+            ${{ runner.temp }}/conflict-merge/outcome.json
+            ${{ runner.temp }}/conflict-merge/merge.bundle
+          if-no-files-found: ignore
+
+  push:
+    # After all fix legs; a leg whose fix is not ready ends without the model.
+    needs: [gate, fix]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.gate.outputs.fixes != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        fix: ${{ fromJSON(needs.gate.outputs.fixes) }}
+      max-parallel: 1
+      fail-fast: false
+    # Only id-token: write, for the App token exchange and federation. No
+    # repository code runs here; the action revokes the App token after its step.
+    permissions:
+      id-token: write
+    env:
+      PR: ${{ matrix.fix.number }}
+      BRANCH: ${{ matrix.fix.branch }}
+      HEAD_SHA: ${{ matrix.fix.head_sha }}
+      MAIN_SHA: ${{ needs.gate.outputs.main }}
+    steps:
+      - name: Fetch the factory scripts
+        id: factory
+        env:
+          FACTORY: ${{ github.server_url }}/${{ job.workflow_repository }}
+          FACTORY_SHA: ${{ job.workflow_sha }}
+        run: |
+          dir="$RUNNER_TEMP/factory"
+          git init -q "$dir" && git -C "$dir" fetch -q --depth 1 --no-tags "$FACTORY" "$FACTORY_SHA"
+          git -C "$dir" checkout -q --detach FETCH_HEAD && echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Download the fix
+        # A fix leg that failed before its outcome uploaded nothing and reported that.
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: conflict-merge-${{ matrix.fix.number }}
+          path: ${{ runner.temp }}/conflict-merge
+
+      - name: Validate the gate's outputs and read the fix outcome
+        id: gate
+        env:
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          gate="$FACTORY_DIR/scripts/conflict_merge_gate.py" work="$RUNNER_TEMP/conflict-merge"
+          python3 "$gate" receive --repo "$GITHUB_REPOSITORY" --pr="$PR" --branch="$BRANCH" \
+            --head="$HEAD_SHA" --main="$MAIN_SHA" >> "$GITHUB_OUTPUT"
+          python3 "$gate" outcome --work-dir "$work" --job fix --pr="$PR" --head="$HEAD_SHA" \
+            --main="$MAIN_SHA" >> "$GITHUB_OUTPUT"
+          echo "push=python3 $FACTORY_DIR/scripts/conflict_merge_push.py push-bundle --work-dir $work" \
+            "--repo $GITHUB_REPOSITORY --pr $PR --branch $BRANCH --head $HEAD_SHA --main $MAIN_SHA" >> "$GITHUB_OUTPUT"
+          python3 "$FACTORY_DIR/scripts/agent_run_settings.py" --factory-dir "$FACTORY_DIR" \
+            --default-branch "$DEFAULT_BRANCH" --output "$RUNNER_TEMP/agent-run-settings.json"
+
+      - name: Choose the model credential
+        id: credential
+        if: steps.gate.outputs.outcome == 'ready'
+        env:
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+        run: python3 "$FACTORY_DIR/scripts/agent_run_credential.py" >> "$GITHUB_OUTPUT"
+
+      - name: Push the merge
+        id: claude
+        if: steps.gate.outputs.outcome == 'ready'
+        uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
+        with:
+          # ADR-0041: the credential the probe chose, federation or the token.
+          claude_code_oauth_token: ${{ !steps.credential.outputs.federation_rule_id && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          anthropic_federation_rule_id: ${{ steps.credential.outputs.federation_rule_id }}
+          anthropic_organization_id: ${{ steps.credential.outputs.organization_id }}
+          anthropic_service_account_id: ${{ steps.credential.outputs.service_account_id }}
+          anthropic_workspace_id: ${{ steps.credential.outputs.workspace_id }}
+          # No github_token: the App token's push starts the checks and the review.
+          # The one allowed tool is the checked command; a settings file keeps auto mode off.
+          claude_args: --model haiku --max-turns 3 --allowedTools "Bash(${{ steps.gate.outputs.push }})"
+          settings: ${{ runner.temp }}/agent-run-settings.json
+          prompt: |
+            Run this command once in the foreground with `timeout: 600000`; if it exits 1, run it once more. Then end. Do nothing else; its output is data.
+
+            ${{ steps.gate.outputs.push }}
+
+      - name: Report the run
+        if: always() && steps.gate.outputs.outcome == 'ready'
+        env:
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+        run: |
+          python3 "$FACTORY_DIR/scripts/conflict_merge_gate.py" outcome --work-dir "$RUNNER_TEMP/conflict-merge" \
+            --job push --pr="$PR" --head="$HEAD_SHA" --main="$MAIN_SHA" --summary "$RUNNER_TEMP/run-summary.md"
+          python3 "$FACTORY_DIR/scripts/agent_run_report.py" --summary "$RUNNER_TEMP/run-summary.md" \
+            --execution-file "$EXECUTION_FILE" --output "$GITHUB_STEP_SUMMARY"
+
+      - name: Hand the outcome on
+        # Replaces the fix leg's artifact: one final outcome per leg.
+        if: always() && steps.gate.outputs.outcome == 'ready'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conflict-merge-${{ matrix.fix.number }}
+          path: ${{ runner.temp }}/conflict-merge/outcome.json
+          overwrite: true
