@@ -11,3 +11,5 @@ scripts/test_pull_request_template.py keeps these headings in step with the skil
 ## Evidence
 
 ## Merge Danger
+
+<!-- Throwaway: Conflict merge live run 2, Q3 (#1469). Do not merge. -->

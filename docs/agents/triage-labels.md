@@ -108,7 +108,7 @@ jobs, their filter and the per-issue concurrency group. Its inputs are `issue`
 and `dry_run` (read on a manual run only) and `setup_command` (run in the
 caller's checkout before the model step, without secrets); its secret is
 `CLAUDE_CODE_OAUTH_TOKEN`, passed by name. A caller grants `actions: write` (the
-queue dispatch), `contents: read` and `issues: write`, and `ISSUE_TRIAGE_MODEL` and
+queue dispatch), `contents: read` and `issues: write` (labels and comments), and `ISSUE_TRIAGE_MODEL` and
 `TRIAGE_READY_FOR_AGENT_DAILY_CAP` are read from the caller's repository. The scripts and the prompt are fetched from the workflow's own
 commit into `$RUNNER_TEMP/factory`, outside the workspace, as in the PR
 review, so the model never reads them.
