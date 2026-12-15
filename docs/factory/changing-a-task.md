@@ -12,8 +12,7 @@ is watching. So check each layer before you push:
 
 1. **Tests.** Structure tests pin each workflow's scopes, triggers, pins
    and prompt inputs (`scripts/test_*_workflow.py`, `test_pr_workflow_*.py`,
-   `test_agent_run_workflows.py`, `test_agent_run_credential_workflows.py`);
-   guard tests are `test_pr_merge_guard.py`,
+   `test_agent_run_workflows.py`); guard tests are `test_pr_merge_guard.py`,
    `test_default_branch_push_guard.py` and `test_agent_run_settings.py`. Run
    `scripts/check_all.sh`, or `--only pytest,zizmor` while iterating.
 2. **zizmor** audits `.github/workflows/` offline. Suppress a deliberate
@@ -42,11 +41,11 @@ is watching. So check each layer before you push:
 6. **A new task** gets `permissions: {}`, the narrowest job scopes, a
    structure test, and its workflow name in `fix-task.yml` plus its path in
    `factory_failure_policy.WATCHED_WORKFLOWS`. A model step that
-   pushes uses `claude-code-action` without `github_token`, follows the
-   probe step that runs `agent_run_credential.py` and passes the credential
-   inputs of `MODEL_AUTH_INPUTS` in `scripts/agent_run_workflow_testkit.py`
-   (federation or the token, as the probe chose,
-   [ADR-0041](../adr/0041-workload-identity-federation.md)), writes
+   pushes uses `claude-code-action` without `github_token`, on
+   `claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` and no
+   federation input: API credit does not cover the action
+   ([ADR-0041](../adr/0041-workload-identity-federation.md), amendment of
+   2026-12-15; `test_no_action_step_runs_on_api_credit` checks it), writes
    `RUN FAILED: <reason>` into its run summary, is followed by an
    `agent_run_report.py` step, and loads both guards as the implementer does:
    `agent_run_settings.py` renders `agent_run_settings.json` for the action's

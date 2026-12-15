@@ -360,9 +360,8 @@ The fallback for the [setup wizard](#setup-wizard), and the order it follows.
    and variables", "Actions"). Optionally add `ANTHROPIC_API_KEY` from the
    Console organization linked to the Max plan; the review and the triage try
    it first ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)).
-   For API credit first, set the
-   [federation variables](factory-inputs.md#workload-identity-federation):
-   the token takes over by itself; deleting them only forces it.
+   The [federation variables](factory-inputs.md#workload-identity-federation)
+   put federation before the key there; the action tasks keep the token.
 3. If Actions is limited to selected actions and reusable workflows, allow
    `fabiandistler/agents/.github/workflows/*`. GitHub documents that the
    caller's Actions permissions must allow the reusable workflows it uses
@@ -442,5 +441,6 @@ Runner minutes are billed to the caller's repository: a private repository
 draws from the owner's included Actions compute usage
 ([GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).
 All targets share one Claude subscription with interactive use and
-this repository's runs (ADR-0018, "Billing and capacity"); a target with
-the federation variables spends API credit first (ADR-0041).
+this repository's runs (ADR-0018, "Billing and capacity"); with the
+federation variables, a target's review and triage spend API credit first
+(ADR-0041).

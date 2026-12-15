@@ -43,7 +43,7 @@ flowchart TB
     repos -- "Issue, PR and clock events start runs [workflow_call]" --> factory
     factory -- "Runs on; reads its OIDC token from" --> actions
     factory -- "Trades the OIDC token for a write token [HTTPS]" --> app
-    factory -- "Prompts with CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY or federation [Claude Code CLI]; probes API credit [HTTPS]" --> claude
+    factory -- "Prompts with CLAUDE_CODE_OAUTH_TOKEN, ANTHROPIC_API_KEY or federation [Claude Code CLI]" --> claude
     factory -- "Comments, labels, pushes, PRs, statuses [REST]" --> repos
     classDef person fill:#08427b,color:#fff
     classDef system fill:#1168bd,color:#fff
@@ -65,12 +65,10 @@ the maintainer's Claude subscription through `CLAUDE_CODE_OAUTH_TOKEN`; the
 review and the triage first try an optional `ANTHROPIC_API_KEY`, so a Max
 plan's monthly API credits pay for them
 ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)). With the
-caller's `ANTHROPIC_FEDERATION_RULE_ID` set, every model task runs on API
-credit first, through the job's OIDC token, and on the subscription once the
-credit is used up: a model-free probe (`agent_run_credential.py`) spends one
-output token before each `claude-code-action` run, and the review and the
-triage move on after a failed call
-([ADR-0041](../adr/0041-workload-identity-federation.md)). Runs
+caller's `ANTHROPIC_FEDERATION_RULE_ID` set, the review and the triage try
+API credit through the job's OIDC token before the key; the
+`claude-code-action` runs always use the subscription, which the credit
+does not cover ([ADR-0041](../adr/0041-workload-identity-federation.md)). Runs
 write back with that App token or with the job's `GITHUB_TOKEN`.
 
 ## Containers
