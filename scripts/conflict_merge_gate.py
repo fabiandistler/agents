@@ -5,7 +5,10 @@
 `fix` or `skip`, with a reason, by ``conflict_merge_policy``. It reads the
 default branch, the open pull requests, and the single pull request endpoint
 of each in-scope one, re-reading those whose mergeability GitHub has not yet
-computed. It writes nothing.
+computed. For each conflicted one it reads the comments (Rework's and its own
+markers) and, on a `claude/` branch, the head commit. It writes nothing.
+`decide --write` decides the same and posts the try marker on each picked
+pull request before it prints the list the fix jobs read.
 
 Runs with GITHUB_TOKEN. Standard library only. Prints one JSON object; errors
 name the API call and status, never pull request text.
@@ -16,12 +19,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from collections.abc import Callable
+from datetime import datetime, timezone
 
 import conflict_merge_policy as policy
+from factory_handoff import is_conflict_merge_branch
+from github_events import parse_timestamp
 from pr_cli import repo_argument
+from pr_github import comment_entry
 from pr_github_client import (
     FetchError,
     GitHubClient,
@@ -35,19 +43,30 @@ EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
 
+HEAD_SHA = re.compile(r"[0-9a-f]{40}")
+
 HELP_EPILOG = """\
-stdout: plan {"repository", "default_branch", "pull_requests": [{"number",
-  "decision", "reason"}]}, one entry per open pull request, lowest number first.
-decisions: fix (GitHub reports mergeable false with mergeable_state dirty),
-  skip (out of scope, no conflict, or mergeability still unknown after the
-  last re-read; an unknown one is also logged on stderr).
-plan reads only and writes nothing. It re-reads pull requests whose mergeable
-is still null up to five times, about two minutes in all.
+stdout: plan and decide {"repository", "default_branch", "main_sha",
+  "pull_requests": [{"number", "decision", "reason"}], "fixes": [{"number",
+  "branch", "head_sha"}]}, one entry per open pull request, lowest number first;
+  "fixes" is the list the fix jobs read.
+decisions: fix (GitHub reports mergeable false with mergeable_state dirty, and
+  no live skip applies; at most 3, lowest number first), skip (out of scope, no
+  conflict, mergeability still unknown after the last re-read and logged on
+  stderr, a claude/ head commit under 60 minutes old, a bot Rework round for
+  the live head under 75 minutes old or a queued one, a bot try marker for
+  this main commit, a bot hand-off marker for the live head, or over the cap).
+plan and decide without --write write nothing. decide --write posts a try
+marker comment on each picked pull request before it prints the list. Pull
+requests whose mergeable is still null are re-read up to five times, about
+two minutes in all.
+--main SHA names the main commit to merge; default: the default branch's tip.
 exit codes: 0 decided; 1 GitHub API error; 2 usage error.
 env: GITHUB_TOKEN.
 
 examples:
   conflict_merge_gate.py plan --repo owner/repo
+  conflict_merge_gate.py decide --repo owner/repo --main "$GITHUB_SHA" --write
   GITHUB_TOKEN="$(gh auth token)" conflict_merge_gate.py plan --repo owner/repo
 """
 
@@ -67,26 +86,138 @@ def _number(pull: dict, path: str) -> int:
     return number
 
 
-def _read_mergeability(client: ReadClient, repo: str, number: int) -> policy.PlanEntry | None:
+def _read_pull(client: ReadClient, repo: str, number: int) -> dict:
     path = f"/repos/{repo}/pulls/{number}"
     pull = get_json(client, path)
     if not isinstance(pull, dict) or pull.get("number") != number:
         raise FetchError(f"GitHub API returned a malformed pull request for GET {path}")
-    return policy.mergeability(pull)
+    return pull
+
+
+def _main_tip(client: ReadClient, repo: str, branch: str) -> str:
+    path = f"/repos/{repo}/branches/{branch}"
+    payload = get_json(client, path)
+    commit = payload.get("commit") if isinstance(payload, dict) else None
+    sha = commit.get("sha") if isinstance(commit, dict) else None
+    if not isinstance(sha, str) or not HEAD_SHA.fullmatch(sha):
+        raise FetchError(f"GitHub API returned a malformed branch for GET {path}")
+    return sha
+
+
+def _timestamp(value: object, path: str) -> datetime:
+    malformed = FetchError(f"GitHub API returned a malformed time for GET {path}")
+    if not isinstance(value, str):
+        raise malformed
+    try:
+        return parse_timestamp(value)
+    except ValueError as error:
+        raise malformed from error
+
+
+def _comments(client: ReadClient, repo: str, number: int) -> list[dict]:
+    path = f"/repos/{repo}/issues/{number}/comments"
+    return [
+        {**comment_entry(item), "created_at": _timestamp(item.get("created_at"), path)}
+        for item in paginate(client, path)
+    ]
+
+
+def _committed(client: ReadClient, repo: str, sha: str) -> datetime:
+    path = f"/repos/{repo}/git/commits/{sha}"
+    payload = get_json(client, path)
+    committer = payload.get("committer") if isinstance(payload, dict) else None
+    return _timestamp(committer.get("date") if isinstance(committer, dict) else None, path)
+
+
+def _live_fix(
+    client: ReadClient, repo: str, pull: dict, main_sha: str, now: datetime
+) -> tuple[policy.PlanEntry, dict | None]:
+    """The conflicted pull request's entry after the live skips, and its fix if it stays one."""
+    number = pull["number"]
+    head = pull.get("head")
+    branch = head.get("ref") if isinstance(head, dict) else None
+    head_sha = head.get("sha") if isinstance(head, dict) else None
+    if (
+        not isinstance(branch, str)
+        or not is_conflict_merge_branch(branch)
+        or not isinstance(head_sha, str)
+        or not HEAD_SHA.fullmatch(head_sha)
+    ):
+        raise FetchError(
+            f"GitHub API returned a malformed head for GET /repos/{repo}/pulls/{number}"
+        )
+    committed = (
+        _committed(client, repo, head_sha) if branch.startswith(policy.SESSION_PREFIX) else None
+    )
+    reason = policy.live_skip(
+        branch,
+        head_sha,
+        main_sha,
+        _comments(client, repo, number),
+        now=now,
+        head_committed=committed,
+    )
+    if reason is not None:
+        return policy.PlanEntry(number, policy.SKIP, reason), None
+    entry = policy.PlanEntry(number, policy.FIX, "GitHub reports a merge conflict")
+    return entry, {"number": number, "branch": branch, "head_sha": head_sha}
+
+
+def _settle(
+    client: ReadClient,
+    repo: str,
+    candidates: list[int],
+    *,
+    sleep: Callable[[float], None],
+    log: Callable[[str], None],
+) -> tuple[dict[int, policy.PlanEntry], dict[int, dict]]:
+    """Each candidate's mergeability entry, and the last read of each conflicted one.
+
+    The first read of every candidate starts GitHub's computations in parallel;
+    only those still `null` are read again, after each wait.
+    """
+    entries: dict[int, policy.PlanEntry] = {}
+    conflicted: dict[int, dict] = {}
+    pending = candidates
+    for wait in (None, *policy.REREAD_WAITS):
+        if not pending:
+            break
+        if wait is not None:
+            sleep(wait)
+        still = []
+        for number in pending:
+            pull = _read_pull(client, repo, number)
+            found = policy.mergeability(pull)
+            if found is None:
+                still.append(number)
+                continue
+            entries[number] = found
+            if found.decision == policy.FIX:
+                conflicted[number] = pull
+        pending = still
+    for number in pending:
+        log(f"pull request #{number}: mergeability unknown after the last read; skipped")
+        entries[number] = policy.unknown(number)
+    return entries, conflicted
 
 
 def plan(
     client: ReadClient,
     repo: str,
+    main_sha: str | None,
     *,
     sleep: Callable[[float], None],
     log: Callable[[str], None],
+    now: Callable[[], datetime],
 ) -> dict:
-    """Decide every open pull request.
+    """Decide every open pull request; writes nothing.
 
-    ``sleep`` waits between re-reads; ``log`` reports each pull request still unknown.
+    ``main_sha`` is the main commit to merge, main's tip when None. ``sleep``
+    waits between re-reads; ``log`` reports each pull request still unknown;
+    ``now`` is the gate's clock. The report's ``fixes`` is the fix jobs' list.
     """
     default_branch = _default_branch(client, repo)
+    main_sha = main_sha or _main_tip(client, repo, default_branch)
     list_path = f"/repos/{repo}/pulls"
     entries: dict[int, policy.PlanEntry] = {}
     candidates: list[int] = []
@@ -97,38 +228,45 @@ def plan(
             candidates.append(number)
         else:
             entries[number] = policy.PlanEntry(number, policy.SKIP, reason)
-    # The first read of every candidate starts GitHub's computations in parallel.
-    pending = []
-    for number in candidates:
-        found = _read_mergeability(client, repo, number)
-        if found is None:
-            pending.append(number)
-        else:
-            entries[number] = found
-    for wait in policy.REREAD_WAITS:
-        if not pending:
-            break
-        sleep(wait)
-        still = []
-        for number in pending:
-            found = _read_mergeability(client, repo, number)
-            if found is None:
-                still.append(number)
-            else:
-                entries[number] = found
-        pending = still
-    for number in pending:
-        log(f"pull request #{number}: mergeability unknown after the last read; skipped")
-        entries[number] = policy.unknown(number)
+    settled, conflicted = _settle(client, repo, candidates, sleep=sleep, log=log)
+    entries.update(settled)
+    clock = now()
+    fixes: dict[int, dict] = {}
+    for number in sorted(conflicted):
+        entries[number], fix = _live_fix(client, repo, conflicted[number], main_sha, clock)
+        if fix is not None:
+            fixes[number] = fix
+    decided = policy.cap(list(entries.values()))
     return {
         "repository": repo,
         "default_branch": default_branch,
-        "pull_requests": [entries[number].as_json() for number in sorted(entries)],
+        "main_sha": main_sha,
+        "pull_requests": [entry.as_json() for entry in decided],
+        "fixes": [fixes[entry.number] for entry in decided if entry.decision == policy.FIX],
     }
+
+
+def post_try_markers(client: GitHubClient, report: dict) -> None:
+    """Spend each picked pull request's try for the report's main commit.
+
+    Runs before the report is printed, so the fix jobs never get a list
+    whose tries were not recorded.
+    """
+    for fix in report["fixes"]:
+        client.post(
+            f"/repos/{report['repository']}/issues/{fix['number']}/comments",
+            {"body": policy.try_comment(report["main_sha"], fix["head_sha"])},
+        )
 
 
 def _log(message: str) -> None:
     print(f"conflict_merge_gate.py: {message}", file=sys.stderr)
+
+
+def _main_sha(value: str) -> str:
+    if not HEAD_SHA.fullmatch(value):
+        raise argparse.ArgumentTypeError("expected a 40-character lowercase hex commit SHA")
+    return value
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -138,13 +276,22 @@ def _parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    planner = commands.add_parser(
-        "plan",
-        help="list the open pull requests with fix or skip; writes nothing",
-        epilog=HELP_EPILOG,
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-    )
-    planner.add_argument("--repo", required=True, type=repo_argument, help="OWNER/REPO")
+    for name, summary in (
+        ("plan", "list the open pull requests with fix or skip; writes nothing"),
+        ("decide", "decide as plan; with --write, post the try markers first"),
+    ):
+        command = commands.add_parser(
+            name,
+            help=summary,
+            epilog=HELP_EPILOG,
+            formatter_class=argparse.RawDescriptionHelpFormatter,
+        )
+        command.add_argument("--repo", required=True, type=repo_argument, help="OWNER/REPO")
+        command.add_argument("--main", type=_main_sha, help="main commit SHA (default: the tip)")
+        if name == "decide":
+            command.add_argument(
+                "--write", action="store_true", help="post a try marker on each picked pull request"
+            )
     return parser
 
 
@@ -154,7 +301,17 @@ def main(argv: list[str] | None = None) -> int:
         token = os.environ.get("GITHUB_TOKEN")
         if not token:
             raise MissingTokenError("GITHUB_TOKEN is not set")
-        report = plan(GitHubClient(token), args.repo, sleep=time.sleep, log=_log)
+        client = GitHubClient(token)
+        report = plan(
+            client,
+            args.repo,
+            args.main,
+            sleep=time.sleep,
+            log=_log,
+            now=lambda: datetime.now(tz=timezone.utc),
+        )
+        if getattr(args, "write", False):
+            post_try_markers(client, report)
     except FetchError as error:
         print(json.dumps({"action": "failed", "reason": str(error)}))
         print(f"conflict_merge_gate.py: {error}", file=sys.stderr)
