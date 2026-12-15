@@ -43,6 +43,7 @@ from conflict_merge_git import (
     empty_repository,
     fetch_branch,
     git,
+    marked_in_commit,
     merge_head,
     nul_list,
     push_commit,
@@ -380,7 +381,9 @@ def _push_checked(
         return OUT_OF_SCOPE, {}
     tree, conflicted = auto_merge(target.head, target.main)
     changed = set(nul_list(git("diff", "--name-only", "-z", tree, commit, "--")))
-    outside = sorted((changed - noted) | (noted ^ set(conflicted)))
+    # A marker counts, as in bundle: the fix job's code can skip that check.
+    marked = set(marked_in_commit(commit, conflicted))
+    outside = sorted((changed - noted) | (noted ^ set(conflicted)) | marked)
     if outside:
         print(f"{SCRIPT}: {commit} is out of scope: {', '.join(outside)}", file=sys.stderr)
         return OUT_OF_SCOPE, {"paths": outside}

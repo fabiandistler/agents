@@ -196,6 +196,18 @@ def test_a_change_outside_the_conflicts_pushes_nothing_and_is_named(bundled):
     assert client.reads == client.posts == []
 
 
+def test_a_forged_bundle_with_a_leftover_marker_pushes_nothing_and_is_named(bundled):
+    """The fix job's code can skip ``bundle``'s marker check; push-bundle repeats it."""
+    marked = "notes: kept\n>>>>>>> main\n"
+    _forge(bundled, bundled.head, bundled.main, files={CONFLICTED: marked})
+    client = FakePull(sha=bundled.head)
+    assert bundled.push_bundle(client) == cmp.EXIT_OK
+    assert bundled.outcome()["outcome"] == cmp.OUT_OF_SCOPE
+    assert bundled.outcome()["paths"] == [CONFLICTED]
+    assert bundled.remote_tip() == bundled.head
+    assert client.reads == client.posts == []
+
+
 def test_a_github_api_error_leaves_the_bundle_ready(bundled, assert_exit_cause):
     failing = FakePull(sha=bundled.head, failing=True)
     _, stderr = assert_exit_cause(bundled.push_bundle(failing), cmp.EXIT_FAILED)
