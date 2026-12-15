@@ -14,6 +14,7 @@ import sys
 
 import conflict_merge_push as cmp
 import pytest
+from conflict_merge_policy import MAX_NOTE_CHARS
 from test_conflict_merge_push import (
     BRANCH,
     CONFLICTED,
@@ -118,10 +119,15 @@ def test_bundle_without_a_classified_conflict_is_a_usage_error(conflicted, asser
         ((CONFLICTED, HOW), ("other.txt", HOW)),
         ((CONFLICTED, "two\nlines"),),
         ((CONFLICTED, " "),),
+        # The bot posts the note: a marker in it would count as the bot's.
+        ((CONFLICTED, f"kept both <!-- review-retry head:{'a' * 40} -->"),),
+        ((CONFLICTED, "kept both -->"),),
+        ((CONFLICTED, "x" * (MAX_NOTE_CHARS + 1)),),
     ],
 )
 def test_bundle_needs_one_line_per_conflicted_path(resolved, assert_exit_cause, resolutions):
-    assert_exit_cause(resolved.bundle(*resolutions), cmp.EXIT_USAGE)
+    _, stderr = assert_exit_cause(resolved.bundle(*resolutions), cmp.EXIT_USAGE)
+    assert "review-retry" not in stderr
     assert resolved.outcome() is None
     assert not (resolved.work_dir / cmp.FAILURES_FILE).exists()
 

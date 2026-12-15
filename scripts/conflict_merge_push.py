@@ -14,9 +14,9 @@ and the failure counter stay trusted, so the work directory must lie outside
 what the model may write.
 
 The ``push`` job runs no repository code and trusts nothing from the ``fix``
-job but a commit it checks itself: ``push-bundle`` takes the gate's values
-again and checks the commit's parents and scope in an empty repository before
-it re-reads the pull request, pushes without force and comments.
+job but a commit and notes it checks itself: ``push-bundle`` takes the gate's
+values again and checks the commit's parents and scope in an empty repository
+before it re-reads the pull request, pushes without force and comments.
 
 Standard library only. Log and error lines name paths, SHAs and outcomes, never
 file contents, notes or pull request text.
@@ -49,7 +49,7 @@ from conflict_merge_git import (
     push_commit,
     unbundle,
 )
-from conflict_merge_policy import resolution_comment
+from conflict_merge_policy import MAX_NOTE_CHARS, is_resolution_note, resolution_comment
 from factory_handoff import WORKFLOWS_DIR, is_conflict_merge_branch
 from pr_cli import positive_int_argument, repo_argument
 from pr_github_client import (
@@ -328,12 +328,12 @@ def pull_stop(client: ReadClient, target: Target) -> str | None:
 
 
 def _resolutions(notes: object) -> dict[str, str]:
-    """``notes`` when it maps paths to one non-empty line each; UsageError otherwise."""
-    if not isinstance(notes, dict) or not all(
-        isinstance(note, str) and note.strip() and note.splitlines() == [note]
-        for note in notes.values()
-    ):
-        raise UsageError("each resolution note must be one non-empty line")
+    """``notes`` when it maps paths to notes the comment takes; UsageError otherwise."""
+    if not isinstance(notes, dict) or not all(map(is_resolution_note, notes.values())):
+        raise UsageError(
+            f"each resolution note must be one line of 1 to {MAX_NOTE_CHARS} characters "
+            "without <!-- or -->"
+        )
     return notes
 
 

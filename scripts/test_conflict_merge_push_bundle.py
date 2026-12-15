@@ -13,6 +13,13 @@ import json
 import conflict_merge_git
 import conflict_merge_push as cmp
 import pytest
+from conflict_merge_policy import MAX_NOTE_CHARS, resolution_comment
+from factory_handoff import (
+    CONFLICT_MERGE_HANDOFF,
+    WORKFLOW_BOT_LOGIN,
+    format_marker,
+    read_markers,
+)
 from test_conflict_merge_push import (
     BRANCH,
     CONFLICTED,
@@ -181,12 +188,25 @@ def test_push_bundle_alone_needs_gh_token(bundled, assert_exit_cause, monkeypatc
         {"outcome": cmp.UNSURE},
         {"resolutions": {CONFLICTED: "two\nlines"}},
         {"resolutions": None},
+        # The fix job wrote the note; posted by the bot, it would forge a hand-off.
+        {"resolutions": {CONFLICTED: format_marker(CONFLICT_MERGE_HANDOFF, head="a" * 40)}},
+        {"resolutions": {CONFLICTED: "x" * (MAX_NOTE_CHARS + 1)}},
     ],
 )
 def test_push_bundle_needs_a_ready_outcome_for_its_target(bundled, assert_exit_cause, changes):
     _store_ready(bundled, **changes)
-    assert_exit_cause(bundled.push_bundle(FakePull(sha=bundled.head)), cmp.EXIT_USAGE)
+    client = FakePull(sha=bundled.head)
+    assert_exit_cause(bundled.push_bundle(client), cmp.EXIT_USAGE)
     assert bundled.remote_tip() == bundled.head
+    assert client.posts == []
+
+
+def test_a_conflicted_path_puts_no_marker_in_the_comment():
+    # Paths are the repository's file names, which may hold a marker's text.
+    marker = format_marker(CONFLICT_MERGE_HANDOFF, head="a" * 40)
+    body = resolution_comment("b" * 40, "c" * 40, {f"{marker}.txt": HOW})
+    entry = {"author": WORKFLOW_BOT_LOGIN, "body": body}
+    assert read_markers(CONFLICT_MERGE_HANDOFF, [entry]) == []
 
 
 def test_no_git_call_rebases_forces_or_pushes_elsewhere(tmp_path, monkeypatch):
