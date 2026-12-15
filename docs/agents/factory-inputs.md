@@ -113,7 +113,7 @@ with `dry_run: false` fix:
 | --- | --- | --- |
 | `pr` | `""` | `${{ inputs.pr }}`; empty plans every open pull request |
 | `dry_run` | `true` | `${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}` |
-| `check_command` | required | the implementer caller's value; it checks each resolution before the bundle |
+| `check_command` | required | the implementer caller's value; a plain step after the model runs it on each resolution before the bundle |
 | `setup_command` | `""` | the implementer caller's value |
 | `submodules` | `false` | `true` |
 | `python_version` | `"3.12"` | `"3.12"` |

@@ -1,18 +1,17 @@
-"""The caller's check script in the Conflict merge task (spec #1461, ADR-0040).
+"""The caller's check command in the Conflict merge task (spec #1461, ADR-0040).
 
-``conflict_merge_push.py bundle`` runs it over the staged resolution in the
-fix job, after the scope checks and before the commit, and appends its output
-to ``WORK_DIR/check.log``. The script runs code the model edited, so a change
-it makes outside the conflicted paths, or a second rewrite, counts as red.
-``run_checks`` returns why it was red, which ``bundle`` records in the outcome
-file's ``check`` field.
+``conflict_merge_push.py bundle``, a plain step after the model's turn in the
+fix job, runs it over the resolution the model submitted, after the scope
+checks and before the commit, and appends its output to ``WORK_DIR/check.log``.
+The command runs code the model edited, so a change it makes outside the
+conflicted paths, or a second rewrite, counts as red. ``run_checks`` returns
+why it was red, which ``bundle`` records in the outcome file's ``check`` field.
 
-The fix job's model runs ``bundle`` inside ``claude-code-action``, which hides
-its output, so ``check_failure`` turns that reason and the log into the part
-of the run summary that says what failed. It shows the check script's own
-output alone, capped: the lines ``scripts/check_all.sh`` writes about a failure
-(``FAIL <name>``, the indented detail under it, ``summary:``), or for another
-check command the log's last lines.
+A person reads the run summary first, so ``check_failure`` turns that reason
+and the log into the part of the run summary that says what failed. It shows
+the check script's own output alone, capped: the lines ``scripts/check_all.sh``
+writes about a failure (``FAIL <name>``, the indented detail under it,
+``summary:``), or for another check command the log's last lines.
 
 Standard library only. The reason names paths and an exit status, never file
 contents.
@@ -38,9 +37,9 @@ DETAIL_PREFIXES = (" ", "\t")
 
 
 def run_checks(
-    log: Path, check_script: str, head: str, main: str, paths: Sequence[str]
+    log: Path, check_command: str, head: str, main: str, paths: Sequence[str]
 ) -> str | None:
-    """Run the check script, once more after it rewrote conflicted paths; why it is red, or None.
+    """Run the check command, once more after it rewrote conflicted paths; why it is red, or None.
 
     A change outside the conflicted paths (written, staged or new), or a second
     rewrite, is red.
@@ -48,8 +47,8 @@ def run_checks(
     tree, _ = auto_merge(head, main)
     for attempt in (1, 2):
         with log.open("a", encoding="utf-8") as output:
-            completed = subprocess.run(  # noqa: S603 -- bash runs the caller's check script.
-                ["bash", check_script],  # noqa: S607 -- bash resolves from PATH.
+            completed = subprocess.run(  # noqa: S603 -- bash runs the caller's check command.
+                ["bash", "-c", "--", check_command],  # noqa: S607 -- bash resolves from PATH.
                 stdout=output,
                 stderr=subprocess.STDOUT,
                 check=False,

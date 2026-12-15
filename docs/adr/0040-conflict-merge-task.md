@@ -17,6 +17,10 @@ Amended 2026-12-15: spec #1461's *Revision 2026-12-15* splits the fix into
 a fix job without a push token and a push job with the App token (see *Two
 jobs*); a push run only plans until the action accepts the push event.
 
+Amended 2026-12-15 by the maintainer after run 49603865875: the model only
+resolves, and a plain step after the model step runs the check command,
+commits and bundles (see *The fix*).
+
 ## Context
 
 When main moves, a pull request from a bot or Claude branch can stop merging
@@ -88,6 +92,30 @@ Evidence, read 2026-12-14:
   and the markers again on the bundled commit. The check command runs only
   in the fix job, beside code the model edited, so its result is as
   trustworthy as that job; the pushed commit's CI is the binding check.
+  *Amended 2026-12-15 (check in a plain step):* live run
+  [49603865875](https://github.com/fabiandistler/agents/actions/runs/49603865875)
+  (fix job 152754508235, throwaway #1497, whose checks are green in CI)
+  ended `checks-red`. Its step summary showed `scripts/check_all.sh` with
+  18 failed tests, all in `scripts/test_conflict_merge_push_bundle.py`
+  (`assert 1 == 0` in each refusal case; `git fetch exited 1` in
+  `test_a_github_api_error_leaves_the_bundle_ready`); the same merge checked
+  green in a session and in CI. The model ran `bundle`, and with it the
+  check command, through its Bash tool inside `claude-code-action`, which
+  differs from a plain step in ways not pinned down (git config, `TMPDIR` or
+  the sandbox; `agent_run_settings.py` only adds PreToolUse hooks). There the
+  model also chose when and how the check ran, beside code it edited. The
+  maintainer decided that the model only resolves. Its tool call `submit`
+  keeps the cheap loop (stage, markers, unmerged paths, scope: exit 3 and
+  retry, the third failure final `out-of-scope`) and records the staged tree
+  and the notes in `resolution.json`; `give-up` stays. A plain step after the
+  model step, `bundle`, checks HEAD and MERGE_HEAD, the markers and the scope
+  again, ends `out-of-scope` when a conflicted file changed after the last
+  `submit`, then runs the check command as before (once more after a rewrite
+  of conflicted paths, red on a change outside them, the reason recorded),
+  commits as the workflow bot and writes the bundle. It takes the check
+  command from the caller's input through `env`, never from a file in the
+  work directory. A model that records nothing still ends RUN FAILED; the
+  push job and `push-bundle` are unchanged.
 - **Hand-off.** When the checks fail, the model is unsure, a conflicted path
   lies under `.github/workflows/` or `.claude/`, or the push is refused, the
   pull request gets one bot comment naming the outcome and `needs-review`;
@@ -99,8 +127,9 @@ Evidence, read 2026-12-14:
   workflow changes already on main is unverified; the script names such a
   refusal `workflow-permission`, and the first live run settles it.
 - **Two jobs (amended 2026-12-15, #1469).** The `fix` job holds only
-  `contents: read`: the model resolves, `conflict_merge_push.py bundle`
-  checks and commits, and the job uploads the bundle with its outcome
+  `contents: read`: the model resolves and submits, a plain step after it
+  (`conflict_merge_push.py bundle`) runs the check command and commits, and
+  the job uploads the bundle with its outcome
   (artifact `conflict-merge-<pr>`). It passes `github_token:
   ${{ secrets.GITHUB_TOKEN }}`, so the action mints no App token, and it has
   no `id-token: write` either: any step there runs code the model edited,
@@ -129,6 +158,9 @@ Evidence, read 2026-12-14:
   adds 1,804 bytes, so the file takes 17,331, under #1471's 18,500. Its
   writes live in `scripts/conflict_merge_handoff.py`, not in the gate CLI as
   the spec drafted: the gate CLI is near the 20,000-byte file-size hook.
+  The plain check step brings the two jobs from 10,755 to 10,985 bytes and
+  the file from 17,477 to 17,820: the check command moved from the classify
+  step to it, and its reason went to the file's header comment.
 - **Live runs (2026-12-15).** The App token exchange accepts a dispatch
   only while the calling workflow matches the default branch
   ([ADR-0018](0018-reusable-factory-workflows.md)), and main's
