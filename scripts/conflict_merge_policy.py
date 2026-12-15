@@ -25,7 +25,8 @@ most ``MAX_FIXES`` fixes, lowest number first; the rest wait for the next main
 commit, which gets them without a try marker of this one.
 
 ``try_comment`` and ``resolution_comment`` are the task's comment texts;
-``is_resolution_note`` says which notes the latter takes.
+``is_resolution_note`` says which notes the latter takes. ``merge_message``
+and ``MERGE_IDENTITY`` are the pushed merge commit's message and identity.
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ from factory_handoff import (
     CONFLICT_MERGE_HANDOFF,
     CONFLICT_MERGE_TRY,
     REWORK_ROUND,
+    WORKFLOW_BOT_LOGIN,
     format_marker,
     is_conflict_merge_branch,
     read_markers,
@@ -66,6 +68,9 @@ MAX_FIXES = 3
 # A resolution note is one line of the comment after the push; longer notes
 # could make GitHub refuse that comment once the commit is already pushed.
 MAX_NOTE_CHARS = 300
+# The pushed merge commit's author and committer: the workflow bot, as the
+# release-pr skill's tagger (skills/release-pr/scripts/release_publish.py, BOT).
+MERGE_IDENTITY = (WORKFLOW_BOT_LOGIN, f"41898282+{WORKFLOW_BOT_LOGIN}@users.noreply.github.com")
 
 
 @dataclass(frozen=True)
@@ -217,6 +222,11 @@ def is_resolution_note(note: object) -> bool:
         and note.splitlines() == [note]
         and neutralize_html_comments(note) == note
     )
+
+
+def merge_message(main_sha: str, branch: str) -> str:
+    """The pushed merge commit's message, in git's wording for a merged commit."""
+    return f"Merge commit '{main_sha[:7]}' into {branch}"
 
 
 def resolution_comment(main_sha: str, commit: str, notes: dict[str, str]) -> str:

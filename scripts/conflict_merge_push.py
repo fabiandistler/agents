@@ -15,8 +15,9 @@ what the model may write.
 
 The ``push`` job runs no repository code and trusts nothing from the ``fix``
 job but a commit and notes it checks itself: ``push-bundle`` takes the gate's
-values again and checks the commit's parents and scope in an empty repository
-before it re-reads the pull request, pushes without force and comments.
+values again and checks the commit's parents and scope in an empty repository.
+It writes the commit's tree anew with its own message and identity, re-reads
+the pull request, pushes without force and comments.
 
 Standard library only. Log and error lines name paths, SHAs and outcomes, never
 file contents, notes or pull request text.
@@ -47,9 +48,16 @@ from conflict_merge_git import (
     nul_list,
     one_sided,
     push_commit,
+    recommit,
     unbundle,
 )
-from conflict_merge_policy import MAX_NOTE_CHARS, is_resolution_note, resolution_comment
+from conflict_merge_policy import (
+    MAX_NOTE_CHARS,
+    MERGE_IDENTITY,
+    is_resolution_note,
+    merge_message,
+    resolution_comment,
+)
 from factory_handoff import WORKFLOWS_DIR, is_conflict_merge_branch
 from pr_cli import positive_int_argument, repo_argument, sha_argument
 from pr_github_client import (
@@ -384,6 +392,9 @@ def _push_checked(
     if outside:
         print(f"{SCRIPT}: {commit} is out of scope: {', '.join(outside)}", file=sys.stderr)
         return OUT_OF_SCOPE, {"paths": outside}
+    # The fix job's code chose the commit's message and identity; keep its tree alone.
+    message = merge_message(target.main, target.branch)
+    commit = recommit(commit, [target.head, target.main], message, MERGE_IDENTITY)
     stop = pull_stop(client, target)
     if stop is not None:
         return stop, {}

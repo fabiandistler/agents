@@ -3,9 +3,10 @@
 Every git call of the merge-and-push script goes through ``git_status``:
 none rebases, none forces a push, and none runs a hook. This module reads
 git's automatic merge and the merge the model left in the checkout. In the
-push job's empty repository it fetches from GitHub, reads the bundle and
-pushes one commit. It knows nothing about outcomes, the work directory or the
-pull request on GitHub. Standard library only.
+push job's empty repository it fetches from GitHub, reads the bundle, writes
+the bundled commit's tree anew and pushes one commit. It knows nothing about
+outcomes, the work directory or the pull request on GitHub. Standard library
+only.
 
 The token reaches git as an http extraheader for github.com in the
 environment of the fetch and the push, never in argv or a git config file.
@@ -145,6 +146,23 @@ def unbundle(bundle: Path) -> str:
     if len(heads) != 2:
         raise GitError("git bundle unbundle did not list exactly one commit")
     return git("rev-parse", "-q", "--verify", f"{heads[0]}^{{commit}}").strip()
+
+
+def recommit(commit: str, parents: Sequence[str], message: str, identity: tuple[str, str]) -> str:
+    """A new commit of ``commit``'s tree: ``parents``, ``message``, ``identity`` as both authors.
+
+    The commit keeps nothing else of ``commit``: no message, author, committer
+    or signature its writer chose.
+    """
+    name, email = identity
+    env = {
+        "GIT_AUTHOR_NAME": name,
+        "GIT_AUTHOR_EMAIL": email,
+        "GIT_COMMITTER_NAME": name,
+        "GIT_COMMITTER_EMAIL": email,
+    }
+    flags = [flag for parent in parents for flag in ("-p", parent)]
+    return git("commit-tree", f"{commit}^{{tree}}", *flags, "-m", message, env=env).strip()
 
 
 def push_commit(
