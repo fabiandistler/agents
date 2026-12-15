@@ -63,20 +63,7 @@ import agent_run_capacity
 from agent_run_report import API_FAILURE_REASONS, FAILED_PREFIX
 from factory_failure_policy import failure_reason, first_failure, normalize_reason
 from factory_handoff import READY_FOR_AGENT, implementer_run_issue
-from implementer_blockers import find_blockers
-from implementer_capacity import MAX_WORKING_RUNS
-from implementer_claim import (
-    BLOCKED,
-    HTTP_NOT_FOUND,
-    NEEDS_HUMAN,
-    NO_CONTRACT,
-    PR_EXISTS,
-    commits_ahead,
-    default_branch,
-    pull_request_holding_issue,
-    read_ref_sha,
-)
-from implementer_contract import contract_text, read_ticket
+from implementer_intake import NEEDS_HUMAN, assess, branch_needs_person, default_branch
 from implementer_setup import (
     BRANCH_PREFIX,
     IMPLEMENT_JOB,
@@ -87,6 +74,7 @@ from implementer_setup import (
 )
 from pr_cli import repo_argument
 from pr_github_client import (
+    HTTP_NOT_FOUND,
     PER_PAGE,
     FetchError,
     GitHubClient,
@@ -122,7 +110,8 @@ USAGE_LIMIT_REASON = normalize_reason(f"{FAILED_PREFIX}: {API_FAILURE_REASONS[42
 NOT_STARTED_REASON = "The job was not started because"
 
 # Why an issue was passed over; fixed codes, never issue text. The per-issue
-# gates reuse the claim's outcome names (PR_EXISTS, NO_CONTRACT, BLOCKED, NEEDS_HUMAN).
+# checks report the intake's names (implementer_intake: PR_EXISTS, NO_CONTRACT,
+# BLOCKED, NEEDS_HUMAN), which are the claim's outcomes too.
 RUN_ACTIVE = "run-active"
 RUN_FAILED = "run-failed"
 USAGE_LIMIT = "usage-limit"
@@ -288,37 +277,19 @@ def _run_skip_reason(
     return None
 
 
-def _branch_has_own_commits(client: GitHubClient, repo: str, branch: str) -> bool:
-    """True when ``branch`` exists and is ahead of the default branch.
-
-    A branch with no commits of its own counts as absent: the claim reclaims it.
-    """
-    try:
-        branch_sha = read_ref_sha(client, repo, branch)
-    except FetchError as error:
-        if error.status == HTTP_NOT_FOUND:
-            return False
-        raise
-    return commits_ahead(client, repo, default_branch(client, repo), branch_sha) > 0
-
-
 def _skip_reason(
     client: GitHubClient, repo: str, issue: int, setup: ImplementerSetup
 ) -> str | None:
     """Why ``issue`` must not be dispatched, besides its runs; None if it may be.
 
-    The claim's gates in the claim's order (implementer_claim.claim_branch); the
-    capacity gate is start_next's own check.
+    The claim's intake (implementer_intake.assess), then the branch rule, which
+    the claim applies only once it meets an existing branch; the capacity gate
+    is start_next's own check.
     """
-    branch = setup.branch(issue)
-    if pull_request_holding_issue(client, repo, issue, branch) is not None:
-        return PR_EXISTS
-    ticket = read_ticket(client, repo, issue)
-    if contract_text(ticket, issue) is None:
-        return NO_CONTRACT
-    if find_blockers(client, repo, issue, ticket).block:
-        return BLOCKED
-    if _branch_has_own_commits(client, repo, branch):
+    stop = assess(client, repo, issue, setup).stop
+    if stop is not None:
+        return stop
+    if branch_needs_person(client, repo, setup.branch(issue)):
         return NEEDS_HUMAN
     return None
 
@@ -334,7 +305,7 @@ def start_next(
     """Dispatch the implementer for the first dispatchable waiting issue, unless a run works."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
     working = agent_run_capacity.working_runs(client, repo, setup.workflow_file, (setup.job_name,))
-    if len(working) >= MAX_WORKING_RUNS:
+    if len(working) >= agent_run_capacity.MAX_WORKING_RUNS:
         return QueueOutcome(BUSY, dry_run=dry_run)
     runs = latest_runs(client, repo, setup.workflow_file)
     skipped: list[Skip] = []

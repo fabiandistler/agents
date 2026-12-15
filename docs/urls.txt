@@ -38,6 +38,7 @@ GLOSSARY.md#glossary
 GLOSSARY.md#guard
 GLOSSARY.md#handoff-protocol
 GLOSSARY.md#implementer-claim
+GLOSSARY.md#implementer-intake
 GLOSSARY.md#install-surface
 GLOSSARY.md#instruction-block
 GLOSSARY.md#instruction-tier

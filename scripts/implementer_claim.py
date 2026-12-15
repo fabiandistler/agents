@@ -20,7 +20,9 @@ repository; with an empty --queue-workflow they lose it too
 
 The contract is what the run builds; implementer_contract.py decides whose text
 it is. The script writes it to --contract, so the run works from a file fixed
-at claim time.
+at claim time. The pull request, contract and blocker checks are the
+implementer's intake (implementer_intake.py), which the queue reads too; the
+claim acts on it.
 The capacity gate reads the Actions API with the job token (ACTIONS_READ_TOKEN),
 because the App token cannot be shown to have Actions read (ADR-0014).
 --workflow-file, --job-name and --branch-prefix let a run called as a reusable
@@ -41,12 +43,20 @@ from dataclasses import asdict, dataclass
 from functools import partial
 from pathlib import Path
 
+from agent_run_capacity import MAX_WORKING_RUNS, runs_working_ahead
 from agent_run_report import FAILED_PREFIX
-from check_pr_issue_links import closing_references
 from factory_handoff import READY_FOR_AGENT, READY_FOR_HUMAN
-from implementer_blockers import find_blockers
-from implementer_capacity import MAX_WORKING_RUNS, runs_working_ahead
-from implementer_contract import NO_CONTRACT_COMMENT, contract_text, read_ticket
+from implementer_contract import NO_CONTRACT_COMMENT
+from implementer_intake import (
+    BLOCKED,
+    NEEDS_HUMAN,
+    NO_CONTRACT,
+    PR_EXISTS,
+    assess,
+    default_branch,
+    has_own_commits,
+    read_ref_sha,
+)
 from implementer_setup import (
     BRANCH_PREFIX,
     DEFAULT_SETUP,
@@ -71,8 +81,6 @@ from pr_github_client import (
     GitHubClient,
     MissingTokenError,
     ReadClient,
-    get_json,
-    paginate,
 )
 
 HTTP_UNPROCESSABLE = 422
@@ -81,10 +89,6 @@ ACTIONS_TOKEN_VARIABLE = "ACTIONS_READ_TOKEN"  # noqa: S105 -- a variable name, 
 
 CLAIMED = "claimed"
 RECLAIMED = "reclaimed"
-PR_EXISTS = "pr-exists"
-NEEDS_HUMAN = "needs-human"
-NO_CONTRACT = "no-contract"
-BLOCKED = "blocked"
 AT_CAPACITY = "at-capacity"
 FAILED = "failed"
 
@@ -157,62 +161,6 @@ class ClaimOutcome:
     unresolved_blockers: int = 0
     # The text the run builds; main() writes it to --contract and keeps it off stdout.
     contract: str | None = None
-
-
-def read_ref_sha(client: GitHubClient, repo: str, branch: str) -> str:
-    path = f"/repos/{repo}/git/ref/heads/{branch}"
-    ref = get_json(client, path)
-    try:
-        sha = ref["object"]["sha"]
-    except (KeyError, TypeError) as error:
-        raise FetchError(f"GitHub API returned a malformed ref for {path}") from error
-    if not isinstance(sha, str) or not sha:
-        raise FetchError(f"GitHub API returned a malformed ref for {path}")
-    return sha
-
-
-def default_branch(client: GitHubClient, repo: str) -> str:
-    """The repository's default branch: a claimed branch starts from its head."""
-    path = f"/repos/{repo}"
-    repository = get_json(client, path)
-    branch = repository.get("default_branch") if isinstance(repository, dict) else None
-    if not isinstance(branch, str) or not branch:
-        raise FetchError(f"GitHub API returned a malformed repository for {path}")
-    return branch
-
-
-def pull_request_holding_issue(
-    client: GitHubClient, repo: str, issue: int, branch: str
-) -> int | None:
-    """The first open or merged PR that closes the issue, or an open PR on its branch."""
-    path = f"/repos/{repo}/pulls"
-    issue_reference = f"{repo.lower()}#{issue}"
-    head_label = f"{repo.split('/')[0]}:{branch}"
-    for pull in paginate(client, path, params={"state": "all"}):
-        try:
-            is_open = pull["state"] == "open"
-            is_merged = pull["merged_at"] is not None
-            uses_branch = pull["head"]["label"] == head_label
-            number = pull["number"]
-        except (KeyError, TypeError) as error:
-            raise FetchError(f"GitHub API returned a malformed pull request for {path}") from error
-        # GitHub sends a null body for a pull request without a description.
-        closes_issue = issue_reference in closing_references(pull.get("body") or "", repo)
-        if (is_open or is_merged) and closes_issue:
-            return number
-        if is_open and uses_branch:
-            return number
-    return None
-
-
-def commits_ahead(client: GitHubClient, repo: str, base: str, head: str) -> int:
-    """How many commits ``head`` has that ``base`` lacks; either may be a SHA or a branch."""
-    path = f"/repos/{repo}/compare/{base}...{head}"
-    comparison = get_json(client, path)
-    ahead_by = comparison.get("ahead_by") if isinstance(comparison, dict) else None
-    if not isinstance(ahead_by, int) or isinstance(ahead_by, bool) or ahead_by < 0:
-        raise FetchError(f"GitHub API returned a malformed comparison for {path}")
-    return ahead_by
 
 
 def remove_ready_label(client: GitHubClient, issue_path: str) -> None:
@@ -288,17 +236,17 @@ def claim_branch(
     blocked and at-capacity gates leave the ticket waiting, and only they read it.
     """
     branch = setup.branch(issue)
-    holding_pull_request = pull_request_holding_issue(client, repo, issue, branch)
-    if holding_pull_request is not None:
-        return ClaimOutcome(PR_EXISTS, branch, holding_pull_request)
-
-    ticket = read_ticket(client, repo, issue)
-    contract = contract_text(ticket, issue)
-    if contract is None:
+    intake = assess(client, repo, issue, setup)
+    if intake.stop == PR_EXISTS:
+        return ClaimOutcome(PR_EXISTS, branch, intake.pull_request)
+    if intake.stop == NO_CONTRACT:
         _release_ticket(client, repo, issue, NO_CONTRACT_COMMENT)
         return ClaimOutcome(NO_CONTRACT, branch)
-    blockers = find_blockers(client, repo, issue, ticket)
-    if blockers.block:
+    if intake.stop == BLOCKED:
+        blockers = intake.blockers
+        if blockers is None:
+            # Fail closed: a blocked stop without its blockers must not reach the branch.
+            raise FetchError("intake returned blocked without blockers")
         # With a queue the ticket waits: implementer_queue.py starts it once unblocked.
         comment_for = partial(
             blocked_comment, blockers.numbers, blockers.unresolved, blockers.hidden
@@ -310,7 +258,13 @@ def claim_branch(
             blockers=blockers.numbers,
             unresolved_blockers=blockers.unresolved + blockers.hidden,
         )
-    if runs_working_ahead(actions_client, repo, run_id, setup) >= MAX_WORKING_RUNS:
+    if intake.stop is not None:
+        # Fail closed: a stop this claim does not handle must not reach the branch.
+        raise FetchError(f"intake returned an unhandled stop: {intake.stop}")
+    working_ahead = runs_working_ahead(
+        actions_client, repo, run_id, setup.workflow_file, (setup.job_name,)
+    )
+    if working_ahead >= MAX_WORKING_RUNS:
         # With a queue the ticket waits: implementer_queue.py starts it when no run works.
         _stop_at_gate(client, actions_client, repo, issue, queue_workflow, capacity_comment)
         return ClaimOutcome(AT_CAPACITY, branch)
@@ -330,15 +284,15 @@ def claim_branch(
                 raise create_error from read_error
             raise
     else:
-        return ClaimOutcome(CLAIMED, branch, contract=contract)
+        return ClaimOutcome(CLAIMED, branch, contract=intake.contract)
 
-    if commits_ahead(client, repo, base_sha, branch_sha) > 0:
+    if has_own_commits(client, repo, base_sha, branch_sha):
         _hand_to_person(client, repo, issue, branch, base_branch)
         return ClaimOutcome(NEEDS_HUMAN, branch)
     if branch_sha != base_sha:
         # Zero commits ahead makes this a fast-forward; force stays off regardless.
         client.patch(f"/repos/{repo}/git/refs/heads/{branch}", {"sha": base_sha, "force": False})
-    return ClaimOutcome(RECLAIMED, branch, contract=contract)
+    return ClaimOutcome(RECLAIMED, branch, contract=intake.contract)
 
 
 def _required_token(variable: str) -> str:
