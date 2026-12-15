@@ -167,7 +167,7 @@ def _needs_review(context: dict, risk: str, review: dict, auto_merge_state: str)
     if pr_auto_merge.armed_in_medium_tier(risk, auto_merge_state):
         return False
     return (
-        auto_merge_state == "refused"
+        auto_merge_state == pr_auto_merge.AutoMergeOutcome.REFUSED
         or risk in (pr_risk.MEDIUM, pr_risk.HIGH)
         or review["status"] == "unavailable"
         or review.get("verdict") in ("concerns", "block")

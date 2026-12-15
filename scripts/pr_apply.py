@@ -11,170 +11,52 @@ from __future__ import annotations
 
 import os
 import sys
-import urllib.parse
-from collections.abc import Callable
 
 import pr_actions
 import pr_cli
 import pr_github_client
-import pr_verdict_status
-from pr_actions import PlanError
-from pr_github_client import (
-    GraphQLRefused,
-    Operation,
-    WriteClient,
-    WriteError,
-    send_operation,
-)
-from pr_labels import AUTO_MERGE_BOT
-
-
-class AutoMergeRefused(WriteError):
-    """GitHub would not arm auto-merge for a merge state named in STATUS_REFUSALS."""
-
-
-# GitHub's refusal to arm auto-merge on a pull request whose merge state is
-# CLEAN ("Pull request" twice, verbatim). It documents no error code; public
-# reports show this message with type UNPROCESSABLE. Matched exactly, so any
-# other refusal still fails the action.
-CLEAN_STATUS_REFUSAL = "Pull request Pull request is in clean status"
-# The same refusal while a check of the pull request fails (merge state
-# UNSTABLE, repo-maintenance run 48152783564); ADR-0011 amendment of 2026-12-09.
-UNSTABLE_STATUS_REFUSAL = "Pull request Pull request is in unstable status"
-
-# Each refusal decision D covers, with the reason the result detail names.
-STATUS_REFUSALS = {
-    CLEAN_STATUS_REFUSAL: "already mergeable",
-    UNSTABLE_STATUS_REFUSAL: "having a failing check",
-}
-
+from pr_actions import ActionKind, PlanError
+from pr_github_client import GraphQLRefused, Operation, WriteClient, WriteError, send_operation
 
 # --- Execution ---------------------------------------------------------------
 
 
-def _send(client: WriteClient, operation: Operation) -> None:
-    """``send_operation``, with a status refusal of an enable turned into ``AutoMergeRefused``."""
-    try:
-        send_operation(client, operation)
-    except GraphQLRefused as refused:
-        refusal = _status_refusal(refused.errors) if operation.kind == "enable_auto_merge" else None
-        if refusal is not None:
-            raise AutoMergeRefused(STATUS_REFUSALS[refusal]) from refused
-        raise
-
-
-def _status_refusal(errors: object) -> str | None:
-    """The STATUS_REFUSALS message ``errors`` consists of, or None."""
-    if not isinstance(errors, list) or len(errors) != 1 or not isinstance(errors[0], dict):
-        return None
-    error = errors[0]
-    message = error.get("message")
-    if message in STATUS_REFUSALS and error.get("type") in (None, "UNPROCESSABLE"):
-        return str(message)
-    return None
-
-
-def _label_detail(operations: list[Operation]) -> str:
-    created = sum(1 for operation in operations if operation.tolerate == "already_exists")
-    added = sum(
-        1 for operation in operations if operation.method == "POST" and operation.tolerate is None
-    )
-    removed = sum(1 for operation in operations if operation.method == "DELETE")
-    return f"created {created}, added {added}, removed {removed}"
-
-
-def _comment_detail(operations: list[Operation]) -> str:
-    if operations[0].method == "PATCH":
-        return f"updated comment {operations[0].path.rsplit('/', 1)[-1]}"
-    return "posted a comment"
-
-
-# One line per applied action kind for the results JSON and the step summary;
-# the keys match pr_actions.RESOLVERS.
-DETAILS: dict[str, Callable[[list[Operation]], str]] = {
-    "set_labels": _label_detail,
-    "upsert_comment": _comment_detail,
-    "request_reviewer": lambda _operations: f"requested {pr_actions.MAINTAINER_LOGIN}",
-    "assign": lambda _operations: f"assigned {pr_actions.MAINTAINER_LOGIN}",
-    "enable_auto_merge": lambda _operations: "enabled auto-merge with a merge commit",
-    "disable_auto_merge": lambda _operations: "disabled auto-merge",
-    "set_status": lambda operations: (
-        f"set {pr_verdict_status.CONTEXT} to {(operations[0].payload or {})['state']}"
-    ),
-}
-
-
-def _written_labels(sent: list[Operation]) -> dict[str, list[str]]:
-    """The labels the sent operations put on or took off the pull request."""
-    added: list[str] = []
-    removed: list[str] = []
-    for operation in sent:
-        if operation.method == "DELETE":
-            removed.append(urllib.parse.unquote(operation.path.rsplit("/", 1)[-1]))
-        elif operation.tolerate is None and operation.payload is not None:
-            labels = operation.payload["labels"]
-            if not isinstance(labels, list):  # pragma: no cover - the resolver builds a list
-                raise WriteError("set_labels sent a label payload that is not a list")
-            added.extend(str(label) for label in labels)
-    return {"added": added, "removed": removed}
-
-
 def _apply_action(client: WriteClient, kind: str, operations: list[Operation]) -> dict:
+    """Send one action's operations and return its result.
+
+    The first failure stops the action. A GraphQL refusal that the kind's
+    record accepts is no failure (decision D for an auto-merge enable).
+    """
+    record: ActionKind = pr_actions.KINDS[kind]
     sent: list[Operation] = []
-    result = _send_all(client, kind, operations, sent)
-    if kind == "set_labels":
-        # The labels actually written, for the step summary; a failure stops
-        # the action, so they can be fewer than the plan asked for.
-        result.update(_written_labels(sent))
-    return result
-
-
-def _send_all(
-    client: WriteClient, kind: str, operations: list[Operation], sent: list[Operation]
-) -> dict:
     try:
         for operation in operations:
-            _send(client, operation)
+            send_operation(client, operation)
             sent.append(operation)
     except pr_github_client.FetchError as error:
+        ok = False
         detail = f"{error} (HTTP {error.status})" if error.status is not None else str(error)
-        return {"kind": kind, "ok": False, "detail": detail}
-    except AutoMergeRefused as refusal:
-        # Decision D: no failure. The pull request waits for a human merge instead.
-        detail = f"not armed: GitHub reports the pull request as {refusal}"
-        return {"kind": kind, "ok": True, "armed": False, "detail": detail}
+    except GraphQLRefused as refused:
+        accepted = record.refusal(refused.errors) if record.refusal is not None else None
+        if accepted is not None:
+            return {"kind": kind, "ok": True, **accepted}
+        ok, detail = False, str(refused)
     except WriteError as error:
-        return {"kind": kind, "ok": False, "detail": str(error)}
-    result = {"kind": kind, "ok": True, "detail": DETAILS[kind](operations)}
-    if kind == "enable_auto_merge":
-        result["armed"] = True
-    return result
+        ok, detail = False, str(error)
+    else:
+        ok, detail = True, record.detail(operations)
+    return {"kind": kind, "ok": ok, "detail": detail, **record.written(sent)}
 
 
 def _withheld(action: dict, results: list[dict]) -> str | None:
     """Why an action that depends on the earlier ones is not sent, or None.
 
-    A green ``set_status`` and an auto-merge enable each let the merge go
-    ahead, so a run that failed to publish its verdict sends neither; the red
-    job is the signal, and re-running it sends them. A refused enable leaves
-    auto-merge off, the safe side, so it does not withhold the status; it
-    stays a failed result. Removing ``auto-merge:bot`` after a failed disable
-    would leave an armed auto-merge that every later run takes for a human's,
-    so the label stays for the next run to retry the disable.
+    The kind's record holds the rule (``pr_actions.KINDS``).
     """
-    failed = {result["kind"] for result in results if not result["ok"]}
-    kind = action["kind"]
-    if failed - {"enable_auto_merge"} and kind == "set_status" and action.get("state") == "success":
-        return "not set: an earlier action failed, so the verdict is not published"
-    if failed and kind == "enable_auto_merge":
-        return "not sent: an earlier action failed, so auto-merge stays off"
-    if (
-        "disable_auto_merge" in failed
-        and kind == "set_labels"
-        and AUTO_MERGE_BOT in action.get("remove", [])
-    ):
-        return f"not sent: the disable failed, so {AUTO_MERGE_BOT} stays for the next run"
-    return None
+    rule = pr_actions.KINDS[action["kind"]].withheld
+    if rule is None:
+        return None
+    return rule(action, {result["kind"] for result in results if not result["ok"]})
 
 
 def apply_plan(plan: dict, client: WriteClient) -> list[dict]:

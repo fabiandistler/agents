@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 import pr_apply
+import pr_auto_merge
 import pr_cli
 import pr_github
 import pr_github_client
@@ -80,7 +81,8 @@ def publish_live(
     if plan["status"] == "aborted":
         return plan
     applied = _apply(plan, token, client)
-    if not any(result.get("armed") is False for result in applied["results"]):
+    outcomes = {pr_auto_merge.AutoMergeOutcome.of(result) for result in applied["results"]}
+    if pr_auto_merge.AutoMergeOutcome.REFUSED not in outcomes:
         return applied
 
     after = pr_github.fetch_context(repo, number, token=token, client=client)
