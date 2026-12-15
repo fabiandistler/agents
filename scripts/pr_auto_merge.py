@@ -1,13 +1,18 @@
 """Decide whether the review bot enables or disables native auto-merge.
 
 Auto-merge is the one narrow exception to "only the human merges": behind the
-repository variable, for a low-risk pull request whose review passed. The
+repository variable, for a low-risk pull request whose review passed, and with
+``PR_AUTO_MERGE=medium`` also for one in the medium tier (ADR-0038). The
 ``auto-merge:bot`` label marks an auto-merge the bot enabled itself.
 """
 
 from __future__ import annotations
 
+import enum
+import re
+
 import pr_risk
+import pr_risk_skills
 from factory_handoff import CONSOLIDATION_BRANCH_PREFIX
 from pr_labels import AUTO_MERGE_BOT, DO_NOT_MERGE
 
@@ -24,16 +29,155 @@ GATES_FAIL = "fail"
 # The auto-merge states a plan reports; the bot's label belongs to the first two.
 BOT_STATES = ("enabled", "kept")
 
+# The variable value that also arms the medium tier; `true` arms low only.
+MEDIUM_TIER_VARIABLE = "medium"
+
+# The medium tier (ADR-0038): the pr_risk path labels that hold no policy, and
+# the low ones. A skill counts only while the protected-skills list (ADR-0025)
+# is readable and does not name it.
+MEDIUM_TIER_LABELS = frozenset(
+    {"tests", "skills", "plugins", "catalogue", "docs", "maintenance-reports"}
+)
+SKILL_DIRECTORY = re.compile(rf"^skills/({pr_risk_skills.SKILL_NAME.pattern})/")
+
+
+class AutoMergeOutcome(str, enum.Enum):
+    """What the writer reports for an auto-merge enable.
+
+    ``REFUSED`` is also the plan state that waits for a human merge after a
+    refusal (decision D). The results JSON carries the outcome as the
+    ``armed`` key: true, false, or absent for a failure.
+    """
+
+    ARMED = "armed"
+    REFUSED = "refused"
+    FAILED = "failed"
+
+    def result_fields(self) -> dict[str, object]:
+        """The keys this outcome adds to the writer's result."""
+        if self is AutoMergeOutcome.FAILED:
+            return {}
+        return {"armed": self is AutoMergeOutcome.ARMED}
+
+    @classmethod
+    def of(cls, result: dict) -> AutoMergeOutcome | None:
+        """The outcome an enable's result reports; None for any other result."""
+        if result.get("kind") != "enable_auto_merge":
+            return None
+        if "armed" not in result:
+            return cls.FAILED
+        return cls.ARMED if result["armed"] is True else cls.REFUSED
+
+
+# GitHub's refusal to arm auto-merge on a pull request whose merge state is
+# CLEAN ("Pull request" twice, verbatim). It documents no error code; public
+# reports show this message with type UNPROCESSABLE. Matched exactly, so any
+# other refusal still fails the action.
+CLEAN_STATUS_REFUSAL = "Pull request Pull request is in clean status"
+# The same refusal while a check of the pull request fails (merge state
+# UNSTABLE, repo-maintenance run 48152783564); ADR-0011 amendment of 2026-12-09.
+UNSTABLE_STATUS_REFUSAL = "Pull request Pull request is in unstable status"
+
+# Each refusal decision D covers, with the reason the result detail names.
+STATUS_REFUSALS = {
+    CLEAN_STATUS_REFUSAL: "already mergeable",
+    UNSTABLE_STATUS_REFUSAL: "having a failing check",
+}
+
+
+def enable_refusal(errors: object) -> dict[str, object] | None:
+    """The result fields of an enable that GitHub refused under decision D, or None.
+
+    ``errors`` must consist of one STATUS_REFUSALS message; any other refusal
+    stays a failure.
+    """
+    if not isinstance(errors, list) or len(errors) != 1 or not isinstance(errors[0], dict):
+        return None
+    error = errors[0]
+    message = error.get("message")
+    if message not in STATUS_REFUSALS or error.get("type") not in (None, "UNPROCESSABLE"):
+        return None
+    detail = f"not armed: GitHub reports the pull request as {STATUS_REFUSALS[message]}"
+    return {**AutoMergeOutcome.REFUSED.result_fields(), "detail": detail}
+
+
+def enable_written(sent: list) -> dict[str, object]:
+    """The result fields of an enable GitHub did not refuse: armed once its mutation went out."""
+    outcome = AutoMergeOutcome.ARMED if sent else AutoMergeOutcome.FAILED
+    return outcome.result_fields()
+
+
 # Every function below takes a context that ``pr_plan`` validated: its labels
-# are a list of strings.
+# are a list of strings, and each file entry has every field.
 
 
-def variable_enabled(value: object) -> bool:
-    """The repository variable enables auto-merge only when it is exactly `true`."""
-    return value is True or value == "true"
+def _risk_allowed(context: dict, risk: str, variable: object) -> bool:
+    """Whether the repository variable lets a pull request of this risk arm.
+
+    `true` arms a low risk only; `medium` also a medium pull request in the
+    medium tier. Any other value arms nothing.
+    """
+    if variable is True or variable == "true":
+        return risk == pr_risk.LOW
+    if variable == MEDIUM_TIER_VARIABLE:
+        return risk == pr_risk.LOW or (risk == pr_risk.MEDIUM and _in_medium_tier(context))
+    return False
 
 
-def _gates(context: dict, risk: str, review: dict, enabled: bool) -> str:
+def _in_medium_tier(context: dict) -> bool:
+    """Whether every changed file keeps a medium pull request in the tier.
+
+    No size escalation of ``pr_risk`` applies (at most 300 changed lines and
+    20 files), no file is removed, renamed or binary, and each path carries a
+    tier label.
+    """
+    entries = context["files"]
+    changed_lines = sum(entry["additions"] + entry["deletions"] for entry in entries)
+    if pr_risk._size_escalations(entries, changed_lines):
+        return False
+    protected = pr_risk_skills.parse_protected_skills(context["protected_skills_file"])
+    sections = pr_risk_skills.diff_sections(context["diff"])
+    return all(
+        not pr_risk._entry_escalations(entry)
+        and _tier_file(entry, protected, context["base_files"], sections)
+        for entry in entries
+    )
+
+
+def _tier_file(
+    entry: dict,
+    protected: frozenset[str] | None,
+    base_files: dict[str, str],
+    sections: dict[str, list[str] | None],
+) -> bool:
+    """Whether a file carries a tier label; a skill file only as ADR-0025 allows.
+
+    The skill is unprotected, and, as for a small skill edit, the file lies
+    outside the skill's scripts and keeps any SKILL.md frontmatter (maintainer,
+    2026-12-14).
+    """
+    path = entry["path"]
+    _, label = pr_risk._classify_path(path)
+    if label != "skills":
+        return label in MEDIUM_TIER_LABELS
+    skill = SKILL_DIRECTORY.match(path)
+    if protected is None or skill is None or skill[1] in protected:
+        return False
+    if pr_risk_skills.SKILL_SCRIPT.match(path):
+        return False
+    return pr_risk_skills._frontmatter_blocker(entry, base_files, sections) is None
+
+
+def armed_in_medium_tier(risk: str, state: str) -> bool:
+    """Whether the bot's auto-merge holds a medium pull request, which only the tier arms.
+
+    Such a pull request asks no human: no ``needs-review`` and no human-first
+    questions in the sticky comment (maintainer, 2026-12-14; ADR-0038).
+    """
+    return risk == pr_risk.MEDIUM and state in BOT_STATES
+
+
+def _gates(context: dict, risk: str, review: dict, variable: object) -> str:
     """Return whether every auto-merge gate holds: hold, unknown or fail.
 
     Check results are no gate: the required checks in the default ruleset make
@@ -41,7 +185,7 @@ def _gates(context: dict, risk: str, review: dict, enabled: bool) -> str:
     reports mergeability as ``None`` while it is still computing it; that is
     unknown, which blocks enabling but never disables.
     """
-    if not enabled or risk != pr_risk.LOW:
+    if not _risk_allowed(context, risk, variable):
         return GATES_FAIL
     if review["status"] != "ok" or review["verdict"] != "pass":
         return GATES_FAIL
@@ -112,9 +256,9 @@ def plan_auto_merge(
     check; the state that would enable it again becomes ``refused`` and waits
     for a human merge.
     """
-    state = _state(context, _gates(context, risk, review, variable_enabled(variable)))
+    state = _state(context, _gates(context, risk, review, variable))
     if refused and state == "enabled":
-        return "refused", None
+        return AutoMergeOutcome.REFUSED, None
     return state, _action(context, state)
 
 

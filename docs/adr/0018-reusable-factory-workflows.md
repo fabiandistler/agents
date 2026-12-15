@@ -58,7 +58,7 @@ callers:
 | --- | --- | --- | --- |
 | implementer | `factory-implementer.yml` | `issues: labeled`, `workflow_dispatch` | `contents: read`, `actions: read`, `id-token: write` |
 | PR review | `factory-pr-review.yml` | `pull_request_target`, `workflow_dispatch` | `contents: write`, `pull-requests: write`, `issues: write` |
-| issue triage | `factory-issue-triage.yml` | `issues: opened, labeled`, `issue_comment`, `workflow_dispatch` | `contents: read`, `issues: write` |
+| issue triage | `factory-issue-triage.yml` | `issues: opened, labeled`, `issue_comment`, `workflow_dispatch` | `contents: read`, `issues: write`, `actions: write` |
 | triage label | `factory-triage-label.yml` | `issues: opened` | `issues: write` |
 | Rework | `factory-rework.yml` | `workflow_run` on `pr-review`, `workflow_dispatch` | `contents: read`, `actions: write`, `pull-requests: write`, `issues: write`, `id-token: write` |
 | Fix | `factory-fix-task.yml` | `workflow_run` on the repository's callers, `workflow_dispatch` | `issues: write`, `actions: read`, `checks: read` |
@@ -74,7 +74,10 @@ Amended 2026-11-28: Retro was extracted too (`factory-retro.yml`), once
 `fabiandistler/repo-maintenance` became public and called it; the caller names
 the check and the files the model may edit. Amended 2026-11-14 (#792):
 the PR review's calling job also needs `statuses: write`, because `publish`
-sets the `pr-review/verdict` status (#764), which #786 predates. Because the calling job
+sets the `pr-review/verdict` status (#764), which #786 predates. Amended
+2026-12-14 (#1442): the issue triage's calling job also needs `actions: write`,
+because `publish` dispatches the implementer queue
+([ADR-0039](0039-triage-sets-ready-for-agent.md)). Because the calling job
 caps the called workflow, a caller that grants less breaks the task, and one
 that grants more gives the called workflow nothing it does not ask for.
 
@@ -171,8 +174,9 @@ dedicated-App fallback is recorded.
   repositories are free on standard runners
   ([GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).
 - **Capacity.** `MAX_WORKING_RUNS` counts per repository
-  (`scripts/implementer_capacity.py:18`; the runs it counts are listed per
-  repository at `scripts/agent_run_capacity.py:110`), so three repositories can run three implementers
+  (`agent_run_capacity.MAX_WORKING_RUNS`, moved there from
+  `scripts/implementer_capacity.py` by #1438; the runs it counts are listed per
+  repository by `agent_run_capacity.runs_working_ahead`), so three repositories can run three implementers
   on one Claude subscription at once. Accepted: one implementer per
   repository keeps each repository's branch and PR queue serial, which is
   what the limit protects. Subscription limits are shared anyway with

@@ -134,7 +134,7 @@ Issues live as GitHub issues on fabiandistler/agents. GitHub reads and writes (i
 
 The five canonical triage roles use their default label strings (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
 
-`.github/workflows/issue-triage.yml` triages new issues by collaborators with a model that recommends a state in a comment; it sets `needs-info` and `ready-for-human` itself (`docs/adr/0013-automated-issue-triage.md`, `docs/adr/0021-triage-sets-ready-for-human.md`).
+`.github/workflows/issue-triage.yml` triages new issues by collaborators with a model that recommends a state in a comment; it sets `needs-info` and `ready-for-human` itself (`docs/adr/0013-automated-issue-triage.md`, `docs/adr/0021-triage-sets-ready-for-human.md`), and `ready-for-agent` under the caller's daily cap `TRIAGE_READY_FOR_AGENT_DAILY_CAP` (`docs/adr/0039-triage-sets-ready-for-agent.md`).
 
 ### Implementer
 
@@ -146,7 +146,7 @@ A `concerns` or `block` review of a same-repository pull request from an `agent/
 
 ### PR review
 
-Pull requests are assessed, reviewed and labeled by `.github/workflows/pr-review.yml`. Its model-free `publish` job may enable native auto-merge on a `risk:low` pull request (docs, or a small edit to a skill not listed in `.github/protected-skills.txt`) with `review:pass` while `PR_AUTO_MERGE` is `true`, except a pull request from an `agent/consolidation-*` branch, which always waits for a human merge (`docs/adr/0030-consolidation-task.md`); GitHub merges after the required checks pass (`docs/adr/0011-pr-review-merge-exception.md`, `docs/adr/0025-small-skill-edits-low-risk.md`). This is the only merge exception. You, an interactive agent, never merge and never enable auto-merge, even on a pull request that qualifies. `.github/workflows/review-retry.yml` (after each review run, at a reset within 5h40m, and hourly) re-runs a review that the usage limit left unavailable, once per head, after the reset (`docs/adr/0029-review-retry-after-usage-limit.md`). Setup, rollout, labels and troubleshooting: `docs/agents/pr-review-runbook.md`.
+Pull requests are assessed, reviewed and labeled by `.github/workflows/pr-review.yml`. Its model-free `publish` job may enable native auto-merge on a `risk:low` pull request (docs, or a small edit to a skill not listed in `.github/protected-skills.txt`) with `review:pass` while `PR_AUTO_MERGE` is `true` or `medium`. With `medium` it may also do so on a `risk:medium` pull request in the medium tier: only tests, unprotected skills (not their scripts or `SKILL.md` frontmatter), plugins, the catalogue and low docs, at most 300 lines in 20 files, no deletion, rename or binary file; once armed, such a pull request gets no `needs-review` (`docs/adr/0038-medium-auto-merge-tier.md`). A pull request from an `agent/consolidation-*` branch always waits for a human merge (`docs/adr/0030-consolidation-task.md`). GitHub merges after the required checks pass (`docs/adr/0011-pr-review-merge-exception.md`, `docs/adr/0025-small-skill-edits-low-risk.md`). This is the only merge exception. You, an interactive agent, never merge and never enable auto-merge, even on a pull request that qualifies. `.github/workflows/review-retry.yml` (after each review run, at a reset within 5h40m, and hourly) re-runs a review that the usage limit left unavailable, once per head, after the reset (`docs/adr/0029-review-retry-after-usage-limit.md`). Setup, rollout, labels and troubleshooting: `docs/agents/pr-review-runbook.md`.
 
 ### Domain docs
 

@@ -25,6 +25,7 @@ WORKFLOW = REPO_ROOT / ".github" / "workflows" / "factory-issue-triage.yml"
 CALLER = REPO_ROOT / ".github" / "workflows" / "issue-triage.yml"
 PR_REVIEW = REPO_ROOT / ".github" / "workflows" / "factory-pr-review.yml"
 MODEL_KEY = "CLAUDE_CODE_OAUTH_TOKEN"
+API_KEY = "ANTHROPIC_API_KEY"
 UNTRUSTED = re.compile(r"github\.event\.(?:issue\.(?:title|body)|comment\.body)")
 FACTORY = "${{ runner.temp }}/factory"
 SHA_PINNED = re.compile(r"[\w./-]+@[0-9a-f]{40}")
@@ -69,7 +70,7 @@ def test_caller_triggers_and_empty_default_permissions():
 
 def test_caller_grants_the_union_of_the_called_scopes_and_nothing_else():
     job = _caller_job()
-    assert job["permissions"] == {"contents": "read", "issues": "write"}
+    assert job["permissions"] == {"actions": "write", "contents": "read", "issues": "write"}
     granted = {scope for called in _jobs().values() for scope in called["permissions"]}
     assert granted == set(job["permissions"])
 
@@ -83,7 +84,10 @@ def test_caller_calls_the_reusable_workflow_locally_or_by_sha():
 
 def test_caller_passes_the_model_token_by_name():
     job = _caller_job()
-    assert job["secrets"] == {MODEL_KEY: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"}, "no `inherit`"
+    assert job["secrets"] == {
+        MODEL_KEY: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}",
+        API_KEY: "${{ secrets.ANTHROPIC_API_KEY }}",
+    }, "no `inherit`"
 
 
 def test_caller_leaves_filter_and_concurrency_to_the_called_workflow():
@@ -113,7 +117,7 @@ def test_called_workflow_inputs_and_secret():
         "dry_run": ("boolean", True),
         "setup_command": ("string", ""),
     }
-    assert call["secrets"] == {MODEL_KEY: {"required": True}}
+    assert call["secrets"] == {MODEL_KEY: {"required": True}, API_KEY: {"required": False}}
 
 
 def test_each_job_has_exactly_its_own_scope():
@@ -121,16 +125,17 @@ def test_each_job_has_exactly_its_own_scope():
     assert list(jobs) == ["assess", "triage", "publish"]
     assert jobs["assess"]["permissions"] == {"issues": "read"}
     assert jobs["triage"]["permissions"] == {"contents": "read"}
-    assert jobs["publish"]["permissions"] == {"issues": "write"}
+    assert jobs["publish"]["permissions"] == {"actions": "write", "issues": "write"}
 
 
-def test_only_the_triage_job_holds_the_model_token_and_it_holds_no_github_token():
+@pytest.mark.parametrize("key", [MODEL_KEY, API_KEY])
+def test_only_the_triage_job_holds_the_model_token_and_it_holds_no_github_token(key):
     jobs = _jobs()
-    assert MODEL_KEY in _text(jobs["triage"])
+    assert key in _text(jobs["triage"])
     assert "GITHUB_TOKEN" not in _text(jobs["triage"])
     assert "github.token" not in _text(jobs["triage"])
     for name in ("assess", "publish"):
-        assert MODEL_KEY not in _text(jobs[name]), f"{name} must not see the model token"
+        assert key not in _text(jobs[name]), f"{name} must not see {key}"
 
 
 def test_every_checkout_drops_its_credentials():
@@ -302,6 +307,22 @@ def test_a_manual_run_writes_only_when_dry_run_is_off():
     publish = next(step for step in steps if step.get("name") == "Publish the triage")
     write = " ".join(publish["env"]["WRITE"].split())
     assert write == "${{ github.event_name != 'workflow_dispatch' || inputs.dry_run == false }}"
+
+
+def test_publish_reads_the_daily_cap_from_the_callers_variables():
+    steps = _jobs()["publish"]["steps"]
+    publish = next(step for step in steps if step.get("name") == "Publish the triage")
+    cap = "TRIAGE_READY_FOR_AGENT_DAILY_CAP"
+    assert publish["env"][cap] == f"${{{{ vars.{cap} }}}}"
+
+
+def test_publish_runs_one_at_a_time_per_repository_so_the_cap_holds():
+    # ADR-0039: a count and its label in parallel runs could pass the cap together.
+    assert _jobs()["publish"]["concurrency"] == {
+        "group": "issue-triage-publish-${{ github.repository }}",
+        "cancel-in-progress": False,
+        "queue": "max",
+    }
 
 
 def test_only_the_reporter_reply_on_a_needs_info_issue_starts_a_run():

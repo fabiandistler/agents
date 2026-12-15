@@ -80,6 +80,9 @@ class FakeClient:
     def post(self, path, payload=None):
         return self._write("POST", path, payload)
 
+    def patch(self, path, payload=None):
+        return self._write("PATCH", path, payload)
+
     def delete(self, path, payload=None):
         return self._write("DELETE", path, payload)
 
@@ -99,6 +102,17 @@ def api_bot_triage(created_at: str = TRIAGED) -> dict:
         "body": f"{COMMENT_MARKER}\nold",
         "created_at": created_at,
     }
+
+
+UNAVAILABLE_MARKER = "<!-- issue-triage-unavailable -->"
+
+
+def unavailable(reason: object = "subtype=error_max_turns") -> dict:
+    """An unavailable triage artifact; ``None`` leaves the reason out."""
+    result = {"schema_version": 1, "number": NUMBER, "status": "unavailable"}
+    if reason is not None:
+        result["reason"] = reason
+    return result
 
 
 def api_labeled(created_at: str, actor_type: str = "User", label: str = "needs-triage") -> dict:
@@ -194,12 +208,14 @@ def test_triage_cli_passes_the_pinned_factory_along_to_the_transport(tmp_path, m
     sha = "abcdef0" + "1" * 33
     requests = []
 
-    def transport(request, _token, *, workspace, read_only_directory):
+    def transport(request, _token, *, workspace, read_only_directory, api_key, max_turns):
+        assert api_key is None
         requests.append((request, workspace, read_only_directory))
         return ANSWER
 
     monkeypatch.setattr(issue_triage, "run_claude", transport)
     monkeypatch.setenv(issue_triage.TOKEN_ENV, TOKEN)
+    monkeypatch.delenv(issue_triage.API_KEY_ENV, raising=False)
     local_args = ["triage", "--context", str(context_path), "--workspace", str(workspace)]
     factory_args = ["--factory-dir", str(factory), "--factory-repo", REPO, "--factory-sha", sha]
     assert issue_triage.main(local_args) == pr_cli.EXIT_OK
@@ -212,15 +228,48 @@ def test_triage_cli_passes_the_pinned_factory_along_to_the_transport(tmp_path, m
     assert issue_triage.main(local_args + factory_args[:2]) == pr_cli.EXIT_USAGE
 
 
+def test_triage_passes_its_own_40_turn_budget(tmp_path, monkeypatch):
+    # ADR-0013's budget: orienting, the redundancy grep, .out-of-scope and a traced
+    # claim need 40 turns, passed explicitly so the review's default cannot lower it.
+    context = assessed(FakeClient(api_issue()))
+    monkeypatch.setenv(issue_triage.TOKEN_ENV, TOKEN)
+    monkeypatch.delenv(issue_triage.API_KEY_ENV, raising=False)
+    budgets = []
+
+    def run_claude(_request, _token, **options):
+        budgets.append(options.get("max_turns"))
+        return ANSWER
+
+    monkeypatch.setattr(issue_triage, "run_claude", run_claude)
+    assert issue_triage.triage(context, tmp_path)["status"] == "ok"
+    assert budgets == [40]
+
+
 def test_triage_without_token_or_with_a_failed_call_is_unavailable(tmp_path, monkeypatch):
     context = assessed(FakeClient(api_issue()))
     monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
-    assert issue_triage.triage(context, tmp_path)["status"] == "unavailable"
+    monkeypatch.delenv(issue_triage.API_KEY_ENV, raising=False)
+    assert issue_triage.triage(context, tmp_path) == unavailable("no credential")
 
     def failing(_request):
         raise issue_triage.ProviderError("the claude CLI timed out")
 
-    assert issue_triage.triage(context, tmp_path, failing, TOKEN)["status"] == "unavailable"
+    assert issue_triage.triage(context, tmp_path, failing, TOKEN) == unavailable("CLI failure")
+
+
+def test_triage_with_only_an_api_key_hands_it_to_the_call(tmp_path, monkeypatch):
+    context = assessed(FakeClient(api_issue()))
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
+    monkeypatch.setenv(issue_triage.API_KEY_ENV, "api-key-for-tests")
+    seen = []
+
+    def run_claude(_request, oauth_token, *, workspace, read_only_directory, api_key, max_turns):
+        seen.append((oauth_token, api_key))
+        return ANSWER
+
+    monkeypatch.setattr(issue_triage, "run_claude", run_claude)
+    assert issue_triage.triage(context, tmp_path)["status"] == "ok"
+    assert seen == [(None, "api-key-for-tests")]
 
 
 def test_triage_of_an_off_format_answer_is_invalid(tmp_path: Path):
@@ -290,12 +339,11 @@ def test_publish_writes_nothing_when_the_maintainer_moved_the_issue_meanwhile(
     assert moved.writes == []
 
 
-@pytest.mark.parametrize("status", ["unavailable", "invalid"])
-def test_publish_writes_nothing_for_a_failed_triage(tmp_path, monkeypatch, status):
+def test_publish_writes_nothing_for_an_off_format_answer(tmp_path, monkeypatch):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     client = FakeClient(api_issue())
     context = assessed(client)
-    result = {"schema_version": 1, "number": NUMBER, "status": status}
+    result = {"schema_version": 1, "number": NUMBER, "status": "invalid"}
     argv = write_inputs(tmp_path, context, result)
     assert issue_triage.main([*argv, "--write"], client=client) == pr_cli.EXIT_OK
     assert client.writes == []
@@ -372,15 +420,19 @@ def test_a_reply_without_a_triage_run_moves_needs_info_back_without_comment(tmp_
     assert client.writes[1][2] == {"labels": ["needs-triage"]}
 
 
-def test_a_reply_with_a_failed_triage_still_requeues(tmp_path, monkeypatch):
+def test_a_reply_with_an_unavailable_triage_posts_the_notice_and_requeues(tmp_path, monkeypatch):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     client = needs_info_client()
     context = assessed(client, "reply")
-    result = {"schema_version": 1, "number": NUMBER, "status": "unavailable"}
-    argv = write_inputs(tmp_path, context, result)
+    argv = write_inputs(tmp_path, context, unavailable())
     assert issue_triage.main([*argv, "--write"], client=client) == pr_cli.EXIT_OK
+    assert [(method, path) for method, path, _ in client.writes] == [
+        ("POST", f"{ISSUE_PATH}/comments"),
+        ("DELETE", f"{ISSUE_PATH}/labels/needs-info"),
+        ("POST", f"{ISSUE_PATH}/labels"),
+    ]
+    assert client.writes[0][2]["body"].startswith(UNAVAILABLE_MARKER)
     assert client.writes[-1][2] == {"labels": ["needs-triage"]}
-    assert all(not path.endswith("/comments") for _, path, _ in client.writes)
 
 
 def test_a_reply_the_model_still_finds_unclear_keeps_needs_info_and_comments(tmp_path, monkeypatch):

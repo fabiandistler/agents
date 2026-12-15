@@ -27,37 +27,7 @@ are the fallback. The factory's day-to-day use is in the
 
 ## Before you start
 
-- **agents stays public.** Every factory job except the triage label fetches
-  the factory scripts with an anonymous `git fetch` of
-  `job.workflow_repository` at `job.workflow_sha` into `$RUNNER_TEMP/factory`,
-  without a credential. Every caller therefore depends on
-  `fabiandistler/agents` staying public: made private, every caller's "Fetch
-  the factory scripts" step fails.
-- **Fixed names.** The Rework and Fix tasks find the other tasks' runs by
-  file path and workflow name, so the callers keep the names of the
-  templates below: `.github/workflows/pr-review.yml` named `pr-review`,
-  `implementer.yml` named `implementer`, `implementer-queue.yml` named
-  `implementer-queue`, `issue-triage.yml` named `issue-triage`, `rework.yml`
-  named `rework`. Rework serves every same-repository `agent/` branch and
-  reads an issue only from `agent/issue-<n>`, the implementer's default
-  `branch_prefix`; a prefix outside `agent/` gets no Rework.
-- **Default-branch rule.** Merge each caller to the target's default branch
-  before its first run. Issue events run the default branch's file anyway
-  (`pull_request_target` the base branch's), and the implementer's App token
-  exchange checks the calling file, with identical content, against the
-  default branch. A caller changed on a branch, a pin bump in an open pull
-  request included, gets no App token until it is merged. A
-  `401 … Workflow validation failed` from the exchange points here first.
-- **Brakes without rulesets.** A private target on GitHub Free has no
-  rulesets, so no check can be required
-  ([private repos have no rulesets](../wiki/problems/private-repos-no-rulesets.md)).
-  The default-branch push guard
-  ([#789](https://github.com/fabiandistler/agents/issues/789),
-  `scripts/default_branch_push_guard.py`) stops agent pushes to the default
-  branch, and the maintainer merges only on green. A public target can require
-  its checks with a ruleset and needs an event policy for
-  `pull_request_target` ([event policy](pr-review-event-policy.md); ADR-0018,
-  "Brakes in target repositories").
+Read [before you start](factory-onboarding-before-you-start.md) first.
 
 ## Setup wizard
 
@@ -71,7 +41,8 @@ One file per factory workflow, in the target's `.github/workflows/`. Each
 starts with `permissions: {}`; the calling job grants the scopes from
 ADR-0018's table (the PR review with `statuses: write` as well), pins the
 reusable workflow to a full 40-hex commit SHA with the comment
-`# agents main, <date>`, and passes `CLAUDE_CODE_OAUTH_TOKEN` by name under
+`# agents main, <date>`, and passes `CLAUDE_CODE_OAUTH_TOKEN` (for the triage
+and the PR review also the optional `ANTHROPIC_API_KEY`) by name under
 `secrets:`, never with `secrets: inherit`. The comment has more than one word
 because zizmor's online `ref-version-mismatch` audit reads a one-word comment
 after a SHA as a version and flags it when that SHA carries no such tag. This
@@ -118,6 +89,7 @@ permissions: {}
 jobs:
   triage:
     permissions:
+      actions: write
       contents: read
       issues: write
     uses: fabiandistler/agents/.github/workflows/factory-issue-triage.yml@<SHA> # agents main, <date>
@@ -126,11 +98,12 @@ jobs:
       dry_run: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
-The triage caller does not subscribe to `issue_comment`, which zizmor rates as
-a dangerous trigger. A reporter's reply to `needs-info` is therefore not
-re-triaged until a person re-adds `needs-triage`. A target that wants
+The triage caller does not subscribe to `issue_comment`, a trigger zizmor
+rates dangerous, so a reporter's reply to `needs-info` is not re-triaged
+until a person re-adds `needs-triage`. A target that wants
 automatic re-triage may add `issue_comment: [created]` back, with a second
 justified `# zizmor: ignore[dangerous-triggers]` beside the PR review's.
 
@@ -169,6 +142,7 @@ jobs:
       dry_run: ${{ inputs.dry_run != false }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
 ```
 
 `.github/workflows/implementer.yml`. Keep the `run-name`: the claim script
@@ -364,11 +338,11 @@ All callers of a target pin the same commit of `fabiandistler/agents` `main`,
 and one pull request bumps them together. A bump takes effect once it is
 merged (default-branch rule). Whether Dependabot bumps reusable-workflow refs
 is open (ADR-0018, open question 5): bump by hand until a Dependabot run shows
-otherwise. A bump past #863 also raises the implementer caller's `actions`
-cap to `write` ([template](#caller-templates)). A bump past #1225 also raises
-the Rework caller's `actions` cap from `read` to `write`
-([ADR-0031](../adr/0031-rework-queue.md)); raise it in the same pull request as
-the pin bump, or GitHub refuses to start the rework run.
+otherwise. A bump raises a caller's `actions` cap to `write` in the same pull
+request, or GitHub refuses to start that run: past #863 the implementer's
+([template](#caller-templates)), past #1225 the Rework's
+([ADR-0031](../adr/0031-rework-queue.md)), past #1442 the triage's
+([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)).
 
 ```bash
 gh api repos/fabiandistler/agents/commits/main --jq .sha
@@ -382,7 +356,9 @@ The fallback for the [setup wizard](#setup-wizard), and the order it follows.
    (<https://github.com/apps/claude>), or confirm that an existing
    installation covers it (repository settings, "GitHub Apps").
 2. Add the `CLAUDE_CODE_OAUTH_TOKEN` repository secret (settings, "Secrets
-   and variables", "Actions").
+   and variables", "Actions"). Optionally add `ANTHROPIC_API_KEY` from the
+   Console organization linked to the Max plan; the review and the triage try
+   it first ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)).
 3. If Actions is limited to selected actions and reusable workflows, allow
    `fabiandistler/agents/.github/workflows/*`. GitHub documents that the
    caller's Actions permissions must allow the reusable workflows it uses

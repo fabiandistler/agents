@@ -44,6 +44,7 @@ targets (fabiandistler/dotfiles#61 and fabiandistler/repo-maintenance#153).
 | `quiet_logs` | `false` | `true` (dotfiles) |
 | `setup_command` | `""` | `scripts/install-runner-standards.sh` (dotfiles) |
 | secret `CLAUDE_CODE_OAUTH_TOKEN` | required | `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` |
+| secret `ANTHROPIC_API_KEY` | `""`, tried before the token ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)) | `${{ secrets.ANTHROPIC_API_KEY }}` |
 
 `factory-issue-triage.yml`:
 
@@ -53,6 +54,7 @@ targets (fabiandistler/dotfiles#61 and fabiandistler/repo-maintenance#153).
 | `dry_run` | `true` | `${{ github.event_name != 'workflow_dispatch' \|\| inputs.dry_run }}` |
 | `setup_command` | `""` | `pip install -r requirements-dev.txt` |
 | secret `CLAUDE_CODE_OAUTH_TOKEN` | required | `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` |
+| secret `ANTHROPIC_API_KEY` | `""`, tried before the token ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)) | `${{ secrets.ANTHROPIC_API_KEY }}` |
 
 `factory-rework.yml`:
 
@@ -102,6 +104,15 @@ caller's:
 | `consolidation_editable_paths` | `""` | the Consolidation caller's `editable_paths`, each `dir/` written `dir/*.md` (`*` crosses `/`): `AGENTS.md`, `docs/agents/*.md`, `skills/*.md` |
 | `python_version` | `"3.12"` | `"3.12"` |
 
+`factory-conflict-merge.yml` takes no secret yet and runs only in agents for
+now ([ADR-0040](../adr/0040-conflict-merge-task.md)); its examples are
+agents' `conflict-merge.yml`. So far every run only plans:
+
+| Name | Default | Example |
+| --- | --- | --- |
+| `pr` | `""` | `${{ inputs.pr }}`; empty plans every open pull request |
+| `dry_run` | `true` | `${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}` |
+
 `factory-fix-task.yml`:
 
 | Name | Default | Example |
@@ -125,6 +136,8 @@ caller's:
 `factory-triage-label.yml` and `factory-release.yml` take no input and no secret.
 
 Optional repository variables of the caller: `PR_REVIEW_MODEL` (the PR
-review's model) and `ISSUE_TRIAGE_MODEL` (the triage's model). Leave
+review's model), `ISSUE_TRIAGE_MODEL` (the triage's model) and
+`TRIAGE_READY_FOR_AGENT_DAILY_CAP` (a positive integer lets the triage set
+`ready-for-agent` on that many issues a day, ADR-0039; unset is off). Leave
 `PR_AUTO_MERGE` unset in a target: auto-merge is this repository's alone
 (ADR-0011, ADR-0018).

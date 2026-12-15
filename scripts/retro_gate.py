@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Protocol
 
 from agent_brief import is_trusted, item_body
+from factory_github import create_label, send_operation, uploaded_artifact, workflow_runs
 from factory_handoff import (
     APP_LOGIN,
     IMPLEMENTER_WORKFLOW,
@@ -43,16 +44,15 @@ from factory_handoff import (
     read_markers,
 )
 from implementer_contract import contract_text, read_ticket
-from pr_actions import Operation
-from pr_apply import WriteClient, send_operation
 from pr_cli import positive_int_argument, repo_argument
 from pr_github import author_login, comment_entry
 from pr_github_client import (
-    PER_PAGE,
     FetchError,
     GitHubClient,
     MissingTokenError,
+    Operation,
     ReadClient,
+    WriteClient,
     get_json,
     paginate,
 )
@@ -156,53 +156,21 @@ def _issue_comments(client: ReadClient, repo: str, number: int) -> list[dict]:
 def implementer_run(client: ReadClient, repo: str, issue: int) -> int | None:
     """The newest implementer run for the issue that kept a run-summary artifact."""
     title = implementer_run_name(issue)
-    path = f"/repos/{repo}/actions/workflows/{IMPLEMENTER_WORKFLOW}/runs"
-    page = 1
-    while True:
-        # Newest first, page by page: the run can sit past the first page.
-        payload = get_json(client, path, params={"per_page": PER_PAGE, "page": page})
-        runs = payload.get("workflow_runs") if isinstance(payload, dict) else None
-        if not isinstance(runs, list):
-            raise FetchError(f"GitHub API returned no runs for {IMPLEMENTER_WORKFLOW}")
-        for run in runs:
-            if (
-                not isinstance(run, dict)
-                or run.get("display_title") != title
-                or run.get("event") not in IMPLEMENTER_EVENTS
-            ):
-                continue
-            run_id = run.get("id")
-            if isinstance(run_id, bool) or not isinstance(run_id, int):
-                continue
-            artifacts = get_json(client, f"/repos/{repo}/actions/runs/{run_id}/artifacts")
-            listed = artifacts.get("artifacts") if isinstance(artifacts, dict) else None
-            if not isinstance(listed, list):
-                raise FetchError(f"GitHub API returned no artifacts list for run {run_id}")
-            if any(
-                isinstance(artifact, dict)
-                and artifact.get("name") == SUMMARY_ARTIFACT
-                and not artifact.get("expired")
-                for artifact in listed
-            ):
-                return run_id
-        if len(runs) < PER_PAGE:
-            return None
-        page += 1
+    # Newest first, page by page: the run can sit past the first page.
+    for run in workflow_runs(client, repo, IMPLEMENTER_WORKFLOW):
+        if run.get("display_title") != title or run.get("event") not in IMPLEMENTER_EVENTS:
+            continue
+        run_id = run.get("id")
+        if isinstance(run_id, bool) or not isinstance(run_id, int):
+            continue
+        if uploaded_artifact(client, repo, run_id, SUMMARY_ARTIFACT):
+            return run_id
+    return None
 
 
 def label_done(client: GateClient, repo: str, number: int) -> None:
     """Create `retro:done` if missing, then put it on the pull request."""
-    color, description = RETRO_DONE_LABEL
-    send_operation(
-        client,
-        Operation(
-            kind="set_labels",
-            method="POST",
-            path=f"/repos/{repo}/labels",
-            payload={"name": RETRO_DONE, "color": color, "description": description},
-            tolerate="already_exists",
-        ),
-    )
+    create_label(client, repo, RETRO_DONE, *RETRO_DONE_LABEL)
     send_operation(
         client,
         Operation(

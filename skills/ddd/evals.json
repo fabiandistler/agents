@@ -2,11 +2,17 @@
   "should_trigger": [
     "build or buy our billing?",
     "integrate a legacy ERP without polluting our model",
-    "review this Order aggregate"
+    "review this Order aggregate",
+    "we're starting the billing context — pick the business-logic pattern and tell our coding agents how to write it",
+    "does this code follow our domain model?",
+    "review our invoicing module for DDD, we never wrote down a pattern",
+    "is this aggregate/repository/event setup overkill for a CRUD settings page?",
+    "our pricing rules are spread across 12 service functions — should this be a domain model?"
   ],
   "should_not_trigger": [
     "monolith vs microservices?",
-    "add a circuit breaker"
+    "add a circuit breaker",
+    "is helpers.py doing too much?"
   ],
-  "expected_behavior": "Classifies the subdomain, maps the context relationship, and reviews the aggregate; routes topology calls to architecture-pattern-advisor and resiliency patterns to microservices-design."
+  "expected_behavior": "Design: classifies the subdomain, maps the context relationship and picks the business-logic pattern, then drafts an ADR and a pattern rules block for the root AGENTS.md, shows both (a diff for an existing AGENTS.md) and writes only after confirmation, then runs the checker. Review: runs the checker, reads the context's ADR and checks the code against that pattern's rules, reporting over- and under-investment; without an ADR it classifies the subdomain with the user first or offers the design workflow. Repo state: adds @AGENTS.md to a CLAUDE.md that lacks it (local-only when CLAUDE.md is git-ignored), stops and asks when AGENTS.md is git-ignored, replaces only the text between an existing block's markers, and warns when AGENTS.md would exceed about 24 KiB. Routes topology calls to architecture-pattern-advisor, resiliency patterns to microservices-design and module-size questions to coupling-cohesion."
 }

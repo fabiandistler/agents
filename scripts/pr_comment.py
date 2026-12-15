@@ -3,7 +3,9 @@
 One comment per pull request carries the risk, the verdict, the summary, the
 risk reasons and the findings. At risk medium or high a human reviews before
 merge, so the comment of a review that ran opens with questions for that human
-and collapses the bot's verdict, summary and findings below them; status
+and collapses the bot's verdict, summary and findings below them. A medium pull
+request the bot armed in the medium tier merges without one, so its comment
+says that in one sentence instead (ADR-0038); status
 notices, risk reasons and the footer stay visible. A review that did not run
 has no findings to anchor on, so its comment asks no questions at any risk.
 It is found again through the handoff protocol reader (``factory_handoff``),
@@ -15,6 +17,7 @@ from __future__ import annotations
 
 import re
 
+import pr_auto_merge
 import pr_review_limit
 from factory_handoff import REVIEW_STICKY, format_marker, read_markers
 from pr_review_response import SEVERITIES, name_paths
@@ -97,6 +100,10 @@ def _status_consequence(context: dict, status: str) -> str:
 
 HUMAN_REVIEW_RISKS = ("medium", "high")
 
+MEDIUM_TIER_NOTICE = (
+    "> This pull request auto-merges in the medium tier (ADR-0038) once the required checks pass."
+)
+
 HUMAN_QUESTIONS = (
     "Does the diff do what the issue asked, and nothing more?",
     "Does it break a constraint or boundary of the system that tests cannot see?",
@@ -174,7 +181,7 @@ def _input_notices(review: dict, auto_merge_state: str) -> list[str]:
     missing = omissions.get("base_content_missing") or []
     if missing:
         lines += ["", _base_missing_notice(missing, partial)]
-    if auto_merge_state == "refused":
+    if auto_merge_state == pr_auto_merge.AutoMergeOutcome.REFUSED:
         lines += [
             "",
             (
@@ -190,8 +197,10 @@ def _render_comment(
 ) -> str:
     status = review["status"]
     summary = _single_line(review.get("summary"))
+    tier_armed = pr_auto_merge.armed_in_medium_tier(risk, auto_merge_state)
     # Without a successful review there are no bot findings to anchor on, so no questions.
-    human_first = status == "ok" and risk in HUMAN_REVIEW_RISKS
+    # A pull request the bot armed in the medium tier asks no human either.
+    human_first = status == "ok" and risk in HUMAN_REVIEW_RISKS and not tier_armed
     lines = [COMMENT_MARKER, _heading(risk, review, human_first)]
     lines += ["", f"Reviewed commit `{context['head_sha'][:7]}`."]
 
@@ -203,6 +212,8 @@ def _render_comment(
         lines += _human_first_lines(risk, review, summary)
 
     lines += _input_notices(review, auto_merge_state)
+    if tier_armed:
+        lines += ["", MEDIUM_TIER_NOTICE]
 
     lines += ["", "**Risk reasons**", ""]
     lines += [f"- {_single_line(reason)}" for reason in policy["reasons"]]

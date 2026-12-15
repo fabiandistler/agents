@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
@@ -69,6 +69,11 @@ class GateView:
     """What every signal source gets: the candidates, the watermark and the shared reads.
 
     ``now`` is the gate's clock (the run's day); None means the wall clock.
+    The view holds each issue or pull request's comment thread once read
+    (`comments`): several sources read the same threads. ``threads`` is that
+    store, by number; a caller passes its own to keep the threads past the view
+    (the select step hands them to the context step, #1392) or to start from
+    threads read before.
     """
 
     repo: str
@@ -76,6 +81,14 @@ class GateView:
     since: datetime
     closed_pulls: tuple[dict, ...]
     now: datetime | None = None
+    threads: dict[int, tuple[dict, ...]] = field(default_factory=dict, repr=False, compare=False)
+
+    def comments(self, client: ReadClient, number: int) -> tuple[dict, ...]:
+        """The comment thread of issue or pull request ``number``, read at most once per store."""
+        if number not in self.threads:
+            path = f"/repos/{self.repo}/issues/{number}/comments"
+            self.threads[number] = tuple(paginate(client, path))
+        return self.threads[number]
 
 
 SignalSource = Callable[[ReadClient, GateView], list[Signal]]
@@ -144,7 +157,7 @@ def merged_retro_pulls(client: ReadClient, view: GateView) -> list[Signal]:
             continue
         number = pull_number(pull)
         url = f"https://github.com/{view.repo}/pull/{number}"
-        items = [pull, *paginate(client, f"/repos/{view.repo}/issues/{number}/comments")]
+        items = [pull, *view.comments(client, number)]
         signals.extend(
             Signal(
                 kind="merged Retro pull request",
@@ -175,10 +188,6 @@ def _pull_url(view: GateView, pull: dict) -> str:
     return f"https://github.com/{view.repo}/pull/{pull_number(pull)}"
 
 
-def _comments(client: ReadClient, view: GateView, pull: dict) -> list[dict]:
-    return paginate(client, f"/repos/{view.repo}/issues/{pull_number(pull)}/comments")
-
-
 def _placed(
     kind: str, item: dict, at: datetime, text: str, files: list[str | None]
 ) -> list[Signal]:
@@ -206,7 +215,7 @@ def review_findings(client: ReadClient, view: GateView) -> list[Signal]:
     signals = []
     for pull, merged in _merged_since(view):
         flagged = bool(label_names(pull) & FINDING_VERDICTS)
-        for item in _comments(client, view, pull):
+        for item in view.comments(client, pull_number(pull)):
             body = item_body(item)
             if not is_sticky_comment(comment_entry(item)):
                 continue
@@ -231,7 +240,7 @@ def rework_markers(client: ReadClient, view: GateView) -> list[Signal]:
     signals = []
     for pull, merged in _merged_since(view):
         seen: set[tuple[object, object]] = set()
-        for item in _comments(client, view, pull):
+        for item in view.comments(client, pull_number(pull)):
             reads = read_markers(REWORK_ROUND, [comment_entry(item)])
             rounds = {(m["round"], m["head"]) for read in reads for m in read.markers} - seen
             if not rounds:
@@ -284,14 +293,16 @@ def maintainer_commits(client: ReadClient, view: GateView) -> list[Signal]:
     return signals
 
 
-def _closing_comment(client: ReadClient, repo: str, number: int, closed: datetime) -> dict | None:
+def _closing_comment(
+    client: ReadClient, view: GateView, number: int, closed: datetime
+) -> dict | None:
     """The last comment by a person with write access at or before the close, else None.
 
     Bots (the review bot, the Claude App) never speak for the maintainer here.
     """
     before = [
         item
-        for item in paginate(client, f"/repos/{repo}/issues/{number}/comments")
+        for item in view.comments(client, number)
         if human_trusted(item)
         and item_body(item).strip()
         and timestamp(item.get("created_at"), "comment time") <= closed
@@ -336,7 +347,7 @@ def rejected_proposals(client: ReadClient, view: GateView) -> list[Signal]:
         files = [file for file in view.candidates if file in changed]
         if not files:
             continue
-        closing = _closing_comment(client, view.repo, number, closed)
+        closing = _closing_comment(client, view, number, closed)
         signals.extend(
             Signal(
                 kind="rejected Consolidation proposal",

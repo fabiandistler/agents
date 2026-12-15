@@ -174,6 +174,17 @@ composed `instructions/` fragments. It is not a skill: skills load on demand,
 an instruction block applies to every session. Content outside the markers is
 never this repo's to touch.
 
+## Pattern rules block
+
+A marked section in a project's root `AGENTS.md` that the `ddd` skill writes
+for one bounded context, between `<!-- BEGIN ddd:<context-slug> -->` and
+`<!-- END ddd:<context-slug> -->`. It holds the coding rules of the
+business-logic pattern chosen for that context and links the ADR that records
+the choice.
+
+Not a synonym for a managed block: the installer owns managed blocks in global
+agent files; a pattern rules block lives in a project.
+
 ## Guard
 
 A model-free pre-tool hook that blocks one kind of tool call it recognizes,
@@ -357,6 +368,18 @@ comments on the open issue ([ADR-0016](docs/adr/0016-fix-task.md)).
 
 Not a fix: it reports the failure; a person posts an agent brief to fix it.
 
+## Conflict merge
+
+The task that merges main into a conflicted `agent/`, `maintenance/` or
+`claude/` pull request after a push to main: one model run resolves the
+conflicted files, and a merge commit is pushed only if the checks pass, else a
+person takes over ([ADR-0040](docs/adr/0040-conflict-merge-task.md)).
+
+Not the Fix task, which files failed runs, and not Rework, which fixes review
+findings.
+
+_Avoid_: conflict fix, rebase, update branch.
+
 ## Retro
 
 The task that reads one merged agent pull request in about ten and proposes
@@ -394,12 +417,23 @@ to one place in a skill, this is a whole file the gate may pick.
 
 The implementer run's first write: `scripts/implementer_claim.py` creates
 branch `agent/issue-<n>`, or recovers one left behind, and builds only on
-`claimed` or `reclaimed`. Its intake gates stop a run with no contract,
-open blockers or no capacity
-([outcomes](docs/agents/implementer-queue.md#implementer-claim)).
+`claimed` or `reclaimed`. The [implementer intake](#implementer-intake)
+and the capacity gate stop a run with no contract, open blockers or no
+capacity ([outcomes](docs/agents/implementer-queue.md#implementer-claim)).
 
 Not a synonym for `ready-for-agent`: the label asks for a run, the claim is
 the run taking the issue.
+
+## Implementer intake
+
+The per-issue checks the implementer claim and the implementer queue share:
+whether a pull request holds the issue, whether it has a contract by a person
+with write access, whether its blockers are done, and the branch rule (a
+branch with commits of its own beyond the default branch goes to a person).
+`implementer_intake.assess` reads them and writes nothing; the claim acts on
+the answer, the queue reports it as a skip reason.
+
+Not the capacity gate: each caller asks about working runs itself.
 
 ## Agent brief
 
@@ -428,6 +462,17 @@ reach path gets `concerns` or `block`, until the maintainer adds
 [ADR-0032](docs/adr/0032-reach-concerns-human-release.md)).
 
 Not a review: the gate holds a merge on the review's verdict.
+
+## Medium tier
+
+The `risk:medium` pull requests that may auto-merge while `PR_AUTO_MERGE` is
+`medium`: only tests, unprotected skills (not their scripts or `SKILL.md`
+frontmatter), plugins, the catalogue and low docs, at most 300 lines in 20
+files, no deletion, rename or binary file
+([ADR-0038](docs/adr/0038-medium-auto-merge-tier.md)).
+
+Not a risk level: the pull request keeps `risk:medium`, but once the bot arms
+it, it gets no `needs-review`.
 
 ## Brake
 

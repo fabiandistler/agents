@@ -13,6 +13,7 @@ from loop_fixtures import (
     make_poc,
     read_argv,
     run_loop,
+    runner_calls,
     task_calls,
 )
 
@@ -108,6 +109,36 @@ class LoopTaskTest(unittest.TestCase):
         blocked = committed(repo, "plans/BLOCKED.md")
         self.assertIn("```\ndone.txt missing\n```\n", blocked)
         self.assertNotIn("with no output", blocked)
+
+    def test_preflight_and_task_share_the_runner_command_line(self):
+        # PROMPT marks the prompt's position; everything else is the exact argv.
+        cases = (
+            ("claude", None, ["-p", "PROMPT", "--allowedTools", "Bash,Read,Edit,Write,Glob,Grep"]),
+            ("codex", None, ["exec", "--sandbox", "danger-full-access", "PROMPT"]),
+            ("opencode", None, ["run", "--auto", "PROMPT"]),
+            ("claude", "--allowedTools Bash,Read", ["-p", "PROMPT", "--allowedTools", "Bash,Read"]),
+            (
+                "codex",
+                "--sandbox workspace-write",
+                ["exec", "--sandbox", "workspace-write", "PROMPT"],
+            ),
+            ("opencode", "--auto --model x", ["run", "--auto", "--model", "x", "PROMPT"]),
+        )
+        for agent, flags, expected in cases:
+            with self.subTest(agent=agent, flags=flags):
+                repo, log_dir, env = self.poc()
+                env["POC_AGENT"] = agent
+                if flags is not None:
+                    env["POC_AGENT_FLAGS"] = flags
+                result = run_loop(repo, env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+                preflight, task = runner_calls(log_dir, agent)
+                at = expected.index("PROMPT")
+                self.assertTrue(preflight[at].startswith("Loop infrastructure preflight."))
+                self.assertIn("id: prd-01", task[at])
+                for argv in (preflight, task):
+                    self.assertEqual(argv[:at] + ["PROMPT"] + argv[at + 1 :], expected)
 
     def test_flags_override_replaces_defaults(self):
         repo, log_dir, env = self.poc()

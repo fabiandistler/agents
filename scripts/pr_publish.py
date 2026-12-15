@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 import pr_apply
+import pr_auto_merge
 import pr_cli
 import pr_github
 import pr_github_client
@@ -80,7 +81,8 @@ def publish_live(
     if plan["status"] == "aborted":
         return plan
     applied = _apply(plan, token, client)
-    if not any(result.get("armed") is False for result in applied["results"]):
+    outcomes = {pr_auto_merge.AutoMergeOutcome.of(result) for result in applied["results"]}
+    if pr_auto_merge.AutoMergeOutcome.REFUSED not in outcomes:
         return applied
 
     after = pr_github.fetch_context(repo, number, token=token, client=client)
@@ -191,7 +193,7 @@ the pr-review/verdict status of one pull request. Prints JSON; --write applies i
   --summary FILE      append a Markdown summary to FILE; --quiet omits its JSON (not --hold)
   --status-url URL    https link for the pr-review/verdict status (not --hold)
   --fail-on-unavailable  exit 8 after publishing an unavailable review (not --hold)
-env: PR_AUTO_MERGE=true plans auto-merge; PR_SKIP_HEAD_PREFIXES=a/,b/ aborts those heads
+env: PR_AUTO_MERGE=true|medium plans auto-merge; PR_SKIP_HEAD_PREFIXES=a/,b/ aborts those heads
 examples:
   python3 scripts/pr_publish.py --context c.json --assessment a.json --review r.json
   python3 scripts/pr_publish.py --live --repo o/r --pr 1 --assessment a.json --review r.json --write

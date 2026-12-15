@@ -23,6 +23,7 @@ import time
 from collections.abc import Callable
 from typing import Protocol
 
+import factory_github
 import pr_cli
 import pr_github_client
 from factory_failure_policy import (
@@ -30,20 +31,17 @@ from factory_failure_policy import (
     LABEL,
     LABEL_COLOR,
     LABEL_DESCRIPTION,
-    UNKNOWN,
     failure_reason,
     find_issues,
-    first_failure,
     fix_issue_number,
     plan,
     review_limited,
     signature,
     skip_reason,
 )
-from pr_actions import Operation
-from pr_apply import WriteClient, send_operation
+from factory_github import UNKNOWN, run_failure
 from pr_github import author_login
-from pr_github_client import PER_PAGE, ReadClient, get_json, paginate
+from pr_github_client import ReadClient, WriteClient, get_json, paginate
 
 SCRIPT = "factory_failure.py"
 
@@ -143,22 +141,15 @@ def _run(client: ReadClient, repo: str, run_id: int, sleep: Callable[[float], No
 
 
 def _failure(client: ReadClient, repo: str, run: dict) -> dict:
-    path = f"/repos/{repo}/actions/runs/{run['id']}/attempts/{run['attempt']}/jobs"
-    # One page of PER_PAGE (100) jobs: the watched workflows have at most four
-    # jobs and no matrix. A watched workflow past 100 jobs needs pagination here.
-    jobs = _object(client, path, {"per_page": PER_PAGE}).get("jobs")
-    if not isinstance(jobs, list):
+    failure = run_failure(client, repo, run["id"], run["attempt"])
+    if failure is None:
+        path = f"/repos/{repo}/actions/runs/{run['id']}/attempts/{run['attempt']}/jobs"
         raise pr_github_client.FetchError(f"GitHub API returned no job list for {path}")
-    jobs = [job for job in jobs if isinstance(job, dict)]
-    failure = first_failure(jobs)
-    annotations: list[dict] = []
-    if failure["job_id"] is not None:
-        annotations = paginate(client, f"/repos/{repo}/check-runs/{failure['job_id']}/annotations")
     return {
-        "job": failure["job"],
-        "step": failure["step"],
-        "reason": failure_reason(annotations),
-        "review_limited": review_limited(run["path"], jobs, annotations),
+        "job": failure.job,
+        "step": failure.step,
+        "reason": failure_reason(failure.annotations),
+        "review_limited": review_limited(run["path"], failure.jobs, failure.annotations),
     }
 
 
@@ -201,22 +192,8 @@ def make_plan(
 
 def create_label(client: WriteClient, repo: str) -> None:
     """Create the ``factory-failure`` label; one that already exists counts as done."""
-    label: dict[str, object] = {
-        "name": LABEL,
-        "color": LABEL_COLOR,
-        "description": LABEL_DESCRIPTION,
-    }
     try:
-        send_operation(
-            client,
-            Operation(
-                kind="create_label",
-                method="POST",
-                path=f"/repos/{repo}/labels",
-                payload=label,
-                tolerate="already_exists",
-            ),
-        )
+        factory_github.create_label(client, repo, LABEL, LABEL_COLOR, LABEL_DESCRIPTION)
     except pr_github_client.FetchError as error:
         raise ApplyError(str(error)) from error
 

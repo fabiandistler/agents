@@ -74,13 +74,13 @@
     },
     {
       "name": "ddd",
-      "summary": "Applies Domain-Driven Design: subdomain classification, context mapping, legacy integration (ACL), tactical pattern choice, and conventions for aggregates, value objects, events, and event sourcing.",
+      "summary": "Applies Domain-Driven Design: classifies subdomains, maps contexts, picks the business-logic pattern, records it in an ADR and a pattern rules block, and reviews code for over- and under-investment.",
       "category": "architecture",
       "path": "skills/ddd/SKILL.md",
       "environments": [
         "coding"
       ],
-      "version": "2.0"
+      "version": "3.0"
     },
     {
       "name": "documentation",

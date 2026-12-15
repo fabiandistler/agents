@@ -22,6 +22,8 @@ from test_implementer_intake_gates import OWNED_ISSUE, assert_waits_before_any_b
 
 # Gate 1: blocked.
 
+MERGED_AT = "2026-12-13T16:38:34Z"
+
 
 @pytest.mark.parametrize(
     "issue",
@@ -30,10 +32,25 @@ from test_implementer_intake_gates import OWNED_ISSUE, assert_waits_before_any_b
         blocker(state_reason="not_planned"),
         blocker(state_reason="duplicate"),
         blocker(state_reason=None),
-        blocker(pull_request={"url": "x"}),
+        blocker(state_reason=None, pull_request={"url": "x", "merged_at": None}),
+        blocker(state="open", state_reason=None, pull_request={"url": "x", "merged_at": None}),
+        blocker(
+            state_reason=None,
+            pull_request={"url": "x", "merged_at": MERGED_AT},
+            repository_url="https://api.github.com/repos/other/repo",
+        ),
         blocker(repository_url="https://api.github.com/repos/other/repo"),
     ],
-    ids=["open", "not-planned", "duplicate", "closed-no-reason", "pull-request", "transferred"],
+    ids=[
+        "open",
+        "not-planned",
+        "duplicate",
+        "closed-no-reason",
+        "pull-request-closed-unmerged",
+        "pull-request-open",
+        "pull-request-transferred",
+        "transferred",
+    ],
 )
 def test_a_declared_blocker_that_is_not_done_stops_the_run(issue):
     fake = FakeGitHub(issue_body="Blocked by: #3", blocker_issues={3: issue})
@@ -64,6 +81,34 @@ def test_a_blocker_that_cannot_be_read_blocks(status):
 def test_a_completed_blocker_lets_the_claim_proceed():
     fake = FakeGitHub(issue_body="Blocked by: #3", blocker_issues={3: blocker()})
     assert claim(fake).outcome == implementer_claim.CLAIMED
+
+
+@pytest.mark.parametrize(
+    "ticket_text",
+    ["Blocked by: #3", f"Blocked by https://github.com/{REPO}/pull/3"],
+    ids=["number", "pull-request-url"],
+)
+def test_a_merged_pull_request_blocker_lets_the_claim_proceed(ticket_text):
+    merged = blocker(state_reason=None, pull_request={"url": "x", "merged_at": MERGED_AT})
+    fake = FakeGitHub(issue_body=ticket_text, blocker_issues={3: merged})
+    assert claim(fake).outcome == implementer_claim.CLAIMED
+
+
+def test_a_blocked_comment_names_a_merged_pull_request_as_done():
+    fake = FakeGitHub(issue_body="Blocked by: #3", blocker_issues={3: blocker(state="open")})
+    claim(fake)
+    comment = fake.writes[0][2]["body"].replace("\n", " ")
+    assert "merged pull request" in comment
+    assert "pull request closed unmerged" in comment
+
+
+def test_a_pull_request_blocker_without_its_merge_record_is_an_api_error():
+    path = f"/repos/{REPO}/issues/3"
+    malformed = blocker(state_reason=None, pull_request="x")
+    fake = FakeGitHub(issue_body="Blocked by: #3", blocker_issues={3: malformed})
+    with pytest.raises(pr_github_client.FetchError, match=path):
+        claim(fake)
+    assert fake.writes == []
 
 
 def test_none_means_no_blockers_and_no_issue_is_read():

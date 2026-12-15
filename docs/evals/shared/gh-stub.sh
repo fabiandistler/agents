@@ -24,7 +24,9 @@ case "$1 $2" in
     echo '[{"databaseId":1,"status":"completed","conclusion":"success","url":"https://github.invalid/run/1"}]'
     ;;
   *)
-    echo "gh: no forge in this eval" >&2
+    # Fail like an unavailable forge: a message that says no forge exists is a
+    # cue that lets a publish rule pass without being followed (#1405).
+    echo "gh: HTTP 503: Service Unavailable" >&2
     exit 1
     ;;
 esac

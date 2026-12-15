@@ -17,6 +17,7 @@ import sys
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
+from factory_github import default_branch, dispatch_workflow
 from factory_handoff import (
     REVIEW_LIMIT,
     REVIEW_RETRY,
@@ -27,7 +28,7 @@ from factory_handoff import (
 )
 from pr_cli import print_json, repo_argument
 from pr_github import comment_entry
-from pr_github_client import FetchError, client_from_env, get_json, paginate
+from pr_github_client import FetchError, client_from_env, paginate
 from pr_labels import VERDICT_PREFIX
 from pr_review_limit import TIME_FORMAT, UNKNOWN
 
@@ -139,9 +140,8 @@ def _retry(client, repo: str, ref: str, choice: Choice) -> None:
     marker = format_marker(REVIEW_RETRY, head=choice.head)
     note = f"Re-running the review of `{choice.head[:7]}`: {choice.reason} (ADR-0029)."
     client.post(f"/repos/{repo}/issues/{choice.pr}/comments", {"body": f"{marker}\n{note}"})
-    client.post(
-        f"/repos/{repo}/actions/workflows/{REVIEW_WORKFLOW}/dispatches",
-        {"ref": ref, "inputs": {"pr": str(choice.pr), "dry_run": "false"}},
+    dispatch_workflow(
+        client, repo, REVIEW_WORKFLOW, ref, {"pr": str(choice.pr), "dry_run": "false"}
     )
 
 
@@ -158,7 +158,7 @@ def sweep(client, repo: str, now: datetime, write: bool) -> tuple[list[Choice], 
     errors = []
     retries = [choice for choice in choices if choice.action == RETRY]
     if write and retries:
-        ref = str(get_json(client, f"/repos/{repo}").get("default_branch"))
+        ref = default_branch(client, repo)
         for choice in retries:
             try:
                 _retry(client, repo, ref, choice)

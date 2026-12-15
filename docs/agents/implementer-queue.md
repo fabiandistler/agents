@@ -36,11 +36,11 @@ The outcomes:
 | Situation | Outcome | What the run does | Who acts next |
 | --- | --- | --- | --- |
 | The branch does not exist | `claimed` | Builds on the new branch | Nobody |
-| The branch exists with no commits of its own and no pull request holds the issue (`needs-info` exit, or a crash before the first push) | `reclaimed` | Fast-forwards the branch to `main`, then builds on it | Nobody |
+| The branch exists with no commits of its own and no pull request holds the issue (`needs-info` exit, or a crash before the first push) | `reclaimed` | Fast-forwards the branch to the head of the repository's default branch, then builds on it | Nobody |
 | An open or merged pull request closes the issue, or an open pull request uses the branch (the stop rule's draft) | `pr-exists` | Ends without changes | The maintainer, on that pull request |
 | The branch has commits and no open pull request (a crash after pushing, or a pull request closed unmerged) | `needs-human` | Comments naming the branch, replaces `ready-for-agent` with `ready-for-human`, ends | A person: open a pull request from the branch, or rescue what is needed, delete the branch and add `ready-for-agent` again |
 | The issue was opened by an account without write access, is not an audit finding a person with write access released with its body unchanged since ([ADR-0020](../adr/0020-audit-finding-issues.md)), and no owner, member or collaborator has posted a comment containing a `## Agent Brief` heading | `no-contract` | Comments, removes `ready-for-agent`, ends before any branch exists | A person with write access: post the brief, then add `ready-for-agent` again |
-| A blocker in the issue body, the latest comment by a person with write access containing a `## Agent Brief` heading, or the native dependencies is not closed as completed, a "Blocked by" entry names no issue of this repository (a title, another repository's issue or a pull request), or GitHub counts an open native blocker in a repository the token cannot read | `blocked` | Comments naming the blockers, keeps `ready-for-agent`, ends before any branch exists; without a queue, removes the label | The [queue](#implementer-queue), once every blocker is closed as completed; without one, a person adds `ready-for-agent` again then. A person rewrites an unresolvable entry as `#<n>` or removes it once it is done; a hidden native blocker clears by itself once GitHub counts it closed |
+| A blocker in the issue body, the latest comment by a person with write access containing a `## Agent Brief` heading, or the native dependencies is not done (an issue closed as completed or a merged pull request of this repository), a "Blocked by" entry names no issue or pull request of this repository (a title, or another repository's issue or pull request), or GitHub counts an open native blocker in a repository the token cannot read | `blocked` | Comments naming the blockers, keeps `ready-for-agent`, ends before any branch exists; without a queue, removes the label | The [queue](#implementer-queue), once every blocker is done; without one, a person adds `ready-for-agent` again then. A person rewrites an unresolvable entry as `#<n>` or removes it once it is done; a hidden native blocker clears by itself once GitHub counts it closed |
 | Another implementer run started working first | `at-capacity` | Comments naming the capacity reason, keeps `ready-for-agent`, ends before any branch exists; without a queue, removes the label | The [queue](#implementer-queue), when no run is working; without one, a person adds `ready-for-agent` again once that run has ended |
 | Any other API error | `failed` | Writes `RUN FAILED: claim (<reason>)`, so the run turns red | The maintainer reads the run; a retry is safe |
 
@@ -57,15 +57,27 @@ does, with or without a colon:
 
 - `https://github.com/<owner>/<repo>/issues/<n>` of this repository (owner and
   name in any case) is blocker `#<n>` and is checked like it.
-- A pull request URL, of this repository or another, stays unresolved and
-  blocks: the gate's only done state is an issue closed as completed, which a
-  pull request never reaches. Counting it as `#<n>` would name a blocker that
-  can never clear.
-- An issue URL of another repository stays unresolved and blocks. The claim's
-  token cannot be shown to read other repositories, so the blocker cannot be
-  checked; ignoring it would let the run start on a ticket a person marked as
+- `https://github.com/<owner>/<repo>/pull/<n>` of this repository is blocker
+  `#<n>` too (amended 2026-12-14, #1452, see below).
+- An issue or pull request URL of another repository stays unresolved and
+  blocks. The claim's token cannot be shown to read other repositories, so the
+  blocker cannot be checked; ignoring it would let the run start on a ticket a person marked as
   waiting, which is the silent fail-open this gate exists to stop. The comment
   says so, and a person removes the line once that blocker is done.
+
+**Decision (2026-12-14, #1452): a merged pull request is done.** A blocker
+of this repository counts as done when it is an issue closed as completed or a
+pull request whose issue record carries `pull_request.merged_at`, whether it is
+named as `Blocked by #<n>` or by its pull request URL. A pull request closed
+without merging keeps blocking, like an issue closed as not planned. This
+replaces the #770 rule that a pull request never clears: that rule followed
+from defining done as "closed as completed", not from a limit of the API, and
+left fabiandistler/repo-maintenance#396 waiting on a pull request merged the
+day before until a person removed the line. A merge alone does not start the
+queue (it fires `pull_request: closed`, not `issues: closed`), so a ticket
+whose last blocker is a merged pull request clears on the next queue run: when
+an issue that pull request closes closes, after an implementer run, or on the
+hourly fallback.
 
 **Decision (2026-11-26, #964): a native dependency is the cross-repo wait.**
 To make an issue wait for an issue in another repository, add a native
@@ -84,7 +96,7 @@ Runs for one issue share a concurrency group, so a branch that exists at claim
 time never belongs to a live run of this workflow.
 
 At most one implementer run works at a time (`MAX_WORKING_RUNS` in
-`scripts/implementer_capacity.py`).
+`scripts/agent_run_capacity.py`).
 Runs are ordered by the start of their `implement` job, then by run id; only
 runs earlier in that order count, so of two simultaneous starts exactly one
 stops. The check reads the Actions API, so it can lag a few seconds; a run about
@@ -109,7 +121,8 @@ calls the reusable `.github/workflows/factory-implementer-queue.yml`: after an
 implementer run a person or a label started completes (unless its job was
 skipped), when an issue closes, on an hourly schedule, on a push to the default
 branch that changes the caller itself (its merge or a pin bump starts the queue
-once, not dry, #961), and by hand (Actions → implementer-queue → Run workflow, a
+once, not dry, #961), after the issue triage sets `ready-for-agent`
+([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)), and by hand (Actions → implementer-queue → Run workflow, a
 dry run by default). The schedule is a slow
 fallback, not a guarantee: GitHub starts scheduled runs late or skips slots
 (observed 2026-11-15: 2 runs in about 12 slots, each 30 minutes or more late,
@@ -156,13 +169,19 @@ usage limit, whose `RUN FAILED` annotation reads `Claude API rate limit (HTTP
 429)`: it waits as `usage-limit` for 5 hours after it ended, then is
 dispatched again once; if that retry fails too, the issue is `run-failed`
 ([ADR-0035](../adr/0035-implementer-retry-after-usage-limit.md)). Reading the
-annotation needs `checks: read`; a 403 reads as `run-failed`. The issue is
-also skipped when
-its branch has commits ahead of the default branch (`branch`: a run worked on
-it and ended without a pull request; a branch with none counts as absent, since
-the claim reclaims it as `reclaimed`), and by the claim's own checks when a pull
-request holds it, it has no contract or a blocker is not done (`pull-request`,
-`no-contract`, `blocked`; a blocker closed as not planned still blocks).
+annotation needs `checks: read`; a 403 reads as `run-failed`. A failed run
+whose job GitHub never started, as its annotation `The job was not started
+because …` says (a billing block or spending limit), is no attempt: the queue
+passes over it and judges the issue by the runs before it, or dispatches it if
+there are none. Such a run does not spend the usage-limit retry; a run whose
+reason cannot be read counts as started. The issue is
+also skipped by the claim's own checks, in the claim's order and under the
+claim's outcome names: a pull request holds it (`pr-exists`), it has no
+contract (`no-contract`), a blocker is not done (`blocked`; a blocker closed as
+not planned still blocks), or its branch has commits ahead of the default
+branch (`needs-human`: a run worked on it and ended without a pull request; a
+branch with none counts as absent, since the claim reclaims it as
+`reclaimed`).
 
 The starter dispatches nothing while a run works, so a dispatched run that
 stops `at-capacity` and ends starts no other run: no loop of model starts. The

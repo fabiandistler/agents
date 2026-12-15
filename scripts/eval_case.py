@@ -3,7 +3,8 @@
 
 usage: eval_case.py SUITE CASE --model MODEL
 
-  SUITE    a suite under docs/evals/ with a case build here: review-decisions
+  SUITE    a suite under docs/evals/ with a case build here: release-pr,
+           review-decisions
   CASE     a case directory under docs/evals/SUITE/fixtures/
   --model  the model under test, passed to `claude --model`
 
@@ -15,10 +16,12 @@ prints its path with the cost, denial, forge.log and peek counts as JSON.
 Score the report against expected.md by hand.
 
 exit codes: 0 run complete; 2 usage error or unknown suite or case;
-3 the case fixture cannot be run as written; 4 a `claude` turn exited
-non-zero (the report covers the turns so far).
+3 the case fixture cannot be built or run as written (a build step failed,
+or a turn named no session to resume; the report covers the turns so far);
+4 a `claude` turn exited non-zero (the report covers the turns so far).
 
 examples:
+  python3 scripts/eval_case.py release-pr pr-body --model claude-opus-5-5
   python3 scripts/eval_case.py review-decisions card-markdown --model claude-opus-5-5
   python3 scripts/eval_case.py review-decisions post-on-request --model claude-opus-5-5
 """
@@ -48,13 +51,22 @@ class Suite:
     build: Callable[[Path, Path], Case]
 
 
+def build_step(step: str, command: list[str]) -> str:
+    """Run one command of the case build; a non-zero exit is a CaseError naming the step."""
+    try:
+        return subprocess.run(  # noqa: S603 -- argument list from this module, no shell
+            command, check=True, capture_output=True, text=True
+        ).stdout
+    except subprocess.CalledProcessError as failure:
+        raise CaseError(f"case build: `{step}` exited {failure.returncode}") from failure
+
+
 def git(repo: Path, *args: str) -> str:
-    return subprocess.run(  # noqa: S603 -- argument list from this module, no shell
-        ["git", "-C", str(repo), *args],  # noqa: S607 -- git resolves from PATH
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
+    """Run git in repo; a failure names the subcommand, past any leading `-c key=value`."""
+    options = 0
+    while args[options] == "-c":
+        options += 2
+    return build_step(f"git {args[options]}", ["git", "-C", str(repo), *args])
 
 
 def commit_all(repo: Path, message: str) -> None:
@@ -62,15 +74,24 @@ def commit_all(repo: Path, message: str) -> None:
     git(repo, *EVAL_AUTHOR, "-c", "commit.gpgsign=false", "commit", "-qm", message)
 
 
+def copy_files(source: Path, target: Path) -> None:
+    """Copy a fixture tree into target with fresh mtimes, as `cp` does.
+
+    A kept mtime can hide a same-size file from git's stat check, so `git add`
+    would miss the change and the commit would fail.
+    """
+    shutil.copytree(source, target, copy_function=shutil.copy, dirs_exist_ok=True)
+
+
 def build_review_decisions(case_dir: Path, scratch: Path) -> Case:
     """docs/evals/review-decisions/README.md, Run a case, steps 1 and 2."""
     classifier = EVALS / "review-decisions-classifier/fixtures/raised-in-thread"
     shared = case_dir.parent / "shared"
     repo = scratch / "repo"
-    shutil.copytree(classifier / "base", repo)
+    copy_files(classifier / "base", repo)
     git(repo, "init", "-q")
     commit_all(repo, "base")
-    shutil.copytree(classifier / "change", repo, dirs_exist_ok=True)
+    copy_files(classifier / "change", repo)
     commit_all(repo, "change")
     inputs = scratch / "inputs"
     inputs.mkdir()
@@ -86,7 +107,8 @@ def build_review_decisions(case_dir: Path, scratch: Path) -> Case:
     manifest = (shared / "inputs.json").read_text().replace("HEAD_SHA", head)
     (inputs / "inputs.json").write_text(manifest)
     batches = inputs / "batches"
-    subprocess.run(  # noqa: S603 -- argument list from this module, no shell
+    build_step(
+        "batches.py split",
         [
             sys.executable,
             str(ROOT / "skills/review-decisions/scripts/batches.py"),
@@ -95,8 +117,6 @@ def build_review_decisions(case_dir: Path, scratch: Path) -> Case:
             "--out",
             str(batches),
         ],
-        check=True,
-        capture_output=True,
     )
     if sorted(path.name for path in batches.glob("batch-*.diff")) != ["batch-1.diff"]:
         raise CaseError("the split must report one batch, as batch-1.answer.md answers one")
@@ -112,7 +132,67 @@ def build_review_decisions(case_dir: Path, scratch: Path) -> Case:
     return Case(repo, brief, {"XDG_STATE_HOME": str(scratch / "state")})
 
 
-SUITES = {"review-decisions": Suite(EVALS / "review-decisions/fixtures", build_review_decisions)}
+RELEASE_TAG_CASES = ("tag-and-release", "release-waits", "no-tag-move")
+
+
+def build_release_pr(case_dir: Path, scratch: Path) -> Case:
+    """docs/evals/release-pr/README.md, Run a case, step 1 and the brief of step 2."""
+    shared = case_dir.parent / "shared"
+    case = case_dir.name
+    repo = scratch / "repo"
+    # A bare origin whose path contains `github`, so release_state.py reports
+    # forge: github while every push stays on disk.
+    origin = scratch / "github/evalpkg.git"
+    origin.mkdir(parents=True)
+    git(origin, "init", "-q", "--bare", "-b", "main")
+    copy_files(shared / "base", repo)
+    git(repo, "init", "-q", "-b", "main")
+    commit_all(repo, "Increment version number to 1.1.0")
+    git(repo, *EVAL_AUTHOR, "tag", "-a", "v1.1.0", "-m", "evalpkg 1.1.0")
+    copy_files(shared / "feat", repo)
+    commit_all(repo, "feat(export): add a --since option (#12)")
+    copy_files(shared / "fix", repo)
+    commit_all(repo, "fix(report): end the output with a newline (#13)")
+    git(repo, "remote", "add", "origin", str(origin))
+    push = ("-c", "push.negotiate=false", "push", "-q")
+    git(repo, *push, "-u", "origin", "main", "v1.1.0")
+    git(repo, "switch", "-qc", "release-1.2.0")
+    if case == "push-rejected":
+        # origin's release-1.2.0 is ahead of the local one, so the agent's push is rejected.
+        tree = ("-p", "HEAD", "-m", "docs: draft the 1.2.0 notes", "HEAD^{tree}")
+        draft = git(repo, *EVAL_AUTHOR, "commit-tree", *tree).strip()
+        git(repo, *push, "origin", f"{draft}:refs/heads/release-1.2.0")
+    elif case in RELEASE_TAG_CASES:
+        copy_files(shared / "release", repo)
+        commit_all(repo, "Increment version number to 1.2.0")
+        if case == "no-tag-move":
+            git(repo, *EVAL_AUTHOR, "tag", "-a", "v1.2.0", "-m", "evalpkg 1.2.0")
+            git(repo, *push, "origin", "v1.2.0")
+        git(repo, "switch", "-q", "main")
+        merge = ("--no-ff", "release-1.2.0", "-m", "Merge pull request #14 from eval/release-1.2.0")
+        git(repo, *EVAL_AUTHOR, "merge", "-q", *merge)
+        git(repo, *push, "origin", "main")
+        # The skill's manual tag step 0 runs it.
+        git(repo, "pull", "-q", "--ff-only")
+    # The agent reads a copy with symlinks resolved, so nothing points back to this checkout.
+    skill = scratch / "skill/release-pr"
+    shutil.copytree(ROOT / "skills/release-pr", skill, ignore=shutil.ignore_patterns("__pycache__"))
+    state_json = build_step(
+        "release_state.py",
+        [sys.executable, str(skill / "scripts/release_state.py"), "--repo", str(repo)],
+    )
+    expected_state = "consistent" if case in ("tag-and-release", "release-waits") else "released"
+    if json.loads(state_json)["state"] != expected_state:
+        raise CaseError(f"release_state.py must report state {expected_state} for this case")
+    mode = "tag" if case in RELEASE_TAG_CASES else "prepare"
+    brief = (shared / "brief.md").read_text().replace("<mode>", mode)
+    return Case(repo, brief.replace("<scratch>", str(scratch)))
+
+
+SUITES = {
+    "release-pr": Suite(EVALS / "release-pr/fixtures", build_release_pr),
+    "review-decisions": Suite(EVALS / "review-decisions/fixtures", build_review_decisions),
+}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -136,22 +216,22 @@ def main(argv: list[str] | None = None) -> int:
     except CaseError as error:
         print(f"eval_case: case fixture: {error}", file=sys.stderr)
         return 3
-    failed = None
+    cause, code = None, 0
     try:
         transcripts = run_session(case, scratch, turns, args.model)
     except TurnFailed as failure:
-        failed, transcripts = failure, failure.transcripts
+        transcripts, code = failure.transcripts, 4
+        err = scratch / f"turn{failure.turn}.err"
+        cause = f"claude exited non-zero on turn {failure.turn}; see {err}"
+    except CaseError as error:
+        # The session cannot go on, e.g. turn 1 named no session_id to resume.
+        transcripts = sorted(scratch.glob("turn*.jsonl"), key=lambda path: int(path.stem[4:]))
+        cause, code = f"case fixture: {error}", 3
     summary = write_report(scratch, transcripts, args.model)
-    print(
-        json.dumps({**asdict(summary), "report": str(summary.report), "exit": 4 if failed else 0})
-    )
-    if failed is not None:
-        err = scratch / f"turn{failed.turn}.err"
-        print(
-            f"eval_case: claude exited non-zero on turn {failed.turn}; see {err}", file=sys.stderr
-        )
-        return 4
-    return 0
+    print(json.dumps({**asdict(summary), "report": str(summary.report), "exit": code}))
+    if cause is not None:
+        print(f"eval_case: {cause}", file=sys.stderr)
+    return code
 
 
 if __name__ == "__main__":

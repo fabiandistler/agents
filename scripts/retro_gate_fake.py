@@ -73,7 +73,8 @@ class RoutedClient:
         commits = [] if floor is None else [{"commit": {"committer": {"date": iso(floor)}}}]
         self.routes.setdefault(f"/repos/{REPO}/commits", commits)
         self.routes.setdefault(
-            f"/repos/{REPO}/actions/workflows/implementer.yml/runs", {"workflow_runs": []}
+            f"/repos/{REPO}/actions/workflows/implementer.yml/runs",
+            {"total_count": 0, "workflow_runs": []},
         )
         self.posts: list[tuple[str, dict[str, object] | None]] = []
         self.events: list[str] = []

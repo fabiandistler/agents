@@ -2,9 +2,9 @@
 
 Three sources count: "Blocked by" lines in the issue body and in the latest
 trusted brief (parsed by ticket_blockers.py), and the issue's native "blocked
-by" dependencies. A blocker counts as done only when it is an issue of this
-repository closed as completed; anything that cannot be shown to be done
-blocks.
+by" dependencies. A blocker counts as done only when it belongs to this
+repository and is an issue closed as completed or a merged pull request;
+anything that cannot be shown to be done blocks.
 
 Standard library only. Errors name the API call, never issue text.
 """
@@ -20,15 +20,21 @@ from ticket_blockers import declared_blockers
 HTTP_GONE = 410
 
 
-def _closed_as_completed(issue: object, path: str) -> bool:
-    """Only a completed issue counts: not planned still blocks, and a PR has no such state."""
+def _is_done(issue: object, path: str) -> bool:
+    """A completed issue or a merged pull request; not planned or closed unmerged still blocks.
+
+    The issue record of a pull request carries ``pull_request.merged_at`` and
+    no ``state_reason``.
+    """
     if not isinstance(issue, dict) or not isinstance(issue.get("state"), str):
         raise FetchError(f"GitHub API returned a malformed issue for {path}")
-    return (
-        issue["state"] == "closed"
-        and issue.get("state_reason") == "completed"
-        and "pull_request" not in issue
-    )
+    if "pull_request" in issue:
+        pull_request = issue["pull_request"]
+        if not isinstance(pull_request, dict):
+            raise FetchError(f"GitHub API returned a malformed issue for {path}")
+        merged_at = pull_request.get("merged_at")
+        return issue["state"] == "closed" and isinstance(merged_at, str) and bool(merged_at)
+    return issue["state"] == "closed" and issue.get("state_reason") == "completed"
 
 
 def _belongs_to_repo(issue: dict, repo: str, path: str) -> bool:
@@ -47,14 +53,14 @@ def _declared_blocker_blocks(client: GitHubClient, repo: str, number: int) -> bo
         if error.status in (HTTP_NOT_FOUND, HTTP_GONE):
             return True
         raise
-    return not (_closed_as_completed(blocker, path) and _belongs_to_repo(blocker, repo, path))
+    return not (_is_done(blocker, path) and _belongs_to_repo(blocker, repo, path))
 
 
 @dataclass(frozen=True)
 class Blockers:
     """What keeps a ticket from starting.
 
-    ``numbers`` are this repository's blocking issues, ``unresolved`` the
+    ``numbers`` are this repository's blocking issues and pull requests, ``unresolved`` the
     entries and visible edges that name none, and ``hidden`` the open native
     blockers the token cannot see.
     """
@@ -96,7 +102,7 @@ def find_blockers(client: GitHubClient, repo: str, issue: int, ticket: Ticket) -
     edges_path = f"{issue_path}/dependencies/blocked_by"
     open_edges = 0
     for edge in paginate(client, edges_path):
-        if _closed_as_completed(edge, edges_path):
+        if _is_done(edge, edges_path):
             continue
         open_edges += edge["state"] == "open"
         if _belongs_to_repo(edge, repo, edges_path):

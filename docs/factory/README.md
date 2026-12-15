@@ -42,6 +42,7 @@ flowchart TD
     triage -->|needs-info| reply["Reporter answers"]
     reply -->|"issue_comment caller,<br/>or you relabel needs-triage"| triage
     triage -->|ready-for-human| person([A person takes it])
+    triage -->|"ready-for-agent, under the daily cap"| queue
     triage -->|"needs-triage kept"| decide{"You decide"}
     decide -->|"brief posted,<br/>ready-for-agent added"| claim["implementer claims agent/issue-n"]
     decide -->|wontfix| person
@@ -65,8 +66,11 @@ flowchart TD
 
 Text equivalent: a new issue gets `needs-triage` from the triage label task.
 The issue triage task comments with a category and a recommended state; it
-sets `needs-info` or `ready-for-human` itself and leaves every other state to
-you; the reporter's answer to `needs-info` sends the issue back to triage
+sets `needs-info` or `ready-for-human` itself, and `ready-for-agent` while the
+caller's `TRIAGE_READY_FOR_AGENT_DAILY_CAP` allows it, and then dispatches the
+implementer queue
+([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)); it leaves every
+other state to you; the reporter's answer to `needs-info` sends the issue back to triage
 where the triage caller subscribes to `issue_comment` (this repository's
 does, a target's does not: there you replace `needs-info` with
 `needs-triage` after the answer).
@@ -108,7 +112,8 @@ reviewed like any other but never auto-merges, so you always merge it by hand
    by people with write access, and lists its reading under "Acceptance
    criteria (derived from issue)" in the pull request.
 3. Declare blockers as `Blocked by #<n>` or as native issue dependencies. A
-   blocker counts as done only when it is closed as completed.
+   blocker counts as done only when it is an issue closed as completed or a
+   merged pull request of this repository.
 4. Keep the deliverable out of `.github/workflows/`, `.claude/` and
    `.pre-commit-config.yaml`: a run cannot write there
    ([write limits](../wiki/problems/implementer-write-limits.md)). Do such a
@@ -144,9 +149,11 @@ On the pull request:
 
 - **Labels.** One `risk:*` from the changed paths (the model can only raise
   it): `risk:low` is documentation or a small edit to an unprotected skill
-  (`.github/protected-skills.txt`); `risk:medium` and `risk:high` always
-  get `needs-review` and never auto-merge. One `review:*` holds the model's
-  verdict; `needs-review` means you should look.
+  (`.github/protected-skills.txt`); `risk:medium` and `risk:high` get
+  `needs-review`, except a medium pull request that the bot arms in the
+  [medium tier](../agents/pr-review-auto-merge.md) under
+  `PR_AUTO_MERGE=medium`; no other auto-merges. One `review:*` holds the
+  model's verdict; `needs-review` means you should look.
 - **Sticky comment.** The findings, kept up to date in one bot comment.
 - **`pr-review/verdict`.** Green once the review of this head is published,
   whatever the verdict, except at the review gate below. `error` means the
@@ -268,12 +275,12 @@ draws the issue states as a state machine.
 | A required check, such as `secrets`, shows *Expected — Waiting* and never started | GitHub started no `pull_request` runs for that push ([wiki](../wiki/problems/missing-pull-request-runs.md)) | *Update branch*, or merge `main` into it, so a new push starts them |
 | `pr-review/verdict` *Expected — Waiting* | No review published for this head | [Dispatch the review](../agents/pr-review-verdict-status.md#escape-a-head-without-a-verdict) with `"dry_run": "false"` |
 | `pr-review/verdict` red, its description starts `Gated:` | A `concerns` or `block` verdict on a reach path: the review gate waits for you | Read the review comment, then push a fix or release the head as the [review gate](../agents/pr-review-verdict-status.md#review-gate) says |
-| `review:unavailable` on every pull request, `pr-review/verdict` `error` | Missing or expired `CLAUDE_CODE_OAUTH_TOKEN`, an unknown `PR_REVIEW_MODEL` (both under *Settings, Secrets and variables, Actions*), a usage limit | [PR review troubleshooting](../agents/pr-review-troubleshooting.md#symptoms); after the fix, [re-run](../agents/pr-review-runbook.md#manual-re-run) each open pull request; after a usage limit, the review-retry sweep re-runs each once |
+| `review:unavailable` on every pull request, `pr-review/verdict` `error` | Missing or expired `CLAUDE_CODE_OAUTH_TOKEN` (with `ANTHROPIC_API_KEY`, the token call decides), an unknown `PR_REVIEW_MODEL` (both under *Settings, Secrets and variables, Actions*), a usage limit | [PR review troubleshooting](../agents/pr-review-troubleshooting.md#symptoms); after the fix, [re-run](../agents/pr-review-runbook.md#manual-re-run) each open pull request; after a usage limit, the review-retry sweep re-runs each once |
 | Several factory runs fail within minutes, some after one turn | The shared 5-hour usage limit of the one Claude subscription ([wiki](../wiki/problems/shared-usage-limit.md)); timing is the evidence | Wait for the window to reset, retry each run (Actions, the workflow, *Run workflow*) except the implementer runs that failed on HTTP 429, which the queue retries once by itself (a manual retry inside the window loses that retry); close the `factory-failure` issues it filed |
 | Red run, error says `pull_request_target` is not allowed | No event policy for the PR review caller | [Event policy](../agents/pr-review-event-policy.md) |
 | No Rework round after a `concerns` review | The gate stopped: see its outcome table | [Rework outcomes](../agents/triage-labels.md#rework); Actions, rework, Run workflow |
 | Retro did not run, or ran on the wrong pull request | The gate counts and labels `retro:done` | [Retro selection](../agents/retro.md#selection) |
-| In a target, the App token exchange fails with `401 … Workflow validation failed` | The caller is not on the target's default branch yet | [Onboarding, before you start](../agents/factory-onboarding.md#before-you-start) |
+| In a target, the App token exchange fails with `401 … Workflow validation failed` | The caller is not on the target's default branch yet | [Onboarding, before you start](../agents/factory-onboarding-before-you-start.md) |
 | Runs stay `queued` with zero jobs | A GitHub Actions incident | [Wiki](../wiki/problems/actions-runs-stuck-queued.md) |
 
 Runbooks: [PR review](../agents/pr-review-runbook.md),

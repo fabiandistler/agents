@@ -53,6 +53,11 @@ pull request merged since are pending again, and the gate selects again. This
 works for the most recent retro only; removing the label from an older one
 changes nothing while a newer label stands.
 
+Do not delete the `retro:done` label from the repository: that takes it off
+every pull request, the count falls back to the floor, and the next run
+selects from every agent pull request merged since. The gate creates the
+label again, so the cost is one retro over old pull requests.
+
 `python3 scripts/retro_gate.py context --repo OWNER/REPO --pr N --output FILE`
 writes the context: the pull request's body, commits and diff stat; the
 issue contract, read as the implementer reads it; the review bot's sticky

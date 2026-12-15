@@ -1,4 +1,4 @@
-"""The shared Actions-listing reader of ``agent_run_capacity``: paging and its stops."""
+"""The shared Actions-listing reader, ``factory_github.actions_pages``: paging and its stops."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import cast
 
 import agent_run_capacity
+import factory_github
 import pytest
 from pr_github_client import PER_PAGE, FetchError, GitHubClient, Response
 
@@ -39,7 +40,8 @@ def runs(first_id: int, count: int) -> list[dict]:
 
 def read(listing: PagedListing) -> list:
     client = cast(GitHubClient, listing)
-    return agent_run_capacity._all_pages(client, RUNS, listing.items_key, {"status": "x"})
+    pages = factory_github.actions_pages(client, RUNS, listing.items_key, {"status": "x"})
+    return [item for page in pages for item in page]
 
 
 def test_a_total_count_beyond_the_items_of_a_short_page_returns_those_items():

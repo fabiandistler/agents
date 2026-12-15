@@ -31,7 +31,8 @@ this table.
 
 `.github/workflows/issue-triage.yml` triages issues by collaborators
 ([ADR-0013](../adr/0013-automated-issue-triage.md),
-[ADR-0021](../adr/0021-triage-sets-ready-for-human.md)). It posts one comment
+[ADR-0021](../adr/0021-triage-sets-ready-for-human.md),
+[ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)). It posts one comment
 marked `<!-- issue-triage-bot -->` with a category, a recommended state, where
 it looked in the code, and either questions or a draft agent brief.
 
@@ -40,6 +41,7 @@ it looked in the code, and either questions or a draft agent brief.
 | Recommends `needs-info` | Sets `needs-info` | The reporter answers; where the triage caller subscribes to `issue_comment` the issue returns to `needs-triage`, otherwise a person replaces `needs-info` with `needs-triage` |
 | Recommends `ready-for-human` | Sets `ready-for-human`; the draft brief in the comment is the brief | The maintainer works the issue |
 | Recommends `ready-for-agent` | Keeps `needs-triage` | The maintainer sets the state and posts the brief |
+| Recommends `ready-for-agent`, under the daily cap | Sets `ready-for-agent` | The implementer queue starts the issue; the issue body is the contract |
 | Recommends `wontfix` | Keeps `needs-triage` | The maintainer sets `wontfix` and closes |
 
 The model recommends `ready-for-human` only when a person must do or permit
@@ -75,8 +77,29 @@ The state labels live in the handoff protocol module
 them in sync with this table.
 
 Setup: the `CLAUDE_CODE_OAUTH_TOKEN` secret of the PR review; the optional
-repository variable `ISSUE_TRIAGE_MODEL` (default `sonnet`). A failed or
-off-format model answer writes nothing; the run log says why.
+repository variable `ISSUE_TRIAGE_MODEL` (default `sonnet`). An off-format
+model answer writes nothing; the run log says why. A triage that could not
+answer (no credential, the turn limit, a provider limit, any other CLI
+failure) posts one comment marked `<!-- issue-triage-unavailable -->`:
+`Triage unavailable:` with the CLI's subtype or HTTP status and the run link,
+never issue text. The labels stay, the run stays green, and the Fix task
+files nothing. A later unavailable run edits that comment instead of adding
+one; it does not count towards the two automatic triages
+([ADR-0013](../adr/0013-automated-issue-triage.md), amended 2026-12-14).
+
+The daily cap: with the repository variable
+`TRIAGE_READY_FOR_AGENT_DAILY_CAP` a positive integer N, the bot sets
+`ready-for-agent` on a complete triage of an issue that still carries
+`needs-triage`, while fewer than N issues got the label from
+`github-actions[bot]` in the last 24 hours (counted from the issue events,
+any workflow's label included). One publish runs per repository at a time,
+so parallel triages cannot pass the cap together.
+Unset, `0` or anything else, or a failed count, keeps `needs-triage`; at the
+cap the comment says so. A label set with the workflow token starts no
+`labeled` run, so publish dispatches the caller's
+[implementer queue](implementer-queue.md#implementer-queue); after a failed
+dispatch its hourly run starts the issue
+([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)).
 
 `issue-triage.yml` is a thin caller of the reusable workflow
 `.github/workflows/factory-issue-triage.yml`
@@ -84,9 +107,9 @@ off-format model answer writes nothing; the run log says why.
 jobs, their filter and the per-issue concurrency group. Its inputs are `issue`
 and `dry_run` (read on a manual run only) and `setup_command` (run in the
 caller's checkout before the model step, without secrets); its secret is
-`CLAUDE_CODE_OAUTH_TOKEN`, passed by name. A caller grants `contents: read` and
-`issues: write`, and `ISSUE_TRIAGE_MODEL` is read from the caller's
-repository. The scripts and the prompt are fetched from the workflow's own
+`CLAUDE_CODE_OAUTH_TOKEN`, passed by name. A caller grants `actions: write` (the
+queue dispatch), `contents: read` and `issues: write`, and `ISSUE_TRIAGE_MODEL` and
+`TRIAGE_READY_FOR_AGENT_DAILY_CAP` are read from the caller's repository. The scripts and the prompt are fetched from the workflow's own
 commit into `$RUNNER_TEMP/factory`, outside the workspace, as in the PR
 review, so the model never reads them.
 
@@ -138,16 +161,16 @@ repository variable `REWORK_MODEL` (default `opus`).
 factory run (`implementer`, `skill-audit`, `issue-triage`, `pr-review`,
 `rework`, `retro`, `implementer-queue`, `review-retry`, `consolidation`) concludes `failure` or `timed_out`
 ([ADR-0016](../adr/0016-fix-task.md)). It needs no model. It files issues with the label `factory-failure`, which it
-creates on first use, plus `bug` and `needs-triage`. Each issue carries the
+creates on first use, plus `bug` and `ready-for-human`. Each issue carries the
 marker `<!-- factory-failure:<hash> -->` of one failure signature: workflow
 path, job, step and the normalized reason.
 
 | Situation | Outcome | Who acts next |
 | --- | --- | --- |
-| No issue by `github-actions[bot]` carries the signature's marker | A new issue `<workflow>: <job>/<step> failed` | The maintainer triages it |
+| No issue by `github-actions[bot]` carries the signature's marker | A new issue `<workflow>: <job>/<step> failed` | The maintainer, on that issue (`ready-for-human`) |
 | An open bot issue carries the marker | One comment with the run link, attempt and date | The maintainer, on that issue |
 | That run attempt is already recorded on the issue | Nothing | Nobody |
-| Only a closed bot issue carries the marker | A new issue that names the closed one | The maintainer triages it |
+| Only a closed bot issue carries the marker | A new issue that names the closed one | The maintainer, on that issue (`ready-for-human`) |
 | A failed implementer run whose `run-name` names an issue labelled `factory-failure` | One comment on that issue, nothing new | The maintainer revises the brief or takes it over |
 | The run was cancelled or succeeded, or its workflow is not watched (`ci.yml`, the Fix task itself) | Nothing | Nobody |
 | A `pr-review` run whose only failed job is `publish`, red only from its exit 8 after a provider limit (HTTP 429 or 529, `fail_on_unavailable: true`) | Nothing | The maintainer, on the pull request: it carries `review:unavailable` and `needs-review`; re-run the review after the limit resets |
@@ -170,7 +193,7 @@ family, removing stale ones.
 | Label | Meaning | Action |
 | --- | --- | --- |
 | `risk:low` | Only plain Markdown (`*.md`, no dot-directory in the path) under `docs/` outside `docs/agents/`, `docs/adr/` and `docs/factory/`, or under `maintenance/reports/`; `GLOSSARY.md`, `MAINTENANCE.md`. An agent instruction file name is never low. Also a small skill edit: see below | Auto-merge eligible when every gate holds |
-| `risk:medium` | Skills (but a small skill edit), instructions, agent docs (`SKILL.md`, `AGENTS*.md`, `CLAUDE*.md` and `GEMINI.md` anywhere, `docs/agents/**`, `docs/factory/**`), `README.md`, ADRs, plugins, the `.claude/` mirror, tests, non-gate scripts | `needs-review`; never auto-merged |
+| `risk:medium` | Skills (but a small skill edit), instructions, agent docs (`SKILL.md`, `AGENTS*.md`, `CLAUDE*.md` and `GEMINI.md` anywhere, `docs/agents/**`, `docs/factory/**`), `README.md`, ADRs, plugins, the `.claude/` mirror, tests, non-gate scripts | `needs-review`, except a pull request the bot arms in the [medium tier](pr-review-auto-merge.md) under `PR_AUTO_MERGE=medium` |
 | `risk:high` | Workflows, installer, gate, guard, hook and build scripts, the review pipeline itself, config and pins, binary files, unknown paths (including anything under `docs/` or `maintenance/reports/` that is not plain Markdown), forks, unreadable diffs | `needs-review`; never auto-merged |
 
 Thresholds raise the path risk: more than 300 changed lines or 20 files makes
@@ -192,7 +215,7 @@ the risk reasons say why (`small-skill-edit: not applied, ...`).
 
 | Label | Meaning | Action |
 | --- | --- | --- |
-| `review:pass` | The model returned a parseable `pass` verdict | Auto-merge eligible with `risk:low` and a complete review |
+| `review:pass` | The model returned a parseable `pass` verdict | Auto-merge eligible with `risk:low` (or the medium tier) and a complete review |
 | `review:concerns`, `review:block` | Findings to read in the sticky comment | `needs-review`; read the findings first. On a reach path `pr-review/verdict` stays red until `human:released` ([review gate](pr-review-verdict-status.md#review-gate)) |
 | `review:unavailable` | Missing key, provider error or timeout | `needs-review`; no auto-merge until a review succeeds |
 
@@ -209,7 +232,7 @@ either and the old label stays; the merge signal is the head-bound
 
 | Label | Set by | Meaning |
 | --- | --- | --- |
-| `needs-review` | `publish` | The maintainer should look: medium or high risk, a non-pass or unavailable verdict, a self-authored pull request, or auto-merge refused because the pull request was already mergeable or had a failing check |
+| `needs-review` | `publish` | The maintainer should look: medium or high risk, a non-pass or unavailable verdict, a self-authored pull request, or auto-merge refused because the pull request was already mergeable or had a failing check. Never on a pull request the bot armed in the medium tier |
 | `do-not-merge` | the maintainer | Hard veto: disables any auto-merge, including a human's, and blocks enabling it |
 | `auto-merge:bot` | `publish` | Marks an auto-merge the bot enabled; only that one may it disable later. Never add or remove it by hand |
 | `human:released` | the maintainer; a push takes it off | Releases a `concerns` or `block` verdict on a reach path for the current head ([review gate](pr-review-verdict-status.md#review-gate)); adding it re-evaluates `pr-review/verdict` at once, without a new review; a label set by a bot, the App or anyone else releases nothing. Created once, in a target at [onboarding](factory-onboarding.md#manual-steps-in-order); `publish` never creates it |

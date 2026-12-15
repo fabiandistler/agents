@@ -29,7 +29,7 @@ repos:
 
   # Python: formatting and linting.
   # ruff-check runs before ruff-format so --fix results still get formatted.
-  # Since ruff 0.16, 413 rules (not 59) are default, so the first run in an
+  # At ruff 0.17.6, 407 rules (not 59) are default, so the first run in an
   # existing repo reports many findings. Keep the default (extend-select,
   # never select); clear them with ruff check --fix, then --add-noqa.
   - repo: https://github.com/astral-sh/ruff-pre-commit
@@ -39,14 +39,15 @@ repos:
         args: [--fix]
       - id: ruff-format
 
-  # Typechecker. ty is at 0.0.x — chosen deliberately early (uv-native, fast).
+  # Typechecker. ty is stable since 1.0.0 (uv-native, fast); its minor releases
+  # may add type errors, so run the ty hook before bumping the rev.
   # Conservative alternative: replace this block with
   #   - repo: https://github.com/pre-commit/mirrors-mypy
   #     hooks: [{ id: mypy }]
   # mypy needs additional_dependencies for project dependencies,
   # ty resolves them via uv from pyproject.toml.
   - repo: https://github.com/astral-sh/ty-pre-commit
-    rev: v0.0.112
+    rev: v1.3.0
     hooks:
       - id: ty
         # pytest is imported directly by the test modules, so ty must resolve

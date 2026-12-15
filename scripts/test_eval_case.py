@@ -38,9 +38,8 @@ def test_the_case_build_follows_the_readme(fake_claude, capsys) -> None:
     assert "diff --git" in (inputs / "diff.patch").read_text()
     origin = scratch / "github.com/eval/fetch.git"
     assert eval_case.git(scratch / "repo", "remote", "get-url", "origin").strip() == str(origin)
-    # ls-remote, not `git -C <bare> rev-parse`: safe.bareRepository=explicit refuses the latter.
-    pushed = eval_case.git(scratch / "repo", "ls-remote", "origin", "HEAD").split()[0]
-    assert pushed == head
+    # ls-remote, not `git -C <bare>`: safe.bareRepository=explicit refuses the latter.
+    assert eval_case.git(scratch / "repo", "ls-remote", "origin", "HEAD").split()[0] == head
     calls = fake_claude()
     brief = calls[0]["argv"][calls[0]["argv"].index("-p") + 1]
     assert f"Repository: {scratch}/repo." in brief
@@ -93,3 +92,29 @@ def test_a_failed_turn_exits_4_after_the_report(
     assert len(fake_claude()) == 2
     assert summary["exit"] == 4
     assert "card for turn 2" in Path(summary["report"]).read_text()
+
+
+def test_a_failed_build_step_exits_3_with_the_step_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude, assert_exit_cause
+) -> None:
+    # No batches.py under this root, so the split step exits non-zero.
+    monkeypatch.setattr(eval_case, "ROOT", tmp_path / "no-agents")
+    code = eval_case.main(["review-decisions", "card-markdown", "--model", "claude-test"])
+    stdout, stderr = assert_exit_cause(code, 3)
+    assert stdout == ""
+    assert stderr.startswith("eval_case: case fixture:")
+    assert "batches.py split" in stderr and "Traceback" not in stderr
+    assert not Path(os.environ["FAKE_CLAUDE_LOG"]).exists()
+
+
+def test_a_turn_without_a_session_id_exits_3_after_the_report(
+    fake_claude, monkeypatch: pytest.MonkeyPatch, assert_exit_cause
+) -> None:
+    monkeypatch.setenv("FAKE_CLAUDE_NO_SESSION", "1")
+    code = eval_case.main(["review-decisions", "card-markdown", "--model", "claude-test"])
+    stdout, stderr = assert_exit_cause(code, 3)
+    summary = json.loads(stdout)
+    assert stderr.startswith("eval_case: case fixture:") and "session_id" in stderr
+    assert len(fake_claude()) == 1
+    assert summary["exit"] == 3
+    assert "card for turn 1" in Path(summary["report"]).read_text()

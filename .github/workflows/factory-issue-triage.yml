@@ -1,6 +1,6 @@
 # factory-issue-triage - the automated triage of new issues as a reusable
 # workflow (ADR-0018): assess (model-free, read token), triage (Claude
-# subscription token, no GitHub token) and publish (write token, no model
+# subscription token and the optional API key of ADR-0036, no GitHub token) and publish (write token, no model
 # token). Built like pr-review.yml; see ADR-0013. issue-triage.yml calls it
 # here; another repository calls it with a thin caller pinned to a SHA.
 #
@@ -9,7 +9,9 @@
 # the caller checkout and, for consumers, the pinned factory checkout.
 # It recommends a category and a state. The bot applies `needs-info` and
 # `ready-for-human`. The maintainer sets `ready-for-agent` to start the
-# implementer and applies `wontfix` when closing an issue.
+# implementer and applies `wontfix` when closing an issue. Under the caller's
+# variable TRIAGE_READY_FOR_AGENT_DAILY_CAP the bot sets `ready-for-agent` too,
+# and publish dispatches the caller's implementer-queue.yml (ADR-0039).
 #
 # Triggers are the caller's (`github` is the caller's context): a new issue by
 # a person, filed without a state label or with `needs-triage` and without a
@@ -18,7 +20,8 @@
 # write access reach the model, and the two automatic triggers stop after two
 # bot triages per issue (scripts/issue_triage_policy.py). The caller
 # subscribes to `issues: [opened, labeled]`, `issue_comment: [created]` and
-# `workflow_dispatch`, and grants `contents: read` and `issues: write`.
+# `workflow_dispatch`, and grants `contents: read`, `issues: write` and
+# `actions: write` (the queue dispatch; a caller without it fails to start).
 #
 # Scripts and the prompt run from this workflow's own repository and commit
 # (job.workflow_repository at job.workflow_sha), fetched anonymously into
@@ -51,6 +54,10 @@ on:
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true
+      # Optional: a Console API key, tried before the token so the monthly
+      # API credits of a linked Max plan pay for the call (ADR-0036).
+      ANTHROPIC_API_KEY:
+        required: false
 
 # No scope by default; each job below opts in to exactly what it needs.
 permissions: {}
@@ -228,6 +235,7 @@ jobs:
       - name: Triage the issue
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           # A repository variable of the caller.
           ISSUE_TRIAGE_MODEL: ${{ vars.ISSUE_TRIAGE_MODEL }}
           # The context and the artifact live outside the checkout, so the
@@ -263,7 +271,16 @@ jobs:
       (needs.assess.outputs.eligible == 'true' || needs.assess.outputs.requeue == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # One publish per repository at a time, so triages of different issues
+    # cannot each count below the daily cap and pass it together (ADR-0039);
+    # `queue: max` lets up to 100 wait instead of cancelling all but one.
+    concurrency:
+      group: issue-triage-publish-${{ github.repository }}
+      cancel-in-progress: false
+      queue: max
     permissions:
+      # ADR-0039: dispatch implementer-queue.yml after setting ready-for-agent.
+      actions: write
       issues: write
     steps:
       - name: Fetch the factory scripts
@@ -300,6 +317,8 @@ jobs:
           WRITE: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run == false }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           FACTORY: ${{ runner.temp }}/factory
+          # A repository variable of the caller; unset or not a positive integer is off.
+          TRIAGE_READY_FOR_AGENT_DAILY_CAP: ${{ vars.TRIAGE_READY_FOR_AGENT_DAILY_CAP }}
         run: |
           set -euo pipefail
           args=(publish --repo "$GITHUB_REPOSITORY" --context context.json --run-url "$RUN_URL")

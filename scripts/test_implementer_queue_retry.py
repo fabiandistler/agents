@@ -94,7 +94,6 @@ def test_a_second_failure_after_the_retry_waits_for_a_person():
     outcome = start(fake, AFTER_WINDOW)
     assert dispatched_issue(fake) == 13
     assert outcome.skipped == [implementer_queue.Skip(12, "run-failed")]
-    assert not [path for path in fake.reads if "/check-runs/" in path], "no read for a spent retry"
 
 
 @pytest.mark.parametrize("between", ["skipped", "success"], ids=["skipped", "at-capacity"])

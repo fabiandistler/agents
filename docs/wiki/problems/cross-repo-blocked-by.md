@@ -28,5 +28,8 @@
   closed. Not planned clears a hidden blocker, unlike a visible one. Probe:
   with the App token, agents#956 reported `total_blocked_by: 1` and an
   empty dependency list, so the summary counts the hidden edge.
+- 2026-12-14 (#1452): a same-repo pull request, as `#<n>` or as its URL,
+  now clears once merged; one closed unmerged still blocks. Another
+  repository's URL still fails closed.
 
 Related: [rollout](../decisions/2026-11-11-factory-rollout.md).

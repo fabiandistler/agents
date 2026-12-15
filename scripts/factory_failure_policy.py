@@ -1,8 +1,8 @@
 """The rules of the Fix task, free of I/O: one issue per factory failure signature.
 
 A failed factory run (implementer, skill-audit, issue-triage, pr-review,
-rework, retro, implementer-queue, review-retry, consolidation) is reduced to a
-signature: the workflow path, the job and step of the first failure, and a
+rework, retro, implementer-queue, review-retry, consolidation, conflict-merge)
+is reduced to a signature: the workflow path, the job and step of the first failure, and a
 normalized reason. The reason is the first annotation starting with
 ``RUN FAILED`` (``agent_run_report.py`` prints it),
 otherwise the job's first error annotation. Numbers, SHAs, URLs and ``#<n>`` become placeholders,
@@ -24,13 +24,14 @@ import re
 
 from agent_run_report import FAILED_PREFIX
 from factory_handoff import (
+    CONFLICT_MERGE_WORKFLOW,
     CONSOLIDATION_WORKFLOW,
     FIX_ISSUE,
     FIX_RUN,
     IMPLEMENTER_QUEUE_WORKFLOW,
     IMPLEMENTER_WORKFLOW,
     ISSUE_TRIAGE_WORKFLOW,
-    NEEDS_TRIAGE,
+    READY_FOR_HUMAN,
     RETRO_WORKFLOW,
     REVIEW_RETRY_WORKFLOW,
     REVIEW_WORKFLOW,
@@ -50,7 +51,9 @@ from pr_publish import PROVIDER_LIMIT_PREFIX
 LABEL = "factory-failure"
 LABEL_COLOR = "b60205"
 LABEL_DESCRIPTION = "A factory workflow run failed; filed by the Fix task"
-ISSUE_LABELS = (LABEL, "bug", NEEDS_TRIAGE)
+# `ready-for-human`, not `needs-triage`: the issue triage skips issues opened
+# by a bot, so `needs-triage` would wait for a triage that never runs.
+ISSUE_LABELS = (LABEL, "bug", READY_FOR_HUMAN)
 # Issues and comments the workflow's GITHUB_TOKEN writes carry this author; a
 # marker quoted by anyone else never counts.
 AUTHOR = WORKFLOW_BOT_LOGIN
@@ -67,6 +70,7 @@ WATCHED_WORKFLOWS = tuple(
         IMPLEMENTER_QUEUE_WORKFLOW,
         REVIEW_RETRY_WORKFLOW,
         CONSOLIDATION_WORKFLOW,
+        CONFLICT_MERGE_WORKFLOW,
     )
 )
 IMPLEMENTER = workflow_path(IMPLEMENTER_WORKFLOW)
@@ -78,7 +82,6 @@ REVIEW_LIMITED = "the review was unavailable because of a provider limit; nothin
 
 MAX_REASON = 200
 NO_REASON = "(no error annotation)"
-UNKNOWN = "(unknown)"
 _URL = re.compile(r"https?://\S+")
 _ISSUE_REF = re.compile(r"#[0-9]+")
 # Hex of SHA length with at least one digit, so plain words like "defaced" stay.
@@ -94,25 +97,6 @@ def normalize_reason(text: str) -> str:
     line = _DIGITS.sub("<n>", line)
     line = " ".join(line.split())
     return line[:MAX_REASON] if line else NO_REASON
-
-
-def first_failure(jobs: list[dict]) -> dict:
-    """The first failed job and its first failed step, by name, and the job id."""
-    failed = [job for job in jobs if job.get("conclusion") in ("failure", "timed_out")]
-    if not failed:
-        failed = [job for job in jobs if job.get("conclusion") not in ("success", "skipped")]
-    if not failed:
-        return {"job": UNKNOWN, "step": UNKNOWN, "job_id": None}
-    job = failed[0]
-    steps = job.get("steps") or []
-    step = next((s for s in steps if s.get("conclusion") == "failure"), None)
-    if step is None:
-        step = next((s for s in steps if s.get("conclusion") in ("cancelled", "timed_out")), None)
-    return {
-        "job": str(job.get("name") or UNKNOWN),
-        "step": str((step or {}).get("name") or UNKNOWN),
-        "job_id": job.get("id"),
-    }
 
 
 def failure_reason(annotations: list[dict]) -> str:

@@ -80,17 +80,39 @@ if [[ $# -gt 0 ]]; then
   exit 2
 fi
 
+# ---------- runner command line ----------
+# The only place that knows a runner: its command, default flags and argument
+# order. Task runs, checkpoints and the preflight all call it.
+runner_flags() { # <default flag>...; POC_AGENT_FLAGS replaces the defaults
+  if [[ -n ${POC_AGENT_FLAGS:-} ]]; then
+    read -ra AGENT_FLAGS <<<"$POC_AGENT_FLAGS"
+  else
+    AGENT_FLAGS=("$@")
+  fi
+}
+agent_argv() { # <prompt>; sets AGENT_ARGV for $POC_AGENT, returns 1 for an unknown runner
+  case ${POC_AGENT:-} in
+    claude)
+      runner_flags --allowedTools "Bash,Read,Edit,Write,Glob,Grep"
+      AGENT_ARGV=(claude -p "$1" "${AGENT_FLAGS[@]}")
+      ;;
+    codex)
+      runner_flags --sandbox danger-full-access
+      AGENT_ARGV=(codex exec "${AGENT_FLAGS[@]}" "$1")
+      ;;
+    opencode)
+      runner_flags --auto
+      AGENT_ARGV=(opencode run "${AGENT_FLAGS[@]}" "$1")
+      ;;
+    *) return 1 ;;
+  esac
+}
+
 # ---------- preconditions ----------
-case ${POC_AGENT:-} in
-  claude) AGENT_FLAGS=(--allowedTools "Bash,Read,Edit,Write,Glob,Grep") ;;
-  codex) AGENT_FLAGS=(--sandbox danger-full-access) ;;
-  opencode) AGENT_FLAGS=(--auto) ;;
-  *)
-    echo "POC_AGENT must be one of: claude, codex, opencode (got: '${POC_AGENT:-}')" >&2
-    exit 2
-    ;;
-esac
-[[ -z ${POC_AGENT_FLAGS:-} ]] || read -ra AGENT_FLAGS <<<"$POC_AGENT_FLAGS"
+agent_argv "" || {
+  echo "POC_AGENT must be one of: claude, codex, opencode (got: '${POC_AGENT:-}')" >&2
+  exit 2
+}
 # The configured URL, not `git remote get-url`: that one applies insteadOf rewrites.
 origin_url=$(git config --get remote.origin.url || true)
 case $origin_url in
@@ -101,7 +123,7 @@ case $origin_url in
     exit 2
     ;;
 esac
-for bin in git jq "$FORGE_CLI" "$POC_AGENT" timeout; do command -v "$bin" >/dev/null || {
+for bin in git jq "$FORGE_CLI" "${AGENT_ARGV[0]}" timeout; do command -v "$bin" >/dev/null || {
   echo "missing: $bin (timeout: GNU coreutils)" >&2
   exit 2
 }; done
@@ -155,17 +177,9 @@ LOGDIR="$(git rev-parse --absolute-git-dir)/poc-loop"
 mkdir -p "$LOGDIR" || infrastructure_stop "Git metadata is not writable (cannot create $LOGDIR); runner not started"
 
 # ---------- helpers ----------
-case $POC_AGENT in
-  claude) AGENT_COMMAND=(claude -p) ;;
-  codex) AGENT_COMMAND=(codex exec "${AGENT_FLAGS[@]}") ;;
-  opencode) AGENT_COMMAND=(opencode run "${AGENT_FLAGS[@]}") ;;
-esac
-run_agent() { # one fresh, headless agent context per call
-  if [[ $POC_AGENT == claude ]]; then
-    "${AGENT_COMMAND[@]}" "$1" "${AGENT_FLAGS[@]}"
-  else
-    "${AGENT_COMMAND[@]}" "$1"
-  fi
+run_agent() { # <prompt>; one fresh, headless agent context per call
+  agent_argv "$1"
+  "${AGENT_ARGV[@]}"
 }
 next_item() { # first item: not passed, attempts<MAX, all deps passed, check != null
   jq -r --argjson m "$MAX_ATTEMPTS" '
@@ -285,10 +299,9 @@ rm -f "$preflight_dir/shell-ok"
 preflight_prompt="Loop infrastructure preflight.
 $preflight_command
 Execute the shell command above using your shell tool. Do not edit project files or access credentials. Report shell errors verbatim."
-# Match the task flags, including explicit overrides, but bound the probe to 45s.
-preflight_flags=()
-[[ $POC_AGENT != claude ]] || preflight_flags=("${AGENT_FLAGS[@]}")
-if ! timeout 45 "${AGENT_COMMAND[@]}" "$preflight_prompt" "${preflight_flags[@]}" >"$LOGDIR/preflight.log" 2>&1 ||
+# The task's command line, including explicit flag overrides, but bounded to 45s.
+agent_argv "$preflight_prompt"
+if ! timeout 45 "${AGENT_ARGV[@]}" >"$LOGDIR/preflight.log" 2>&1 ||
   [[ ! -f $preflight_dir/shell-ok ]] || [[ $(<"$preflight_dir/shell-ok") != shell-ok ]]; then
   infrastructure_stop "runner preflight: shell/Git write proof missing" "$LOGDIR/preflight.log"
 fi

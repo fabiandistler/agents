@@ -43,7 +43,7 @@ flowchart TB
     repos -- "Issue, PR and clock events start runs [workflow_call]" --> factory
     factory -- "Runs on; reads its OIDC token from" --> actions
     factory -- "Trades the OIDC token for a write token [HTTPS]" --> app
-    factory -- "Prompts with CLAUDE_CODE_OAUTH_TOKEN [Claude Code CLI]" --> claude
+    factory -- "Prompts with CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY [Claude Code CLI]" --> claude
     factory -- "Comments, labels, pushes, PRs, statuses [REST]" --> repos
     classDef person fill:#08427b,color:#fff
     classDef system fill:#1168bd,color:#fff
@@ -61,7 +61,10 @@ pull request and schedule events start the factory's runs on Actions
 runners. A run that pushes has `claude-code-action` trade the job's OIDC
 token for a Claude GitHub App installation token for the calling
 repository. Every model call uses
-the maintainer's Claude subscription through `CLAUDE_CODE_OAUTH_TOKEN`. Runs
+the maintainer's Claude subscription through `CLAUDE_CODE_OAUTH_TOKEN`; the
+review and the triage first try an optional `ANTHROPIC_API_KEY`, so a Max
+plan's monthly API credits pay for them
+([ADR-0036](../adr/0036-api-key-before-subscription-token.md)). Runs
 write back with that App token or with the job's `GITHUB_TOKEN`.
 
 ## Containers
@@ -160,7 +163,7 @@ sequenceDiagram
     I->>C: 5. first write: claim once
     C->>GH: 6. pr-exists? no-contract? blocked?
     C->>GH: 7. at-capacity? (working runs, job token)
-    C->>GH: 8. create refs/heads/agent/issue-n at main
+    C->>GH: 8. create refs/heads/agent/issue-n at the default branch head
     C-->>I: 9. outcome JSON: build only if claimed or reclaimed
     I->>GH: 10. checks green: push, open ready-for-review PR
     GH->>R: 11. pull_request_target (hold on a push)
@@ -178,8 +181,9 @@ trades the OIDC token for the App token. The model's first write is
 `implementer_claim.py`, which stops with `pr-exists`,
 `no-contract`, `blocked` or `at-capacity`, in that order, before any branch
 exists (`implementer_claim.claim_branch`). Otherwise it creates the branch at
-`main`. An existing branch (422) without commits of its own is
-fast-forwarded to `main` (`reclaimed`); one with commits goes to a person
+the head of the repository's default branch. An existing branch (422)
+without commits of its own is fast-forwarded to the head of the
+repository's default branch (`reclaimed`); one with commits goes to a person
 (`needs-human`). The model builds, runs the caller's
 `check_command` and opens a ready-for-review pull request. In the PR review,
 `assess` fetches the context and classifies the risk, `review` asks the
@@ -199,14 +203,14 @@ issue would become a merged change. Each brake stops one path:
 | Brake | What it stops | Where |
 | --- | --- | --- |
 | Trigger filter | A bot, or the run itself, starting a run from a label | `factory-implementer.yml`, job `implement`, `if:`; any `workflow_dispatch` passes, and the action admits only people and `allowed_bots: github-actions`, the queue's dispatch (#858) |
-| Claim outcomes | Building from an outsider's text, on open blockers, beside another run, or over a branch with work | `implementer_claim.claim_branch`; `implementer_capacity.MAX_WORKING_RUNS` |
+| Claim outcomes | Building from an outsider's text, on open blockers, beside another run, or over a branch with work | `implementer_claim.claim_branch`, `implementer_intake.assess`; `agent_run_capacity.MAX_WORKING_RUNS` |
 | Merge guard | An agent merging or enabling auto-merge | `pr_merge_guard.py`, loaded by `agent_run_settings.json` and `.claude/settings.json` |
 | Push guard | An agent pushing to the default branch | `default_branch_push_guard.py`, loaded by `agent_run_settings.json` in the model step of the implementer, Rework, Retro and Consolidation |
 | Prompt hard limits | Labels, branches and files outside the task | the `prompt:` of each model step |
 | App token | Writes to `.github/workflows/` | the App's permissions (ADR-0014) |
 | Headless Claude Code | Writes to `.claude/` and `.pre-commit-config.yaml` | observed, cause inferred ([wiki](../wiki/problems/implementer-write-limits.md)) |
 | Credential split | A model holding a write token in the review or the triage | separate jobs joined by artifacts |
-| Risk labels | Auto-merge of anything but low-risk docs and small edits to unprotected skills | `pr_risk.PATH_RULES`, `pr_risk_skills.small_skill_edits`; the model may only raise the risk |
+| Risk labels | Auto-merge of anything but low-risk docs, small edits to unprotected skills and, under `PR_AUTO_MERGE=medium`, the medium tier | `pr_risk.PATH_RULES`, `pr_risk_skills.small_skill_edits`, `pr_auto_merge.MEDIUM_TIER_LABELS`; the model may only raise the risk |
 | Verdict status | A merge before the head's review is published | `pr_verdict_status.CONTEXT`; green unless the review gate holds it |
 | Ruleset | A merge on red checks, a push to `main` | ruleset `default`, agents only |
 | Rework cap | Endless fix rounds | `rework_policy.MAX_REWORK_ROUNDS` |
@@ -233,10 +237,11 @@ stateDiagram-v2
     state "ready-for-agent" as agent
     state "ready-for-human" as human
     state "no state label" as none
-    [*] --> triage: triage-label, Fix task
+    [*] --> triage: triage-label
+    [*] --> human: Fix task
     triage --> info: triage bot or maintainer
     info --> triage: reporter answers
-    triage --> agent: maintainer, with a brief
+    triage --> agent: maintainer, with a brief; triage bot under a daily cap
     triage --> human: triage bot or maintainer
     triage --> wontfix: maintainer, closes
     agent --> none: no-contract
@@ -249,11 +254,13 @@ stateDiagram-v2
 
 Text equivalent: an issue holds at most one of the five state labels
 (`factory_handoff.STATE_LABELS`); the handoff protocol module owns
-them, and every task imports them from there. The triage label task, and the
-Fix task for its own issues, start it in `needs-triage`. The triage bot may
+them, and every task imports them from there. The triage label task starts it
+in `needs-triage`; the Fix task starts its own issues in `ready-for-human`,
+because the triage skips issues a bot opened. The triage bot may
 move it to `needs-info`, and the reporter's answer moves it back (in a
 target, a person re-adds `needs-triage`), or to `ready-for-human`. From
-`needs-triage`, only the maintainer sets `ready-for-agent` or `wontfix`. From
+`needs-triage`, the maintainer sets `ready-for-agent` or `wontfix`; the triage
+bot sets `ready-for-agent` only under the caller's daily cap. From
 `ready-for-agent`, `no-contract` comments and removes the label, leaving no
 state until a person adds it again; `blocked` and `at-capacity` comment and
 keep it, so the issue waits in the queue (#847), or remove it without one; `pr-exists`
@@ -286,9 +293,11 @@ subscription through the CLI ([0012](../adr/0012-pr-review-on-claude-subscriptio
 a triage bot that sets `needs-info` and `ready-for-human`
 ([0013](../adr/0013-automated-issue-triage.md),
 [0021](../adr/0021-triage-sets-ready-for-human.md)), the latter only when a
-person must act ([0028](../adr/0028-triage-ready-for-human-only-when-binding.md));
+person must act ([0028](../adr/0028-triage-ready-for-human-only-when-binding.md)),
+and `ready-for-agent` under a daily cap ([0039](../adr/0039-triage-sets-ready-for-agent.md));
 auto-merge for gated low-risk pull requests ([0011](../adr/0011-pr-review-merge-exception.md),
-[0025](../adr/0025-small-skill-edits-low-risk.md));
+[0025](../adr/0025-small-skill-edits-low-risk.md)) and a policy-free medium
+tier ([0038](../adr/0038-medium-auto-merge-tier.md));
 Rework on `workflow_run`, two rounds ([0015](../adr/0015-rework-task.md)); a
 model-free Fix task that never starts a fix ([0016](../adr/0016-fix-task.md));
 Retro on a daily clock ([0017](../adr/0017-retro-task.md));
@@ -306,9 +315,7 @@ of a release PR ([0034](../adr/0034-release-on-merge.md)).
 Known weaknesses, as of 2026-12-07: a failed run leaves
 `ready-for-agent`, and the queue skips it, so nothing retries it, except
 one retry 5 hours after a usage-limit failure
-([0035](../adr/0035-implementer-retry-after-usage-limit.md)); the claim
-branches from `main`, not the caller's default branch
-(`implementer_claim.MAIN_BRANCH`). Still open (ADR-0018): whether Dependabot bumps the callers' agents pins
+([0035](../adr/0035-implementer-retry-after-usage-limit.md)). Still open (ADR-0018): whether Dependabot bumps the callers' agents pins
 (question 5), and how an event policy targets a caller, which matters only
 if a target goes public (question 2).
 

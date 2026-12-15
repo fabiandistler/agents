@@ -82,7 +82,7 @@ def run_cli(*args: str, **env: str) -> subprocess.CompletedProcess:
     clean_env = {
         key: value
         for key, value in os.environ.items()
-        if key not in {"CLAUDE_CODE_OAUTH_TOKEN", "PR_REVIEW_MODEL"}
+        if key not in {"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "PR_REVIEW_MODEL"}
     }
     clean_env.update(env)
     return subprocess.run(  # noqa: S603 -- test invokes its own script with argv, no shell.

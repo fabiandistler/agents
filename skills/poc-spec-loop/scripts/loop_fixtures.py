@@ -1,7 +1,8 @@
 """Fixtures for the loop.sh test suites: stub runner and forge CLIs, a PoC repo.
 
-Each stub records its argv; the runner stub commits the file the item's check
-looks for, so by default one item passes and the loop ends with a ready PR.
+Each stub records its last argv, and a runner stub keeps every call's too; the
+runner stub commits the file the item's check looks for, so by default one item
+passes and the loop ends with a ready PR.
 """
 
 import json
@@ -15,6 +16,9 @@ LOOP = Path(__file__).resolve().parent.parent / "assets" / "loop.sh"
 
 RUNNER_STUB = """#!/usr/bin/env bash
 printf '%s\\0' "$@" > "$STUB_LOG/$(basename "$0").argv"
+calls="$STUB_LOG/$(basename "$0").calls"
+mkdir -p "$calls"
+printf '%s\\0' "$@" > "$calls/$(printf '%03d' "$(find "$calls" -type f | wc -l)")"
 for arg in "$@"; do
   if [[ $arg == "Loop infrastructure preflight."* ]]; then
     if [[ ${STUB_PREFLIGHT_FAILURE:-} == 1 ]]; then
@@ -192,6 +196,12 @@ def current_branch(repo):
 
 def read_argv(log_dir, name):
     return (log_dir / f"{name}.argv").read_text().split("\0")[:-1]
+
+
+def runner_calls(log_dir, name):
+    """Argv of every call of runner stub `name`, in call order."""
+    calls = sorted((log_dir / f"{name}.calls").iterdir())
+    return [call.read_text().split("\0")[:-1] for call in calls]
 
 
 def task_calls(log_dir):

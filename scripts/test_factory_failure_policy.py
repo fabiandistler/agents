@@ -1,6 +1,7 @@
 """Tests for factory_failure_policy.py: the Fix task's signature and dedupe plan."""
 
 import factory_failure_policy as policy
+import factory_github
 import pytest
 
 IMPLEMENTER = ".github/workflows/implementer.yml"
@@ -114,7 +115,7 @@ def test_the_first_failed_job_and_step_are_found():
             ],
         },
     ]
-    assert policy.first_failure(jobs) == {"job": "publish", "step": "Publish", "job_id": 2}
+    assert factory_github.first_failure(jobs) == {"job": "publish", "step": "Publish", "job_id": 2}
     timed_out = [
         {
             "id": 3,
@@ -123,8 +124,8 @@ def test_the_first_failed_job_and_step_are_found():
             "steps": [{"name": "Run claude", "conclusion": "cancelled"}],
         }
     ]
-    assert policy.first_failure(timed_out)["step"] == "Run claude"
-    assert policy.first_failure([])["job"] == policy.UNKNOWN
+    assert factory_github.first_failure(timed_out)["step"] == "Run claude"
+    assert factory_github.first_failure([])["job"] == factory_github.UNKNOWN
 
 
 # --- plan ----------------------------------------------------------------------
@@ -136,7 +137,7 @@ def test_no_match_files_a_new_issue_with_marker_labels_and_neutral_reason():
     action = planned["action"]
     assert action["kind"] == "create_issue"
     assert action["title"] == "implementer: implement/Report the run failed"
-    assert action["labels"] == ["factory-failure", "bug", "needs-triage"]
+    assert action["labels"] == ["factory-failure", "bug", "ready-for-human"]
     assert planned["signature"]["marker"] in action["body"]
     assert "<!-- factory-failure-run:111/1 -->" in action["body"]
     assert "https://github.com/o/r/actions/runs/111" in action["body"]
@@ -222,6 +223,7 @@ def test_a_timed_out_run_is_filed():
         (".github/workflows/retro.yml", "retro"),
         (".github/workflows/implementer-queue.yml", "implementer-queue"),
         (".github/workflows/consolidation.yml", "consolidation"),
+        (".github/workflows/conflict-merge.yml", "conflict-merge"),
     ],
 )
 def test_a_failed_run_of_each_factory_task_is_filed(path, name):

@@ -163,8 +163,11 @@ def _needs_review(context: dict, risk: str, review: dict, auto_merge_state: str)
     # A self-authored pull request cannot request the maintainer as a reviewer;
     # the assignment plus this label carry the signal instead. A refused
     # auto-merge leaves the merge to the maintainer, so it asks for him too.
+    # A pull request the bot armed in the medium tier asks for nobody (ADR-0038).
+    if pr_auto_merge.armed_in_medium_tier(risk, auto_merge_state):
+        return False
     return (
-        auto_merge_state == "refused"
+        auto_merge_state == pr_auto_merge.AutoMergeOutcome.REFUSED
         or risk in (pr_risk.MEDIUM, pr_risk.HIGH)
         or review["status"] == "unavailable"
         or review.get("verdict") in ("concerns", "block")
@@ -296,8 +299,9 @@ def plan_publish(
 ) -> dict:
     """Return the planned actions for one pull request; never writes.
 
-    ``auto_merge`` is the repository variable: only ``True`` or the string
-    ``"true"`` enables auto-merge planning; ``None`` (unset) keeps it off.
+    ``auto_merge`` is the repository variable: ``True`` or the string
+    ``"true"`` enables auto-merge planning for low risk, ``"medium"`` also for
+    the medium tier (ADR-0038); any other value, ``None`` (unset) too, keeps it off.
     ``auto_merge_refused`` replans after GitHub refused to arm auto-merge on an
     already mergeable pull request or one with a failing check (decision D).
     ``status_url`` is the run the verdict status links to. The status comes

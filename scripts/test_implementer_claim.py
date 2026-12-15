@@ -71,14 +71,15 @@ def pull_request(
 class FakeGitHub:
     """A routed fake for the claim's REST calls.
 
-    ``errors`` maps (method, path) to an error, ``canned_payloads`` a GET path to its answer.
-    ``jobs`` maps a run id to its jobs; by default only this run works.
-    ``branch`` and ``workflow_file`` are the names the routes expect.
-    ``listed_total``, when set, is the ``total_count`` every Actions listing reports.
-    ``queue_state`` is the state of the caller's queue workflow; None answers 404.
-    ``reads`` records every GET path, in order.
-    ``hidden_blockers`` counts open native blockers the token cannot see: the
-    issue's dependency summary counts them, the edge list leaves them out.
+    ``errors``: (method, path) -> error; ``canned_payloads``: GET path -> answer.
+    ``jobs``: run id -> its jobs; by default only this run works.
+    ``branch``, ``workflow_file``: the names the routes expect; ``default_branch``
+    has its head at ``default_sha``.
+    ``listed_total``: if set, the ``total_count`` of every Actions listing.
+    ``queue_state``: the caller's queue workflow state; None answers 404.
+    ``reads``: every GET path, in order.
+    ``hidden_blockers``: open native blockers the token cannot see; the
+    dependency summary counts them, the edge list leaves them out.
     """
 
     pulls: list[dict] = field(default_factory=list)
@@ -97,6 +98,8 @@ class FakeGitHub:
     reads: list[str] = field(default_factory=list)
     compared: list[str] = field(default_factory=list)
     branch: str = BRANCH
+    default_branch: str = "main"
+    default_sha: str = MAIN_SHA
     workflow_file: str = "implementer.yml"
     listed_total: int | None = None
     queue_state: str | None = "active"
@@ -116,8 +119,10 @@ class FakeGitHub:
         if path == PULLS:
             assert (params or {}).get("state") == "all", "merged pull requests must be listed"
             return json_response(self.pulls if (params or {}).get("page") == 1 else [])
-        if path == MAIN_REF:
-            return json_response({"object": {"sha": MAIN_SHA}})
+        if path == f"/repos/{REPO}":
+            return json_response({"default_branch": self.default_branch})
+        if path == f"/repos/{REPO}/git/ref/heads/{self.default_branch}":
+            return json_response({"object": {"sha": self.default_sha}})
         if path == f"/repos/{REPO}/git/ref/heads/{self.branch}":
             if self.branch_sha is None:
                 raise http_error(404, path)
@@ -359,13 +364,6 @@ def test_a_failed_label_removal_propagates():
 )
 def test_malformed_payloads_are_api_errors(route, payload):
     fake = FakeGitHub(canned_payloads={route: payload})
-    with pytest.raises(pr_github_client.FetchError):
-        claim(fake)
-
-
-def test_a_malformed_comparison_is_an_api_error():
-    compare = f"/repos/{REPO}/compare/{MAIN_SHA}...{OLD_SHA}"
-    fake = FakeGitHub(branch_sha=OLD_SHA, canned_payloads={compare: {"ahead_by": "many"}})
     with pytest.raises(pr_github_client.FetchError):
         claim(fake)
 

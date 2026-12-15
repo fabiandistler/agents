@@ -3,7 +3,9 @@
 The PR review and the issue triage both call the model here. The CLI
 authenticates with the maintainer's subscription token. Anthropic permits a
 subscription only inside its own binary, so the request never goes to the API
-directly.
+directly. With an API key as well, the call tries the key first, so the
+monthly API credits of the Console organization linked to a Max plan pay for
+it, and falls back to the subscription token when that call fails (ADR-0036).
 
 By default the CLI runs with every tool disabled, the system prompt replaced
 and an empty working directory: injected text in the payload can sway the
@@ -20,16 +22,24 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"  # noqa: S105 -- a variable name, not a secret
+API_KEY_ENV = "ANTHROPIC_API_KEY"
+# Names only, as a literal: a message built from the variable names reads as a
+# secret to CodeQL's clear-text-logging query.
+NO_CREDENTIAL = "neither ANTHROPIC_API_KEY nor CLAUDE_CODE_OAUTH_TOKEN is set"
+# Error subtypes a second credential cannot change: the model ran out of turns.
+NO_FALLBACK_SUBTYPES = frozenset({"error_max_turns"})
 CLAUDE_COMMAND = "claude"
 TIMEOUT_SECONDS = 300
 MAX_REASON_CHARS = 300
 # The read-only tools a workspace call gets; nothing that runs code or writes.
 WORKSPACE_TOOLS = "Read,Grep,Glob"
-WORKSPACE_MAX_TURNS = 10
+# The review's budget (ADR-0023, 40 since #1444); a caller that needs another passes its own.
+WORKSPACE_MAX_TURNS = 40
 WORKSPACE_TIMEOUT_SECONDS = 600
 
 
@@ -42,29 +52,45 @@ class ProviderError(Exception):
     """The `claude` call failed; `pr_review.review` turns it into unavailable.
 
     ``api_status`` is the HTTP status the CLI reported for the provider API
-    (its ``api_error_status``), or None when it reported none.
+    (its ``api_error_status``), or None when it reported none. ``subtype`` is
+    the error result's ``subtype`` as the CLI wrote it, unchecked, or None.
     """
 
-    def __init__(self, message: str, api_status: int | None = None) -> None:
+    def __init__(
+        self, message: str, api_status: int | None = None, *, subtype: object = None
+    ) -> None:
         super().__init__(message)
         self.api_status = api_status
+        self.subtype = subtype
+
+
+class CliCallFailed(ProviderError):
+    """The CLI ran and reported a failed call (an exhausted credit balance, a
+    revoked key, a usage limit), so the other credential may still succeed.
+    A missing CLI, a timeout or an answer that echoes a secret is a plain
+    ProviderError: another credential would not help."""
 
 
 def claude_command(
-    request: dict, read_only_tools: bool = False, *, read_only_directory: Path | None = None
+    request: dict,
+    read_only_tools: bool = False,
+    *,
+    read_only_directory: Path | None = None,
+    max_turns: int = WORKSPACE_MAX_TURNS,
 ) -> list[str]:
     """Return the argv for one `claude -p` call.
 
     Without ``read_only_tools`` the call is tool-less and single-turn. With
-    it, the call may read the working directory over several turns, confined
-    by ``--restricted``. An extra directory is available only in that mode.
+    it, the call may read the working directory over up to ``max_turns``
+    turns, confined by ``--restricted``. An extra directory is available only
+    in that mode.
     The user payload goes to stdin, never into argv.
     """
     system = request["messages"][0]["content"]
     # The payload is untrusted and the job holds a secret: no tool that runs
     # code, writes or reaches the network, ever.
     tools = WORKSPACE_TOOLS if read_only_tools else ""
-    max_turns = WORKSPACE_MAX_TURNS if read_only_tools else 1
+    turns = max_turns if read_only_tools else 1
     command = [
         CLAUDE_COMMAND,
         "--print",
@@ -83,7 +109,7 @@ def claude_command(
         "--model",
         request["model"],
         "--max-turns",
-        str(max_turns),
+        str(turns),
         "--no-session-persistence",
         "--strict-mcp-config",
         "--disable-slash-commands",
@@ -155,25 +181,78 @@ def _run_cli(
 
 def run_claude(
     request: dict,
-    oauth_token: str,
+    oauth_token: str | None,
     workspace: Path | None = None,
     *,
     read_only_directory: Path | None = None,
+    api_key: str | None = None,
+    max_turns: int = WORKSPACE_MAX_TURNS,
 ) -> str:
     """Return the model's answer to ``request``.
 
-    ``workspace`` is a directory the model may read with the read-only tools;
-    without one the call runs tool-less in an empty directory. Settings files,
+    ``workspace`` is a directory the model may read with the read-only tools
+    over up to ``max_turns`` turns; without one the call runs tool-less and
+    single-turn in an empty directory. Settings files,
     CLAUDE.md, hooks and MCP servers are never loaded.
+
+    With ``api_key`` the call runs on the key first; when the CLI reports that
+    call failed and an ``oauth_token`` is given, it runs once more on the
+    token. Each attempt sees exactly one of the two credentials.
     """
-    environment = {**os.environ, TOKEN_ENV: oauth_token}
+    secrets = [secret for secret in (api_key, oauth_token) if secret]
+    if api_key:
+        try:
+            return _attempt(
+                request, {API_KEY_ENV: api_key}, secrets, workspace, read_only_directory, max_turns
+            )
+        except CliCallFailed as error:
+            if not oauth_token:
+                raise
+            # A recovery, not a failure: the run goes on with the subscription token.
+            print(
+                f"pr_review_claude: the API key call failed, using {TOKEN_ENV}: {error}",
+                file=sys.stderr,
+            )
+    if not oauth_token:
+        raise ProviderError(NO_CREDENTIAL)
+    return _attempt(
+        request, {TOKEN_ENV: oauth_token}, secrets, workspace, read_only_directory, max_turns
+    )
+
+
+def _call_failure(message: str, stdout: str) -> ProviderError:
+    """The error for a call the CLI reported as failed: one the other
+    credential may fix, unless its subtype says the model itself stopped."""
+    result = _error_result(stdout)
+    subtype = None if result is None else result.get("subtype")
+    if subtype in NO_FALLBACK_SUBTYPES:
+        return ProviderError(message, cli_api_status(stdout), subtype=subtype)
+    return CliCallFailed(message, cli_api_status(stdout), subtype=subtype)
+
+
+def _attempt(
+    request: dict,
+    credential: dict[str, str],
+    secrets: list[str],
+    workspace: Path | None,
+    read_only_directory: Path | None,
+    max_turns: int,
+) -> str:
+    """One CLI call that sees only ``credential`` of the two credentials."""
+    environment = {
+        name: value for name, value in os.environ.items() if name not in (TOKEN_ENV, API_KEY_ENV)
+    }
+    environment.update(credential)
     payload = request["messages"][1]["content"]
     if workspace is not None:
         if read_only_directory is not None:
             # Additional directories provide evidence only, even if the caller opted in.
             environment.pop("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD", None)
         command = claude_command(
-            request, read_only_tools=True, read_only_directory=read_only_directory
+            request,
+            read_only_tools=True,
+            read_only_directory=read_only_directory,
+            max_turns=max_turns,
         )
         completed = _run_cli(
             command, payload, str(workspace), environment, WORKSPACE_TIMEOUT_SECONDS
@@ -185,24 +264,24 @@ def run_claude(
                 claude_command(request), payload, workdir, environment, TIMEOUT_SECONDS
             )
     if completed.returncode != 0:
-        raise ProviderError(
+        raise _call_failure(
             f"the claude CLI exited with status {completed.returncode}: "
             f"{cli_reason(completed.stdout, completed.stderr)}",
-            cli_api_status(completed.stdout),
+            completed.stdout,
         )
     try:
         parsed = json.loads(completed.stdout)
     except ValueError as err:
-        raise ProviderError("the claude CLI output is not JSON") from err
+        raise CliCallFailed("the claude CLI output is not JSON") from err
     if not isinstance(parsed, dict) or parsed.get("is_error") is not False:
-        raise ProviderError(
+        raise _call_failure(
             f"the claude CLI reported an error: {cli_reason(completed.stdout, completed.stderr)}",
-            cli_api_status(completed.stdout),
+            completed.stdout,
         )
     content = parsed.get("result")
     if not isinstance(content, str) or not content.strip():
-        raise ProviderError("the claude CLI returned an empty answer")
-    # The answer is published; one that carries the token must never leave the job.
-    if oauth_token in content:
-        raise ProviderError("the claude CLI answer contains the token")
+        raise CliCallFailed("the claude CLI returned an empty answer")
+    # The answer is published; one that carries a secret must never leave the job.
+    if any(secret in content for secret in secrets):
+        raise ProviderError("the claude CLI answer contains a credential")
     return content

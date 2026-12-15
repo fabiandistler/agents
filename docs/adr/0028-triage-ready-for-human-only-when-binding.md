@@ -10,6 +10,9 @@ still sets `needs-info` and `ready-for-human` itself and only recommends
 `ready-for-agent` ([ADR-0013](0013-automated-issue-triage.md) and ADR-0021
 stand).
 
+Its rejected option "the bot sets `ready-for-agent` itself" is superseded
+2026-12-14 by [ADR-0039](0039-triage-sets-ready-for-agent.md): under a caller's daily cap it does.
+
 ## Context
 
 A sweep of 118 triaged issues in agents, repo-maintenance and dotfiles

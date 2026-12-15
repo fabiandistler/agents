@@ -11,6 +11,7 @@ pass ``MISSING`` to leave one out and build a malformed context::
 
 from __future__ import annotations
 
+import difflib
 from typing import Any
 
 from pr_context import build_context
@@ -37,6 +38,23 @@ def file_entry(
         "binary": binary,
         "renamed_from": renamed_from,
     }
+
+
+def file_edit(path: str, base: str, new: str) -> tuple[dict, str]:
+    """The file entry and the GitHub-style diff section of one modified file."""
+    lines = list(
+        difflib.unified_diff(
+            base.split("\n"), new.split("\n"), f"a/{path}", f"b/{path}", lineterm=""
+        )
+    )
+    body = [line for line in lines[2:] if not line.startswith("@@")]
+    entry = file_entry(
+        path,
+        additions=sum(line.startswith("+") for line in body),
+        deletions=sum(line.startswith("-") for line in body),
+    )
+    header = f"diff --git a/{path} b/{path}\nindex 1111111..2222222 100644\n"
+    return entry, header + "\n".join(lines) + "\n"
 
 
 def make_context(**overrides: object) -> dict:

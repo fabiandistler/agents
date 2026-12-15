@@ -36,6 +36,7 @@ jobs:
     # The union of the called jobs' scopes; the called workflow narrows each
     # job to its own.
     permissions:
+      actions: write
       contents: read
       issues: write
     with:
@@ -45,3 +46,4 @@ jobs:
       dry_run: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

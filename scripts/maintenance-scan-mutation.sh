@@ -27,6 +27,11 @@
 # shell's "command not found" (such as no python3 for the shebang, #311), is [blocked] too. Any
 # other status is [not checked]. This file checks the counts, K > 0 and the budget, and sorts the findings.
 #
+# The R backend treats a timeout as a failed run (#344): muttest's timeout is one budget for
+# the whole call, so once a mutant times out no kill count is trusted. It exits 11 ([not
+# checked]) and always reports `count timeout 0`; the Python and Bash backends count each
+# timed-out mutant and the rest of the run stands.
+#
 # Scope, in this order: the `- mutation-survivors: <path>` bullets under `## Backlog` in
 # MAINTENANCE.md (a stale one prints `[mutation] backlog entry gone: <file>`), the sources
 # changed since the last run, the sources of the changed tests (`[mutation] not mapped:

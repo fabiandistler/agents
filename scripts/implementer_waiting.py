@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from implementer_capacity import MAX_WORKING_RUNS
+from agent_run_capacity import MAX_WORKING_RUNS
 from pr_github_client import HTTP_NOT_FOUND, FetchError, ReadClient, get_json
 
 # The one workflow state that runs: GitHub's REST description also lists
@@ -45,8 +45,9 @@ BLOCKED_COMMENT = """\
 
 The implementer did not start. {reason}
 
-A blocker counts as done only when it is closed as completed; closed as not \
-planned still blocks. {next_step}
+A blocker counts as done only when it is an issue closed as completed or a \
+merged pull request of this repository; closed as not planned still blocks, \
+and so does a pull request closed unmerged. {next_step}
 """
 
 BLOCKED_WAITS = (
@@ -108,9 +109,9 @@ def blocked_comment(blockers: tuple[int, ...], unresolved: int, hidden: int, *, 
         reasons.append("Blocked by " + ", ".join(f"#{number}" for number in blockers) + ".")
     if unresolved:
         reasons.append(
-            f'{unresolved} "Blocked by" entries name no issue in this repository (a title, '
-            "another repository's issue or a pull request), so they count as blocking: "
-            "write each one as `#<n>`, or remove it once it is done."
+            f'{unresolved} "Blocked by" entries name no issue or pull request of this '
+            "repository (a title, or another repository's issue or pull request), so they "
+            "count as blocking: write each one as `#<n>`, or remove it once it is done."
         )
     if hidden:
         reasons.append(

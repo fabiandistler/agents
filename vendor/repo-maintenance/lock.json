@@ -1,9 +1,9 @@
 {
   "upstream": "https://github.com/fabiandistler/repo-maintenance",
-  "commit": "ff1d5f172bbad1feb7af8a615c25631bb21d914e",
+  "commit": "2151910a31137e9c286887c001ca7587378740bd",
   "files": {
     "scripts/maintenance-scan.sh": {
-      "sha256": "9db550c56b4bac882f8ca7db38effacab5e98a6c3ff6908b5baa5ab376199521",
+      "sha256": "0015bf81bd21a1c28ef323f8216872424e8287eb03eb4dfe2737effcd6562f6a",
       "mode": "100755"
     },
     "scripts/maintenance-r-advisories.py": {
@@ -15,11 +15,11 @@
       "mode": "100755"
     },
     "scripts/maintenance-scan-update-automation.sh": {
-      "sha256": "bbd1abb5dd80d800e052279d710674a01d1e7f6de85bc82987de858e06cfa9d3",
+      "sha256": "b5f8aeff057887a7111be9b0d9babb62140255fda0d724fea555c9b58848c7df",
       "mode": "100755"
     },
     "scripts/maintenance-scan-mutation.sh": {
-      "sha256": "b8b4c1b8d748e9e41b3caa8e218b4d1087a5d48f007f167ce5830fdae2e6179b",
+      "sha256": "6a8c50bf8c835d4d0ac068df64350a1a539064da1e5e9b72c1bf879bb962ecc8",
       "mode": "100755"
     },
     "scripts/maintenance-instruction-unicode.py": {
