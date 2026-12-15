@@ -2,12 +2,12 @@
 
 Every git call of the merge-and-push script goes through ``git_status``:
 none rebases, none forces a push, and none runs a hook. This module reads
-git's automatic merge and the merge the model left in the checkout. In the
-push job's empty repository it fetches from GitHub, reads the bundle, writes
-the bundled commit's tree anew and pushes one commit, and tells GitHub's
-refusal for want of the workflows permission apart. It knows nothing about
-outcomes, the work directory or the pull request on GitHub. Standard library
-only.
+git's automatic merge and the merge the model left in the checkout, and
+commits that merge into a git bundle. In the push job's empty repository it
+fetches from GitHub, reads the bundle, writes the bundled commit's tree anew
+and pushes one commit, and tells GitHub's refusal for want of the workflows
+permission apart. It knows nothing about outcomes, the work directory or the
+pull request on GitHub. Standard library only.
 
 The token reaches git as an http extraheader for github.com in the
 environment of the fetch and the push, never in argv or a git config file.
@@ -91,6 +91,14 @@ def merge_head() -> str:
     return git_status("rev-parse", "-q", "--verify", "MERGE_HEAD").stdout.strip()
 
 
+def merge_in_progress(head: str, main: str) -> None:
+    """BrokenMergeError unless HEAD is ``head`` and the merge of ``main`` is in progress."""
+    if git("rev-parse", "HEAD").strip() != head:
+        raise BrokenMergeError("HEAD is no longer the gate's head; do not commit yourself")
+    if merge_head() != main:
+        raise BrokenMergeError(f"no merge of {main} is in progress")
+
+
 def has_marker(path: str) -> bool:
     file = Path(path)
     return file.is_file() and _MARKER.search(file.read_bytes()) is not None
@@ -167,6 +175,17 @@ def blocking_paths(tree: str, paths: Sequence[str]) -> list[str]:
     return sorted(outside | marked | one_sided(paths) | (unmerged - allowed))
 
 
+def _as_author(identity: tuple[str, str]) -> dict[str, str]:
+    """The environment that makes ``identity`` (name, email) both author and committer."""
+    name, email = identity
+    return {
+        "GIT_AUTHOR_NAME": name,
+        "GIT_AUTHOR_EMAIL": email,
+        "GIT_COMMITTER_NAME": name,
+        "GIT_COMMITTER_EMAIL": email,
+    }
+
+
 def _with_token(token: str) -> dict[str, str]:
     basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
     return {
@@ -192,6 +211,14 @@ def fetch_branch(repo: str, branch: str, main: str, token: str) -> str:
     return git("rev-parse", "FETCH_HEAD").strip()
 
 
+def commit_to_bundle(bundle: Path, head: str, main: str) -> str:
+    """Commit the merge in progress and write that one commit to ``bundle``; the commit."""
+    git("commit", "--no-verify", "--no-edit", "-q")
+    commit = git("rev-parse", "HEAD").strip()
+    git("bundle", "create", str(bundle), "HEAD", f"^{head}", f"^{main}")
+    return commit
+
+
 def unbundle(bundle: Path) -> str:
     """Read ``bundle`` into the repository; the one commit it carries."""
     heads = git("bundle", "unbundle", str(bundle)).split()
@@ -206,14 +233,8 @@ def recommit(commit: str, parents: Sequence[str], message: str, identity: tuple[
     The commit keeps nothing else of ``commit``: no message, author, committer
     or signature its writer chose.
     """
-    name, email = identity
-    env = {
-        "GIT_AUTHOR_NAME": name,
-        "GIT_AUTHOR_EMAIL": email,
-        "GIT_COMMITTER_NAME": name,
-        "GIT_COMMITTER_EMAIL": email,
-    }
     flags = [flag for parent in parents for flag in ("-p", parent)]
+    env = _as_author(identity)
     return git("commit-tree", f"{commit}^{{tree}}", *flags, "-m", message, env=env).strip()
 
 

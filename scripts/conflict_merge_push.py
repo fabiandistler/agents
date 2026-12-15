@@ -39,11 +39,12 @@ from conflict_merge_git import (
     GitError,
     auto_merge,
     blocking_paths,
+    commit_to_bundle,
     empty_repository,
     fetch_branch,
     git,
     marked_in_commit,
-    merge_head,
+    merge_in_progress,
     nul_list,
     push_commit,
     recommit,
@@ -239,17 +240,9 @@ def classify(work_dir: Path, target: Target) -> dict:
     return {"outcome": None, "paths": paths}
 
 
-def _merge_in_progress(target: Target) -> None:
-    """BrokenMergeError unless HEAD is the gate's head and the merge of its main is in progress."""
-    if git("rev-parse", "HEAD").strip() != target.head:
-        raise BrokenMergeError("HEAD is no longer the gate's head; do not commit yourself")
-    if merge_head() != target.main:
-        raise BrokenMergeError(f"no merge of {target.main} is in progress")
-
-
 def scope_failures(target: Target) -> list[str]:
     """The paths that block a bundle: a marker, an unmerged path, or a change out of scope."""
-    _merge_in_progress(target)
+    merge_in_progress(target.head, target.main)
     tree, paths = auto_merge(target.head, target.main)
     if tuple(paths) != target.paths:
         raise BrokenMergeError(f"the paths in {STATE_FILE} differ from git's automatic merge")
@@ -313,11 +306,8 @@ def bundle(work_dir: Path, notes: dict[str, str]) -> tuple[int, dict]:
     if red is not None:
         return EXIT_OK, record(work_dir, CHECKS_RED, target, check=red)
     # The check script runs code the model edited: it may have moved HEAD or MERGE_HEAD.
-    _merge_in_progress(target)
-    git("commit", "--no-verify", "--no-edit", "-q")
-    commit = git("rev-parse", "HEAD").strip()
-    bundle_file = str(work_dir / BUNDLE_FILE)
-    git("bundle", "create", bundle_file, "HEAD", f"^{target.head}", f"^{target.main}")
+    merge_in_progress(target.head, target.main)
+    commit = commit_to_bundle(work_dir / BUNDLE_FILE, target.head, target.main)
     return EXIT_OK, record(work_dir, READY, target, commit=commit, resolutions=notes)
 
 
