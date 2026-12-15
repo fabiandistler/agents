@@ -119,6 +119,11 @@ its own.
   the cost of one failed call per run. Deleting
   `ANTHROPIC_FEDERATION_RULE_ID` only forces the subscription, for example
   while the federation rule is broken.
+- In the review and the triage, a federation call that fails after the
+  model ran (an empty answer, output that is not JSON) moves on like a
+  credential error, so with all three credentials set one bad answer can
+  run the request on each of them and spend each budget, as ADR-0036
+  accepts for the key.
 - Each action task on federation costs one probe: an exchange and one
   output token of Haiku. A run that starts on the last credit can still
   fail part-way; the next run's probe chooses the subscription. The probe

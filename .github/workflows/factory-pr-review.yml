@@ -2,8 +2,9 @@
 # calls it from its own pr-review.yml; this repository's caller is
 # .github/workflows/pr-review.yml.
 #
-# Three stages: assess (model-free), review (Claude subscription token and
-# the optional API key of ADR-0036, read-only GitHub token) and publish (write token, no model token). The run
+# Three stages: assess (model-free), review (workload identity federation of
+# ADR-0041, the optional API key of ADR-0036, then the Claude subscription
+# token; read-only GitHub token) and publish (write token, no model token). The run
 # takes the caller's base-commit workflow on pull_request_target and never
 # checks out or executes the pull request head: metadata, diff and base file
 # contents arrive through the REST API. Every job holds only the credential its

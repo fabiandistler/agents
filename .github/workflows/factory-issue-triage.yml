@@ -1,7 +1,8 @@
 # factory-issue-triage - the automated triage of new issues as a reusable
-# workflow (ADR-0018): assess (model-free, read token), triage (Claude
-# subscription token and the optional API key of ADR-0036, no GitHub token) and publish (write token, no model
-# token). Built like pr-review.yml; see ADR-0013. issue-triage.yml calls it
+# workflow (ADR-0018): assess (model-free, read token), triage (workload
+# identity federation of ADR-0041, the optional API key of ADR-0036, then the
+# Claude subscription token; no GitHub token) and publish (write token, no
+# model token). Built like pr-review.yml; see ADR-0013. issue-triage.yml calls it
 # here; another repository calls it with a thin caller pinned to a SHA.
 #
 # The model reads the issue and a checkout of the caller's default branch with
@@ -20,8 +21,9 @@
 # write access reach the model, and the two automatic triggers stop after two
 # bot triages per issue (scripts/issue_triage_policy.py). The caller
 # subscribes to `issues: [opened, labeled]`, `issue_comment: [created]` and
-# `workflow_dispatch`, and grants `contents: read`, `issues: write` and
-# `actions: write` (the queue dispatch; a caller without it fails to start).
+# `workflow_dispatch`, and grants `contents: read`, `issues: write`,
+# `actions: write` (the queue dispatch) and `id-token: write` (federation,
+# ADR-0041); a caller without one of them fails to start.
 #
 # Scripts and the prompt run from this workflow's own repository and commit
 # (job.workflow_repository at job.workflow_sha), fetched anonymously into

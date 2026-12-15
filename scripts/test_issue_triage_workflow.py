@@ -81,6 +81,31 @@ def test_caller_grants_the_union_of_the_called_scopes_and_nothing_else():
     assert granted == set(job["permissions"])
 
 
+def _scopes(text: str) -> set[str]:
+    return set(re.findall(r"`([a-z-]+: (?:read|write))`", text))
+
+
+def _paragraph(text: str, marker: str) -> str:
+    """The blank-line-separated paragraph (or table row) of ``text`` that holds ``marker``."""
+    return next(block for block in re.split(r"\n\s*#?\s*\n", text) if marker in block)
+
+
+def test_every_list_of_the_callers_scopes_names_them_all():
+    """A caller that grants less fails to start, so a stale list breaks onboarding (ADR-0041)."""
+    granted = {f"{scope}: {level}" for scope, level in _caller_job()["permissions"].items()}
+    adr = (REPO_ROOT / "docs" / "adr" / "0018-reusable-factory-workflows.md").read_text()
+    labels = (REPO_ROOT / "docs" / "agents" / "triage-labels.md").read_text(encoding="utf-8")
+    header = WORKFLOW.read_text(encoding="utf-8").split("\nname:")[0]
+    for listing in (
+        _paragraph(header, "and grants"),
+        _paragraph(labels, "A caller grants"),
+        next(line for line in adr.splitlines() if line.startswith("| issue triage |")),
+    ):
+        assert _scopes(listing) == granted, listing
+    review_row = next(line for line in adr.splitlines() if line.startswith("| PR review |"))
+    assert "id-token: write" in _scopes(review_row)
+
+
 def test_caller_calls_the_reusable_workflow_locally_or_by_sha():
     uses = _caller_job()["uses"]
     assert uses == "./.github/workflows/factory-issue-triage.yml" or (
