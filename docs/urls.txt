@@ -373,6 +373,7 @@ docs/adr/0034-release-on-merge.md#not-verified
 docs/adr/0034-release-on-merge.md#status
 docs/adr/0035-implementer-retry-after-usage-limit.md
 docs/adr/0035-implementer-retry-after-usage-limit.md#adr-0035-the-implementer-queue-retries-a-run-the-usage-limit-failed-once
+docs/adr/0035-implementer-retry-after-usage-limit.md#amendment-2026-12-15-a-run-that-never-started-is-no-attempt
 docs/adr/0035-implementer-retry-after-usage-limit.md#consequences
 docs/adr/0035-implementer-retry-after-usage-limit.md#considered-options
 docs/adr/0035-implementer-retry-after-usage-limit.md#context

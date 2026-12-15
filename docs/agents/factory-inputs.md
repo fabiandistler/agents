@@ -104,6 +104,15 @@ caller's:
 | `consolidation_editable_paths` | `""` | the Consolidation caller's `editable_paths`, each `dir/` written `dir/*.md` (`*` crosses `/`): `AGENTS.md`, `docs/agents/*.md`, `skills/*.md` |
 | `python_version` | `"3.12"` | `"3.12"` |
 
+`factory-conflict-merge.yml` takes no secret yet and runs only in agents for
+now ([ADR-0040](../adr/0040-conflict-merge-task.md)); its examples are
+agents' `conflict-merge.yml`. So far every run only plans:
+
+| Name | Default | Example |
+| --- | --- | --- |
+| `pr` | `""` | `${{ inputs.pr }}`; empty plans every open pull request |
+| `dry_run` | `true` | `${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}` |
+
 `factory-fix-task.yml`:
 
 | Name | Default | Example |

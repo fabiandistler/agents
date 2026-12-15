@@ -169,7 +169,12 @@ usage limit, whose `RUN FAILED` annotation reads `Claude API rate limit (HTTP
 429)`: it waits as `usage-limit` for 5 hours after it ended, then is
 dispatched again once; if that retry fails too, the issue is `run-failed`
 ([ADR-0035](../adr/0035-implementer-retry-after-usage-limit.md)). Reading the
-annotation needs `checks: read`; a 403 reads as `run-failed`. The issue is
+annotation needs `checks: read`; a 403 reads as `run-failed`. A failed run
+whose job GitHub never started, as its annotation `The job was not started
+because …` says (a billing block or spending limit), is no attempt: the queue
+passes over it and judges the issue by the runs before it, or dispatches it if
+there are none. Such a run does not spend the usage-limit retry; a run whose
+reason cannot be read counts as started. The issue is
 also skipped by the claim's own checks, in the claim's order and under the
 claim's outcome names: a pull request holds it (`pr-exists`), it has no
 contract (`no-contract`), a blocker is not done (`blocked`; a blocker closed as

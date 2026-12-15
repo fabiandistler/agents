@@ -1,0 +1,78 @@
+# factory-conflict-merge - the software factory's Conflict merge task as a
+# reusable workflow (ADR-0040, spec #1461): when main moves, a model-free gate
+# finds the open bot pull requests GitHub reports as conflicted
+# (scripts/conflict_merge_policy.py). conflict-merge.yml calls it with `./`.
+# The `github` context is the caller's; only a manual run is told apart, so
+# a scheduled run plans exactly like a push run. For now every run only
+# plans and writes nothing; the fix job and its try markers come later (#1469).
+name: factory-conflict-merge
+
+on:
+  workflow_call:
+    inputs:
+      pr:
+        description: Pull request number, for a manual run; empty plans every open pull request
+        type: string
+        default: ""
+      dry_run:
+        description: Plan and write nothing, in a concurrency group of its own
+        type: boolean
+        default: true
+
+# No scope by default; each job below opts in to exactly what it needs. The
+# calling job's permissions cap these.
+permissions: {}
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    # The plan waits about two minutes at most for GitHub's lazy mergeability.
+    timeout-minutes: 10
+    # One gate per repository, never cancelled; GitHub drops an older pending
+    # run for a newer one, which checks a newer main. A dry run writes
+    # nothing, so it never takes a writing gate's place.
+    concurrency:
+      group: conflict-merge-gate${{ inputs.dry_run && '-dry-run' || '' }}
+      cancel-in-progress: false
+    # Reads only: the branch and a head commit, the pull requests and comments.
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      # The factory's scripts at this file's commit, as in factory-rework.yml.
+      - name: Fetch the factory scripts
+        id: factory
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          FACTORY_REPOSITORY: ${{ job.workflow_repository }}
+          FACTORY_SHA: ${{ job.workflow_sha }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/factory"
+          git init --quiet "$dir"
+          git -C "$dir" fetch --quiet --depth 1 --no-tags \
+            "$SERVER_URL/$FACTORY_REPOSITORY" "$FACTORY_SHA"
+          git -C "$dir" checkout --quiet --detach FETCH_HEAD
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Plan the conflict merges
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+          # A push or a scheduled run plans for the commit it ran on; a manual
+          # run for main's tip when the gate starts, the script's default.
+          MAIN_SHA: ${{ github.event_name != 'workflow_dispatch' && github.sha || '' }}
+          # A dispatch value; the script accepts only a positive integer.
+          PR: ${{ inputs.pr }}
+        run: |
+          set -euo pipefail
+          python3 "$FACTORY_DIR/scripts/conflict_merge_gate.py" plan --repo "$GITHUB_REPOSITORY" \
+            ${MAIN_SHA:+--main "$MAIN_SHA"} ${PR:+--pr "$PR"} | tee "$RUNNER_TEMP/plan.json"
+          jq -r '"Main commit `\(.main_sha)`: \(.fixes | length) pull request(s) to fix; this run writes nothing.\n",
+            "| Pull request | Decision | Reason |", "| --- | --- | --- |",
+            (.pull_requests[] | "| #\(.number) | \(.decision) | \(.reason) |")' \
+            "$RUNNER_TEMP/plan.json" >> "$GITHUB_STEP_SUMMARY"
