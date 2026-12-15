@@ -143,6 +143,13 @@ def _marker_fields(kind, comments: Sequence[dict]) -> list[tuple[dict, dict]]:
     ]
 
 
+def handed_off(comments: Sequence[dict], head_sha: str) -> bool:
+    """Whether a bot hand-off marker names ``head_sha``: a person owns that head."""
+    return any(
+        marker["head"] == head_sha for _, marker in _marker_fields(CONFLICT_MERGE_HANDOFF, comments)
+    )
+
+
 def live_skip(
     branch: str,
     head_sha: str,
@@ -158,9 +165,7 @@ def live_skip(
     ``created_at``; ``head_committed`` is the head commit's committer date,
     needed only for a `claude/` branch.
     """
-    if any(
-        marker["head"] == head_sha for _, marker in _marker_fields(CONFLICT_MERGE_HANDOFF, comments)
-    ):
+    if handed_off(comments, head_sha):
         return "a conflict merge hand-off names the live head"
     if any(
         marker["main"] == main_sha for _, marker in _marker_fields(CONFLICT_MERGE_TRY, comments)
