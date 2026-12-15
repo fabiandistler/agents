@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """The model-free gate of the Conflict merge task (spec #1461, ADR-0040).
 
-`plan` lists the repository's open pull requests and decides for each one
-`fix` or `skip`, with a reason, by ``conflict_merge_policy``. It reads the
-default branch, the open pull requests, and the single pull request endpoint
-of each in-scope one, re-reading those whose mergeability GitHub has not yet
-computed. For each conflicted one it reads the comments (Rework's and its own
+`plan` lists the repository's open pull requests, or only the one `--pr`
+names, and decides for each one `fix` or `skip`, with a reason, by
+``conflict_merge_policy``. It reads the default branch, the open pull
+requests, and the single pull request endpoint of each in-scope one,
+re-reading those whose mergeability GitHub has not yet computed. For each
+conflicted one it reads the comments (Rework's and its own
 markers) and, on a `claude/` branch, the head commit. It writes nothing.
 `decide --write` decides the same and posts the try marker on each picked
 pull request before it prints the list the fix jobs read.
@@ -29,7 +30,7 @@ from datetime import datetime, timezone
 import conflict_merge_policy as policy
 from factory_handoff import is_conflict_merge_branch
 from github_events import parse_timestamp
-from pr_cli import repo_argument
+from pr_cli import positive_int_argument, repo_argument
 from pr_github import comment_entry
 from pr_github_client import (
     FetchError,
@@ -62,12 +63,14 @@ marker comment on each picked pull request before it prints the list. Pull
 requests whose mergeable is still null are re-read up to five times, about
 two minutes in all.
 --main SHA names the main commit to merge; default: the default branch's tip.
+--pr N reads and decides only pull request N (a manual run), open or not.
 exit codes: 0 decided; 1 GitHub API error; 2 usage error.
 env: GITHUB_TOKEN.
 
 examples:
   conflict_merge_gate.py plan --repo owner/repo
   conflict_merge_gate.py decide --repo owner/repo --main "$GITHUB_SHA" --write
+  conflict_merge_gate.py plan --repo owner/repo --pr 42
   GITHUB_TOKEN="$(gh auth token)" conflict_merge_gate.py plan --repo owner/repo
 """
 
@@ -217,19 +220,26 @@ def plan(
     *,
     clock: Clock,
     log: Callable[[str], None],
+    only: int | None = None,
 ) -> dict:
     """Decide every open pull request; writes nothing.
 
     ``main_sha`` is the main commit to merge, main's tip when None. ``clock``
     waits between re-reads and dates the live skips; ``log`` reports each pull
-    request still unknown. The report's ``fixes`` is the fix jobs' list.
+    request still unknown; ``only`` names the one pull request to read
+    instead of the open ones. The report's ``fixes`` is the fix jobs' list.
     """
     default_branch = _default_branch(client, repo)
     main_sha = main_sha or _main_tip(client, repo, default_branch)
     list_path = f"/repos/{repo}/pulls"
     entries: dict[int, policy.PlanEntry] = {}
     candidates: list[int] = []
-    for pull in paginate(client, list_path, {"state": "open"}):
+    listed = (
+        paginate(client, list_path, {"state": "open"})
+        if only is None
+        else [_read_pull(client, repo, only)]
+    )
+    for pull in listed:
         number = _number(pull, list_path)
         reason = policy.scope_skip(pull, repo, default_branch)
         if reason is None:
@@ -296,6 +306,9 @@ def _parser() -> argparse.ArgumentParser:
         )
         command.add_argument("--repo", required=True, type=repo_argument, help="OWNER/REPO")
         command.add_argument("--main", type=_main_sha, help="main commit SHA (default: the tip)")
+        command.add_argument(
+            "--pr", type=positive_int_argument, help="only this pull request (manual run)"
+        )
         if name == "decide":
             command.add_argument(
                 "--write", action="store_true", help="post a try marker on each picked pull request"
@@ -316,6 +329,7 @@ def main(argv: list[str] | None = None) -> int:
             args.main,
             clock=Clock(time.sleep, lambda: datetime.now(tz=timezone.utc)),
             log=_log,
+            only=args.pr,
         )
         if getattr(args, "write", False):
             post_try_markers(client, report)

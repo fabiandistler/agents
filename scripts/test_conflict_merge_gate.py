@@ -171,6 +171,21 @@ def test_cli_plan_prints_the_decisions_and_writes_nothing(monkeypatch, capsys):
     ]
 
 
+@pytest.mark.parametrize(
+    ("named", "decided"),
+    [
+        (pull(8), ("fix", "GitHub reports a merge conflict")),
+        (pull(8, state="closed"), ("skip", "the pull request is not open")),
+    ],
+)
+def test_cli_plan_with_pr_decides_only_that_pull_request(monkeypatch, capsys, named, decided):
+    fake = FakeGitHub(pulls=[pull(), named], reads={PR: [CONFLICTED], 8: [CONFLICTED]})
+    code = cli(monkeypatch, fake, ["plan", "--repo", REPO, "--pr", "8"])
+    assert code == conflict_merge_gate.EXIT_OK
+    assert decisions(json.loads(capsys.readouterr().out)) == {8: decided}
+    assert PULLS_PATH not in fake.calls and fake.single_reads(PR) == 0
+
+
 def test_cli_logs_an_unknown_pull_request_on_stderr(monkeypatch, capsys):
     code = cli(monkeypatch, FakeGitHub(reads={PR: [UNKNOWN]}), ["plan", "--repo", REPO])
     assert code == conflict_merge_gate.EXIT_OK
@@ -218,6 +233,8 @@ def test_cli_fails_without_a_token(monkeypatch, assert_exit_cause):
         ["plan", "--repo", REPO, "--write"],
         ["decide", "--repo", REPO, "--main", "C" * 40],
         ["decide", "--repo", REPO, "--main", "abc"],
+        ["plan", "--repo", REPO, "--pr", "0"],
+        ["plan", "--repo", REPO, "--pr", "8;id"],
     ],
 )
 def test_cli_rejects_bad_usage(arguments, assert_exit_cause):
