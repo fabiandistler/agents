@@ -93,9 +93,13 @@ def has_marker(path: str) -> bool:
 
 
 def marked_in_commit(commit: str, paths: Sequence[str]) -> list[str]:
-    """The ``paths`` whose blob in ``commit`` holds a conflict marker; a deleted path has none."""
+    """The ``paths`` whose blob in ``commit`` holds a conflict marker.
+
+    A deleted path has none, nor has a submodule: its entry is a commit, not a blob.
+    """
     entries = nul_list(git("ls-tree", "-z", commit, "--", *paths)) if paths else []
-    blobs = {path: info.split(" ")[2] for info, path in (e.split("\t", 1) for e in entries)}
+    fields = ((info.split(" "), path) for info, path in (e.split("\t", 1) for e in entries))
+    blobs = {path: info[2] for info, path in fields if info[1] == "blob"}
     return sorted(path for path, blob in blobs.items() if _MARKER.search(_blob(blob)) is not None)
 
 

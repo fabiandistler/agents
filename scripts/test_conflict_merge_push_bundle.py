@@ -299,3 +299,17 @@ def test_no_git_call_rebases_forces_or_pushes_elsewhere(tmp_path, monkeypatch):
     ]
     for module in (SCRIPT, GIT_MODULE):
         assert "rebase" not in module.read_text(encoding="utf-8").replace("none rebases", "")
+
+
+def test_a_conflicted_submodule_has_no_marker_to_read(tmp_path, monkeypatch):
+    """A gitlink entry is a commit, not a blob; marked_in_commit skips it."""
+    for name, value in (("NAME", "t"), ("EMAIL", "t@t")):
+        monkeypatch.setenv(f"GIT_AUTHOR_{name}", value)
+        monkeypatch.setenv(f"GIT_COMMITTER_{name}", value)
+    _git(tmp_path, "init", "-q")
+    (tmp_path / "a.txt").write_text("kept\n>>>>>>> main\n", encoding="utf-8")
+    _git(tmp_path, "add", "a.txt")
+    _git(tmp_path, "update-index", "--add", "--cacheinfo", f"160000,{'e' * 40},sub")
+    commit = _git(tmp_path, "commit-tree", _git(tmp_path, "write-tree"), "-m", "gitlink")
+    monkeypatch.chdir(tmp_path)
+    assert conflict_merge_git.marked_in_commit(commit, ["a.txt", "sub"]) == ["a.txt"]
