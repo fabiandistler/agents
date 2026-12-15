@@ -40,7 +40,14 @@ _WORKFLOW_REFUSAL = re.compile(r"refusing to allow an? .+ to create or update wo
 
 
 class GitError(RuntimeError):
-    """A git command failed; the message names the subcommand and its exit status."""
+    """A git command failed; the message names the subcommand and its exit status.
+
+    ``stderr`` holds what git wrote there, for a diagnosis; the message never does.
+    """
+
+    def __init__(self, message: str, stderr: str = "") -> None:
+        super().__init__(message)
+        self.stderr = stderr
 
 
 class BrokenMergeError(RuntimeError):
@@ -64,7 +71,7 @@ def git(*args: str, env: Mapping[str, str] | None = None) -> str:
     """Run git and return its stdout; GitError names the subcommand when it fails."""
     completed = git_status(*args, env=env)
     if completed.returncode != 0:
-        raise GitError(f"git {args[0]} exited {completed.returncode}")
+        raise GitError(f"git {args[0]} exited {completed.returncode}", completed.stderr)
     return completed.stdout
 
 
@@ -81,7 +88,7 @@ def auto_merge(head: str, main: str) -> tuple[str, list[str]]:
     )
     listed = nul_list(completed.stdout)
     if completed.returncode not in (0, 1) or not listed:
-        raise GitError(f"git merge-tree exited {completed.returncode}")
+        raise GitError(f"git merge-tree exited {completed.returncode}", completed.stderr)
     tree, *paths = listed
     return tree, sorted(set(paths))
 
@@ -123,7 +130,8 @@ def _blob(sha: str) -> bytes:
         check=False,
     )
     if completed.returncode != 0:
-        raise GitError(f"git cat-file exited {completed.returncode}")
+        stderr = completed.stderr.decode("utf-8", errors="replace")
+        raise GitError(f"git cat-file exited {completed.returncode}", stderr)
     return completed.stdout
 
 
