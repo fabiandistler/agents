@@ -61,9 +61,10 @@ from dataclasses import asdict, dataclass, field
 
 import agent_run_capacity
 from agent_run_report import API_FAILURE_REASONS, FAILED_PREFIX
-from factory_failure_policy import failure_reason, first_failure, normalize_reason
+from factory_failure_policy import failure_reason, normalize_reason
+from factory_github import default_branch, dispatch_workflow, run_failure, workflow_run_pages
 from factory_handoff import READY_FOR_AGENT, implementer_run_issue
-from implementer_intake import NEEDS_HUMAN, assess, branch_needs_person, default_branch
+from implementer_intake import NEEDS_HUMAN, assess, branch_needs_person
 from implementer_setup import (
     BRANCH_PREFIX,
     IMPLEMENT_JOB,
@@ -75,11 +76,9 @@ from implementer_setup import (
 from pr_cli import repo_argument
 from pr_github_client import (
     HTTP_NOT_FOUND,
-    PER_PAGE,
     FetchError,
     GitHubClient,
     MissingTokenError,
-    get_json,
     paginate,
 )
 
@@ -176,15 +175,8 @@ def latest_runs(client: GitHubClient, repo: str, workflow: str) -> dict[int, lis
     An issue whose last run is older than the page reads as having none, which
     is right: such a run ended long ago.
     """
-    path = f"/repos/{repo}/actions/workflows/{workflow}/runs"
-    listing = get_json(client, path, params={"per_page": PER_PAGE})
-    runs = listing.get("workflow_runs") if isinstance(listing, dict) else None
-    if not isinstance(runs, list):
-        raise FetchError(f"GitHub API returned an unexpected payload for {path}")
     newest: dict[int, list[dict]] = {}
-    for run in runs:
-        if not isinstance(run, dict):
-            raise FetchError(f"GitHub API returned a malformed run for {path}")
+    for run in next(workflow_run_pages(client, repo, workflow)):
         issue = implementer_run_issue(run.get("display_title"))
         if issue is not None:
             newest.setdefault(issue, []).append(run)
@@ -202,26 +194,15 @@ def _failure_reason(client: GitHubClient, repo: str, run: dict) -> str | None:
     run_id, attempt = run.get("id"), run.get("run_attempt") or 1
     if not isinstance(run_id, int) or isinstance(run_id, bool):
         return None
-    path = f"/repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs"
     try:
-        listing = get_json(client, path, params={"per_page": PER_PAGE})
+        failure = run_failure(client, repo, run_id, attempt)
     except FetchError as error:
         if error.status in UNREADABLE_REASON_STATUSES:
             return None
         raise
-    jobs = listing.get("jobs") if isinstance(listing, dict) else None
-    if not isinstance(jobs, list):
+    if failure is None or failure.job_id is None:
         return None
-    job_id = first_failure([job for job in jobs if isinstance(job, dict)])["job_id"]
-    if job_id is None:
-        return None
-    try:
-        annotations = paginate(client, f"/repos/{repo}/check-runs/{job_id}/annotations")
-    except FetchError as error:
-        if error.status in UNREADABLE_REASON_STATUSES:
-            return None
-        raise
-    return failure_reason(annotations)
+    return failure_reason(failure.annotations)
 
 
 def _never_started(reason: str | None) -> bool:
@@ -317,9 +298,12 @@ def start_next(
             skipped.append(Skip(issue, reason))
             continue
         if not dry_run:
-            client.post(
-                f"/repos/{repo}/actions/workflows/{setup.workflow_file}/dispatches",
-                {"ref": default_branch(client, repo), "inputs": {"issue": str(issue)}},
+            dispatch_workflow(
+                client,
+                repo,
+                setup.workflow_file,
+                default_branch(client, repo),
+                {"issue": str(issue)},
             )
         return QueueOutcome(DISPATCHED, issue, dry_run, skipped)
     return QueueOutcome(EMPTY, dry_run=dry_run, skipped=skipped)

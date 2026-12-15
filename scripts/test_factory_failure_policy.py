@@ -1,6 +1,7 @@
 """Tests for factory_failure_policy.py: the Fix task's signature and dedupe plan."""
 
 import factory_failure_policy as policy
+import factory_github
 import pytest
 
 IMPLEMENTER = ".github/workflows/implementer.yml"
@@ -114,7 +115,7 @@ def test_the_first_failed_job_and_step_are_found():
             ],
         },
     ]
-    assert policy.first_failure(jobs) == {"job": "publish", "step": "Publish", "job_id": 2}
+    assert factory_github.first_failure(jobs) == {"job": "publish", "step": "Publish", "job_id": 2}
     timed_out = [
         {
             "id": 3,
@@ -123,8 +124,8 @@ def test_the_first_failed_job_and_step_are_found():
             "steps": [{"name": "Run claude", "conclusion": "cancelled"}],
         }
     ]
-    assert policy.first_failure(timed_out)["step"] == "Run claude"
-    assert policy.first_failure([])["job"] == policy.UNKNOWN
+    assert factory_github.first_failure(timed_out)["step"] == "Run claude"
+    assert factory_github.first_failure([])["job"] == factory_github.UNKNOWN
 
 
 # --- plan ----------------------------------------------------------------------

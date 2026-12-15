@@ -20,8 +20,9 @@ import os
 import sys
 from dataclasses import asdict, dataclass
 
+from factory_github import workflow_run_count
 from pr_cli import repo_argument
-from pr_github_client import FetchError, GitHubClient, ReadClient, get_json
+from pr_github_client import FetchError, GitHubClient, ReadClient
 from skill_audit_select import half_month_start
 
 WORKFLOW_FILE = "skill-audit.yml"
@@ -55,15 +56,8 @@ class Decision:
 
 def successful_runs_since(client: ReadClient, repo: str, since: datetime.date) -> int:
     """Successful runs of the audit workflow, any event, created on or after `since` (UTC)."""
-    payload = get_json(
-        client,
-        f"/repos/{repo}/actions/workflows/{WORKFLOW_FILE}/runs",
-        params={"status": "success", "created": f">={since.isoformat()}", "per_page": 1},
-    )
-    count = payload.get("total_count") if isinstance(payload, dict) else None
-    if not isinstance(count, int):
-        raise FetchError(f"GitHub API returned an unexpected payload for {WORKFLOW_FILE} runs")
-    return count
+    params = {"status": "success", "created": f">={since.isoformat()}"}
+    return workflow_run_count(client, repo, WORKFLOW_FILE, params)
 
 
 def decide(client: ReadClient, repo: str, event: str, today: datetime.date) -> Decision:

@@ -19,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from check_pr_issue_links import closing_references
+from factory_github import default_branch
 from implementer_blockers import Blockers, find_blockers
 from implementer_contract import contract_text, read_ticket
 from implementer_setup import ImplementerSetup
@@ -88,16 +89,6 @@ def read_ref_sha(client: GitHubClient, repo: str, branch: str) -> str:
     if not isinstance(sha, str) or not sha:
         raise FetchError(f"GitHub API returned a malformed ref for {path}")
     return sha
-
-
-def default_branch(client: GitHubClient, repo: str) -> str:
-    """The repository's default branch: a claimed branch starts from its head."""
-    path = f"/repos/{repo}"
-    repository = get_json(client, path)
-    branch = repository.get("default_branch") if isinstance(repository, dict) else None
-    if not isinstance(branch, str) or not branch:
-        raise FetchError(f"GitHub API returned a malformed repository for {path}")
-    return branch
 
 
 def pull_request_holding_issue(

@@ -13,15 +13,9 @@ the API call and status, never payload text.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol
 
+from factory_github import Dispatcher, dispatch_workflow
 from pr_github_client import FetchError
-
-
-class Dispatcher(Protocol):
-    """The one call ``send`` makes; ``GitHubClient`` and test fakes implement it."""
-
-    def post(self, path: str, payload: dict[str, object] | None = None) -> object: ...
 
 
 @dataclass(frozen=True)
@@ -46,9 +40,8 @@ def send(client: Dispatcher, repo: str, ref: str, dispatches: list[Dispatch]) ->
     """Send every dispatch on ``ref``; a failed one does not stop the next."""
     sent = Sent()
     for dispatch in dispatches:
-        path = f"/repos/{repo}/actions/workflows/{dispatch.workflow}/dispatches"
         try:
-            client.post(path, {"ref": ref, "inputs": dispatch.inputs})
+            dispatch_workflow(client, repo, dispatch.workflow, ref, dispatch.inputs)
         except FetchError as error:
             sent.failed.append(Failure(dispatch.workflow, str(error)))
             continue

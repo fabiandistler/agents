@@ -182,6 +182,20 @@ def test_a_failed_write_fails_the_sweep_and_never_doubles_a_run(
     assert [path for path, _ in fake.writes] == paths
 
 
+@pytest.mark.parametrize("repository", [{}, {"default_branch": None}, {"default_branch": ""}])
+def test_a_missing_default_branch_fails_the_sweep_without_a_write(
+    capsys, assert_exit_cause, repository
+):
+    fake = FakeGitHub()
+    fake.routes[f"/repos/{REPO}"] = repository
+
+    code = review_retry.main(["--repo", REPO, "--write"], client=fake, now=NOW)
+
+    _, stderr = assert_exit_cause(code, review_retry.EXIT_FAILED)
+    assert "malformed repository" in stderr
+    assert fake.writes == [], "no marker and no dispatch to a branch named 'None'"
+
+
 def test_a_bad_repository_is_a_usage_error(assert_exit_cause):
     with pytest.raises(SystemExit) as stopped:
         review_retry.main(["--repo", "not-a-repo"])

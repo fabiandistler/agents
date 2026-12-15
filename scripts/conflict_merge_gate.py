@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import conflict_merge_policy as policy
+import factory_github
 from factory_handoff import is_conflict_merge_branch
 from github_events import parse_timestamp
 from pr_cli import positive_int_argument, repo_argument
@@ -81,14 +82,6 @@ class Clock:
 
     sleep: Callable[[float], None]
     now: Callable[[], datetime]
-
-
-def _default_branch(client: ReadClient, repo: str) -> str:
-    payload = get_json(client, f"/repos/{repo}")
-    branch = payload.get("default_branch") if isinstance(payload, dict) else None
-    if not isinstance(branch, str) or not branch:
-        raise FetchError(f"GitHub API returned a malformed repository for GET /repos/{repo}")
-    return branch
 
 
 def _number(pull: dict, path: str) -> int:
@@ -229,7 +222,7 @@ def plan(
     request still unknown; ``only`` names the one pull request to read
     instead of the open ones. The report's ``fixes`` is the fix jobs' list.
     """
-    default_branch = _default_branch(client, repo)
+    default_branch = factory_github.default_branch(client, repo)
     main_sha = main_sha or _main_tip(client, repo, default_branch)
     list_path = f"/repos/{repo}/pulls"
     entries: dict[int, policy.PlanEntry] = {}
