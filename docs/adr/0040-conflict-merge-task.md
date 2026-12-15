@@ -64,6 +64,9 @@ Evidence, read 2026-12-14:
   schedule that plans like a push run, as the medium tier
   ([ADR-0038](0038-medium-auto-merge-tier.md)) would have armed 44 of 112
   medium pull requests in a month. Other repositories keep push and manual.
+  *Amended 2026-12-15:* a push run only plans until `claude-code-action`
+  accepts `push`; the schedule and a manual run fix (see *Push runs only
+  plan* below).
 - **Lazy mergeability.** A model-free gate reads every in-scope pull request
   once, then re-reads those still `null` up to five more times, about two
   minutes in all. Only `mergeable: false` with `mergeable_state: dirty` is a
@@ -81,6 +84,10 @@ Evidence, read 2026-12-14:
   other path changed, the caller's check command passes, and a re-read of the
   pull request shows it still open, not a draft, not `do-not-merge` and at
   the same head. The push starts CI and a normal review.
+  *Amended 2026-12-15:* the push job checks the parents, the changed paths
+  and the markers again on the bundled commit. The check command runs only
+  in the fix job, beside code the model edited, so its result is as
+  trustworthy as that job; the pushed commit's CI is the binding check.
 - **Hand-off.** When the checks fail, the model is unsure, a conflicted path
   lies under `.github/workflows/` or `.claude/`, or the push is refused, the
   pull request gets one bot comment naming the outcome and `needs-review`;
