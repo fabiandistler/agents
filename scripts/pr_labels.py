@@ -1,10 +1,15 @@
-"""The labels the PR review pipeline reads and writes.
+"""The labels the PR review pipeline reads and writes, and the maintainer's login.
 
 Every label name the planner, the auto-merge decision and the writer use is
 defined here once, with the colour and description the writer creates it with.
 """
 
 from __future__ import annotations
+
+# The only login a plan may request as reviewer or assign, and the only one
+# whose human:released label counts. It imports nothing, so the reader
+# (pr_release) and the writer (pr_actions) share it without an import cycle.
+MAINTAINER_LOGIN = "fabiandistler"
 
 RISK_PREFIX = "risk:"
 VERDICT_PREFIX = "review:"

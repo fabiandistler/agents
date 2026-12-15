@@ -15,12 +15,9 @@ from collections.abc import Callable
 import pr_github_client
 import pr_verdict_status
 from pr_github_client import GRAPHQL_PATH, Operation
-from pr_labels import LABELS
+from pr_labels import LABELS, MAINTAINER_LOGIN
 
 SCHEMA_VERSION = 1
-
-# The only login a plan may request as reviewer or assign.
-MAINTAINER_LOGIN = "fabiandistler"
 
 # GitHub has no REST endpoint for auto-merge; both writes are GraphQL mutations
 # to pr_github_client.GRAPHQL_PATH. The merge method is fixed to a merge commit.
