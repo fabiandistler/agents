@@ -22,13 +22,13 @@ Standard library only.
 
 from __future__ import annotations
 
+import http.client
 import itertools
 import json
 import os
 import subprocess
 import sys
 import tempfile
-import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
@@ -150,7 +150,9 @@ def github_oidc_token() -> str:
     try:
         with urllib.request.urlopen(request, timeout=OIDC_TIMEOUT_SECONDS) as response:  # noqa: S310 -- as above
             answer = json.load(response)
-    except (urllib.error.URLError, TimeoutError, ValueError) as err:
+    # OSError covers URLError and timeouts; a body cut off mid-read raises an
+    # HTTPException (IncompleteRead) instead, and either must reach the next credential.
+    except (OSError, http.client.HTTPException, ValueError) as err:
         raise OidcTokenUnavailable(
             f"the GitHub OIDC token request failed: {type(err).__name__}"
         ) from err

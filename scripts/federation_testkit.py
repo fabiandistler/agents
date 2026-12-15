@@ -2,7 +2,8 @@
 
 One local HTTP server answers the runner's OIDC token request (GET) and the
 API's token exchange and messages calls (POST). It records every request and
-answers a POST path with the status and JSON a test sets in ``answers``.
+answers a POST path with the status and JSON a test sets in ``answers``; with
+``oidc_cut_short`` the OIDC endpoint closes the connection mid-body.
 test_pr_review_claude_federation.py uses the OIDC endpoint alone,
 test_agent_run_credential.py all three.
 """
@@ -39,6 +40,7 @@ class FakeFederation:
     url: str
     oidc_requests: list[dict] = field(default_factory=list)
     api_requests: list[dict] = field(default_factory=list)
+    oidc_cut_short: bool = False
     answers: dict[str, tuple[int, object]] = field(
         default_factory=lambda: {
             EXCHANGE_PATH: (200, {"access_token": FAKE_ACCESS_TOKEN, "expires_in": 3600}),
@@ -56,7 +58,7 @@ def serve_federation(monkeypatch: pytest.MonkeyPatch) -> Generator[FakeFederatio
         def do_GET(self) -> None:
             query = parse_qs(urlsplit(self.path).query)
             fake.oidc_requests.append({"query": query, "auth": self.headers["Authorization"]})
-            self._answer(200, {"value": FAKE_JWT})
+            self._answer(200, {"value": FAKE_JWT}, cut_short=fake.oidc_cut_short)
 
         def do_POST(self) -> None:
             length = int(self.headers.get("Content-Length", "0"))
@@ -69,12 +71,17 @@ def serve_federation(monkeypatch: pytest.MonkeyPatch) -> Generator[FakeFederatio
             )
             self._answer(*fake.answers[self.path])
 
-        def _answer(self, status: int, payload: object) -> None:
+        def _answer(self, status: int, payload: object, *, cut_short: bool = False) -> None:
             body = json.dumps(payload).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
+            if cut_short:
+                # The length announces the whole body; half of it arrives, then the close.
+                self.wfile.write(body[: len(body) // 2])
+                self.close_connection = True
+                return
             self.wfile.write(body)
 
         def log_message(self, format: str, *args: object) -> None:
