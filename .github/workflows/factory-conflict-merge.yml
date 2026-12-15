@@ -22,15 +22,15 @@ on:
       check_command:
         description: The command that checks a resolution, from the repository root
         type: string
-        required: true
+        default: scripts/check_all.sh
       setup_command:
         description: Runs after the checkout and before the merge; a non-zero exit fails the job
         type: string
-        default: ""
+        default: pip install -r scripts/check_all.requirements.txt && prek install
       submodules:
         description: Check out the target's submodules
         type: boolean
-        default: false
+        default: true
       python_version:
         description: Python for the factory scripts and the setup command
         type: string
@@ -41,7 +41,7 @@ on:
         default: opus
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
-        required: true
+        required: false
 
 # No scope by default; each job below opts in to exactly what it needs. The
 # calling job's permissions cap these.
@@ -126,6 +126,7 @@ jobs:
     # an OIDC token for the App token (ADR-0040, amended 2026-12-15).
     permissions:
       contents: read
+      id-token: write
     # The gate's values; receive checks them before any other step uses them.
     env:
       PR: ${{ matrix.fix.number }}
