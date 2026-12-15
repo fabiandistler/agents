@@ -58,3 +58,25 @@ waited for a person. #1232 waited a day, and dotfiles #152 did the same. The run
   for each waiting issue that has one.
 - A retried run that fails on the limit again is filed by the Fix task as
   before, and waits for a person.
+
+## Amendment (2026-12-15): a run that never started is no attempt
+
+A billing block failed the implementer runs for dotfiles #196-#200 within two
+seconds each, and the queue then skipped them as `run-failed` until a person
+dispatched them by hand (#1459).
+
+- **No attempt.** A failed run whose first failed job carries GitHub's
+  annotation `The job was not started because …` counts as no run at all. The
+  queue passes over it and judges the issue by the runs before it; with none,
+  the issue is dispatchable. It is neither the newest run's failure nor a spent
+  usage-limit retry.
+- **The signal is the annotation, not the job's shape.** Such a job also has
+  zero steps and an empty `runner_name`, but so does a job that failed on a
+  configuration error, which must stay `run-failed`. The annotation line names
+  the not-started cause only.
+- **Unreadable reads as started.** A 403, a 404 or an odd payload leaves the
+  run a started failure, as for the usage-limit reason, so the queue never
+  retries blindly.
+- **Cost.** Telling a started failure from one that never started needs the
+  jobs and annotations reads for each failed run the decision looks at,
+  including an earlier failure that would spend the retry.

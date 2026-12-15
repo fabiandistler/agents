@@ -26,7 +26,9 @@ it is skipped when:
   since it ended (`usage-limit` until then), unless an earlier run of the
   issue on the page failed too (skipped, successful, cancelled and timed-out
   runs in between do not count): this run was the retry, and the issue waits
-  for a person;
+  for a person. A failed run whose job GitHub never started, as its check
+  annotation says (a billing block), is no attempt at all: it is passed over,
+  and the runs before it decide (ADR-0035 amendment);
 - by the claim's own checks, in the claim's order and under its names: a pull
   request holds it (`pr-exists`), it has no contract (`no-contract`), a blocker
   is not done (`blocked`), or its branch exists with commits of its own, ahead
@@ -114,6 +116,10 @@ UNREADABLE_REASON_STATUSES = frozenset({HTTP_FORBIDDEN, HTTP_NOT_FOUND})
 # the 5-hour window from the run's end, as ADR-0029 does for an unread reset.
 USAGE_LIMIT_WINDOW = datetime.timedelta(hours=5)
 USAGE_LIMIT_REASON = normalize_reason(f"{FAILED_PREFIX}: {API_FAILURE_REASONS[429]} (HTTP 429)")
+# GitHub's annotation on a job it never started, as for a billing block or a spending
+# limit (#1459). A job that failed on a configuration error also has no steps and no
+# runner, but not this line, so it stays `run-failed`.
+NOT_STARTED_REASON = "The job was not started because"
 
 # Why an issue was passed over; fixed codes, never issue text. The per-issue
 # gates reuse the claim's outcome names (PR_EXISTS, NO_CONTRACT, BLOCKED, NEEDS_HUMAN).
@@ -133,6 +139,7 @@ usage error: exit 2, no JSON.
 skip reasons: run-active, run-failed, usage-limit, then the claim's pr-exists, no-contract,
   blocked, needs-human, checked in that order.
   usage-limit: the latest run failed on the usage limit; retried once, 5 hours after it ended.
+  A failed run whose job GitHub never started (a billing block) counts as no run.
   needs-human: the issue's branch has commits ahead of the default branch; an empty one is
   ignored.
 order: lowest issue number first.
@@ -195,38 +202,49 @@ def latest_runs(client: GitHubClient, repo: str, workflow: str) -> dict[int, lis
     return newest
 
 
-def _usage_limited(client: GitHubClient, repo: str, run: dict) -> bool:
-    """True when the failed run's first failed job reports the usage limit.
+def _failure_reason(client: GitHubClient, repo: str, run: dict) -> str | None:
+    """The failed run's reason, the first line of its first failed job's annotation.
 
-    Read as the Fix task reads it (factory_failure.py). A reason that cannot be
-    read reads as False, so the issue waits for a person as before ADR-0035 and
-    one odd run does not stop the queue for the others: a 403 (a token without
-    `checks: read`), a 404 (a missing attempt or check run) or a payload
+    Read as the Fix task reads it (factory_failure.py). None when it cannot be
+    read, so one odd run does not stop the queue for the others: a 403 (a token
+    without `checks: read`), a 404 (a missing attempt or check run) or a payload
     without a job list.
     """
     run_id, attempt = run.get("id"), run.get("run_attempt") or 1
     if not isinstance(run_id, int) or isinstance(run_id, bool):
-        return False
+        return None
     path = f"/repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs"
     try:
         listing = get_json(client, path, params={"per_page": PER_PAGE})
     except FetchError as error:
         if error.status in UNREADABLE_REASON_STATUSES:
-            return False
+            return None
         raise
     jobs = listing.get("jobs") if isinstance(listing, dict) else None
     if not isinstance(jobs, list):
-        return False
+        return None
     job_id = first_failure([job for job in jobs if isinstance(job, dict)])["job_id"]
     if job_id is None:
-        return False
+        return None
     try:
         annotations = paginate(client, f"/repos/{repo}/check-runs/{job_id}/annotations")
     except FetchError as error:
         if error.status in UNREADABLE_REASON_STATUSES:
-            return False
+            return None
         raise
-    return normalize_reason(failure_reason(annotations)) == USAGE_LIMIT_REASON
+    return failure_reason(annotations)
+
+
+def _never_started(reason: str | None) -> bool:
+    """True when GitHub did not start the failed job (a billing block, #1459)."""
+    return reason is not None and reason.startswith(NOT_STARTED_REASON)
+
+
+def _started_failure(client: GitHubClient, repo: str, run: dict) -> bool:
+    """True when ``run`` failed after its job started: a spent attempt."""
+    if run.get("conclusion") != "failure":
+        return False
+    return not _never_started(_failure_reason(client, repo, run))
 
 
 def _ended_at(run: dict) -> datetime.datetime | None:
@@ -242,25 +260,32 @@ def _ended_at(run: dict) -> datetime.datetime | None:
 def _run_skip_reason(
     client: GitHubClient, repo: str, runs: list[dict], now: datetime.datetime
 ) -> str | None:
-    """Why the issue's runs (newest first) keep it waiting; None if they do not."""
-    if not runs:
-        return None
-    run = runs[0]
-    if run.get("status") != "completed":
-        return RUN_ACTIVE
-    conclusion = run.get("conclusion")
-    if conclusion in DISPATCHABLE_CONCLUSIONS:
-        return None
-    # A failed run before this one means this one was the retry: it is spent.
-    # Skipped runs (another label's event), successes (a stop at capacity) and
-    # cancelled or timed-out runs may sit between the two; only a failure counts.
-    retry_spent = any(earlier.get("conclusion") == "failure" for earlier in runs[1:])
-    ended = _ended_at(run)
-    if conclusion != "failure" or retry_spent or ended is None:
-        return RUN_FAILED
-    if not _usage_limited(client, repo, run):
-        return RUN_FAILED
-    return USAGE_LIMIT if now - ended < USAGE_LIMIT_WINDOW else None
+    """Why the issue's runs (newest first) keep it waiting; None if they do not.
+
+    A failed run whose job never started is no attempt: the runs before it decide.
+    """
+    for index, run in enumerate(runs):
+        if run.get("status") != "completed":
+            return RUN_ACTIVE
+        conclusion = run.get("conclusion")
+        if conclusion in DISPATCHABLE_CONCLUSIONS:
+            return None
+        if conclusion != "failure":
+            return RUN_FAILED
+        reason = _failure_reason(client, repo, run)
+        if _never_started(reason):
+            continue
+        ended = _ended_at(run)
+        if ended is None or reason is None or normalize_reason(reason) != USAGE_LIMIT_REASON:
+            return RUN_FAILED
+        # A failed run before this one means this one was the retry: it is spent.
+        # Skipped runs (another label's event), successes (a stop at capacity),
+        # cancelled or timed-out runs and runs that never started may sit between
+        # the two; only a failure after its job started counts.
+        if any(_started_failure(client, repo, earlier) for earlier in runs[index + 1 :]):
+            return RUN_FAILED
+        return USAGE_LIMIT if now - ended < USAGE_LIMIT_WINDOW else None
+    return None
 
 
 def _branch_has_own_commits(client: GitHubClient, repo: str, branch: str) -> bool:
