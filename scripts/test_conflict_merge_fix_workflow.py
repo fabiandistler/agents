@@ -247,8 +247,9 @@ def test_a_plain_step_after_the_model_checks_commits_and_bundles():
     step = named_step(job, BUNDLE_STEP)
     assert "uses" not in step
     assert steps.index(model_step(job)) < steps.index(step) < steps.index(report_step(job))
-    # Skipped, like every step without always(), when the model step failed.
-    assert step["if"] == "steps.classify.outputs.conflict == 'true'"
+    # Also after a failed model step: a resolution submitted before it still
+    # gets checked and bundled, and without one bundle leaves its diagnostic.
+    assert step["if"] == "${{ !cancelled() && steps.classify.outputs.conflict == 'true' }}"
     assert step["env"] == {
         "FACTORY_DIR": "${{ steps.factory.outputs.dir }}",
         "CHECK_COMMAND": "${{ inputs.check_command }}",

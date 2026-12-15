@@ -118,8 +118,12 @@ Evidence, read 2026-12-14:
   of conflicted paths, red on a change outside them, the reason recorded),
   commits as the workflow bot and writes the bundle. It takes the check
   command from the caller's input through `env`, never from a file in the
-  work directory. A model that records nothing still ends RUN FAILED; the
-  push job and `push-bundle` are unchanged.
+  work directory, yet it still runs the factory scripts and the repository
+  code, which the model could edit during its turn. A model that records
+  nothing still ends RUN FAILED; the push job and `push-bundle` are
+  unchanged. The step also runs after a failed model step (`!cancelled()`),
+  so a resolution submitted before the failure still gets checked and
+  bundled.
 - **Hand-off.** When the checks fail, the model is unsure, a conflicted path
   lies under `.github/workflows/` or `.claude/`, or the push is refused, the
   pull request gets one bot comment naming the outcome and `needs-review`;
@@ -164,7 +168,9 @@ Evidence, read 2026-12-14:
   the spec drafted: the gate CLI is near the 20,000-byte file-size hook.
   The plain check step brings the two jobs from 10,755 to 10,985 bytes and
   the file from 17,477 to 17,820: the check command moved from the classify
-  step to it, and its reason went to the file's header comment.
+  step to it, and its reason went to the file's header comment. Its
+  `!cancelled()` costs 23 bytes and joining its `run` lines saves 26, so
+  the jobs take 10,982 bytes and the file 17,817.
 - **Live runs (2026-12-15).** The App token exchange accepts a dispatch
   only while the calling workflow matches the default branch
   ([ADR-0018](0018-reusable-factory-workflows.md)), and main's

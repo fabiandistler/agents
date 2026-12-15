@@ -204,13 +204,11 @@ jobs:
             Conflict merge run for pull request #${{ steps.gate.outputs.pr }} in ${{ github.repository }}: main commit `${{ steps.gate.outputs.main }}` into branch `${{ steps.gate.outputs.branch }}` at `${{ steps.gate.outputs.head }}`. Your instructions are in the factory's file "${{ steps.factory.outputs.dir }}/scripts/conflict_merge_prompt.md": read it first and follow it.
 
       - name: Check, commit and bundle the resolution
-        if: steps.classify.outputs.conflict == 'true'
+        if: ${{ !cancelled() && steps.classify.outputs.conflict == 'true' }}
         env:
           FACTORY_DIR: ${{ steps.factory.outputs.dir }}
           CHECK_COMMAND: ${{ inputs.check_command }}
-        run: |
-          python3 "$FACTORY_DIR/scripts/conflict_merge_push.py" bundle --work-dir "$RUNNER_TEMP/conflict-merge" \
-            --check-command="$CHECK_COMMAND"
+        run: python3 "$FACTORY_DIR/scripts/conflict_merge_push.py" bundle --work-dir "$RUNNER_TEMP/conflict-merge" --check-command="$CHECK_COMMAND"
 
       - name: Report the run
         # The outcome check writes the summary; "RUN FAILED" fails the job.
