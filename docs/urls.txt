@@ -416,6 +416,7 @@ docs/adr/0040-conflict-merge-task.md#decision
 docs/adr/0040-conflict-merge-task.md#status
 docs/adr/0041-workload-identity-federation.md
 docs/adr/0041-workload-identity-federation.md#adr-0041-the-factorys-model-calls-switch-to-workload-identity-federation-by-a-repository-variable
+docs/adr/0041-workload-identity-federation.md#amendment-of-2026-12-15-api-credit-only-for-claude--p
 docs/adr/0041-workload-identity-federation.md#consequences
 docs/adr/0041-workload-identity-federation.md#considered-options
 docs/adr/0041-workload-identity-federation.md#context

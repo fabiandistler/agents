@@ -14,6 +14,13 @@ forces the subscription. It amends
 [ADR-0013](0013-automated-issue-triage.md) and
 [ADR-0014](0014-agent-runs-in-github-actions.md); nothing else.
 
+Amended 2026-12-15 by the maintainer: API credit pays only for the
+factory's own `claude -p` calls (the review and the triage); every
+`claude-code-action` task runs on the subscription again, because the
+plan's credit does not cover the Action. This withdraws the probe step and
+the amendments of ADR-0014 and of ADR-0036's rejected option; see
+[the amendment](#amendment-of-2026-12-15-api-credit-only-for-claude--p).
+
 ## Context
 
 Every model task ran on the subscription token `CLAUDE_CODE_OAUTH_TOKEN`:
@@ -145,3 +152,62 @@ its own.
   help article read in ADR-0036 excludes for the GitHub Action, or prepaid
   API credit is not recorded here; the Console's usage page shows what is
   charged.
+
+## Amendment of 2026-12-15: API credit only for `claude -p`
+
+**Context.** The credit is the monthly API credit included with the Claude
+Max plan. Anthropic's pages, read 2026-12-15:
+
+- [API credits for subscribers](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers):
+  "Covers: Claude API, Claude Managed Agents, the Claude Agent SDK, and
+  playground"; "Doesn't cover: Claude Code".
+- [Help article 17154008](https://support.claude.com/en/articles/17154008),
+  FAQ "Does this cover `claude -p`?": "API credits cover `claude -p` and the
+  Claude Agent SDK when you run them yourself with an API key from your
+  linked Claude Console organization … Runs started by the Claude Code
+  GitHub Action, an IDE extension or the Claude desktop app count as Claude
+  Code usage, so API credits don't cover them, even with `-p`."
+
+After the switch, every action run whose probe chose API credit ended with
+`is_error: true`, no usage and no cost in under half a second: implementer
+run 49526078472 (Fix task #1490) and conflict-merge run 49535788679 (Fix
+task #1493). The probe's one-token Messages API call succeeded because the
+raw API is covered; the action run after it is not. Two diagnosis runs on a
+throwaway branch: in run 49542981981 the base action at the pinned SHA, with
+opus and with haiku, got "Credit balance is too low" (`billing_error`, HTTP
+400), while the same CLI 2.1.337 with the same federation values outside the
+action answered "OK"; in run 49543269607 the same CLI varied only
+`CLAUDE_CODE_ENTRYPOINT`: `claude-code-github-action` got "Credit balance is
+too low", `sdk-ts` and `cli` answered "OK". Upstream:
+anthropics/claude-code-action#1901.
+
+**Decision.** Federation stays only in `scripts/pr_review_claude.py`, the
+`claude -p` transport of the review and the triage, in the order above
+(federation, the API key, the token). Every step that runs
+`anthropics/claude-code-action` (the implementer, Rework, Retro,
+Consolidation, the skill audit, and any later task) passes
+`claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` and no
+federation input or variable. `scripts/agent_run_credential.py` is removed.
+`test_no_action_step_runs_on_api_credit` in
+`scripts/test_agent_run_workflows.py` fails on a workflow that hands a
+federation input or variable to the action or its base action.
+
+**Superseded.** The decision "A probe step chooses the credential of each
+`claude-code-action` task"; the amendments of ADR-0014's credential (it
+stands unchanged) and of ADR-0036's rejected option "move the
+`claude-code-action` tasks to the key too" (rejected again: the credit does
+not cover the action); the consequences on the action tasks' fallback
+through the probe, the probe's cost and its refusals; and the open question
+of the last consequence: the credit is the Max plan's monthly grant. The
+switch, the review's and the triage's order, their `id-token: write` and the
+subject condition stand.
+
+**Rejected: unset `CLAUDE_CODE_ENTRYPOINT` and `CLAUDE_CODE_ACTION` through
+a wrapper**, the workaround in anthropics/claude-code-action#1901. The 400
+goes away, but the Action's usage is then billed to credit whose terms
+exclude it.
+
+**Consequences.** The action tasks spend the subscription's usage limits as
+before this ADR. Their jobs keep `id-token: write`: the action trades the
+job's OIDC token for the Claude GitHub App token. The federation variables
+now reach only the review and triage jobs.

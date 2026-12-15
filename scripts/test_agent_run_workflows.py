@@ -6,13 +6,14 @@ repository's implementer.yml calls (ADR-0018). These tests pin what keeps that
 safe and what keeps it working: an empty top-level permission set, the job's
 narrow scopes and timeout, a SHA-pinned action, no `github_token` override (its
 pushes would start no checks), prompts that interpolate no event text, and a
-report step that fails the job on a failed run. The foreground rule is
-pinned here for every model step, factory-rework.yml's, factory-retro.yml's
-and factory-consolidation.yml's included; the credential inputs and their
-probe step (ADR-0041) in test_agent_run_credential_workflows.py.
+report step that fails the job on a failed run. The foreground rule and the
+subscription token are pinned here for every model step, factory-rework.yml's,
+factory-retro.yml's and factory-consolidation.yml's included (ADR-0041,
+amendment 2026-12-15).
 """
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -32,6 +33,7 @@ from agent_run_workflow_testkit import (
     REWORK,
     SHA_PIN,
     SKILL_AUDIT,
+    WORKFLOWS,
     agent_job,
     checkouts,
     model_step,
@@ -49,6 +51,15 @@ FACTORY_PROMPT_EXPRESSIONS = PROMPT_EXPRESSIONS | {
     "steps.setup.outputs.branch_prefix",
     "steps.setup.outputs.queue_workflow",
 }
+
+# The subscription token, the only credential of a claude-code-action step.
+SUBSCRIPTION_TOKEN = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"  # noqa: S105 -- a reference
+ACTION_STEP = re.compile(r"anthropics/claude-code-action(/base-action)?@")
+# The action's federation inputs; lowercased, the CLI's variables (ADR-0041).
+FEDERATION_NAMES = re.compile(
+    r"anthropic_(federation_\w+|organization_id|service_account_id|workspace_id"
+    r"|oidc_audience|identity_token\w*)"
+)
 
 
 # The two workflows whose job runs the model.
@@ -99,6 +110,25 @@ def test_action_is_sha_pinned_and_uses_the_app_token(path):
     assert "github_token" not in inputs, (
         "a GITHUB_TOKEN override makes the run's pull requests start no checks"
     )
+    assert inputs["claude_code_oauth_token"] == SUBSCRIPTION_TOKEN, "the model token is the secret"
+
+
+def test_no_action_step_runs_on_api_credit():
+    """API credit does not cover action runs (ADR-0041, amendment 2026-12-15)."""
+    steps = [
+        (path.name, step, {**document.get("env", {}), **job.get("env", {}), **step.get("env", {})})
+        for path in sorted(WORKFLOWS.glob("*.y*ml"))
+        for document in [workflow(path)]
+        for job in document["jobs"].values()
+        for step in job.get("steps", [])
+        if ACTION_STEP.match(step.get("uses", ""))
+    ]
+    assert len(steps) >= 5, "the glob must find the model steps"
+    for name, step, env in steps:
+        inputs = step.get("with", {})
+        federation = [key for key in [*inputs, *env] if FEDERATION_NAMES.fullmatch(key.lower())]
+        assert federation == [], f"{name} hands federation to the action: {federation}"
+        assert inputs.get("claude_code_oauth_token") == SUBSCRIPTION_TOKEN, name
 
 
 @pytest.mark.parametrize(
