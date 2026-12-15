@@ -6,14 +6,20 @@ module also reads git's automatic merge and the merge the model left in the
 checkout, and pushes HEAD to the pull request's branch. It knows nothing about
 outcomes, the work directory or the pull request on GitHub. Standard library
 only.
+
+The push credential stays out of the checkout: ``push_head`` hands the token to
+git as an http extraheader for github.com in the environment of that one call,
+never in argv or the git config, and ``saved_credential`` finds a secret that
+the checkout's git config holds, where the check script could read it.
 """
 
 from __future__ import annotations
 
+import base64
 import os
 import re
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 REMOTE = "origin"
@@ -24,20 +30,27 @@ NO_HOOKS = ("-c", "core.hooksPath=/dev/null")
 # A conflict marker at the start of a line: ours, the diff3 base, or theirs.
 # `=======` alone is left out: it also underlines a Markdown heading.
 _MARKER = re.compile(rb"^(?:<{7}|\|{7}|>{7})(?: |\r?$)", re.MULTILINE)
+# The header actions/checkout saves, here given to the push alone.
+PUSH_HEADER_KEY = "http.https://github.com/.extraheader"
+# A secret in `git config --list`: an http extraheader, or a password in a URL,
+# where claude-code-action puts its token when it installs no credential helper.
+_SAVED_SECRET = re.compile(r"^http\.[^=\n]*extraheader=|://[^/@\s]*:[^/@\s]*@", re.MULTILINE)
 
 
 class GitError(RuntimeError):
     """A git command failed; the message names the subcommand and its exit status."""
 
 
-def git_status(*args: str) -> subprocess.CompletedProcess[str]:
+def git_status(
+    *args: str, env: Mapping[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     """Run git with fixed arguments in the working directory, whatever its exit status."""
     return subprocess.run(  # noqa: S603 -- git with an argument list, no shell.
         ["git", *NO_HOOKS, *args],  # noqa: S607 -- git resolves from PATH.
         capture_output=True,
         text=True,
         check=False,
-        env={**os.environ, "GIT_LITERAL_PATHSPECS": "1"},
+        env={**os.environ, "GIT_LITERAL_PATHSPECS": "1", **(env or {})},
     )
 
 
@@ -105,8 +118,19 @@ def changed_paths(tree: str) -> set[str]:
     }
 
 
-def push_head(branch: str) -> subprocess.CompletedProcess[str]:
-    """Push HEAD to ``branch`` on the remote, without force, tags or hooks."""
+def saved_credential() -> bool:
+    """True when the checkout's git config, with its includes, holds a secret."""
+    return _SAVED_SECRET.search(git("config", "--local", "--includes", "--list")) is not None
+
+
+def push_head(branch: str, token: str) -> subprocess.CompletedProcess[str]:
+    """Push HEAD to ``branch`` on the remote with ``token``, without force, tags or hooks."""
+    basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    header = {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": PUSH_HEADER_KEY,
+        "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
+    }
     return git_status(
         "push",
         "--no-verify",
@@ -114,4 +138,5 @@ def push_head(branch: str) -> subprocess.CompletedProcess[str]:
         "--no-follow-tags",
         REMOTE,
         f"HEAD:refs/heads/{branch}",
+        env=header,
     )

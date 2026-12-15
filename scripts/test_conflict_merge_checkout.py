@@ -7,13 +7,16 @@ config each keep the remote's branch where it was.
 
 from __future__ import annotations
 
+import base64
 import json
+import subprocess
 
 import conflict_merge_push as cmp
 import pytest
 from test_conflict_merge_push import (
     BRANCH,
     CONFLICTED,
+    PUSH_TOKEN,
     Checkout,
     FakePull,
     _bare,
@@ -104,3 +107,74 @@ def test_a_check_that_moves_head_or_merge_head_pushes_nothing(
     assert cause in stderr
     assert resolved.outcome() is None
     assert resolved.remote_tip() == resolved.head
+
+
+def test_the_push_alone_gets_the_token_through_its_environment(resolved, monkeypatch):
+    runs: list[tuple[list[str], dict]] = []
+    real = subprocess.run
+
+    def recording(argv, **kwargs):
+        runs.append((list(argv), kwargs.get("env") or {}))
+        return real(argv, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", recording)
+    assert resolved.push(FakePull(sha=resolved.head)) == cmp.EXIT_OK
+    assert resolved.outcome()["outcome"] == cmp.PUSHED
+    basic = base64.b64encode(f"x-access-token:{PUSH_TOKEN}".encode()).decode()
+    header = {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+        "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {basic}",
+    }
+    for argv, env in runs:
+        assert not any(PUSH_TOKEN in arg or basic in arg for arg in argv)
+        given = header.items() <= env.items()
+        assert given == ("push" in argv), argv
+        if argv[0] == "bash":
+            assert not any(PUSH_TOKEN in value or basic in value for value in env.values())
+
+
+def _include_header(checkout: Checkout) -> None:
+    """actions/checkout v6: the header lives in a file that .git/config includes."""
+    included = checkout.root / "checkout-credentials.config"
+    included.write_text(
+        '[http "https://github.com/"]\n\textraheader = AUTHORIZATION: basic c2VjcmV0\n',
+        encoding="utf-8",
+    )
+    _git(checkout.clone, "config", f"includeIf.gitdir:{checkout.clone}/.git.path", str(included))
+
+
+@pytest.mark.parametrize(
+    "save",
+    [
+        lambda c: _git(
+            c.clone,
+            "config",
+            "http.https://github.com/.extraheader",
+            "AUTHORIZATION: basic c2VjcmV0",
+        ),
+        _include_header,
+        lambda c: _git(
+            c.clone, "remote", "add", "mirror", "https://x-access-token:secret@github.com/o/r.git"
+        ),
+    ],
+    ids=["extraheader", "included-extraheader", "password-in-url"],
+)
+def test_a_saved_credential_stops_push_before_the_check_script(resolved, assert_exit_cause, save):
+    save(resolved)
+    ran = resolved.root / "check-ran"
+    resolved.set_check(f"touch {ran}")
+    _, stderr = assert_exit_cause(resolved.push(FakePull(sha=resolved.head)), cmp.EXIT_USAGE)
+    assert "persist-credentials: false" in stderr
+    assert "secret" not in stderr and "c2VjcmV0" not in stderr
+    assert not ran.exists()
+    assert resolved.outcome() is None
+    assert resolved.remote_tip() == resolved.head
+
+
+def test_a_credential_helper_and_a_user_name_are_no_saved_credential(resolved):
+    """claude-code-action's helper reads GH_TOKEN, which the check script does not get."""
+    _git(resolved.clone, "config", "credential.https://github.com.helper", "!/no/such/helper")
+    _git(resolved.clone, "remote", "add", "mirror", "https://x-access-token@github.com/o/r.git")
+    assert resolved.push(FakePull(sha=resolved.head)) == cmp.EXIT_OK
+    assert resolved.outcome()["outcome"] == cmp.PUSHED

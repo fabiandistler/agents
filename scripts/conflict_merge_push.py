@@ -28,6 +28,13 @@ SHAs, and the conflicted paths against git's automatic merge. The record, the
 check script path and the failure counter stay trusted, so the work directory
 must lie outside what the model may write.
 
+The check script runs without GH_TOKEN and GITHUB_TOKEN, and ``push`` refuses
+to start it while the checkout's git config holds a credential it could push
+with (an http extraheader, also from an include, or a password in a URL). So the
+fix job checks out with ``persist-credentials: false``, and claude-code-action
+backs git with its GH_TOKEN credential helper (``allowed_bots``). The push alone
+gets GH_TOKEN, as an http extraheader in git's environment.
+
 Every argument the push needs is recorded by ``classify`` in the work
 directory, so the model passes only ``--work-dir``. The work directory receives
 exactly one outcome file per run. Standard library only. Log and error lines
@@ -56,6 +63,7 @@ from conflict_merge_git import (
     nul_list,
     one_sided,
     push_head,
+    saved_credential,
 )
 from factory_handoff import WORKFLOWS_DIR, is_conflict_merge_branch
 from pr_cli import positive_int_argument, repo_argument
@@ -136,13 +144,19 @@ exit codes: 0 outcome recorded, or classify found a conflict for the model;
   1 git or GitHub API failure, or a broken merge state (no outcome recorded;
   a GitHub API failure comes before the commit, so push may run again);
   2 usage error, also a work directory without classify's record, with an
-  outcome already recorded or a failure counter that holds no count;
+  outcome already recorded or a failure counter that holds no count, or a
+  checkout whose git config holds a credential (see env);
   3 push found a conflict marker, an unmerged path (also one still one side's
   file: git add accepts that side) or a change outside the conflicted paths
   (named on stderr): fix them and run push again; the {MAX_SCOPE_FAILURES}rd such failure
   records {OUT_OF_SCOPE} and exits 0.
-env: GH_TOKEN (push: the re-read of the pull request; the check script runs
-  without GH_TOKEN and GITHUB_TOKEN). No git call runs a hook of the checkout.
+env: GH_TOKEN (push: the re-read of the pull request, and the push, as an http
+  extraheader in git's environment). The check script runs without GH_TOKEN and
+  GITHUB_TOKEN; push exits 2 before it while the checkout's git config holds an
+  http extraheader or a password in a URL, so check out with
+  persist-credentials: false. A credential helper that reads GH_TOKEN
+  (claude-code-action's) is fine.
+  No git call runs a hook of the checkout.
 
 examples:
   {SCRIPT} classify --work-dir "$RUNNER_TEMP/conflict-merge" --repo owner/repo \\
@@ -154,7 +168,7 @@ examples:
 
 
 class UsageError(RuntimeError):
-    """The work directory does not fit the subcommand."""
+    """The work directory or the checkout does not fit the subcommand."""
 
 
 class BrokenMergeError(RuntimeError):
@@ -289,8 +303,14 @@ def run_checks(work_dir: Path, target: Target) -> bool:
     """Run the check script, once more after it rewrote conflicted paths; True when green.
 
     A change outside the conflicted paths (written, staged or new), or a second
-    rewrite, is not green. The script runs without the GitHub token.
+    rewrite, is not green. The script runs without the GitHub token, and not at
+    all while the checkout's git config holds a secret it could push with.
     """
+    if saved_credential():
+        raise UsageError(
+            "the checkout's git config holds a credential (an http extraheader or a "
+            "password in a URL); check out with persist-credentials: false"
+        )
     log = work_dir / CHECK_LOG
     tree, _ = auto_merge(target.head, target.main)
     check_env = {k: v for k, v in os.environ.items() if k not in TOKEN_VARIABLES}
@@ -332,9 +352,9 @@ def pull_stop(client: ReadClient, target: Target) -> str | None:
     return None
 
 
-def push_branch(target: Target) -> str:
+def push_branch(target: Target, token: str) -> str:
     """Push HEAD to the pull request's branch without force; the outcome it gives."""
-    completed = push_head(target.branch)
+    completed = push_head(target.branch, token)
     if completed.returncode == 0:
         return PUSHED
     if _WORKFLOW_REFUSAL.search(completed.stderr):
@@ -360,12 +380,13 @@ def push(work_dir: Path, client: ReadClient | None) -> tuple[int, dict]:
         return EXIT_OK, record(work_dir, CHECKS_RED, target)
     # The check script runs code the model edited: it may have moved HEAD or MERGE_HEAD.
     _merge_in_progress(target)
-    stop = pull_stop(client or GitHubClient(_token()), target)
+    token = _token()
+    stop = pull_stop(client or GitHubClient(token), target)
     if stop is not None:
         return EXIT_OK, record(work_dir, stop, target)
     git("commit", "--no-verify", "--no-edit", "-q")
     commit = git("rev-parse", "HEAD").strip()
-    outcome = push_branch(target)
+    outcome = push_branch(target, token)
     extra = {"commit": commit} if outcome == PUSHED else {}
     return EXIT_OK, record(work_dir, outcome, target, **extra)
 

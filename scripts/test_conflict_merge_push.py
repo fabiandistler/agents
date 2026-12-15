@@ -26,6 +26,7 @@ CONFLICTED = "notes.txt"
 RESOLVED = "notes: both sides kept\n"
 # Pull request text that must never reach a log line.
 TITLE = "Pull request title that must stay out of the log"
+PUSH_TOKEN = "token-for-the-re-read-and-the-push"  # noqa: S105 -- a fake for the tests.
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -135,6 +136,7 @@ def _checkout(tmp_path: Path, monkeypatch, main_files: dict[str, str]) -> Checko
     for name, value in (("NAME", "t"), ("EMAIL", "t@t")):
         monkeypatch.setenv(f"GIT_AUTHOR_{name}", value)
         monkeypatch.setenv(f"GIT_COMMITTER_{name}", value)
+    monkeypatch.setenv("GH_TOKEN", PUSH_TOKEN)
     remote, seed, clone = tmp_path / "remote.git", tmp_path / "seed", tmp_path / "clone"
     _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
     _git(tmp_path, "init", "-q", "-b", "main", str(seed))
@@ -389,9 +391,9 @@ def test_no_git_call_rebases_forces_or_pushes_elsewhere(resolved, monkeypatch):
     calls: list[tuple[str, ...]] = []
     real = conflict_merge_git.git_status
 
-    def recording(*args: str):
+    def recording(*args: str, **kwargs):
         calls.append(args)
-        return real(*args)
+        return real(*args, **kwargs)
 
     monkeypatch.setattr(conflict_merge_git, "git_status", recording)
     assert resolved.push(FakePull(sha=resolved.head)) == cmp.EXIT_OK

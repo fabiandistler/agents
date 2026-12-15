@@ -143,5 +143,7 @@ def test_help_documents_subcommands_outcome_file_and_exit_codes():
     )
     for text in ("classify", "push", "give-up", "outcome file", "exit codes", *cmp.OUTCOMES):
         assert text in completed.stdout
+    assert "persist-credentials: false" in completed.stdout
+    assert cmp.__doc__ is not None and "persist-credentials: false" in cmp.__doc__
     for code in (cmp.EXIT_FAILED, cmp.EXIT_USAGE, cmp.EXIT_RETRY):
         assert f"{code} " in completed.stdout
