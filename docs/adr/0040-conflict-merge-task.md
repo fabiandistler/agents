@@ -123,7 +123,9 @@ Evidence, read 2026-12-14:
   nothing still ends RUN FAILED; this amendment left the push job and
   `push-bundle` unchanged. *Amended after run 49617760090:* the step also
   runs after a failed model step (`!cancelled()`), so a resolution
-  submitted before the failure still gets checked and bundled.
+  submitted before the failure still gets checked and bundled. The classify
+  step sets `conflict` only once the merge is under way, so a failed setup
+  command still skips the model and `bundle`.
 - **Hand-off.** When the checks fail, the model is unsure, a conflicted path
   lies under `.github/workflows/` or `.claude/`, or the push is refused, the
   pull request gets one bot comment naming the outcome and `needs-review`;
@@ -169,8 +171,9 @@ Evidence, read 2026-12-14:
   The plain check step brings the two jobs from 10,755 to 10,985 bytes and
   the file from 17,477 to 17,820: the check command moved from the classify
   step to it, and its reason went to the file's header comment. Its
-  `!cancelled()` costs 23 bytes and joining its `run` lines saves 26, so
-  the jobs take 10,982 bytes and the file 17,817.
+  `!cancelled()` costs 23 bytes, joining its `run` lines saves 26, and
+  writing classify's `conflict` only after the merge started saves 34, so
+  the jobs take 10,948 bytes and the file 17,783.
 - **Live runs (2026-12-15).** The App token exchange accepts a dispatch
   only while the calling workflow matches the default branch
   ([ADR-0018](0018-reusable-factory-workflows.md)), and main's

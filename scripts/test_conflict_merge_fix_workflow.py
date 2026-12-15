@@ -308,6 +308,16 @@ def test_the_fix_step_merges_main_after_the_setup_command(tmp_path, monkeypatch)
     assert conflicts["paths"] == [CONFLICTED]
 
 
+def test_a_failed_setup_leaves_the_bundle_step_skipped(tmp_path, monkeypatch):
+    """The bundle step runs under !cancelled(): only a started merge may set conflict."""
+    checkout = conflicted_checkout(tmp_path, monkeypatch)
+    step = step_with_id(_jobs()["fix"], "classify")
+    env = _leg_env(tmp_path, HEAD_SHA=checkout.head, MAIN_SHA=checkout.main, SETUP_COMMAND="exit 3")
+    run = _run_step(step, env, checkout.clone)
+    assert run.returncode == 3
+    assert _outputs(Path(env["GITHUB_OUTPUT"])) == {}
+
+
 def test_the_push_step_gets_the_command_only_for_a_ready_fix(tmp_path):
     work = tmp_path / "conflict-merge"
     work.mkdir()

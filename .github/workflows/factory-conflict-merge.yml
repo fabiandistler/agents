@@ -180,14 +180,13 @@ jobs:
           python3 "$FACTORY_DIR/scripts/conflict_merge_push.py" classify --work-dir "$RUNNER_TEMP/conflict-merge" \
             --repo "$GITHUB_REPOSITORY" --pr "$PR" --branch "$BRANCH" --head "$HEAD_SHA" --main "$MAIN_SHA" \
             > "$RUNNER_TEMP/classify.json"
-          conflict=$(jq '.outcome == null' "$RUNNER_TEMP/classify.json")
-          echo "conflict=$conflict" >> "$GITHUB_OUTPUT"
-          [[ "$conflict" == true ]] || exit 0
+          [[ "$(jq '.outcome == null' "$RUNNER_TEMP/classify.json")" == true ]] || exit 0
           if [[ -n "$SETUP_COMMAND" ]]; then bash -e -c "$SETUP_COMMAND"; fi
           # Model-free, without hooks; git wants an identity even with --no-commit.
           git -c core.hooksPath=/dev/null -c user.name=github-actions -c user.email=github-actions@localhost \
             merge --no-ff --no-commit "$MAIN_SHA" || true
           test "$(git rev-parse -q --verify MERGE_HEAD)" = "$MAIN_SHA"
+          echo "conflict=true" >> "$GITHUB_OUTPUT"
 
       - name: Resolve the conflicts
         id: claude
