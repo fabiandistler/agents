@@ -216,9 +216,15 @@ def _with_token(token: str) -> dict[str, str]:
 
 @contextlib.contextmanager
 def empty_repository() -> Generator[None, None, None]:
-    """Run the block's git calls in a new bare repository, removed afterwards."""
+    """Run the block's git calls in a new repository with no files, removed afterwards.
+
+    Not bare: the model's Bash tool sets safe.bareRepository=explicit, so git
+    refuses a bare repository it finds in the working directory (run
+    49637907057). The block's calls read and write objects and FETCH_HEAD,
+    never the work tree.
+    """
     with tempfile.TemporaryDirectory(prefix="conflict-merge-") as empty, contextlib.chdir(empty):
-        git("init", "-q", "--bare")
+        git("init", "-q")
         yield
 
 
