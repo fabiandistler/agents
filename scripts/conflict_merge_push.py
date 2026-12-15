@@ -11,9 +11,12 @@ the conflicted paths and the run goes on. A plain step then starts the merge
 
 The model ends with ``push`` or ``give-up``. ``push`` checks in code what the
 prompt asks: no conflict marker or unmerged path is left, and only conflicted
-paths differ from git's automatic merge result. A failed check names the paths
-and may be retried; the third failure is final (``out-of-scope``). It then runs
-the check script (once more after a tool rewrote conflicted paths; red is final,
+paths differ from git's automatic merge result. A conflicted path whose file is
+still one side's version (git leaves a binary or modify/delete conflict so)
+counts as unmerged until the model stages it with ``git add``, or deletes the
+file to choose the deletion. A failed check names the paths and may be retried;
+the third failure is final (``out-of-scope``). It then runs the check script
+(once more after a tool rewrote conflicted paths; red is final,
 ``checks-red``), reads the pull request again, commits with git's default merge
 message and pushes without force to the pull request's branch only. The re-read
 comes before the commit, so a GitHub API failure leaves the merge in progress
@@ -50,6 +53,7 @@ from conflict_merge_git import (
     has_marker,
     merge_head,
     nul_list,
+    one_sided,
     push_head,
 )
 from factory_handoff import WORKFLOWS_DIR, is_conflict_merge_branch
@@ -131,9 +135,10 @@ exit codes: 0 outcome recorded, or classify found a conflict for the model;
   1 git or GitHub API failure, or a broken merge state (no outcome recorded;
   a GitHub API failure comes before the commit, so push may run again);
   2 usage error, also a work directory without classify's record or with an
-  outcome already recorded; 3 push found a conflict marker, an unmerged path or a
-  change outside the conflicted paths (named on stderr): fix them and run push
-  again; the {MAX_SCOPE_FAILURES}rd such failure records {OUT_OF_SCOPE} and exits 0.
+  outcome already recorded; 3 push found a conflict marker, an unmerged path (also
+  one still one side's file: git add accepts that side) or a change outside the
+  conflicted paths (named on stderr): fix them and run push again; the
+  {MAX_SCOPE_FAILURES}rd such failure records {OUT_OF_SCOPE} and exits 0.
 env: GH_TOKEN (push: the re-read of the pull request; the check script runs
   without GH_TOKEN and GITHUB_TOKEN). No git call runs a hook of the checkout.
 
@@ -254,7 +259,7 @@ def scope_failures(target: Target) -> list[str]:
     unmerged = set(nul_list(git("diff", "--name-only", "-z", "--diff-filter=U")))
     outside = changed_paths(tree) - allowed
     marked = {path for path in allowed if has_marker(path)}
-    return sorted(outside | marked | (unmerged - allowed))
+    return sorted(outside | marked | one_sided(paths) | (unmerged - allowed))
 
 
 def _count_failure(work_dir: Path) -> int:

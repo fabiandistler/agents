@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 REMOTE = "origin"
@@ -74,6 +75,25 @@ def merge_head() -> str:
 def has_marker(path: str) -> bool:
     file = Path(path)
     return file.is_file() and _MARKER.search(file.read_bytes()) is not None
+
+
+def one_sided(paths: Sequence[str]) -> set[str]:
+    """Unmerged ``paths`` whose file is still one side's version, without a marker.
+
+    Git leaves a binary or modify/delete conflict that way. Staging the path
+    (``git add``) accepts that side; deleting the file chooses the deletion.
+    """
+    sides: dict[str, set[str]] = {}
+    for entry in nul_list(git("ls-files", "-u", "-z", "--", *paths)):
+        info, path = entry.split("\t", 1)
+        _, blob, stage = info.split(" ")
+        if stage in ("2", "3"):
+            sides.setdefault(path, set()).add(blob)
+    return {
+        path
+        for path, blobs in sides.items()
+        if Path(path).is_file() and git("hash-object", "--", path).strip() in blobs
+    }
 
 
 def changed_paths(tree: str) -> set[str]:
