@@ -3,7 +3,8 @@
 # `./`. A model-free gate picks the conflicted bot pull requests and posts
 # their try markers; a fix leg each merges main and has the model resolve and
 # bundle it, with no token that can push; a push leg pushes the checked bundle
-# with the Claude GitHub App token. A push run only plans: the pinned
+# with the Claude GitHub App token; a hand-off job labels and comments on
+# what was not pushed, so the gate skips that head. A push run only plans: the pinned
 # claude-code-action throws "Unsupported event type: push"
 # (src/github/context.ts). A scheduled run writes like a manual one.
 name: factory-conflict-merge
@@ -318,3 +319,46 @@ jobs:
           name: conflict-merge-${{ matrix.fix.number }}
           path: ${{ runner.temp }}/conflict-merge/outcome.json
           overwrite: true
+
+  handoff:
+    # After every leg: a person takes over what the legs could not push.
+    needs: [gate, fix, push]
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.gate.outputs.fixes != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Model-free; the labels and the comment, nothing else.
+    permissions:
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Fetch the factory scripts
+        id: factory
+        env:
+          FACTORY: ${{ github.server_url }}/${{ job.workflow_repository }}
+          FACTORY_SHA: ${{ job.workflow_sha }}
+        run: |
+          dir="$RUNNER_TEMP/factory"
+          git init -q "$dir" && git -C "$dir" fetch -q --depth 1 --no-tags "$FACTORY" "$FACTORY_SHA"
+          git -C "$dir" checkout -q --detach FETCH_HEAD && echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python_version }}
+
+      - name: Download the outcomes
+        # A leg that uploaded nothing is named by the hand-off step.
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: conflict-merge-*
+          path: ${{ runner.temp }}/outcomes
+
+      - name: Hand off what was not pushed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+          FIXES: ${{ needs.gate.outputs.fixes }}
+          MAIN_SHA: ${{ needs.gate.outputs.main }}
+        run: |
+          python3 "$FACTORY_DIR/scripts/conflict_merge_handoff.py" --repo "$GITHUB_REPOSITORY" --main "$MAIN_SHA" \
+            --fixes "$FIXES" --outcomes "$RUNNER_TEMP/outcomes" --run-id "$GITHUB_RUN_ID" --write

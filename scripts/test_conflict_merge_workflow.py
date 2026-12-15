@@ -38,7 +38,7 @@ def _workflow(path: Path) -> dict:
 
 def _gate() -> dict:
     jobs = _workflow(FACTORY)["jobs"]
-    assert list(jobs) == ["gate", "fix", "push"]
+    assert list(jobs) == ["gate", "fix", "push", "handoff"]
     return jobs["gate"]
 
 

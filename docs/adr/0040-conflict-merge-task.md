@@ -125,9 +125,10 @@ Evidence, read 2026-12-14:
   the file at 15,000. Each job carries the fetch, the check of the gate's
   values, the model step, the report and the artifact step, so the two jobs
   take 10,699 bytes and the file 15,527 (12,753 and 17,582 before the
-  credential probe went with ADR-0041's amendment). The hand-off job (T9,
-  about 3,500 bytes) would leave the file just under the 20,000-byte
-  file-size hook; with any growth it needs its own file or a shared step.
+  credential probe went with ADR-0041's amendment). The hand-off job (#1471)
+  adds 1,804 bytes, so the file takes 17,331, under #1471's 18,500. Its
+  writes live in `scripts/conflict_merge_handoff.py`, not in the gate CLI as
+  the spec drafted: the gate CLI is near the 20,000-byte file-size hook.
 - **Live runs (2026-12-15).** The App token exchange accepts a dispatch
   only while the calling workflow matches the default branch
   ([ADR-0018](0018-reusable-factory-workflows.md)), and main's

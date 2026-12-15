@@ -298,9 +298,11 @@ def test_the_push_job_replaces_the_fix_artifact():
 def test_the_legs_stay_within_their_byte_budget():
     """Ticket #1469 capped both jobs at 9,000 bytes; ADR-0040 (2026-12-15) records the overshoot."""
     text = FACTORY.read_text(encoding="utf-8")
-    legs = text[text.index("\n  fix:\n") :]
+    legs = text[text.index("\n  fix:\n") : text.index("\n  handoff:\n")]
     assert len(legs.encode()) <= 11_000
-    assert len(text.encode()) <= 16_000
+    # #1471: the hand-off job adds at most 3,500 bytes, the file stays at most 18,500.
+    assert len(text[text.index("\n  handoff:\n") :].encode()) <= 3_500
+    assert len(text.encode()) <= 18_500
     assert (
         sum(
             step.get("uses", "").startswith(ACTION)
@@ -309,3 +311,28 @@ def test_the_legs_stay_within_their_byte_budget():
         )
         == 2
     )
+
+
+def test_the_handoff_job_runs_after_every_leg_with_only_its_writes():
+    """#1471: model-free, after fix and push, whenever the gate listed a fix."""
+    jobs = _jobs()
+    job = jobs["handoff"]
+    assert list(jobs) == ["gate", "fix", "push", "handoff"]
+    assert job["needs"] == ["gate", "fix", "push"]
+    assert job["if"] == (
+        "${{ !cancelled() && needs.gate.result == 'success' && needs.gate.outputs.fixes != '[]' }}"
+    )
+    assert job["permissions"] == {"pull-requests": "write", "issues": "write"}
+    assert checkouts(job) == []
+    assert not any(step.get("uses", "").startswith(ACTION) for step in job["steps"])
+    (download,) = _uses(job, "actions/download-artifact@")
+    assert download["with"] == {
+        "pattern": "conflict-merge-*",
+        "path": "${{ runner.temp }}/outcomes",
+    }
+    assert download["continue-on-error"] is True
+    run = job["steps"][-1]
+    assert run["env"]["FIXES"] == "${{ needs.gate.outputs.fixes }}"
+    assert run["env"]["MAIN_SHA"] == "${{ needs.gate.outputs.main }}"
+    assert "conflict_merge_handoff.py" in run["run"] and "--write" in run["run"]
+    assert not any("${{" in line for line in run["run"].splitlines()), "values go through env"

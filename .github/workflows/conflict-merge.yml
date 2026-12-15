@@ -35,7 +35,8 @@ jobs:
   conflict-merge:
     # These cap the called jobs' permissions: the gate posts try markers with
     # pull-requests, the fix job reads contents, the push job exchanges
-    # id-token for the App token, and the hand-off to come writes with issues
+    # id-token for the App token, and the hand-off job labels and comments with
+    # pull-requests and issues
     # (spec #1461).
     permissions:
       contents: read
