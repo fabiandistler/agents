@@ -9,4 +9,4 @@ plugins = ["python", "generic"]
 # other three smells.
 [smells.swallowed-exception]
 severity = "enforced"
-# Throwaway line for the #1471 live run; raises the review risk to high.
+# Throwaway line for the #1471 live run (second attempt); raises the review risk to high.
