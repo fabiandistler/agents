@@ -144,24 +144,30 @@ review's model), `ISSUE_TRIAGE_MODEL` (the triage's model) and
 
 ## Workload identity federation
 
-Four optional repository variables of the caller move every model task (the
+Four optional repository variables of the caller let every model task (the
 implementer, Rework, Retro, Consolidation, the skill audit, the PR review and
-the triage) from the subscription token to API credit, through the job's
-GitHub OIDC token ([ADR-0041](../adr/0041-workload-identity-federation.md)).
-They are identifiers from the Claude Console's federation rule, not secrets:
+the triage) spend API credit first, through the job's GitHub OIDC token, and
+go back to the subscription token by themselves once it is used up
+([ADR-0041](../adr/0041-workload-identity-federation.md)). They are
+identifiers from the Claude Console's federation rule, not secrets:
 
 - `ANTHROPIC_FEDERATION_RULE_ID` (`fdrl_...`) is the switch. Set, the tasks
-  use federation; unset or empty, they use `CLAUDE_CODE_OAUTH_TOKEN` as
-  before. Delete it to switch back.
+  use federation while it works; unset or empty, they use
+  `CLAUDE_CODE_OAUTH_TOKEN` as before. Deleting it is never needed for the
+  fallback; it only forces the token, for example while the rule is broken.
 - `ANTHROPIC_ORGANIZATION_ID`, the organization UUID, is required with it.
 - `ANTHROPIC_SERVICE_ACCOUNT_ID` (`svac_...`) names the service account.
 - `ANTHROPIC_WORKSPACE_ID` (`wrkspc_...`) may stay empty when the rule
   targets one workspace.
 
-Keep the `CLAUDE_CODE_OAUTH_TOKEN` secret: the callers still pass it. With
-federation on, a `claude-code-action` task gets no token, so an exhausted
-balance fails its run; the review and the triage fall back to
-`ANTHROPIC_API_KEY`, then the token. Every caller job that runs a model needs
-`id-token: write` ([caller templates](factory-onboarding.md#caller-templates)),
-and the rule's subject condition must accept the OIDC `sub` of each event the
-caller runs on; the list is in ADR-0041.
+Keep the `CLAUDE_CODE_OAUTH_TOKEN` secret: the fallback needs it. Before each
+`claude-code-action` task, a model-free probe step
+(`scripts/agent_run_credential.py`) exchanges an OIDC token and asks the
+cheapest model for one output token on it. Only if that succeeds does the
+task get federation; otherwise it gets the token, and the step log names the
+reason (an HTTP status, never a body). The review and the triage fall back
+to `ANTHROPIC_API_KEY`, then the token, after a failed call. Every caller job
+that runs a model needs `id-token: write`
+([caller templates](factory-onboarding.md#caller-templates)), and the rule's
+subject condition must accept the OIDC `sub` of each event the caller runs
+on; the list is in ADR-0041.

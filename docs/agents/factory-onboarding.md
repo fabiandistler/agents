@@ -1,11 +1,11 @@
 # Factory onboarding runbook
 
 For the maintainer who puts another repository on the factory: the triage
-label, the issue triage, the PR review, the implementer and its queue, the
-Rework task and the Fix task, each called from the target as a reusable workflow of this
+label, the issue triage, the PR review, the implementer and its queue, Rework
+and Fix, each called from the target as a reusable workflow of this
 repository
 ([ADR-0018](../adr/0018-reusable-factory-workflows.md)). This page lists what
-to add, what to set by hand and in which order, and how to check the result
+to add, what to set by hand and in which order, and how to check it
 with `scripts/factory_onboarding_check.py`. For a new repository, start with
 the [setup wizard](#setup-wizard); the [manual steps](#manual-steps-in-order)
 are the fallback. The factory's day-to-day use is in the
@@ -150,9 +150,9 @@ jobs:
 `.github/workflows/implementer.yml`. Keep the `run-name`: the claim script
 and the Fix and Retro tasks find a run by it. `actions: write` is the cap for
 the model-free `follow-up` job (#863); the model job asks for `actions: read`
-only. GitHub refuses to start the run if the cap is lower, so a caller that
-pins a commit from before #863 with `actions: read` must raise it in the same
-pull request that bumps the pin. `queue_workflow` names the queue caller
+only. GitHub refuses to start the run under a lower cap, so a caller pinned
+before #863 with `actions: read` raises it in the pull request that bumps the
+pin. `queue_workflow` names the queue caller
 below: only with it does a `blocked` or `at-capacity` issue keep
 `ready-for-agent` and wait, and only such a run fails if the queue is
 missing or not active. `fix_task_workflow` names the Fix caller; the
@@ -360,8 +360,9 @@ The fallback for the [setup wizard](#setup-wizard), and the order it follows.
    and variables", "Actions"). Optionally add `ANTHROPIC_API_KEY` from the
    Console organization linked to the Max plan; the review and the triage try
    it first ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)).
-   For API credit instead, set the
-   [federation variables](factory-inputs.md#workload-identity-federation).
+   For API credit first, set the
+   [federation variables](factory-inputs.md#workload-identity-federation):
+   the token takes over by itself; deleting them only forces it.
 3. If Actions is limited to selected actions and reusable workflows, allow
    `fabiandistler/agents/.github/workflows/*`. GitHub documents that the
    caller's Actions permissions must allow the reusable workflows it uses
@@ -390,7 +391,7 @@ The fallback for the [setup wizard](#setup-wizard), and the order it follows.
    and an event policy allowing `pull_request_target` for the PR review
    caller's path ([event policy](pr-review-event-policy.md)). Private on
    GitHub Free: write down in the onboarding issue that nothing can be
-   required and that the maintainer merges only on green.
+   required and the maintainer merges only on green.
 6. Merge the callers to the default branch.
 7. Run the check and act on every `MISSING` line; check every
    `CANNOT-VERIFY` line by hand:
@@ -440,6 +441,6 @@ or remove the caller file in a pull request; nothing else depends on it.
 Runner minutes are billed to the caller's repository: a private repository
 draws from the owner's included Actions compute usage
 ([GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions)).
-All targets share one Claude subscription with interactive use and with
+All targets share one Claude subscription with interactive use and
 this repository's runs (ADR-0018, "Billing and capacity"); a target with
-the federation variables spends API credit (ADR-0041).
+the federation variables spends API credit first (ADR-0041).

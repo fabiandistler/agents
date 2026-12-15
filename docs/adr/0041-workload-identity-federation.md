@@ -5,9 +5,12 @@
 Accepted (2026-12-15). The maintainer asked for it on 2026-12-15: $100 of
 API credit should pay for the factory's model runs, and once it is used up
 the factory goes back to the subscription. So this is a switch, not a
-removal. It amends [ADR-0036](0036-api-key-before-subscription-token.md)'s
-rejected option "move the `claude-code-action` tasks to the key too" and the
-credential of [ADR-0012](0012-pr-review-on-claude-subscription.md),
+removal. The same day the maintainer required that going back happen by
+itself, with no manual step: every task falls back, and the variable only
+forces the subscription. It amends
+[ADR-0036](0036-api-key-before-subscription-token.md)'s rejected option
+"move the `claude-code-action` tasks to the key too" and the credential of
+[ADR-0012](0012-pr-review-on-claude-subscription.md),
 [ADR-0013](0013-automated-issue-triage.md) and
 [ADR-0014](0014-agent-runs-in-github-actions.md); nothing else.
 
@@ -53,11 +56,23 @@ its own.
   from `vars`, never hard-coded: the values are not secret, but each
   repository may use its own rule. Unset or empty, every task runs exactly
   as before.
-- **The `claude-code-action` tasks pass one credential.** The token input is
-  `${{ !vars.ANTHROPIC_FEDERATION_RULE_ID && secrets.CLAUDE_CODE_OAUTH_TOKEN
-  || '' }}` and the four federation inputs are the variables, so with the
-  switch set the action gets no token and federation is not shadowed.
-  There is no fallback inside a run.
+- **A probe step chooses the credential of each `claude-code-action` task.**
+  Right before the model step, on the same condition,
+  `scripts/agent_run_credential.py` runs without a model. With the switch
+  empty it chooses the subscription. Otherwise it fetches a fresh OIDC token,
+  exchanges it at `/v1/oauth/token` as the action will, and asks
+  `claude-haiku-5-5`, the cheapest current model, for one output token at
+  `/v1/messages`: the cheapest call that the API refuses once the credit is
+  used up. Only a successful call chooses API credit, and the probe then
+  prints the federation settings as step outputs. Any failure (no OIDC
+  token, a refused exchange, a refused call, a network error) chooses the
+  subscription and prints nothing; the log names the reason and at most an
+  HTTP status, never a token or a response body. The model step's
+  federation inputs are those outputs and its token input is
+  `${{ !steps.credential.outputs.federation_rule_id &&
+  secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}`, so it gets one credential,
+  never both. A model run never starts twice and never stops half-way to
+  retry: there is no fallback inside a run.
 - **The review and the triage try federation first.** `run_claude` tries,
   in order, federation (when the switch is set), the API key, then the
   token, moving on only when the CLI reports a failed call, as ADR-0036 does
@@ -74,15 +89,19 @@ its own.
 ## Considered options
 
 - **Remove the subscription token.** Rejected by the maintainer: the credit
-  runs out, and going back must take one variable, not a pull request.
+  runs out, and going back must not take a pull request.
 - **A stored API key for the action tasks.** A key does not expire and sits
   in every caller repository's secrets; federation needs no secret.
 - **Pass both credentials and let the action choose.** The action lets the
   token win, so federation would never run.
 - **A fallback to the token inside an action task.** Needs a second model
-  step per workflow; `factory-implementer.yml` and `factory-rework.yml` are
-  at the file-size limit, and a second run after a partial push is not
-  safe without more design.
+  step per workflow, and a second run after a partial push is not safe
+  without more design. The probe decides before the first run instead.
+- **Probe with token counting.** `/v1/messages/count_tokens` is free, but
+  its documented errors (read 2026-12-15) name no credit balance, so it
+  could pass while every billed call fails.
+- **Remove the variable by hand once the credit is used up.** This
+  decision's first version; the maintainer asked for no manual step.
 
 ## Consequences
 
@@ -95,9 +114,20 @@ its own.
   `repo:OWNER/NAME:pull_request`; which form `pull_request_target` gets is
   not verified, so the rule should accept both. A called workflow's token
   carries the caller's repository and ref.
-- When the credit runs out, the action tasks fail until the maintainer
-  deletes `ANTHROPIC_FEDERATION_RULE_ID`; the review and the triage fall
-  back by themselves, at the cost of one failed call per run.
+- When the credit runs out, every task falls back to the subscription by
+  itself: an action task through its probe, the review and the triage at
+  the cost of one failed call per run. Deleting
+  `ANTHROPIC_FEDERATION_RULE_ID` only forces the subscription, for example
+  while the federation rule is broken.
+- Each action task on federation costs one probe: an exchange and one
+  output token of Haiku. A run that starts on the last credit can still
+  fail part-way; the next run's probe chooses the subscription. The probe
+  and the action exchange tokens of the same job, so the rule treats them
+  alike, and each OIDC request mints a new token (no `jti_reused`).
+- The probe chooses the subscription for any refusal, so a probe request
+  the API rejects for another reason (its model retired, a changed API
+  version) keeps the factory on the subscription; the step log names the
+  status.
 - A caller pinned past this change must grant `id-token: write` to its
   triage and PR review jobs in the same pull request as the bump, or GitHub
   refuses to start the run.

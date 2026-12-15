@@ -272,17 +272,28 @@ jobs:
             --default-branch "$DEFAULT_BRANCH" \
             --output "$RUNNER_TEMP/agent-run-settings.json"
 
+      - name: Choose the model credential
+        id: credential
+        if: steps.head.outputs.fresh == 'true'
+        env:
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+        run: python3 "$FACTORY_DIR/scripts/agent_run_credential.py" >> "$GITHUB_OUTPUT"
+
       - name: Rework the findings
         id: claude
         if: steps.head.outputs.fresh == 'true'
         uses: anthropics/claude-code-action@55f40d5a5f8e26ab89392273c9ba4aa91db07a19 # v1.0.295
         with:
-          # ADR-0041: federation while the caller sets ANTHROPIC_FEDERATION_RULE_ID.
-          claude_code_oauth_token: ${{ !vars.ANTHROPIC_FEDERATION_RULE_ID && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
-          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
-          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
-          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
-          anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
+          # ADR-0041: the credential the probe chose, federation or the token.
+          claude_code_oauth_token: ${{ !steps.credential.outputs.federation_rule_id && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
+          anthropic_federation_rule_id: ${{ steps.credential.outputs.federation_rule_id }}
+          anthropic_organization_id: ${{ steps.credential.outputs.organization_id }}
+          anthropic_service_account_id: ${{ steps.credential.outputs.service_account_id }}
+          anthropic_workspace_id: ${{ steps.credential.outputs.workspace_id }}
           # The App's own push often starts the review run before this one. The
           # action stops bot actors not listed (validation/actor.ts): the App, and
           # github-actions for next's dispatch, whose number the gate re-checks.

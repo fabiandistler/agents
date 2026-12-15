@@ -6,10 +6,10 @@ repository's implementer.yml calls (ADR-0018). These tests pin what keeps that
 safe and what keeps it working: an empty top-level permission set, the job's
 narrow scopes and timeout, a SHA-pinned action, no `github_token` override (its
 pushes would start no checks), prompts that interpolate no event text, and a
-report step that fails the job on a failed run. The foreground rule and the
-credential inputs (ADR-0041) are pinned here for every model step,
-factory-rework.yml's, factory-retro.yml's and factory-consolidation.yml's
-included.
+report step that fails the job on a failed run. The foreground rule is
+pinned here for every model step, factory-rework.yml's, factory-retro.yml's
+and factory-consolidation.yml's included; the credential inputs and their
+probe step (ADR-0041) in test_agent_run_credential_workflows.py.
 """
 
 import json
@@ -27,7 +27,6 @@ from agent_run_workflow_testkit import (
     EXPRESSION,
     FACTORY_IMPLEMENTER,
     IMPLEMENTER,
-    MODEL_AUTH_INPUTS,
     REPO_ROOT,
     RETRO,
     REWORK,
@@ -100,18 +99,6 @@ def test_action_is_sha_pinned_and_uses_the_app_token(path):
     assert "github_token" not in inputs, (
         "a GITHUB_TOKEN override makes the run's pull requests start no checks"
     )
-
-
-@pytest.mark.parametrize(
-    "path", [FACTORY_IMPLEMENTER, SKILL_AUDIT, REWORK, RETRO, CONSOLIDATION], ids=lambda p: p.name
-)
-def test_the_model_runs_on_federation_when_switched_on_else_on_the_token(path):
-    """ADR-0041: the caller repository's ANTHROPIC_FEDERATION_RULE_ID is the switch."""
-    job = agent_job(path)
-    inputs = model_step(job)["with"]
-    assert {name: inputs.get(name) for name in MODEL_AUTH_INPUTS} == MODEL_AUTH_INPUTS
-    assert "anthropic_api_key" not in inputs, "a key would win over federation"
-    assert job["permissions"]["id-token"] == "write", "federation exchanges the OIDC token"
 
 
 @pytest.mark.parametrize(
