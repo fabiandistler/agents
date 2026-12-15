@@ -176,7 +176,7 @@ dedicated-App fallback is recorded.
 - **Capacity.** `MAX_WORKING_RUNS` counts per repository
   (`agent_run_capacity.MAX_WORKING_RUNS`, moved there from
   `scripts/implementer_capacity.py` by #1438; the runs it counts are listed per
-  repository at `scripts/agent_run_capacity.py:110`), so three repositories can run three implementers
+  repository by `agent_run_capacity.runs_working_ahead`), so three repositories can run three implementers
   on one Claude subscription at once. Accepted: one implementer per
   repository keeps each repository's branch and PR queue serial, which is
   what the limit protects. Subscription limits are shared anyway with

@@ -242,8 +242,11 @@ def claim_branch(
     if intake.stop == NO_CONTRACT:
         _release_ticket(client, repo, issue, NO_CONTRACT_COMMENT)
         return ClaimOutcome(NO_CONTRACT, branch)
-    blockers = intake.blockers
-    if intake.stop == BLOCKED and blockers is not None:
+    if intake.stop == BLOCKED:
+        blockers = intake.blockers
+        if blockers is None:
+            # Fail closed: a blocked stop without its blockers must not reach the branch.
+            raise FetchError("intake returned blocked without blockers")
         # With a queue the ticket waits: implementer_queue.py starts it once unblocked.
         comment_for = partial(
             blocked_comment, blockers.numbers, blockers.unresolved, blockers.hidden
@@ -255,6 +258,9 @@ def claim_branch(
             blockers=blockers.numbers,
             unresolved_blockers=blockers.unresolved + blockers.hidden,
         )
+    if intake.stop is not None:
+        # Fail closed: a stop this claim does not handle must not reach the branch.
+        raise FetchError(f"intake returned an unhandled stop: {intake.stop}")
     working_ahead = runs_working_ahead(
         actions_client, repo, run_id, setup.workflow_file, (setup.job_name,)
     )
