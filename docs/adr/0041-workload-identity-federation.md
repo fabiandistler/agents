@@ -138,7 +138,9 @@ its own.
   refuses to start the run.
 - Any step in the review and triage jobs, the caller's `setup_command`
   included, can mint an OIDC token that the rule accepts. The model there
-  has only Read, Grep and Glob.
+  has only Read, Grep and Glob. The review and triage jobs can now also
+  mint the OIDC token the Claude GitHub App's token exchange accepts, and
+  only base-commit code and the caller's `setup_command` run there.
 - Whether the maintainer's credit is a Max plan's monthly grant, which the
   help article read in ADR-0036 excludes for the GitHub Action, or prepaid
   API credit is not recorded here; the Console's usage page shows what is

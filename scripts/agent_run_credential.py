@@ -93,6 +93,12 @@ def _probe() -> dict[str, str]:
         identity_token = pr_review_claude.github_oidc_token()
     except pr_review_claude.OidcTokenUnavailable as error:
         raise ProbeFailed(str(error)) from error
+    # The field names are those of the exchange that succeeded in fabiandistler/home's
+    # run 49495326489 (2026-12-15, Anthropic's sample workflow): a JSON POST of grant_type,
+    # assertion, federation_rule_id, organization_id, service_account_id and workspace_id.
+    # claude-code-action at the pinned 55f40d5 leaves the exchange to the CLI; its
+    # base-action/src/workload-identity.ts (writeFederationProfile, lines 81-82) names
+    # service_account_id and scope as body fields, and the factory sets no scope.
     exchange = {"grant_type": JWT_BEARER_GRANT, "assertion": identity_token, **settings}
     access_token = _post("/v1/oauth/token", exchange, {}, "the token exchange").get("access_token")
     if not isinstance(access_token, str) or not access_token:

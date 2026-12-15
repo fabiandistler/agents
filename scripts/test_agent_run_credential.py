@@ -2,9 +2,9 @@
 
 A local server stands in for the runner's OIDC endpoint and the Anthropic
 API. Only a successful one-token call chooses API credit; an empty switch, a
-refused exchange, a refused call (the credit used up) and a network error
-each choose the subscription. Nothing printed holds a token or a response
-body.
+refused exchange, a refused call (the credit used up), a network error and
+an OIDC answer cut off mid-body each choose the subscription. Nothing printed
+holds a token or a response body.
 """
 
 from __future__ import annotations
@@ -61,6 +61,7 @@ def test_a_successful_one_token_call_chooses_api_credit(api: FakeFederation, cap
     assert "API credit" in logged
     exchange, call = api.api_requests
     assert exchange["path"] == EXCHANGE_PATH
+    # The fields of a real exchange; their sources are cited next to `exchange` in _probe.
     assert exchange["body"] == {
         "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
         "assertion": FAKE_JWT,
@@ -120,6 +121,15 @@ def test_a_network_error_chooses_the_subscription(api: FakeFederation, capsys, m
     outputs, logged = choose(capsys)
     assert outputs == {}
     assert "the token exchange failed (URLError)" in logged
+
+
+def test_an_oidc_answer_cut_off_mid_body_chooses_the_subscription(api: FakeFederation, capsys):
+    # http.client.IncompleteRead: neither a URLError nor any other OSError.
+    api.oidc_cut_short = True
+    outputs, logged = choose(capsys)
+    assert outputs == {}
+    assert "the GitHub OIDC token request failed: IncompleteRead" in logged
+    assert len(api.oidc_requests) == 1 and api.api_requests == []
 
 
 def test_without_an_oidc_token_the_probe_chooses_the_subscription(
