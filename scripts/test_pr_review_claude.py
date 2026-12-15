@@ -3,9 +3,7 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pr_review
@@ -16,67 +14,17 @@ from pr_review_testkit import (
     FAKE_TOKEN,
     REVIEW_SNAPSHOT_FIELDS,
     VALID_RESPONSE,
+    ClaudeCalls,
+    install_fake_claude,
+    result_json,
     run_cli,
     write_context,
 )
 
-FAKE_CLAUDE = """\
-#!{python}
-import json, os, sys
-record = {{
-    "argv": sys.argv[1:],
-    "cwd": os.getcwd(),
-    "cwd_entries": os.listdir("."),
-    "stdin": sys.stdin.read(),
-    "token": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"),
-    "api_key": os.environ.get("ANTHROPIC_API_KEY"),
-    "load_added_instructions": os.environ.get("CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD"),
-}}
-with open(os.environ["FAKE_CLAUDE_LOG"], "a", encoding="utf-8") as handle:
-    handle.write(json.dumps(record) + "\\n")
-# A call on the API key may answer differently, as when the credits run out.
-keyed = record["api_key"] and "FAKE_CLAUDE_KEY_STDOUT" in os.environ
-prefix = "FAKE_CLAUDE_KEY_" if keyed else "FAKE_CLAUDE_"
-sys.stdout.write(os.environ[prefix + "STDOUT"])
-sys.exit(int(os.environ.get(prefix + "EXIT", "0")))
-"""
-
-
-def result_json(text: str = VALID_RESPONSE, **overrides: object) -> str:
-    result = {"type": "result", "subtype": "success", "is_error": False, "result": text}
-    result.update(overrides)
-    return json.dumps(result)
-
-
-class ClaudeCalls:
-    """Reads the fake CLI's records: calling it returns the last one."""
-
-    def __init__(self, log: Path) -> None:
-        self.log = log
-
-    def all(self) -> list[dict]:
-        return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
-
-    def __call__(self) -> dict:
-        return self.all()[-1]
-
 
 @pytest.fixture
-def fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
-    """Put a recording `claude` first on PATH; return a reader for its records."""
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    script = bin_dir / "claude"
-    script.write_text(FAKE_CLAUDE.format(python=sys.executable), encoding="utf-8")
-    script.chmod(0o755)
-    log = tmp_path / "claude-call.json"
-    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setenv("FAKE_CLAUDE_LOG", str(log))
-    monkeypatch.setenv("FAKE_CLAUDE_STDOUT", result_json())
-    monkeypatch.delenv("FAKE_CLAUDE_EXIT", raising=False)
-    for name in ("FAKE_CLAUDE_KEY_STDOUT", "FAKE_CLAUDE_KEY_EXIT", pr_review_claude.API_KEY_ENV):
-        monkeypatch.delenv(name, raising=False)
-    return ClaudeCalls(log)
+def fake_claude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ClaudeCalls:
+    return install_fake_claude(tmp_path, monkeypatch)
 
 
 def option_value(argv: list[str], flag: str) -> str:

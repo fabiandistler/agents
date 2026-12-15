@@ -6,9 +6,10 @@ repository's implementer.yml calls (ADR-0018). These tests pin what keeps that
 safe and what keeps it working: an empty top-level permission set, the job's
 narrow scopes and timeout, a SHA-pinned action, no `github_token` override (its
 pushes would start no checks), prompts that interpolate no event text, and a
-report step that fails the job on a failed run. The foreground rule is pinned
-here for every model prompt, factory-rework.yml's, factory-retro.yml's and
-factory-consolidation.yml's included.
+report step that fails the job on a failed run. The foreground rule is
+pinned here for every model step, factory-rework.yml's, factory-retro.yml's
+and factory-consolidation.yml's included; the credential inputs and their
+probe step (ADR-0041) in test_agent_run_credential_workflows.py.
 """
 
 import json
@@ -98,8 +99,6 @@ def test_action_is_sha_pinned_and_uses_the_app_token(path):
     assert "github_token" not in inputs, (
         "a GITHUB_TOKEN override makes the run's pull requests start no checks"
     )
-    secret_ref = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"  # noqa: S105 -- a reference, not a value.
-    assert inputs["claude_code_oauth_token"] == secret_ref, "the model token comes from the secret"
 
 
 @pytest.mark.parametrize(

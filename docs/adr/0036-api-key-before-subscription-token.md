@@ -6,6 +6,8 @@ Accepted (2026-12-13). The maintainer chose this on 2026-12-13, with the
 fallback to the subscription token over pausing until the next month.
 It amends [ADR-0012](0012-pr-review-on-claude-subscription.md) and
 [ADR-0013](0013-automated-issue-triage.md) for their credential only.
+[ADR-0041](0041-workload-identity-federation.md) adds workload identity
+federation before the key, behind a repository variable.
 
 ## Context
 

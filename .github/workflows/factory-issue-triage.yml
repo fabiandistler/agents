@@ -1,7 +1,8 @@
 # factory-issue-triage - the automated triage of new issues as a reusable
-# workflow (ADR-0018): assess (model-free, read token), triage (Claude
-# subscription token and the optional API key of ADR-0036, no GitHub token) and publish (write token, no model
-# token). Built like pr-review.yml; see ADR-0013. issue-triage.yml calls it
+# workflow (ADR-0018): assess (model-free, read token), triage (workload
+# identity federation of ADR-0041, the optional API key of ADR-0036, then the
+# Claude subscription token; no GitHub token) and publish (write token, no
+# model token). Built like pr-review.yml; see ADR-0013. issue-triage.yml calls it
 # here; another repository calls it with a thin caller pinned to a SHA.
 #
 # The model reads the issue and a checkout of the caller's default branch with
@@ -20,8 +21,9 @@
 # write access reach the model, and the two automatic triggers stop after two
 # bot triages per issue (scripts/issue_triage_policy.py). The caller
 # subscribes to `issues: [opened, labeled]`, `issue_comment: [created]` and
-# `workflow_dispatch`, and grants `contents: read`, `issues: write` and
-# `actions: write` (the queue dispatch; a caller without it fails to start).
+# `workflow_dispatch`, and grants `contents: read`, `issues: write`,
+# `actions: write` (the queue dispatch) and `id-token: write` (federation,
+# ADR-0041); a caller without one of them fails to start.
 #
 # Scripts and the prompt run from this workflow's own repository and commit
 # (job.workflow_repository at job.workflow_sha), fetched anonymously into
@@ -186,9 +188,11 @@ jobs:
     timeout-minutes: 15
     # The model reads the caller's default branch and, for consumers, the
     # pinned factory checkout. It returns an artifact. The token for GitHub
-    # writes belongs to the publish job.
+    # writes belongs to the publish job. id-token: write mints the OIDC token
+    # for workload identity federation (ADR-0041); it grants no GitHub write.
     permissions:
       contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -236,6 +240,11 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # ADR-0041: the caller's variables; with the rule ID set, federation goes first.
+          ANTHROPIC_FEDERATION_RULE_ID: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          ANTHROPIC_ORGANIZATION_ID: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          ANTHROPIC_WORKSPACE_ID: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           # A repository variable of the caller.
           ISSUE_TRIAGE_MODEL: ${{ vars.ISSUE_TRIAGE_MODEL }}
           # The context and the artifact live outside the checkout, so the

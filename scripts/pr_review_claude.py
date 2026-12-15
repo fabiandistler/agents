@@ -6,6 +6,9 @@ subscription only inside its own binary, so the request never goes to the API
 directly. With an API key as well, the call tries the key first, so the
 monthly API credits of the Console organization linked to a Max plan pay for
 it, and falls back to the subscription token when that call fails (ADR-0036).
+With ANTHROPIC_FEDERATION_RULE_ID set, the first call runs on workload
+identity federation instead: the job's GitHub OIDC token, which the CLI
+exchanges for API access (ADR-0041); the key and the token are its fallbacks.
 
 By default the CLI runs with every tool disabled, the system prompt replaced
 and an empty working directory: injected text in the payload can sway the
@@ -19,18 +22,49 @@ Standard library only.
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 
 TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"  # noqa: S105 -- a variable name, not a secret
 API_KEY_ENV = "ANTHROPIC_API_KEY"
 # Names only, as a literal: a message built from the variable names reads as a
 # secret to CodeQL's clear-text-logging query.
-NO_CREDENTIAL = "neither ANTHROPIC_API_KEY nor CLAUDE_CODE_OAUTH_TOKEN is set"
+NO_CREDENTIAL = (
+    "neither ANTHROPIC_FEDERATION_RULE_ID nor ANTHROPIC_API_KEY nor CLAUDE_CODE_OAUTH_TOKEN is set"
+)
+# The switch (ADR-0041): with it set, the first call runs on federation.
+FEDERATION_RULE_ENV = "ANTHROPIC_FEDERATION_RULE_ID"
+# What the CLI reads for federation, the switch first; only a federated call sees them.
+FEDERATION_ENVS = (
+    FEDERATION_RULE_ENV,
+    "ANTHROPIC_ORGANIZATION_ID",
+    "ANTHROPIC_SERVICE_ACCOUNT_ID",
+    "ANTHROPIC_WORKSPACE_ID",
+)
+IDENTITY_TOKEN_ENV = "ANTHROPIC_IDENTITY_TOKEN"  # noqa: S105 -- a variable name
+# The runner's OIDC endpoint, present in a job with id-token: write. The CLI
+# never sees them: the model must not mint identity tokens of its own.
+OIDC_REQUEST_ENVS = ("ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+OIDC_AUDIENCE = "https://api.anthropic.com"
+OIDC_TIMEOUT_SECONDS = 30
+# Every credential variable; each attempt starts from an environment without them.
+CREDENTIAL_ENVS = (
+    TOKEN_ENV,
+    API_KEY_ENV,
+    *FEDERATION_ENVS,
+    IDENTITY_TOKEN_ENV,
+    "ANTHROPIC_IDENTITY_TOKEN_FILE",
+    *OIDC_REQUEST_ENVS,
+)
 # Error subtypes a second credential cannot change: the model ran out of turns.
 NO_FALLBACK_SUBTYPES = frozenset({"error_max_turns"})
 CLAUDE_COMMAND = "claude"
@@ -66,9 +100,64 @@ class ProviderError(Exception):
 
 class CliCallFailed(ProviderError):
     """The CLI ran and reported a failed call (an exhausted credit balance, a
-    revoked key, a usage limit), so the other credential may still succeed.
+    revoked key, a usage limit), or no OIDC token for federation was issued,
+    so the next credential may still succeed.
     A missing CLI, a timeout or an answer that echoes a secret is a plain
     ProviderError: another credential would not help."""
+
+
+class OidcTokenUnavailable(CliCallFailed):
+    """The runner issued no GitHub OIDC token, so federation cannot start.
+
+    For a CLI call that is a failed attempt like any other: the next
+    credential may still succeed. The message names the cause, never a token.
+    """
+
+
+def federation_configured() -> bool:
+    """Whether the switch to workload identity federation is set."""
+    return bool(os.environ.get(FEDERATION_RULE_ENV, "").strip())
+
+
+def federation_settings() -> dict[str, str]:
+    """The federation variables that are set, by name, the switch first."""
+    return {name: os.environ[name] for name in FEDERATION_ENVS if os.environ.get(name)}
+
+
+def _federation_credential() -> dict[str, str]:
+    """The federation settings plus a fresh GitHub OIDC token for one CLI call.
+
+    The CLI exchanges the token once, and the exchange refuses a reused one,
+    so each call gets its own.
+    """
+    return {**federation_settings(), IDENTITY_TOKEN_ENV: github_oidc_token()}
+
+
+def github_oidc_token() -> str:
+    """A fresh GitHub OIDC token for the Anthropic audience, from the runner.
+
+    Every request mints a new token, so each exchange can have its own.
+    """
+    url = os.environ.get(OIDC_REQUEST_ENVS[0])
+    request_token = os.environ.get(OIDC_REQUEST_ENVS[1])
+    if not (url and request_token):
+        raise OidcTokenUnavailable("no GitHub OIDC token: the job lacks id-token: write")
+    separator = "&" if urllib.parse.urlsplit(url).query else "?"
+    audience = urllib.parse.urlencode({"audience": OIDC_AUDIENCE})
+    request = urllib.request.Request(  # noqa: S310 -- the runner's own https endpoint
+        f"{url}{separator}{audience}", headers={"Authorization": f"Bearer {request_token}"}
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=OIDC_TIMEOUT_SECONDS) as response:  # noqa: S310 -- as above
+            answer = json.load(response)
+    except (urllib.error.URLError, TimeoutError, ValueError) as err:
+        raise OidcTokenUnavailable(
+            f"the GitHub OIDC token request failed: {type(err).__name__}"
+        ) from err
+    identity_token = answer.get("value") if isinstance(answer, dict) else None
+    if not isinstance(identity_token, str) or not identity_token:
+        raise OidcTokenUnavailable("the GitHub OIDC token response has no token")
+    return identity_token
 
 
 def claude_command(
@@ -195,29 +284,47 @@ def run_claude(
     single-turn in an empty directory. Settings files,
     CLAUDE.md, hooks and MCP servers are never loaded.
 
-    With ``api_key`` the call runs on the key first; when the CLI reports that
-    call failed and an ``oauth_token`` is given, it runs once more on the
-    token. Each attempt sees exactly one of the two credentials.
+    The call runs on federation when its switch is set, then on ``api_key``,
+    then on ``oauth_token``, each given one: when the CLI reports an attempt
+    failed, the next credential gets the same request once. Each attempt sees
+    exactly one credential.
     """
-    secrets = [secret for secret in (api_key, oauth_token) if secret]
+    attempts = []
+    if federation_configured():
+        attempts.append(("workload identity federation", _federation_credential))
     if api_key:
+        attempts.append(("API key", lambda: {API_KEY_ENV: api_key}))
+    if oauth_token:
+        attempts.append((TOKEN_ENV, lambda: {TOKEN_ENV: oauth_token}))
+    if not attempts:
+        raise ProviderError(NO_CREDENTIAL)
+    secrets = [secret for secret in (api_key, oauth_token) if secret]
+    for (label, credential), (next_label, _next) in itertools.pairwise(attempts):
         try:
-            return _attempt(
-                request, {API_KEY_ENV: api_key}, secrets, workspace, read_only_directory, max_turns
-            )
+            return _run_on(credential, secrets, request, workspace, read_only_directory, max_turns)
         except CliCallFailed as error:
-            if not oauth_token:
-                raise
-            # A recovery, not a failure: the run goes on with the subscription token.
+            # A recovery, not a failure: the run goes on with the next credential.
             print(
-                f"pr_review_claude: the API key call failed, using {TOKEN_ENV}: {error}",
+                f"pr_review_claude: the {label} call failed, using {next_label}: {error}",
                 file=sys.stderr,
             )
-    if not oauth_token:
-        raise ProviderError(NO_CREDENTIAL)
-    return _attempt(
-        request, {TOKEN_ENV: oauth_token}, secrets, workspace, read_only_directory, max_turns
-    )
+    return _run_on(attempts[-1][1], secrets, request, workspace, read_only_directory, max_turns)
+
+
+def _run_on(
+    credential: Callable[[], dict[str, str]],
+    secrets: list[str],
+    request: dict,
+    workspace: Path | None,
+    read_only_directory: Path | None,
+    max_turns: int,
+) -> str:
+    """One attempt on the variables ``credential()`` builds; the identity token is a secret too."""
+    variables = credential()
+    identity_token = variables.get(IDENTITY_TOKEN_ENV)
+    if identity_token:
+        secrets = [*secrets, identity_token]
+    return _attempt(request, variables, secrets, workspace, read_only_directory, max_turns)
 
 
 def _call_failure(message: str, stdout: str) -> ProviderError:
@@ -238,10 +345,8 @@ def _attempt(
     read_only_directory: Path | None,
     max_turns: int,
 ) -> str:
-    """One CLI call that sees only ``credential`` of the two credentials."""
-    environment = {
-        name: value for name, value in os.environ.items() if name not in (TOKEN_ENV, API_KEY_ENV)
-    }
+    """One CLI call that sees only ``credential`` of the credentials."""
+    environment = {name: value for name, value in os.environ.items() if name not in CREDENTIAL_ENVS}
     environment.update(credential)
     payload = request["messages"][1]["content"]
     if workspace is not None:

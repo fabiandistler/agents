@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Where an implementer run lives: the workflow file, the job, and the branch names.
 
 The defaults are this repository's own implementer caller workflow. Called as a reusable
@@ -12,13 +13,20 @@ it has one, comes from --queue-workflow (implementer_waiting.py).
 Every value here goes into an API path or a branch name, so each is checked
 before the first call; a bad one is a FetchError, which fails the claim.
 
+Run as a script, it checks the caller's inputs of factory-implementer.yml
+(step "Validate the caller's inputs"), which reach it as environment
+variables, and prints them for $GITHUB_OUTPUT; the claim checks them again.
+
 Standard library only.
 """
 
 from __future__ import annotations
 
+import argparse
 import os
 import re
+import sys
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from factory_handoff import AGENT_BRANCH_PREFIX, IMPLEMENTER_WORKFLOW, agent_branch
@@ -33,6 +41,22 @@ WORKFLOW_FILE_PATTERN = re.compile(r"[A-Za-z0-9._-]+\.ya?ml")
 # GITHUB_WORKFLOW_REF: owner/repo/.github/workflows/<file>@<ref>.
 WORKFLOW_REF_PATTERN = re.compile(r"[^/@]+/[^/@]+/\.github/workflows/(?P<file>[^/@]+)@.+")
 BRANCH_PREFIX_PATTERN = re.compile(r"[A-Za-z0-9._/-]+/|[A-Za-z0-9._/-]+-")
+# A Claude model alias or ID, optionally with a context suffix such as [1m].
+MODEL_PATTERN = re.compile(r"[A-Za-z0-9._-]+(\[[0-9a-z]+\])?")
+
+EXIT_OK = 0
+EXIT_BAD_INPUT = 1
+
+HELP_EPILOG = """\
+env: BRANCH_PREFIX, MODEL, CHECK_COMMAND, QUEUE_WORKFLOW (the caller's inputs).
+stdout: branch_prefix=, model= and queue_workflow= lines for $GITHUB_OUTPUT.
+exit codes: 0 every input is usable; 1 one is not (named on stderr); 2 usage error.
+
+examples:
+  BRANCH_PREFIX=agent/issue- MODEL=opus CHECK_COMMAND=make QUEUE_WORKFLOW= \\
+      python3 scripts/implementer_setup.py >> "$GITHUB_OUTPUT"
+  python3 scripts/implementer_setup.py --help
+"""
 
 
 @dataclass(frozen=True)
@@ -86,3 +110,38 @@ def branch_prefix(value: str) -> str:
     if not BRANCH_PREFIX_PATTERN.fullmatch(value):
         raise FetchError("--branch-prefix must be letters, digits, ._/- and end in / or -")
     return value
+
+
+def caller_inputs(environment: Mapping[str, str]) -> dict[str, str]:
+    """The step outputs for the caller's inputs; FetchError names the first unusable one."""
+    prefix = environment.get("BRANCH_PREFIX", "")
+    if not BRANCH_PREFIX_PATTERN.fullmatch(prefix):
+        raise FetchError("branch_prefix must be letters, digits, ._/- and end in / or -")
+    model = environment.get("MODEL", "")
+    if not MODEL_PATTERN.fullmatch(model):
+        raise FetchError("model must be a model alias or ID")
+    if not environment.get("CHECK_COMMAND", "").strip():
+        raise FetchError("check_command must not be empty")
+    queue_workflow = environment.get("QUEUE_WORKFLOW", "")
+    optional_workflow_file("queue_workflow", queue_workflow)
+    return {"branch_prefix": prefix, "model": model, "queue_workflow": queue_workflow}
+
+
+def main(argv: list[str] | None = None) -> int:
+    argparse.ArgumentParser(
+        description="Check the caller's inputs of factory-implementer.yml.",
+        epilog=HELP_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    ).parse_args(argv)
+    try:
+        outputs = caller_inputs(os.environ)
+    except FetchError as error:
+        print(f"::error::{error}", file=sys.stderr)
+        return EXIT_BAD_INPUT
+    for name, value in outputs.items():
+        print(f"{name}={value}")
+    return EXIT_OK
+
+
+if __name__ == "__main__":
+    sys.exit(main())
