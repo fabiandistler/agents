@@ -90,3 +90,14 @@ def test_positive_int_argument_accepts_a_positive_integer():
 def test_positive_int_argument_rejects_anything_else(value):
     with pytest.raises(argparse.ArgumentTypeError):
         pr_cli.positive_int_argument(value)
+
+
+def test_sha_argument_accepts_a_full_lowercase_sha():
+    sha = "0123456789abcdef0123456789abcdef01234567"
+    assert pr_cli.sha_argument(sha) == sha
+
+
+@pytest.mark.parametrize("value", ["", "a" * 39, "a" * 41, "A" * 40, "g" * 40, "a" * 40 + "\n"])
+def test_sha_argument_rejects_anything_else(value):
+    with pytest.raises(argparse.ArgumentTypeError):
+        pr_cli.sha_argument(value)

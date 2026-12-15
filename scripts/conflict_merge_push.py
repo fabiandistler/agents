@@ -51,7 +51,7 @@ from conflict_merge_git import (
 )
 from conflict_merge_policy import MAX_NOTE_CHARS, is_resolution_note, resolution_comment
 from factory_handoff import WORKFLOWS_DIR, is_conflict_merge_branch
-from pr_cli import positive_int_argument, repo_argument
+from pr_cli import positive_int_argument, repo_argument, sha_argument
 from pr_github_client import (
     FetchError,
     GitHubClient,
@@ -103,7 +103,6 @@ FAILURES_FILE = "scope-failures"
 CHECK_LOG = "check.log"
 BUNDLE_FILE = "merge.bundle"
 
-_SHA = re.compile(r"[0-9a-f]{40}")
 # GitHub's refusal of a push that touches `.github/workflows/` without the
 # workflows permission: "refusing to allow a GitHub App to create or update
 # workflow `<path>` without `workflows` permission" (an OAuth App: `workflow` scope).
@@ -177,12 +176,6 @@ class Target:
         return {"pull_request": self.pr, "head": self.head, "main": self.main}
 
 
-def _sha(value: str) -> str:
-    if _SHA.fullmatch(value) is None:
-        raise argparse.ArgumentTypeError("must be a full lowercase commit SHA")
-    return value
-
-
 def _branch(value: str) -> str:
     if not is_conflict_merge_branch(value):
         raise argparse.ArgumentTypeError(
@@ -196,8 +189,8 @@ TARGET_ARGUMENTS = {
     "repo": repo_argument,
     "pr": positive_int_argument,
     "branch": _branch,
-    "head": _sha,
-    "main": _sha,
+    "head": sha_argument,
+    "main": sha_argument,
 }
 
 

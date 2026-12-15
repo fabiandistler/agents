@@ -20,6 +20,8 @@ from pr_github_client import REPO_PATTERN
 
 # ASCII digits only: str.isdigit() also accepts other scripts' digits.
 POSITIVE_INT_PATTERN = re.compile(r"[1-9][0-9]*")
+# A full commit SHA as git and the REST API print it.
+SHA_PATTERN = re.compile(r"[0-9a-f]{40}")
 
 EXIT_OK = 0
 EXIT_ACTION_FAILED = 1
@@ -68,6 +70,13 @@ def positive_int_argument(value: str) -> int:
     if not POSITIVE_INT_PATTERN.fullmatch(value):
         raise argparse.ArgumentTypeError("must be a positive integer")
     return int(value)
+
+
+def sha_argument(value: str) -> str:
+    """An argparse type for a full commit SHA: 40 lowercase hex digits."""
+    if not SHA_PATTERN.fullmatch(value):
+        raise argparse.ArgumentTypeError("must be a 40-character lowercase hex commit SHA")
+    return value
 
 
 class UsageError(Exception):
