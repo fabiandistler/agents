@@ -17,6 +17,8 @@ Amended 2026-12-15: spec #1461's *Revision 2026-12-15* splits the fix into
 a fix job without a push token and a push job with the App token (see *Two
 jobs*); a push run only plans until the action accepts the push event.
 
+Throwaway line for a Conflict merge live test; not for merge.
+
 ## Context
 
 When main moves, a pull request from a bot or Claude branch can stop merging
