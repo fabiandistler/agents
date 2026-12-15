@@ -88,13 +88,15 @@ def test_a_text_conflict_resolved_to_one_side_must_be_staged(resolved, assert_ex
     ("move", "cause"),
     [
         ("git update-ref HEAD HEAD~1", "HEAD is no longer the gate's head"),
-        ("git update-ref MERGE_HEAD HEAD", "no merge of"),
+        ('git rev-parse HEAD > "$(git rev-parse --git-path MERGE_HEAD)"', "no merge of"),
     ],
 )
 def test_a_check_that_moves_head_or_merge_head_bundles_nothing(
     resolved, assert_exit_cause, move, cause
 ):
-    # `git reset --soft` is refused during a merge; update-ref is not.
+    # `git reset --soft` is refused during a merge; update-ref is not. Git 2.56
+    # refuses `update-ref MERGE_HEAD` (a pseudoref) that 2.43 accepts, and a
+    # failed write is a red check, so the check writes the file as `git merge` does.
     resolved.set_check(move)
     _, stderr = assert_exit_cause(resolved.bundle(), cmp.EXIT_FAILED)
     assert cause in stderr
