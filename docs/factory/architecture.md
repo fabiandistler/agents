@@ -192,11 +192,11 @@ trades the OIDC token for the App token. The model's first write is
 `no-contract`, `blocked` or `at-capacity`, in that order, before any branch
 exists (`implementer_claim.claim_branch`). Otherwise it creates the branch at
 the head of the repository's default branch. An existing branch (422)
-without commits of its own is fast-forwarded to the head of the
-repository's default branch (`reclaimed`), unless a person posted a session
-claim in the last 24 hours (`held-by-session`); one with commits goes to a
-person (`needs-human`). The model builds, runs the caller's
-`check_command` and opens a ready-for-review pull request. In the PR review,
+without commits of its own is fast-forwarded to that head (`reclaimed`),
+unless a person posted a session claim in the last 24 hours
+(`held-by-session`); one with commits goes to a person (`needs-human`). The
+model builds, runs the caller's `check_command` and opens a ready-for-review
+pull request. In the PR review,
 `assess` fetches the context and classifies the risk, `review` asks the
 model, which may read a base checkout (ADR-0023), and `publish` re-fetches, aborts on a moved head
 or a closed pull request, and otherwise writes labels, the sticky comment,
@@ -275,10 +275,10 @@ bot sets `ready-for-agent` only under the caller's daily cap. From
 `ready-for-agent`, `no-contract` comments and removes the label, leaving no
 state until a person adds it again; `blocked` and `at-capacity` keep it, so
 the issue waits in the queue (#847; only the claim comments, #1475), or
-remove it without one; `pr-exists`
-changes nothing; `needs-human`, the implementer's red stop rule, the Rework
-handoff and the Rework model's red checks set `ready-for-human`. Pull
-requests carry separate families, written only by `hold` and `publish`
+remove it without one; `pr-exists` and `held-by-session` change nothing;
+`needs-human`, the implementer's red stop rule, the Rework handoff and the
+Rework model's red checks set `ready-for-human`. Pull requests carry separate
+families, written only by `hold` and `publish`
 ([labels](../agents/triage-labels.md#pull-request-labels)).
 
 ## Data flow
