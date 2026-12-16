@@ -288,10 +288,10 @@ BOT_LABELS = ["risk:low", "review:pass", "auto-merge:bot"]
 REMOVE_BOT_LABEL = {"kind": "set_labels", "add": [], "remove": ["auto-merge:bot"]}
 
 
-def bot_armed_pull_request(*head_shas: str) -> FakeGitHub:
-    """A pull request with the bot's armed auto-merge, served once per head SHA."""
-    fake = FakeGitHub(list(head_shas), labels=list(BOT_LABELS))
-    fake.pull_overrides = {"auto_merge": ACTIVE_AUTO_MERGE}
+def bot_armed_pull_request(*head_shas: str) -> factory_github_fake.FakeGitHub:
+    """publish_github's pull request, with the bot's armed auto-merge and BOT_LABELS."""
+    fake = publish_github(*head_shas, labels=tuple(BOT_LABELS))
+    fake.pulls[NUMBER]["auto_merge"] = ACTIVE_AUTO_MERGE
     return fake
 
 
