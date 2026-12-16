@@ -84,6 +84,7 @@ def test_publish_plans_inline_review_on_head_lines_and_lists_only_unplaced_findi
     assert reviews[0].method == "POST"
     assert reviews[0].path == "/repos/fabiandistler/agents/pulls/42/reviews"
     payload = reviews[0].payload
+    assert payload is not None
     assert payload["event"] == "COMMENT"
     assert payload["commit_id"] == "abc1234"
     assert payload["comments"] == [
