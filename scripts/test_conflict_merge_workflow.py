@@ -53,7 +53,7 @@ def test_caller_runs_on_a_push_to_main_daily_and_by_hand():
     assert set(triggers) == {"push", "schedule", "workflow_dispatch"}
     assert triggers["push"] == {"branches": ["main"]}
     # Daily, agents only (spec #1461, Q2 revised 2026-12-14).
-    assert triggers["schedule"] == [{"cron": "37 4 * * *", "timezone": "Europe/Berlin"}]
+    assert triggers["schedule"] == [{"cron": "41 4 * * *", "timezone": "Europe/Berlin"}]
     inputs = triggers["workflow_dispatch"]["inputs"]
     assert {name: (spec["type"], spec.get("default")) for name, spec in inputs.items()} == {
         "pr": ("string", None),
