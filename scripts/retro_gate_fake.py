@@ -1,15 +1,19 @@
-"""Test doubles for the Retro gate's tests: GitHub pull requests and a routed client."""
+"""Test doubles for the Retro gate's tests: GitHub pull requests and a routed client.
+
+``gate_github`` builds the same state on ``factory_github_fake`` instead.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from factory_github_fake import FakeGitHub
 from factory_handoff import REWORK_ROUND, format_marker
 from factory_handoff import WORKFLOW_BOT_LOGIN as COMMENT_AUTHOR
 from pr_github_client import FetchError, Response
 from pr_github_fake import json_response
-from retro_counter import RETRO_DONE
+from retro_counter import RETRO_DONE, RETRO_WORKFLOW
 
 REPO = "fabiandistler/agents"
 FLOOR = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
@@ -136,6 +140,29 @@ def gate_routes(
             [] if at is None else [label_event(RETRO_DONE, at)]
         )
     return routes
+
+
+def gate_github(
+    pulls: list[dict],
+    open_pulls: list[dict] | None = None,
+    comments: dict[int, list[dict]] | None = None,
+    floor: datetime | None = FLOOR,
+    workflow: str = RETRO_WORKFLOW,
+) -> FakeGitHub:
+    """GitHub with closed ``pulls`` and ``open_pulls``, and the ``comments`` by number.
+
+    ``floor`` is the time of the commit that added ``workflow``; None for none.
+    Every pull request is also an issue, as on GitHub, so a label can be put on it.
+    """
+    fake = FakeGitHub(repo=REPO)
+    if floor is not None:
+        fake.commits[workflow] = [{"commit": {"committer": {"date": iso(floor)}}}]
+    for state, listed in (("closed", pulls), ("open", open_pulls or [])):
+        for pull in listed:
+            fake.pulls[pull["number"]] = {"state": state, **pull}
+            fake.add_issue(pull["number"], tuple(label["name"] for label in pull["labels"]))
+    fake.comments.update({number: list(c) for number, c in (comments or {}).items()})
+    return fake
 
 
 def ten_after_floor(**labels_by_number) -> list[dict]:

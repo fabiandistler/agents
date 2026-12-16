@@ -7,6 +7,8 @@ gate reads.
 
 from __future__ import annotations
 
+import itertools
+
 from factory_github_fake import FakeGitHub
 from factory_handoff import REVIEW_WORKFLOW, REWORK_WORKFLOW, WORKFLOW_BOT_LOGIN, agent_branch
 
@@ -26,6 +28,8 @@ BOT = WORKFLOW_BOT_LOGIN
 PR_COMMENTS = f"/repos/{REPO}/issues/{PR}/comments"
 ISSUE_PATH = f"/repos/{REPO}/issues/{ISSUE}"
 REWORK_DISPATCH = f"/repos/{REPO}/actions/workflows/rework.yml/dispatches"
+# Distinct ids, as GitHub gives them; the fake gives a posted comment the next free one.
+_COMMENT_IDS = itertools.count(1)
 
 
 def finding(message: str = "Missing test") -> dict:
@@ -173,4 +177,4 @@ def bodies(fake: FakeGitHub) -> list[str]:
 
 
 def rest_comment(body: str, login: str = BOT) -> dict:
-    return {"id": 3, "body": body, "user": {"login": login}}
+    return {"id": next(_COMMENT_IDS), "body": body, "user": {"login": login}}

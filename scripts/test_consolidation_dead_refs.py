@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 from consolidation_dead_refs import find_dead_references, git_history
-from consolidation_gate_fake import write_tree
+from consolidation_gate_testkit import write_tree
 
 LABELS = frozenset({"ready-for-agent", "review:pass"})
 TREE = {

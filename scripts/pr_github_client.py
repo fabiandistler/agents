@@ -62,7 +62,7 @@ class MissingTokenError(FetchError):
 
 
 class WriteError(RuntimeError):
-    """A sent operation returned an error status or an unusable response."""
+    """A sent operation got an unusable response; an error status raises ``FetchError``."""
 
 
 class GraphQLRefused(WriteError):

@@ -6,7 +6,7 @@ from datetime import UTC, datetime, time, timedelta
 
 import consolidation_gate
 from consolidation_candidates import Checkout
-from consolidation_gate_fake import (
+from consolidation_gate_testkit import (
     REPO,
     TODAY,
     Branch,
