@@ -1,0 +1,159 @@
+"""Inline findings through the publish planner and GitHub writer."""
+
+import json
+
+import pr_apply
+import pr_plan
+import pr_publish
+import pr_publish_step
+from pr_context_testkit import file_entry, make_context
+from pr_publish_testkit import (
+    NUMBER,
+    REPO,
+    FakeGitHub,
+    comment_action,
+    make_assessment,
+    make_review,
+    publish_github,
+    write_json,
+)
+
+DIFF = """\
+diff --git a/docs/old.md b/docs/new guide.md
+similarity index 75%
+rename from docs/old.md
+rename to docs/new guide.md
+--- a/docs/old.md
++++ b/docs/new guide.md
+@@ -5,3 +5,4 @@ heading
+ context
+-old
++new
++extra
+ context
+@@ -20 +21 @@ second hunk
+-before
++after
+\\ No newline at end of file
+diff --git a/docs/deleted.md b/docs/deleted.md
+deleted file mode 100644
+--- a/docs/deleted.md
++++ /dev/null
+@@ -1 +0,0 @@
+-removed
+"""
+PATH = "docs/new guide.md"
+
+
+def finding(message, line, path=PATH):
+    return {
+        "path": path,
+        "line": line,
+        "severity": "warning",
+        "message": message,
+        "suggestion": "Use the actual command.",
+    }
+
+
+def test_publish_plans_inline_review_on_head_lines_and_lists_only_unplaced_findings():
+    context = make_context(
+        diff=DIFF,
+        files=[
+            file_entry(PATH, status="renamed", renamed_from="docs/old.md"),
+            file_entry("docs/deleted.md", status="removed"),
+        ],
+    )
+    review = make_review(
+        findings=[
+            finding("Context finding.", 5),
+            finding("Added finding.", 7),
+            finding("Second hunk finding.", 21),
+            finding("Between hunks.", 20),
+            finding("No line.", None),
+            finding("Removed line.", 1, "docs/deleted.md"),
+            finding("Old path.", 5, "docs/old.md"),
+        ]
+    )
+
+    plan = pr_plan.plan_publish(context, make_assessment(), review)
+    operations = pr_apply.resolve_operations(plan)
+    reviews = [operation for operation in operations if operation.path.endswith("/reviews")]
+
+    assert len(reviews) == 1
+    assert reviews[0].method == "POST"
+    assert reviews[0].path == "/repos/fabiandistler/agents/pulls/42/reviews"
+    payload = reviews[0].payload
+    assert payload["event"] == "COMMENT"
+    assert payload["commit_id"] == "abc1234"
+    assert payload["comments"] == [
+        {
+            "path": PATH,
+            "line": 5,
+            "side": "RIGHT",
+            "body": "**warning**: Context finding.\n\nFix: Use the actual command.",
+        },
+        {
+            "path": PATH,
+            "line": 7,
+            "side": "RIGHT",
+            "body": "**warning**: Added finding.\n\nFix: Use the actual command.",
+        },
+        {
+            "path": PATH,
+            "line": 21,
+            "side": "RIGHT",
+            "body": "**warning**: Second hunk finding.\n\nFix: Use the actual command.",
+        },
+    ]
+    sticky = comment_action(plan)["body"]
+    assert "**Findings without inline comments**" in sticky
+    for message in ("Between hunks.", "No line.", "Removed line.", "Old path."):
+        assert message in sticky
+    for message in ("Context finding.", "Added finding.", "Second hunk finding."):
+        assert message not in sticky
+    assert review["summary"] in sticky
+    assert len(review["findings"]) == 7
+
+
+def test_publish_keeps_findings_in_sticky_when_github_rejects_review():
+    context = make_context(diff=DIFF, files=[file_entry(PATH)])
+    review = make_review(findings=[finding("Rejected finding.", 5), finding("No line.", None)])
+    plan = pr_plan.plan_publish(context, make_assessment(), review)
+    fake = FakeGitHub([])
+    fake.fail_paths.add("/repos/fabiandistler/agents/pulls/42/reviews")
+    fake.fail_status = 422
+
+    results = pr_apply.apply_plan(plan, fake)
+
+    assert any(item["kind"] == "post_inline_review" and not item["ok"] for item in results)
+    assert not any(call["path"].endswith("/statuses/abc1234") for call in fake.calls)
+    assert len(fake.comments) == 1
+    assert "Rejected finding." in fake.comments[0]["body"]
+    assert "No line." in fake.comments[0]["body"]
+
+
+def test_manual_dry_run_prints_inline_comments_without_writes(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    write_json(tmp_path, "assessment.json", make_assessment())
+    write_json(tmp_path, "review.json", make_review(findings=[finding("Inline.", 4)]))
+    fake = publish_github("abc1234", changed_paths=(PATH,))
+    fake.pull_files[NUMBER][0]["patch"] = (
+        '--- "a/docs/new guide.md"\n+++ "b/docs/new guide.md"\n@@ -3,0 +4 @@\n+new'
+    )
+    env = {
+        "GITHUB_REPOSITORY": REPO,
+        "PR": str(NUMBER),
+        "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"),
+        "RUN_URL": f"https://github.com/{REPO}/actions/runs/1",
+        "WRITE": "false",
+    }
+
+    code = pr_publish_step.main([], env=env, publish=lambda args: pr_publish.main(args, fake))
+
+    assert code == 0
+    plan = json.loads(capsys.readouterr().out)
+    inline = next(action for action in plan["actions"] if action["kind"] == "post_inline_review")
+    assert inline["comments"] == [
+        {"path": PATH, "line": 4, "body": "**warning**: Inline.\n\nFix: Use the actual command."}
+    ]
+    assert fake.writes() == []

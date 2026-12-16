@@ -33,14 +33,18 @@ def _render_finding(finding: dict) -> str:
     path = _single_line(finding.get("path")).replace("`", "'") or "(unknown file)"
     line = finding.get("line")
     location = f"{path}:{line}" if isinstance(line, int) and not isinstance(line, bool) else path
+    return f"- `{location}` — " + finding_body(finding, "\n  - ")
+
+
+def finding_body(finding: dict, fix_separator: str = "\n\n") -> str:
+    """The same severity, message and fix in a sticky or inline comment."""
     severity = finding.get("severity")
     severity = severity if severity in SEVERITIES else "info"
     message = _single_line(finding.get("message")) or "(no message)"
-    rendered = f"- `{location}` — **{severity}**: {message}"
     suggestion = _single_line(finding.get("suggestion"))
-    if suggestion:
-        rendered += f"\n  - Fix: {suggestion}"
-    return rendered
+    return f"**{severity}**: {message}" + (
+        f"{fix_separator}Fix: {suggestion}" if suggestion else ""
+    )
 
 
 def _code_path(path: str) -> str:
@@ -137,7 +141,12 @@ def _summary_lines(review: dict, summary: str) -> list[str]:
 def _finding_lines(findings: list) -> list[str]:
     if not findings:
         return []
-    return ["", "**Findings**", "", *(_render_finding(finding) for finding in findings)]
+    return [
+        "",
+        "**Findings without inline comments**",
+        "",
+        *(_render_finding(finding) for finding in findings),
+    ]
 
 
 def _status_lines(context: dict, review: dict, status: str, summary: str) -> list[str]:
@@ -243,17 +252,30 @@ def _sticky_comment(context: dict) -> dict | None:
 
 
 def comment_action(
-    context: dict, risk: str, policy: dict, review: dict, auto_merge_state: str
+    context: dict,
+    risk: str,
+    policy: dict,
+    review: dict,
+    auto_merge_state: str,
+    fallback_review: dict | None = None,
 ) -> dict | None:
-    """Return the upsert action for the sticky comment, or None when it is current."""
+    """Plan the sticky comment and its alternate body for a rejected inline review."""
     body = _render_comment(context, risk, policy, review, auto_merge_state)
     existing = _sticky_comment(context)
-    if existing is not None and existing.get("body") == body:
+    unchanged = existing is not None and existing.get("body") == body
+    if unchanged and fallback_review is None:
         return None
-    comment_id = existing.get("id") if existing is not None else None
-    return {
+    action = {
         "kind": "upsert_comment",
-        "comment_id": comment_id,
+        "comment_id": existing.get("id") if existing is not None else None,
         "marker": COMMENT_MARKER,
         "body": body,
     }
+    if fallback_review is not None:
+        fallback_body = _render_comment(context, risk, policy, fallback_review, auto_merge_state)
+        action["fallback_body"] = fallback_body
+        action["unchanged"] = unchanged
+        action["fallback_unchanged"] = (
+            existing is not None and existing.get("body") == fallback_body
+        )
+    return action

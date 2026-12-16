@@ -17,6 +17,7 @@ Every doubt keeps the file medium. The context must already pass
 
 from __future__ import annotations
 
+import codecs
 import re
 
 SMALL_EDIT_LINES = 20
@@ -34,8 +35,8 @@ SKILL_SCRIPT = re.compile(rf"^skills/{SKILL_NAME.pattern}/{SKILL_SCRIPT_DIR}")
 
 FENCE = "---"
 DIFF_FILE_HEADER = "diff --git "
-NEW_PATH_HEADER = "+++ b/"
-HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@")
+NEW_PATH_HEADER = "+++ "
+HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 # One line of a hunk: its kind (" ", "-" or "+"), its old line number and its
 # text. An added line carries the number of the old line it is inserted before.
@@ -158,7 +159,7 @@ def diff_sections(diff: str) -> dict[str, list[str] | None]:
     """Each file's lines from its first hunk header on, by its new path.
 
     A path the diff shows twice maps to None, since neither section can be
-    trusted. A quoted path never matches a context path.
+    trusted.
     """
     sections: dict[str, list[str] | None] = {}
     current: list[str] | None = None
@@ -170,7 +171,9 @@ def diff_sections(diff: str) -> dict[str, list[str] | None]:
         if in_header and line.startswith("@@ "):
             in_header = False
         if in_header and line.startswith(NEW_PATH_HEADER):
-            path = line[len(NEW_PATH_HEADER) :]
+            path = _new_path(line[len(NEW_PATH_HEADER) :])
+            if path is None:
+                continue
             current = None if path in sections else []
             sections[path] = current
         elif not in_header and current is not None:
@@ -180,7 +183,33 @@ def diff_sections(diff: str) -> dict[str, list[str] | None]:
 
 def hunk_lines(section: list[str]) -> list[HunkLine] | None:
     """The lines of every hunk in one file's section; None when a hunk does not parse."""
-    lines: list[HunkLine] = []
+    hunks = _hunks(section)
+    return None if hunks is None else [line for _, hunk in hunks for line in hunk]
+
+
+def head_lines(section: list[str]) -> set[int]:
+    """The head line numbers GitHub can anchor in a complete file section."""
+    hunks = _hunks(section)
+    return {
+        start + offset
+        for start, hunk in hunks or []
+        for offset, _ in enumerate(line for line in hunk if line[0] != "-")
+    }
+
+
+def _new_path(header: str) -> str | None:
+    # Git quotes tabs, double quotes and non-ASCII bytes using C-style escapes.
+    header = header.split("\t", 1)[0]
+    if header.startswith('"') and header.endswith('"'):
+        try:
+            header = codecs.escape_decode(header[1:-1].encode())[0].decode()
+        except ValueError:
+            return None
+    return header[2:] if header.startswith("b/") else None
+
+
+def _hunks(section: list[str]) -> list[tuple[int, list[HunkLine]]] | None:
+    hunks: list[tuple[int, list[HunkLine]]] = []
     index = 0
     while index < len(section):
         line = section[index]
@@ -195,8 +224,8 @@ def hunk_lines(section: list[str]) -> list[HunkLine] | None:
         if body is None:
             return None
         index, parsed = body
-        lines += parsed
-    return lines
+        hunks.append((int(header[3]), parsed))
+    return hunks
 
 
 def _hunk_body(
@@ -205,7 +234,7 @@ def _hunk_body(
     """The index after one hunk and its parsed lines; None when the counts do not add up."""
     old_start = int(header[1])
     old_left = int(header[2] or "1")
-    new_left = int(header[3] or "1")
+    new_left = int(header[4] or "1")
     # An empty old range names the line after which the new lines go.
     old_line = old_start if old_left else old_start + 1
     parsed: list[HunkLine] = []

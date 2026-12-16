@@ -29,6 +29,8 @@ def _apply_action(client: WriteClient, kind: str, operations: list[Operation]) -
     record accepts is no failure (decision D for an auto-merge enable).
     """
     record: ActionKind = pr_actions.KINDS[kind]
+    if not operations and kind == "upsert_comment":
+        return {"kind": kind, "ok": True, "detail": "comment is current"}
     sent: list[Operation] = []
     try:
         for operation in operations:
@@ -37,6 +39,8 @@ def _apply_action(client: WriteClient, kind: str, operations: list[Operation]) -
     except pr_github_client.FetchError as error:
         ok = False
         detail = f"{error} (HTTP {error.status})" if error.status is not None else str(error)
+        if kind == "post_inline_review" and error.status == 422:
+            return {"kind": kind, "ok": False, "detail": detail, "rejected": True}
     except GraphQLRefused as refused:
         accepted = record.refusal(refused.errors) if record.refusal is not None else None
         if accepted is not None:
@@ -67,13 +71,19 @@ def apply_plan(plan: dict, client: WriteClient) -> list[dict]:
     ``_withheld`` names; each of those yields a failed result instead.
     """
     resolved = pr_actions.resolve_plan(plan)
+    fallbacks = [pr_actions.inline_fallback_operations(plan, action) for action, _ in resolved]
     results: list[dict] = []
-    for action, operations in resolved:
+    rejected = False
+    for (action, operations), fallback in zip(resolved, fallbacks, strict=True):
         detail = _withheld(action, results)
         if detail is not None:
             results.append({"kind": action["kind"], "ok": False, "detail": detail})
             continue
-        results.append(_apply_action(client, action["kind"], operations))
+        if rejected and fallback is not None:
+            operations = fallback
+        outcome = _apply_action(client, action["kind"], operations)
+        rejected |= outcome.get("rejected") is True
+        results.append(outcome)
     return results
 
 

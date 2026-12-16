@@ -15,6 +15,7 @@ from __future__ import annotations
 import pr_auto_merge
 import pr_comment
 import pr_context
+import pr_inline_findings
 import pr_risk
 import pr_skip
 import pr_verdict_status
@@ -340,7 +341,18 @@ def plan_publish(
     actions: list[dict] = []
     if add or remove:
         actions.append({"kind": "set_labels", "add": add, "remove": remove})
-    comment = pr_comment.comment_action(context, risk, policy, review, auto_merge_state)
+    inline, unplaced = pr_inline_findings.place_findings(context, review)
+    if inline and not auto_merge_refused:
+        actions.append({"kind": "post_inline_review", "comments": inline})
+    sticky_review = {**review, "findings": unplaced}
+    comment = pr_comment.comment_action(
+        context,
+        risk,
+        policy,
+        sticky_review,
+        auto_merge_state,
+        fallback_review=review if inline and not auto_merge_refused else None,
+    )
     if comment is not None:
         actions.append(comment)
     reviewer = _reviewer_action(context)

@@ -199,7 +199,8 @@ model builds, runs the caller's `check_command` and opens a ready-for-review
 pull request. In the PR review,
 `assess` fetches the context and classifies the risk, `review` asks the
 model, which may read a base checkout (ADR-0023), and `publish` re-fetches, aborts on a moved head
-or a closed pull request, and otherwise writes labels, the sticky comment,
+or a closed pull request, and otherwise writes labels, a `COMMENT` review with
+findings anchored to the fresh diff, the sticky verdict and remaining findings,
 the reviewer, any auto-merge change and, last, `pr-review/verdict`
 (`pr_plan.plan_publish`). The status goes last so a merge waits until the
 verdict is visible; when an earlier write fails, `publish` withholds it and

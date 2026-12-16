@@ -149,6 +149,53 @@ def _comment_operations(plan: dict, action: dict) -> list[Operation]:
     ]
 
 
+def inline_fallback_operations(plan: dict, action: dict) -> list[Operation] | None:
+    """Resolve the alternate sticky comment before the writer makes any requests."""
+    if action["kind"] != "upsert_comment" or "fallback_body" not in action:
+        return None
+    operations = _comment_operations(plan, {**action, "body": action["fallback_body"]})
+    return [] if action.get("fallback_unchanged") is True else operations
+
+
+def _inline_review_operations(plan: dict, action: dict) -> list[Operation]:
+    head = plan.get("head_sha")
+    if not isinstance(head, str) or not HEAD_SHA_PATTERN.fullmatch(head):
+        raise PlanError("post_inline_review needs the assessed head SHA")
+    comments = action.get("comments")
+    if not isinstance(comments, list) or not comments or not all(map(_inline_comment, comments)):
+        raise PlanError("post_inline_review needs comments with a path, line and body")
+    return [
+        Operation(
+            kind="post_inline_review",
+            method="POST",
+            path=f"/repos/{plan['repo']}/pulls/{plan['number']}/reviews",
+            payload={
+                "commit_id": head,
+                "event": "COMMENT",
+                "body": "Automated review findings.",
+                "comments": [
+                    {"path": c["path"], "line": c["line"], "side": "RIGHT", "body": c["body"]}
+                    for c in comments
+                ],
+            },
+        )
+    ]
+
+
+def _inline_comment(comment: object) -> bool:
+    if not isinstance(comment, dict):
+        return False
+    line = comment.get("line")
+    return (
+        type(line) is int
+        and line > 0
+        and all(
+            isinstance(value, str) and value.strip()
+            for value in (comment.get("path"), comment.get("body"))
+        )
+    )
+
+
 def _maintainer(action: dict) -> str:
     login = action.get("login")
     if login != MAINTAINER_LOGIN:
@@ -362,6 +409,9 @@ KINDS: dict[str, ActionKind] = {
     "set_labels": ActionKind(
         _label_operations, _label_detail, withheld=_labels_withheld, written=_written_labels
     ),
+    "post_inline_review": ActionKind(
+        _inline_review_operations, lambda _operations: "posted an inline review"
+    ),
     "upsert_comment": ActionKind(_comment_operations, _comment_detail),
     "request_reviewer": ActionKind(
         _request_reviewer_operations, lambda _operations: f"requested {MAINTAINER_LOGIN}"
@@ -394,4 +444,10 @@ def resolve_plan(plan: object) -> list[tuple[dict, list[Operation]]]:
     validated = _validate_plan(plan)
     if validated["status"] == "aborted":
         return []
-    return [(action, _resolve_action(validated, action)) for action in validated["actions"]]
+    resolved = []
+    for action in validated["actions"]:
+        operations = _resolve_action(validated, action)
+        if action["kind"] == "upsert_comment" and action.get("unchanged") is True:
+            operations = []
+        resolved.append((action, operations))
+    return resolved

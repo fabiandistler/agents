@@ -86,6 +86,16 @@ the `pull_request_target` trigger runs only with the event policy of
 - **One sticky comment.** It is found by the hidden marker
   `<!-- pr-review-bot -->` and the bot author; a human comment quoting the
   marker is never edited. An unchanged body is not rewritten.
+- **Inline findings.** `publish` posts a `COMMENT` review on the assessed
+  head. It anchors findings to added or context lines on the head side of the
+  fresh diff. The sticky comment keeps the verdict and summary and lists
+  findings without an inline location. If GitHub rejects the batch with HTTP
+  422, the sticky comment lists all findings and publish reports the failure.
+  The API does not guarantee that the error identifies individual comments,
+  so the publisher keeps the batch together and withholds merge signals.
+  A manual dry run prints the same inline plan unless the caller chose quiet
+  logs. Rework still reads the review artifact. Inline replies and threads
+  from earlier rounds do not affect a new round.
 - **Reviewer.** `fabiandistler` is requested as reviewer. When the maintainer
   authored the pull request, GitHub refuses a self-review request, so
   `publish` assigns them and adds `needs-review`. A draft gets neither the
