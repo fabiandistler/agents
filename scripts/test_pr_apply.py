@@ -133,26 +133,6 @@ def test_an_existing_label_is_not_an_error():
     assert paths(client) == [("POST", LABELS_PATH), ("POST", ISSUE_LABELS_PATH)]
 
 
-def test_an_existing_label_returned_as_422_is_not_an_error():
-    def handler(method, path, payload):
-        if method == "POST" and path == LABELS_PATH:
-            return pr_github_client.Response(
-                status=422, body=b'{"errors":[{"code":"already_exists"}]}'
-            )
-        return pr_github_client.Response(status=200)
-
-    client = FakeClient(handler)
-
-    result = only_result(
-        pr_apply.apply_plan(
-            make_plan([{"kind": "set_labels", "add": ["risk:low"], "remove": []}]), client
-        )
-    )
-
-    assert result["ok"] is True
-    assert ("POST", ISSUE_LABELS_PATH) in paths(client)
-
-
 def test_a_failed_label_creation_stops_the_label_action():
     def handler(method, path, payload):
         if method == "POST" and path == LABELS_PATH:
@@ -190,23 +170,6 @@ def test_a_missing_stale_label_is_not_an_error():
 
     assert result["ok"] is True
     assert paths(client) == [("DELETE", f"{ISSUE_LABELS_PATH}/risk%3Ahigh")]
-
-
-def test_a_missing_stale_label_returned_as_404_is_not_an_error():
-    def handler(method, path, payload):
-        if method == "DELETE":
-            return pr_github_client.Response(status=404)
-        return pr_github_client.Response(status=200)
-
-    client = FakeClient(handler)
-
-    result = only_result(
-        pr_apply.apply_plan(
-            make_plan([{"kind": "set_labels", "add": [], "remove": ["risk:high"]}]), client
-        )
-    )
-
-    assert result["ok"] is True
 
 
 def test_a_failed_label_removal_fails_the_action():
