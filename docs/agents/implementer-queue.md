@@ -134,7 +134,11 @@ still has `ready-for-agent`. To release a claim earlier, delete the branch.
 The comment, not the branch, dates the claim. An empty branch's head is the
 default branch's commit, so its date is when main last moved, not when the
 session claimed. The comment also tells a session's branch from one an
-implementer run left behind, which is still reclaimed at once. Only a comment
+implementer run left behind, which is still reclaimed at once when no claim
+comment is fresh. The rule does not know who made the branch: if a person
+releases a claim by deleting the branch and an implementer run then leaves the
+branch empty again within the 24 hours, the old comment holds it until it
+expires. Only a comment
 by the repository's owner, members or collaborators counts, and a claim line
 inside code does not.
 

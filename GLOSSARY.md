@@ -430,7 +430,9 @@ the run taking the issue.
 The per-issue checks the implementer claim and the implementer queue share:
 whether a pull request holds the issue, whether it has a contract by a person
 with write access, whether its blockers are done, and the branch rule (a
-branch with commits of its own beyond the default branch goes to a person).
+branch with commits of its own beyond the default branch goes to a person; an
+empty one waits while a session claim is less than 24 hours old,
+`held-by-session`).
 `implementer_intake.assess` reads them and writes nothing; the claim acts on
 the answer, the queue reports it as a skip reason.
 
