@@ -30,6 +30,7 @@ import issue_triage_ready
 import pr_cli
 import pr_github_client
 from factory_handoff import ISSUE_TRIAGE_UNAVAILABLE, NEEDS_TRIAGE, READY_FOR_AGENT, read_markers
+from factory_prompt import CriteriaError
 from issue_triage_answer import (
     NO_CREDENTIAL_REASON,
     UNAVAILABLE_REASON,
@@ -449,7 +450,7 @@ def main(argv: list[str] | None = None, client=None) -> int:
     command, options = parsed
     try:
         return _run(command, options, client)
-    except pr_cli.InputError as error:
+    except (pr_cli.InputError, CriteriaError) as error:
         print(f"{SCRIPT}: {error}", file=sys.stderr)
         return pr_cli.EXIT_BAD_INPUT
     except pr_github_client.MissingTokenError as error:

@@ -93,7 +93,8 @@ is watching. So check each layer before you push:
 11. **Criteria and harness.** Read [ADR-0042](../adr/0042-pinned-factory-criteria.md)
     before changing a job prompt. Keep job-specific permissions, input handling
     and output protocol in the harness, and source criteria from the pinned
-    checkout. The review implements this pattern first.
+    checkout. The review loads instruction fragments. The triage loads the
+    vendored triage skill and its agent brief guide.
 
 `scripts/pr_*` and `.github/` are `risk:high`, so such a pull request always
 waits for the maintainer.

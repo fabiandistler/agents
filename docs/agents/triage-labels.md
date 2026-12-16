@@ -110,9 +110,11 @@ caller's checkout before the model step, without secrets); its secret is
 `CLAUDE_CODE_OAUTH_TOKEN`, passed by name. A caller grants `actions: write` (the
 queue dispatch), `contents: read`, `issues: write` and `id-token: write`
 (federation, [ADR-0041](../adr/0041-workload-identity-federation.md)), and `ISSUE_TRIAGE_MODEL` and
-`TRIAGE_READY_FOR_AGENT_DAILY_CAP` are read from the caller's repository. The scripts and the prompt are fetched from the workflow's own
-commit into `$RUNNER_TEMP/factory`, outside the workspace, as in the PR
-review, so the model never reads them.
+`TRIAGE_READY_FOR_AGENT_DAILY_CAP` are read from the caller's repository. The workflow fetches its own commit into
+`$RUNNER_TEMP/factory`, outside the workspace. The script there assembles the
+system prompt from its harness and the vendored triage skill and agent brief
+guide. The harness limits the model to read-only evidence gathering and a
+JSON recommendation.
 
 ## Implementer claim and queue
 

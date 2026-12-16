@@ -153,7 +153,7 @@ def test_doubt_between_a_human_and_the_implementer_goes_to_ready_for_agent():
     assert "Prefer `ready-for-human` over" not in system
     assert "prefer `ready-for-agent` when in doubt" in system
     assert "Prefer `needs-info` over a guess" in system
-    human = system.split("- `ready-for-human`:", 1)[1].split("- `wontfix`:", 1)[0]
+    human = system.split("Recommend `ready-for-human` only", 1)[1].split("## Answer format", 1)[0]
     for reason in ("(A)", "(B)", "(C)", "(D)"):
         assert reason in human
 
