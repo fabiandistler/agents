@@ -371,9 +371,9 @@ queue run that the `follow-up` job dispatched reaches the Fix task (#909).
 All callers of a target pin the same commit of `fabiandistler/agents` `main`,
 and one pull request bumps them together. A bump takes effect once it is
 merged (default-branch rule). Whether Dependabot bumps reusable-workflow refs
-is open (ADR-0018, open question 5): bump by hand until a Dependabot run shows
-otherwise. A bump raises a caller's cap in the same pull request, or GitHub
-refuses to start that run: `actions: write` past #863 for the implementer
+is open (ADR-0018, question 5): bump by hand. A bump raises a caller's
+cap in the same pull request, or GitHub refuses the run: `actions: write` past
+#863 and `issues: read`, `pull-requests: read` past #1475 for the implementer
 ([template](#caller-templates)), past #1225 for the Rework
 ([ADR-0031](../adr/0031-rework-queue.md)), past #1442 for the triage
 ([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)); `id-token: write`
