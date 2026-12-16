@@ -57,9 +57,11 @@ class FakeGitHub:
     read with a diff media type answers with the diff of ``pull_files``.
     ``statuses`` maps a commit's sha to the statuses posted on it, in order.
     ``mutations`` records each GraphQL mutation served, by name with its
-    variables; ``graphql_body``, when set, is the body every auto-merge
-    mutation answers with HTTP 200 in place of the served one, such as a
-    refusal's errors list or a page that is not JSON.
+    variables; an accepted one arms or disarms the pull request's
+    ``auto_merge`` as ``login``. A pull request's labels are its issue's.
+    ``graphql_body``, when set, is the body every auto-merge mutation answers
+    with HTTP 200 in place of the served one, such as a refusal's errors list
+    or a page that is not JSON.
     """
 
     repo: str = "owner/repo"
@@ -153,7 +155,7 @@ class FakeGitHub:
                 activity
                 for activity in self.activity
                 if params.get("ref")
-                in (None, activity["ref"], activity["ref"][len("refs/heads/") :])
+                in (None, activity.get("ref"), activity.get("ref", "")[len("refs/heads/") :])
             ],
         }
         if local in listings:
@@ -261,6 +263,8 @@ class FakeGitHub:
             message = f"Could not resolve to a node with the global id of '{node_id}'"
             return _json({"data": None, "errors": [{"type": "NOT_FOUND", "message": message}]})
         self.mutations.append({"name": name, "variables": variables})
+        pull = next(pull for pull in self.pulls.values() if pull.get("node_id") == node_id)
+        pull["auto_merge"] = _factory_github_pulls.auto_merge(name, variables, self.login)
         return _json({"data": {name: {"clientMutationId": None}}})
 
     def patch(self, path: str, payload: dict[str, object] | None = None) -> Response:
@@ -332,7 +336,8 @@ class FakeGitHub:
         if number not in self.pulls:
             raise _error(method, path, NOT_FOUND)
         reads = self.pull_reads.get(number, [{}])
-        return {**self.pulls[number], **(reads.pop(0) if len(reads) > 1 else reads[0])}
+        read = reads.pop(0) if len(reads) > 1 else reads[0]
+        return _factory_github_pulls.payload(self.pulls[number], read, self.issues.get(number))
 
     def _runs(self, workflow: str, params: dict[str, object]) -> list[dict]:
         listed = self.runs.get(workflow, [])
