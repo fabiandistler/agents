@@ -151,6 +151,14 @@ def test_the_fake_serves_every_path_factory_github_calls():
     assert fake.issues[3]["labels"] == []
 
 
+def test_a_posted_comment_gets_an_id_no_held_comment_has():
+    fake = FakeGitHub(repo=REPO)
+    fake.add_issue(3)
+    fake.comments[3] = [{"id": 1, "body": "seeded", "user": {"login": "someone"}}]
+    posted = json.loads(fake.post(f"/repos/{REPO}/issues/3/comments", {"body": "new"}).body)
+    assert posted["id"] != 1
+
+
 # --- Parity: GitHubClient against a local server, and the fake ---------------
 
 ERRORS = {

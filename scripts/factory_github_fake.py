@@ -1,12 +1,15 @@
 """An in-memory GitHub that behaves like production, for ``factory_github`` tests.
 
-``FakeGitHub`` holds one repository's state: refs, issues, labels, comments,
-pull requests, workflow runs, jobs, check-run annotations and artifacts. It
+``FakeGitHub`` holds one repository's state: refs, commits, issues, issue
+events, labels, comments, pull requests with their commits and files,
+workflow runs, jobs, check-run annotations and artifacts. It
 serves the REST paths ``factory_github`` calls, writes change the state, and
 an error raises ``FetchError`` with the status and the message that
 ``GitHubClient`` builds from GitHub's error body. A path it does not serve is
 a 404, as GitHub answers one. ``failures`` makes one call fail as GitHub can,
-for example with a 502, without a state that causes it.
+for example with a 502, without a state that causes it. ``total_counts``
+maps an Actions listing's items key, such as ``"jobs"``, to the
+``total_count`` it reports in place of its length, as GitHub did in issue #905.
 """
 
 from __future__ import annotations
@@ -36,16 +39,22 @@ class FakeGitHub:
     """One repository, ``repo``, held in memory; ``dispatches`` records each workflow dispatch.
 
     ``failures`` maps ``"METHOD path"`` to the ``FetchError`` that call raises;
-    ``login`` is the author of every comment a write posts.
+    ``login`` is the author of every comment a write posts. ``commits`` holds
+    the default branch's commits per file path, newest first; ``pull_commits``
+    and ``pull_files`` are keyed by pull request number.
     """
 
     repo: str = "owner/repo"
     default_branch: str | None = "main"
     refs: dict[str, str] = field(default_factory=dict)
+    commits: dict[str, list[dict]] = field(default_factory=dict)
     labels: dict[str, dict] = field(default_factory=dict)
     issues: dict[int, dict] = field(default_factory=dict)
     comments: dict[int, list[dict]] = field(default_factory=dict)
+    events: dict[int, list[dict]] = field(default_factory=dict)
     pulls: dict[int, dict] = field(default_factory=dict)
+    pull_commits: dict[int, list[dict]] = field(default_factory=dict)
+    pull_files: dict[int, list[dict]] = field(default_factory=dict)
     runs: dict[str, list[dict]] = field(default_factory=dict)
     jobs: dict[int, list[dict]] = field(default_factory=dict)
     annotations: dict[int, list[dict]] = field(default_factory=dict)
@@ -53,6 +62,7 @@ class FakeGitHub:
     dispatches: list[dict] = field(default_factory=list)
     requests: list[str] = field(default_factory=list)
     failures: dict[str, FetchError] = field(default_factory=dict)
+    total_counts: dict[str, object] = field(default_factory=dict)
     login: str = "github-actions[bot]"
 
     # --- The client surface ---------------------------------------------------
@@ -94,17 +104,26 @@ class FakeGitHub:
             if self.default_branch is not None:
                 repository["default_branch"] = self.default_branch
             return _json(repository)
-        # GitHub lists open pull requests unless asked for another state.
-        state = params.get("state", "open")
-        pulls = [pull for pull in self.pulls.values() if state in ("all", pull.get("state"))]
-        listings = {"/labels": list(self.labels.values()), "/pulls": pulls}
+        listings = {
+            "/labels": list(self.labels.values()),
+            "/pulls": _in_state(self.pulls.values(), params),
+            "/issues": [
+                self._issue_payload(issue) for issue in _in_state(self.issues.values(), params)
+            ],
+            "/commits": self.commits.get(str(params.get("path")), []),
+        }
         if local in listings:
             return self._array(listings[local], params)
-        if match := re.fullmatch(r"/issues/(\d+)/comments", local):
-            return self._array(self.comments.get(int(match[1]), []), params)
+        if match := re.fullmatch(r"/(issues|pulls)/(\d+)/(\w+)", local):
+            parts = {
+                ("issues", "comments"): self.comments,
+                ("issues", "events"): self.events,
+                ("pulls", "commits"): self.pull_commits,
+                ("pulls", "files"): self.pull_files,
+            }.get((match[1], match[3]))
+            return None if parts is None else self._array(parts.get(int(match[2]), []), params)
         if match := re.fullmatch(r"/issues/(\d+)", local):
-            issue = self._issue("GET", path, int(match[1]))
-            return _json({**issue, "labels": [{"name": name} for name in issue["labels"]]})
+            return _json(self._issue_payload(self._issue("GET", path, int(match[1]))))
         if match := re.fullmatch(r"/pulls/(\d+)", local):
             return _json(self._pull("GET", path, int(match[1])))
         if (match := re.fullmatch(r"/git/ref/heads/(.+)", local)) and match[1] in self.refs:
@@ -137,8 +156,9 @@ class FakeGitHub:
         if match := re.fullmatch(r"/issues/(\d+)/comments", local):
             number = int(match[1])
             self._issue("POST", path, number)
+            held = [c.get("id", 0) for listed in self.comments.values() for c in listed]
             comment = {
-                "id": len(self.requests),
+                "id": max(held, default=0) + 1,
                 "body": payload.get("body"),
                 "user": {"login": self.login},
             }
@@ -175,6 +195,10 @@ class FakeGitHub:
             self.labels.setdefault(name, {"name": name})
         self.issues[number] = {"number": number, "state": "open", "labels": list(labels)}
 
+    def writes(self) -> list[str]:
+        """The ``"METHOD path"`` of every request that is not a GET, in order."""
+        return [request for request in self.requests if not request.startswith("GET ")]
+
     def _record(self, method: str, path: str) -> None:
         self.requests.append(f"{method} {path}")
         if f"{method} {path}" in self.failures:
@@ -192,6 +216,13 @@ class FakeGitHub:
         if number not in self.issues:
             raise _error(method, path, NOT_FOUND)
         return self.issues[number]
+
+    def _issue_payload(self, issue: dict) -> dict:
+        payload = {**issue, "labels": [{"name": name} for name in issue["labels"]]}
+        if issue["number"] in self.pulls:
+            # GitHub lists a pull request among the issues, marked as one.
+            payload["pull_request"] = {}
+        return payload
 
     def _pull(self, method: str, path: str, number: int) -> dict:
         if number not in self.pulls:
@@ -219,7 +250,14 @@ class FakeGitHub:
         return items[(page - 1) * per_page : page * per_page]
 
     def _listing(self, items_key: str, items: list[dict], params: dict[str, object]) -> Response:
-        return _json({"total_count": len(items), items_key: self._page(items, params)})
+        total_count = self.total_counts.get(items_key, len(items))
+        return _json({"total_count": total_count, items_key: self._page(items, params)})
 
     def _array(self, items: list[dict], params: dict[str, object]) -> Response:
         return _json(self._page(items, params))
+
+
+def _in_state(items, params: dict[str, object]) -> list[dict]:
+    # GitHub lists open issues and pull requests unless asked for another state.
+    state = params.get("state", "open")
+    return [item for item in items if state in ("all", item.get("state"))]
