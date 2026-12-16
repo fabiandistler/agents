@@ -271,6 +271,7 @@ def test_a_refused_auto_merge_enable_still_publishes_the_verdict():
     assert "not allowed" in results[0]["detail"]
     assert results[1]["ok"] is True
     assert f"POST {STATUS_PATH}" in fake.requests
+    assert fake.statuses[HEAD_SHA][0]["state"] == "success"
 
 
 @pytest.mark.parametrize("state", ["pending", "error"])

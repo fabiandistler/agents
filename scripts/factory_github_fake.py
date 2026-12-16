@@ -52,9 +52,9 @@ class FakeGitHub:
     tip; ``git_commits`` maps a commit's sha to its git commit object.
     ``statuses`` maps a commit's sha to the statuses posted on it, in order.
     ``mutations`` records each GraphQL mutation served, by name with its
-    variables; ``graphql_body``, when set, is the body every GraphQL call
-    answers with HTTP 200 in place of the served one, such as a refusal's
-    errors list or a page that is not JSON.
+    variables; ``graphql_body``, when set, is the body every auto-merge
+    mutation answers with HTTP 200 in place of the served one, such as a
+    refusal's errors list or a page that is not JSON.
     """
 
     repo: str = "owner/repo"
@@ -218,12 +218,12 @@ class FakeGitHub:
         return _json(dict(payload), status=201)
 
     def _graphql(self, path: str, payload: dict[str, object]) -> Response:
-        if self.graphql_body is not None:
-            return Response(status=200, body=self.graphql_body)
         query = str(payload.get("query", ""))
         name = next((name for name in AUTO_MERGE_MUTATIONS if f"{name}(" in query), None)
         if name is None:
             raise _error("POST", path, NOT_FOUND)
+        if self.graphql_body is not None:
+            return Response(status=200, body=self.graphql_body)
         variables = payload.get("variables")
         node_id = variables.get("pullRequestId") if isinstance(variables, dict) else None
         if node_id not in (pull.get("node_id") for pull in self.pulls.values()):
