@@ -17,7 +17,7 @@ workflows, and private GitHub Free targets lack rulesets. A person starts a fix.
 ## System context
 
 [ADR-0042](../adr/0042-pinned-factory-criteria.md) separates each job's harness from its
-criteria. PR review loads its criteria from the pinned checkout.
+criteria. PR review and triage load criteria from the pinned checkout.
 
 ```mermaid
 ---
@@ -107,28 +107,31 @@ arrow is a watch, not a call.
 Text equivalent: the **callers** (the
 [caller templates](../agents/factory-onboarding.md#caller-templates) and the
 [optional callers](../agents/factory-onboarding-optional.md)) hold the
-triggers, `permissions: {}`, scope caps and secret names. Agents uses local
-paths and consumers pin a SHA. The reusable workflows include:
-
-- **`factory-triage-label.yml`** adds `needs-triage` without a model.
-- **`factory-issue-triage.yml`** reads issues in `assess`, loads the pinned skill
-  and brief guide in `triage`, and writes issues in `publish`.
-- **`factory-pr-review.yml`** runs `hold`, `assess`, read-only model `review`,
-  model-free `publish`, and `release` for the verdict status.
-- **`factory-implementer.yml`** runs the model with the App token, then a
-  model-free `follow-up`.
-- **`factory-rework.yml`**, **`factory-fix-task.yml`**, and
-  **`factory-retro.yml`** serve Rework, Fix, and Retro.
-- **`factory-review-retry.yml`** dispatches `pr-review.yml`.
-- **`factory-consolidation.yml`** gates a model job that opens an
-  `agent/consolidation-<date>` pull request for human merge (ADR-0030).
-- **`factory-conflict-merge.yml`** merges main into conflicted bot PRs. Only
-  its `push` job gets the App token (ADR-0040).
-
-**`task-allowlist.yml`** uses `factory-task-allowlist.yml` to enforce editable
-paths for Retro and Consolidation and a one-instruction-or-skill limit for
-Consolidation. In agents, the check runs from the PR base and passes with a
-notice when the base lacks the checker.
+triggers, `permissions: {}`, the scope cap and any secret by name; agents calls
+with `./`, a target pins a SHA. Among the reusable workflows they call are
+**`factory-triage-label.yml`** (adds
+`needs-triage`, no model), **`factory-issue-triage.yml`** (`assess` reads
+issues, `triage` loads its pinned skill and brief guide and holds the model
+token and no GitHub token, `publish` writes issues), **`factory-pr-review.yml`** (`hold`, `assess`, `review` with the
+model and no write scope, `publish` with write scopes and no model token,
+`release`, model-free, which only sets the verdict status) and
+**`factory-implementer.yml`** (one model step with the App token, then a
+model-free `follow-up` job). **`rework.yml`,
+`fix-task.yml` and `retro.yml`** call the reusable `factory-rework.yml`, `factory-fix-task.yml` and
+`factory-retro.yml` (Retro since 2026-11-28); **`review-retry.yml`** calls
+`factory-review-retry.yml`, which dispatches `pr-review.yml`;
+**`consolidation.yml`** calls `factory-consolidation.yml` (a model-free gate,
+then one model job that opens an `agent/consolidation-<date>` pull request
+for a human merge; ADR-0030); **`conflict-merge.yml`** calls
+`factory-conflict-merge.yml`, which merges main into a conflicted bot
+PR; only its `push` job holds the App token (ADR-0040);
+**`task-allowlist.yml`** calls the model-free
+`factory-task-allowlist.yml` on every pull request, which fails an
+`agent/retro-*` or `agent/consolidation-*` diff outside its editable paths,
+and a Consolidation diff over more than one instruction file or skill
+(in agents it fetches the checker at the pull request's base commit, not at
+`job.workflow_sha`, so the pull request cannot edit its own judge; while
+that base has no checker yet, the check passes with a notice);
 **`release.yml`** calls the model-free `factory-release.yml` on each push to
 the default branch, whose `release_publish.py` from the `release-pr` skill
 tags and releases a release PR's merge (ADR-0034; Fix does not watch it);
