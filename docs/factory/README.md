@@ -164,8 +164,8 @@ On the pull request:
 - **Findings.** Publish anchors findings to added or context lines on the
   assessed head in one `COMMENT` review. The sticky comment keeps the verdict,
   summary, findings without an inline location and a collapsed copy for
-  Consolidation. If the inline write fails, it lists every finding and publish
-  withholds merge signals. A manual dry run prints the inline plan when quiet
+  Consolidation. If the inline write fails, it lists every finding, the job
+  goes red and the merge signals still go out. A manual dry run prints the inline plan when quiet
   logs are off. Rework reads the review artifact. Earlier inline threads and
   replies do not feed a new round, and a re-run on the same head posts the
   inline review again.

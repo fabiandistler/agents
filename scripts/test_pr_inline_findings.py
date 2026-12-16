@@ -124,7 +124,7 @@ def test_publish_plans_inline_review_on_head_lines_and_lists_only_unplaced_findi
 def test_publish_keeps_findings_in_sticky_when_inline_write_fails(status):
     context = make_context(diff=DIFF, files=[file_entry(PATH)])
     review = make_review(findings=[finding("Rejected finding.", 5), finding("No line.", None)])
-    plan = pr_plan.plan_publish(context, make_assessment(), review)
+    plan = pr_plan.plan_publish(context, make_assessment(), review, auto_merge=True)
     fake = FakeGitHub([])
     fake.fail_paths.add("/repos/fabiandistler/agents/pulls/42/reviews")
     fake.fail_status = status
@@ -132,12 +132,31 @@ def test_publish_keeps_findings_in_sticky_when_inline_write_fails(status):
     results = pr_apply.apply_plan(plan, fake)
 
     assert any(item["kind"] == "post_inline_review" and not item["ok"] for item in results)
-    assert not any(call["path"].endswith("/statuses/abc1234") for call in fake.calls)
+    statuses = [call for call in fake.calls if call["path"].endswith("/statuses/abc1234")]
+    assert [call["payload"]["state"] for call in statuses] == ["success"]
+    assert sum(call["path"] == "/graphql" for call in fake.calls) == 1
     assert sum(call["path"].endswith("/reviews") for call in fake.calls) == 1
     assert len(fake.comments) == 1
     assert "Rejected finding." in fake.comments[0]["body"]
     assert "No line." in fake.comments[0]["body"]
     assert "The inline review could not be published" in fake.comments[0]["body"]
+
+
+def test_publish_withholds_the_status_when_inline_review_and_its_fallback_fail():
+    context = make_context(diff=DIFF, files=[file_entry(PATH)])
+    plan = pr_plan.plan_publish(
+        context, make_assessment(), make_review(findings=[finding("F.", 5)])
+    )
+    fake = FakeGitHub([])
+    fake.fail_paths |= {f"/repos/{REPO}/pulls/42/reviews", f"/repos/{REPO}/issues/42/comments"}
+
+    results = pr_apply.apply_plan(plan, fake)
+
+    assert {item["kind"] for item in results if not item["ok"]} >= {
+        "post_inline_review",
+        "set_status",
+    }
+    assert not any(call["path"].endswith("/statuses/abc1234") for call in fake.calls)
 
 
 def test_manual_dry_run_prints_inline_comments_without_writes(tmp_path, monkeypatch, capsys):

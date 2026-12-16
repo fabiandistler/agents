@@ -367,17 +367,18 @@ def _status_detail(operations: list[Operation]) -> str:
 # the safe side, so it does not withhold the status; it stays a failed result.
 # Removing auto-merge:bot after a failed disable would leave an armed
 # auto-merge that every later run takes for a human's, so the label stays for
-# the next run to retry the disable.
+# the next run to retry the disable. A failed inline review blocks neither: its
+# sticky fallback then lists every finding, and a failed sticky write still does.
 
 
 def _status_withheld(action: dict, failed: set[str]) -> str | None:
-    if failed - {"enable_auto_merge"} and action.get("state") == "success":
+    if failed - {"enable_auto_merge", "post_inline_review"} and action.get("state") == "success":
         return "not set: an earlier action failed, so the verdict is not published"
     return None
 
 
 def _enable_withheld(action: dict, failed: set[str]) -> str | None:
-    if failed:
+    if failed - {"post_inline_review"}:
         return "not sent: an earlier action failed, so auto-merge stays off"
     return None
 
