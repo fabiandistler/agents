@@ -7,7 +7,7 @@ import json
 import consolidation_gate
 import consolidation_threads
 import pytest
-from consolidation_gate_fake import FLOOR, REPO, TODAY, FakeRepo, comment
+from consolidation_gate_testkit import FLOOR, REPO, TODAY, FakeRepo, comment
 from test_consolidation_gate import retro_pull, two_files_one_dead_reference_each
 
 
@@ -57,7 +57,7 @@ def test_one_gate_run_reads_each_comment_thread_once(monkeypatch, capsys, tmp_pa
     ]
     assert consolidation_gate.main(context) == 0
     for number in (31, 33):
-        reads = [e for e in client.events if e == f"GET /repos/{REPO}/issues/{number}/comments"]
+        reads = [e for e in client.requests if e == f"GET /repos/{REPO}/issues/{number}/comments"]
         assert len(reads) == 1, number
     assert "Maintainer note on 33." in output.read_text(encoding="utf-8")
 

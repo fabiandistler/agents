@@ -1,7 +1,6 @@
-"""Test doubles for the Consolidation gate's tests: a checkout and a routed client.
+"""Shared fixtures for the Consolidation gate's tests: a checkout and its GitHub state.
 
-Built on the Retro gate's routed client (`retro_gate_fake.RoutedClient`): GET
-by exact path, POSTs recorded in order, `events` holding both.
+Built on the Retro gate's ``retro_gate_fake.gate_github``.
 """
 
 from __future__ import annotations
@@ -12,9 +11,19 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
-from pr_github_client import Response
-from pr_github_fake import json_response
-from retro_gate_fake import FLOOR, REPO, Branch, RoutedClient, after, api_pull, comment, iso
+from factory_github_fake import FakeGitHub
+from factory_handoff import CONSOLIDATION_WORKFLOW, workflow_path
+from retro_gate_fake import (
+    FLOOR,
+    REPO,
+    Branch,
+    after,
+    api_pull,
+    comment,
+    gate_github,
+    iso,
+    label_event,
+)
 
 __all__ = [
     "FLOOR",
@@ -33,7 +42,6 @@ __all__ = [
 # A Wednesday: its ISO week starts on Monday 2026-12-07.
 TODAY = date(2026, 12, 9)
 WEEK_START = "2026-12-07"
-RUNS_PATH = f"/repos/{REPO}/actions/workflows/consolidation.yml/runs"
 RUN_ID = 7000
 DEFAULT_LABELS = ("ready-for-agent", "review:pass", "retro:done")
 
@@ -66,22 +74,9 @@ def write_tree(root: Path, files: dict[str, str]) -> Path:
     return root
 
 
-class GateClient(RoutedClient):
-    """The routed client, with DELETEs recorded in ``deletes`` and ``events``."""
-
-    def __init__(self, routes: dict[str, object], floor: datetime | None = FLOOR) -> None:
-        super().__init__(routes, floor=floor)
-        self.deletes: list[str] = []
-
-    def delete(self, path: str, payload: dict[str, object] | None = None) -> Response:
-        self.deletes.append(path)
-        self.events.append(f"DELETE {path}")
-        return json_response({}, status=204)
-
-
 @dataclass
 class FakeRepo:
-    """One repository's GitHub state for a gate run; ``client()`` routes it.
+    """One repository's GitHub state for a gate run; ``client()`` builds it.
 
     Every closed pull request gets its label events, changed files, comments
     and commits, empty unless given here by number, and a ``closed_at`` (its
@@ -99,43 +94,32 @@ class FakeRepo:
     comments: dict[int, list[dict]] = field(default_factory=dict)
     commits: dict[int, list[dict]] = field(default_factory=dict)
     floor: datetime | None = FLOOR
-    extra: dict[str, object] = field(default_factory=dict)
 
-    def client(self) -> GateClient:
-        routes: dict[str, object] = {
-            RUNS_PATH: {
-                "total_count": len(self.runs_this_week),
-                "workflow_runs": [
-                    {"id": RUN_ID + n, "conclusion": "success"}
-                    for n in range(len(self.runs_this_week))
-                ],
-            },
-            f"/repos/{REPO}/pulls?state=open": self.open_pulls,
-            f"/repos/{REPO}/pulls?state=closed": [
-                {"closed_at": pull["merged_at"] or iso(FLOOR), **pull} for pull in self.closed_pulls
-            ],
-            f"/repos/{REPO}/labels": [{"name": name} for name in self.labels],
-            # Issues updated since the watermark, for triage overrides; none by default.
-            f"/repos/{REPO}/issues": [],
-        }
+    def client(self) -> FakeGitHub:
+        closed = [
+            {"closed_at": pull["merged_at"] or iso(FLOOR), **pull} for pull in self.closed_pulls
+        ]
+        fake = gate_github(
+            closed,
+            self.open_pulls,
+            self.comments,
+            floor=self.floor,
+            workflow=workflow_path(CONSOLIDATION_WORKFLOW),
+        )
+        # Beside the pull requests' labels: GitHub puts only existing labels on one.
+        fake.labels.update({name: {"name": name} for name in self.labels})
+        fake.runs[CONSOLIDATION_WORKFLOW] = [
+            {"id": RUN_ID + n, "conclusion": "success", "created_at": f"{WEEK_START}T08:00:00Z"}
+            for n in range(len(self.runs_this_week))
+        ]
         for n, model_job in enumerate(self.runs_this_week):
             jobs = [{"name": "consolidation / gate", "conclusion": "success"}]
             if model_job is not None:
                 jobs.append({"name": "consolidation / consolidation", "conclusion": model_job})
-            routes[f"/repos/{REPO}/actions/runs/{RUN_ID + n}/jobs"] = {
-                "total_count": len(jobs),
-                "jobs": jobs,
-            }
-        for pull in self.closed_pulls:
-            number = pull["number"]
-            routes[f"/repos/{REPO}/issues/{number}/events"] = [
-                {"event": "labeled", "label": {"name": name}, "created_at": iso(at)}
-                for name, at in self.label_events.get(number, [])
-            ]
-            routes[f"/repos/{REPO}/pulls/{number}/files"] = [
-                {"filename": name} for name in self.pull_files.get(number, [])
-            ]
-            routes[f"/repos/{REPO}/issues/{number}/comments"] = self.comments.get(number, [])
-            routes[f"/repos/{REPO}/pulls/{number}/commits"] = self.commits.get(number, [])
-        routes.update(self.extra)
-        return GateClient(routes, floor=self.floor)
+            fake.jobs[RUN_ID + n] = jobs
+        for number, events in self.label_events.items():
+            fake.events[number] = [label_event(name, at) for name, at in events]
+        for number, names in self.pull_files.items():
+            fake.pull_files[number] = [{"filename": name} for name in names]
+        fake.pull_commits.update(self.commits)
+        return fake

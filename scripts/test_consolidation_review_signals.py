@@ -11,7 +11,7 @@ from datetime import timedelta
 
 import consolidation_gate
 from consolidation_candidates import Checkout
-from consolidation_gate_fake import (
+from consolidation_gate_testkit import (
     FLOOR,
     REPO,
     TODAY,
@@ -255,7 +255,7 @@ def test_collect_signals_reads_each_pull_comment_thread_once(tmp_path):
 
     signals = collect_signals(client, view, SIGNAL_SOURCES)
 
-    comment_reads = [e for e in client.events if e.startswith("GET ") and e.endswith("/comments")]
+    comment_reads = [e for e in client.requests if e.startswith("GET ") and e.endswith("/comments")]
     paths = [f"GET /repos/{REPO}/issues/{number}/comments" for number in (5, 6, 7)]
     assert sorted(comment_reads) == paths
     uncached = [
@@ -282,4 +282,4 @@ def test_a_new_view_reads_the_comment_threads_again():
         view = GateView(REPO, tuple(CANDIDATES), FLOOR, tuple(closed))
         collect_signals(client, view, SIGNAL_SOURCES)
     path = f"GET /repos/{REPO}/issues/5/comments"
-    assert client.events.count(path) == 2
+    assert client.requests.count(path) == 2

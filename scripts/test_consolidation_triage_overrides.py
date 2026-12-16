@@ -11,7 +11,8 @@ from datetime import datetime, timedelta
 
 import consolidation_gate
 from consolidation_candidates import Checkout
-from consolidation_gate_fake import REPO, TODAY, FakeRepo, after, iso, write_tree
+from consolidation_gate_testkit import REPO, TODAY, FakeRepo, after, iso, write_tree
+from factory_github_fake import FakeGitHub
 
 TRIAGE_PROMPT = "scripts/issue_triage_prompt.md"
 CANDIDATES = ["AGENTS.md", "docs/agents/", TRIAGE_PROMPT]
@@ -63,16 +64,13 @@ def overridden(number: int, hours: int, actor: dict = MAINTAINER, to: str = "rea
     return events, comments
 
 
-def issue_routes(issues: dict[int, tuple[list[dict], list[dict]]]) -> dict[str, object]:
-    routes: dict[str, object] = {
-        f"/repos/{REPO}/issues": [
-            {"number": n, "html_url": f"https://github.com/{REPO}/issues/{n}"} for n in issues
-        ]
-    }
+def issue_github(issues: dict[int, tuple[list[dict], list[dict]]]) -> FakeGitHub:
+    fake = FakeRepo().client()
     for number, (events, comments) in issues.items():
-        routes[f"/repos/{REPO}/issues/{number}/events"] = events
-        routes[f"/repos/{REPO}/issues/{number}/comments"] = comments
-    return routes
+        fake.add_issue(number)
+        fake.events[number] = events
+        fake.comments[number] = comments
+    return fake
 
 
 def tree(tmp_path):
@@ -87,7 +85,7 @@ def tree(tmp_path):
 
 
 def gate(tmp_path, issues):
-    client = FakeRepo(extra=issue_routes(issues)).client()
+    client = issue_github(issues)
     checkout = Checkout(tree(tmp_path), tuple(CANDIDATES))
     return consolidation_gate.run_gate(client, REPO, checkout, TODAY)
 
@@ -156,7 +154,7 @@ def test_the_context_links_the_override_and_keeps_untrusted_comments_out(tmp_pat
             "created_at": iso(after(5)),
         },
     ]
-    client = FakeRepo(extra=issue_routes({500: (events, comments)})).client()
+    client = issue_github({500: (events, comments)})
     context = consolidation_gate.build_context(
         client, REPO, tree(tmp_path), TRIAGE_PROMPT, after(0)
     )

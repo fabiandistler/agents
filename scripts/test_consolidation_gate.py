@@ -9,7 +9,7 @@ import consolidation_gate
 import pytest
 from consolidation_candidates import Checkout
 from consolidation_gate import CONSOLIDATION_DONE
-from consolidation_gate_fake import (
+from consolidation_gate_testkit import (
     FLOOR,
     REPO,
     TODAY,
@@ -39,7 +39,7 @@ def test_a_successful_run_this_week_skips(tmp_path):
     selection = gate(client, root)
     assert selection.selected is None
     assert "already" in selection.reason
-    assert client.posts == []
+    assert client.writes() == []
 
 
 @pytest.mark.parametrize("model_job", ["skipped", None])
@@ -74,7 +74,7 @@ def test_an_open_retro_or_consolidation_pull_skips(tmp_path, branch, prefix):
     assert selection.selected is None
     assert "still open" in selection.reason
     assert prefix in selection.reason
-    assert client.posts == []
+    assert client.writes() == []
 
 
 def test_no_dead_reference_in_any_candidate_skips(tmp_path):
@@ -90,7 +90,7 @@ def test_no_dead_reference_in_any_candidate_skips(tmp_path):
     selection = gate(client, root)
     assert selection.selected is None
     assert "no dead reference" in selection.reason
-    assert client.posts == []
+    assert client.writes() == []
 
 
 # --- Line count --------------------------------------------------------------
@@ -194,16 +194,17 @@ def test_the_watermark_label_is_created_and_put_on_the_newest_merged_pull(tmp_pa
     client = FakeRepo(closed_pulls=closed).client()
     selection = gate(client, root)
     assert selection.watermark_pull == 7
-    assert client.posts[0][0] == f"/repos/{REPO}/labels"
-    assert (client.posts[0][1] or {}).get("name") == CONSOLIDATION_DONE
-    assert client.posts[1] == (f"/repos/{REPO}/issues/7/labels", {"labels": [CONSOLIDATION_DONE]})
+    assert client.writes() == [f"POST /repos/{REPO}/labels", f"POST /repos/{REPO}/issues/7/labels"]
+    assert CONSOLIDATION_DONE in client.labels
+    assert client.issues[7]["labels"] == [CONSOLIDATION_DONE]
 
 
 def test_an_existing_watermark_label_is_not_an_error(tmp_path):
     root = two_files_one_dead_reference_each(tmp_path)
-    client = FakeRepo(extra={"label_exists": True}).client()
+    client = FakeRepo().client()
+    client.labels[CONSOLIDATION_DONE] = {"name": CONSOLIDATION_DONE}
     assert gate(client, root).selected == "AGENTS.md"
-    assert client.posts[-1][0] == f"/repos/{REPO}/issues/1/labels"
+    assert client.issues[1]["labels"] == [CONSOLIDATION_DONE]
 
 
 def test_since_is_the_newest_watermark_label_after_the_floor(tmp_path):
@@ -233,14 +234,14 @@ def test_a_newest_pull_that_already_carries_the_label_gets_a_fresh_label_event(t
     selection = gate(client, root)
     assert selection.watermark_pull == 7
     labels = f"/repos/{REPO}/issues/7/labels"
-    assert client.events[-2:] == [f"DELETE {labels}/consolidation%3Adone", f"POST {labels}"]
+    assert client.writes()[-2:] == [f"DELETE {labels}/consolidation%3Adone", f"POST {labels}"]
 
 
 def test_a_newest_pull_without_the_label_is_not_unlabelled(tmp_path):
     root = two_files_one_dead_reference_each(tmp_path)
     client = FakeRepo().client()
     gate(client, root)
-    assert client.deletes == []
+    assert not [write for write in client.writes() if write.startswith("DELETE ")]
 
 
 def test_no_merged_pull_to_carry_the_watermark_selects_nothing(tmp_path):
@@ -248,7 +249,7 @@ def test_no_merged_pull_to_carry_the_watermark_selects_nothing(tmp_path):
     client = FakeRepo(closed_pulls=[api_pull(8, merged_at=None)]).client()
     selection = gate(client, root)
     assert selection.selected is None
-    assert client.posts == []
+    assert client.writes() == []
 
 
 def test_cli_labels_before_it_prints(monkeypatch, capsys, tmp_path):
@@ -264,7 +265,7 @@ def test_cli_labels_before_it_prints(monkeypatch, capsys, tmp_path):
     printed = json.loads(capsys.readouterr().out)
     assert printed["selected"] == "AGENTS.md"
     assert printed["dead_references"] == 1
-    assert client.events[-1] == f"POST /repos/{REPO}/issues/1/labels"
+    assert client.requests[-1] == f"POST /repos/{REPO}/issues/1/labels"
 
 
 def select_args(tmp_path):
@@ -281,18 +282,19 @@ def test_cli_without_a_floor_commit_exits_five(monkeypatch, tmp_path, assert_exi
     code = consolidation_gate.main(select_args(tmp_path), today=TODAY)
     _, stderr = assert_exit_cause(code, consolidation_gate.EXIT_NO_FLOOR)
     assert "no commit on the default branch adds" in stderr
-    assert client.posts == []
+    assert client.writes() == []
 
 
 def test_cli_fetch_failure_exits_four(monkeypatch, tmp_path, assert_exit_cause):
     monkeypatch.setenv("GITHUB_TOKEN", "test-token")
     failure = FetchError("GitHub API returned 502", status=502)
-    client = FakeRepo(extra={f"/repos/{REPO}/pulls?state=closed": failure}).client()
+    client = FakeRepo().client()
+    client.failures[f"GET /repos/{REPO}/pulls"] = failure
     monkeypatch.setattr(consolidation_gate, "GitHubClient", lambda token: client)
     code = consolidation_gate.main(select_args(tmp_path), today=TODAY)
     _, stderr = assert_exit_cause(code, consolidation_gate.EXIT_FETCH_FAILED)
     assert "GitHub API returned 502" in stderr
-    assert client.posts == []
+    assert client.writes() == []
 
 
 def test_cli_outside_a_git_checkout_exits_six(monkeypatch, tmp_path, assert_exit_cause):
@@ -309,7 +311,7 @@ def test_cli_outside_a_git_checkout_exits_six(monkeypatch, tmp_path, assert_exit
     code = consolidation_gate.main(args, today=TODAY)
     _, stderr = assert_exit_cause(code, consolidation_gate.EXIT_NO_ATTRIBUTES)
     assert "git check-attr failed" in stderr
-    assert client.posts == []
+    assert client.writes() == []
 
 
 def test_cli_without_a_token_exits_three(monkeypatch, tmp_path, assert_exit_cause):
@@ -470,7 +472,7 @@ def test_cli_context_writes_the_file(monkeypatch, capsys, tmp_path):
     ]
     assert consolidation_gate.main(args) == 0
     assert "`scripts/gone.sh`" in output.read_text(encoding="utf-8")
-    assert client.posts == []
+    assert client.writes() == []
 
 
 @pytest.mark.parametrize("file", ["../AGENTS.md", "/etc/passwd", "docs//a.md", "./AGENTS.md"])
