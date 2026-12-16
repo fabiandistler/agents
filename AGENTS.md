@@ -146,7 +146,7 @@ A `concerns` or `block` review of a same-repository pull request from an `agent/
 
 ### Conflict merge
 
-`.github/workflows/conflict-merge.yml` (daily, or by hand; a push to main only plans) calls the reusable `factory-conflict-merge.yml`: the model-free `scripts/conflict_merge_gate.py` picks the open `agent/`, `maintenance/` and `claude/` pull requests that GitHub reports as conflicted, at most one try per pull request and main commit and three per main commit. A fix job without a push token merges main, has the model resolve only the conflicted files and runs the check command; a push job pushes the checked merge commit with the App token, never a rebase or force-push. A resolution it cannot push goes to a person with `needs-review`. Runbook and outcomes: `docs/agents/conflict-merge.md`; decision: `docs/adr/0040-conflict-merge-task.md`.
+`.github/workflows/conflict-merge.yml` (daily, or by hand; a push to main only plans) calls the reusable `factory-conflict-merge.yml`: the model-free `scripts/conflict_merge_gate.py` picks the open `agent/`, `maintenance/` and `claude/` pull requests that GitHub reports as conflicted, at most one try per pull request and main commit and three per main commit. A fix job without a push token merges main, has the model resolve only the conflicted files and runs the check command; a push job re-commits the checked merge tree and pushes it with the App token, never a rebase or force-push. A conflict it cannot resolve, check or push goes to a person with `needs-review`. Runbook and outcomes: `docs/agents/conflict-merge.md`; decision: `docs/adr/0040-conflict-merge-task.md`.
 
 ### PR review
 
