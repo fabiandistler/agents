@@ -126,11 +126,15 @@ def changed_before_the_second_fetch(change) -> FakeGitHub:
     """Pull request NUMBER at abc1234; ``change`` lands on it just before the second fetch."""
     fake = publish_github("abc1234", "abc1234")
     read = fake.get
-    pending = [change]
+    # Only a read without a media type is a fetch; the diff read passes one.
+    fetches = 0
 
     def get(path, params=None, accept=None):
-        if pending and path == PR_PATH and accept is None and f"GET {PR_PATH}" in fake.requests:
-            pending.pop()(fake)
+        nonlocal fetches
+        if path == PR_PATH and accept is None:
+            fetches += 1
+            if fetches == 2:
+                change(fake)
         return read(path, params, accept)
 
     fake.get = get
