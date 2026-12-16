@@ -298,7 +298,7 @@ pin loses its exact version. First rerun the ADR-0013 sandbox check.
   | Title, body | 500, 50,000 bytes | noted |
   | Linked issue | title 500, body or brief 20,000 bytes | noted |
   | Comment | 10,000 bytes | older ones dropped |
-  | Standards file | 65,536 bytes | run stops |
+  | Pinned criteria and repository standards | 65,536 bytes | run stops |
   | Request total | 300,000 bytes, about 75k tokens | see below |
 
   Only a diff cut is partial. Over the total, base contents go first. The

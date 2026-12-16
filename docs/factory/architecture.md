@@ -24,6 +24,11 @@ scope: merging (the human), and starting a fix without a person.
 
 ## System context
 
+Factory model jobs take their operating rules and output protocol from a job
+harness. [ADR-0042](../adr/0042-pinned-factory-criteria.md) records how jobs
+share criteria with interactive skills using the same pinned checkout. The PR
+review implements this pattern first.
+
 ```mermaid
 ---
 title: System Context diagram — software factory

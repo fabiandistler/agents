@@ -77,33 +77,28 @@ jobs:
 
 ## Standards file
 
-An operator who runs the review scripts for another repository can pass that
-repository's coding standards with `pr_review.py --standards FILE`. The bundled
-prompt describes no kind of repository; the file can. Its text goes verbatim
-into the system prompt, after the bundled prompt, under the heading
-`## Repository standards` and one fixed sentence that keeps the untrusted-input
-rules and the output format in force. It never enters the payload, and its
-bytes come out of the 300,000-byte total budget, so a long file first drops
-base content and then can cut the diff (only a diff cut marks the review
-partial). This repository's own workflow
-passes no standards file; a caller passes one with the `standards_path` input.
+The review loads the bodies of instruction fragments 20–60 and the on-demand
+code review conventions from the same agents pin as the reusable workflow.
+They follow the review harness in the system prompt. The harness governs
+untrusted input, tool limits and the output format, and wins on conflict.
 
-- **One file, from the runner.** The file must come from the runner: a base
-  checkout or an installed copy, never from the pull request head, which the
-  pull request author controls. The script reads only the path given on the
-  command line; nothing in the context names a file.
-- **Pointers are not resolved.** The review call reads only the base
-  checkout, so a line in the file that points to a file outside it (such as
-  `instructions/70-code-review-conventions.md`, which points to
-  `~/.agents/instructions/70-code-review-conventions.md`) cannot be followed.
-  Concatenate the always-on and on-demand fragments you want, the code-review
-  conventions in particular, into the one file.
-- **Cap and failures.** The file must be valid UTF-8 without NUL bytes, not
-  empty or whitespace-only, and at most 65,536 bytes. Any other file (or a
-  missing or unreadable one) stops the run with exit 3 and one stderr line
-  naming `--standards` and the reason, before any model call and without an
-  artifact. A larger file is refused, not truncated: silently dropped rules
-  would read as a clean review.
+To add repository-specific rules, pass `standards_path` on the caller or
+`pr_review.py --standards FILE` from the runner. The file's text follows the
+pinned criteria under `## Repository standards`. Every system prompt byte
+comes out of the 300,000-byte request budget. A long prompt first drops base
+content and can then cut the diff. Only a diff cut marks the review partial.
+
+- **Source.** Supply the repository standards from the base checkout or an
+  installed copy, never from the pull request head. The script uses the path
+  on the command line. The pinned criteria already include the review
+  conventions. If repository-specific rules are spread across files,
+  concatenate those rules into one standards file for the call.
+- **Cap and failures.** The standards file must contain valid UTF-8 text
+  without NUL bytes and with at least one non-whitespace character. The pinned
+  criteria and repository standards section together may use up to 65,536
+  bytes. A missing, unreadable, invalid or oversized input stops the run with
+  exit 3 and a reason on stderr before any model call.
+
 - **The model-free reconstruction needs no `--standards`.** When the review
   job was skipped, the publish job runs `pr_review.py --context` without the
   model token. That yields `skipped` for a draft or fork and `unavailable`
@@ -114,4 +109,4 @@ python3 "$scripts/pr_review.py" --context context.json \
   --standards standards.md --dry-run --output request.json
 ```
 
-`--dry-run` reports `system_bytes` including the standards text.
+`--dry-run` reports `system_bytes` including the harness, pinned criteria, and any repository standards.

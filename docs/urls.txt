@@ -38,6 +38,7 @@ GLOSSARY.md#forge
 GLOSSARY.md#glossary
 GLOSSARY.md#guard
 GLOSSARY.md#handoff-protocol
+GLOSSARY.md#harness
 GLOSSARY.md#implementer-claim
 GLOSSARY.md#implementer-intake
 GLOSSARY.md#install-surface
@@ -56,6 +57,7 @@ GLOSSARY.md#pr-context
 GLOSSARY.md#reach-path
 GLOSSARY.md#refresh
 GLOSSARY.md#retro
+GLOSSARY.md#review-criteria
 GLOSSARY.md#review-decision
 GLOSSARY.md#review-gate
 GLOSSARY.md#review-round
@@ -423,6 +425,13 @@ docs/adr/0041-workload-identity-federation.md#considered-options
 docs/adr/0041-workload-identity-federation.md#context
 docs/adr/0041-workload-identity-federation.md#decision
 docs/adr/0041-workload-identity-federation.md#status
+docs/adr/0042-pinned-factory-criteria.md
+docs/adr/0042-pinned-factory-criteria.md#adr-0042-factory-jobs-share-criteria-at-the-agents-pin
+docs/adr/0042-pinned-factory-criteria.md#alternatives-considered
+docs/adr/0042-pinned-factory-criteria.md#consequences
+docs/adr/0042-pinned-factory-criteria.md#context
+docs/adr/0042-pinned-factory-criteria.md#decision
+docs/adr/0042-pinned-factory-criteria.md#status
 docs/adr/README.md
 docs/adr/README.md#architecture-decision-records
 docs/adr/README.md#supersession

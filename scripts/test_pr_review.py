@@ -8,6 +8,7 @@ import pr_review
 import pr_review_claude
 import pr_review_comments
 import pr_review_linked_issues
+import pr_review_standards
 import pytest
 from pr_context_testkit import MISSING, make_context
 from pr_review_testkit import (
@@ -17,6 +18,8 @@ from pr_review_testkit import (
     recording_transport,
     user_payload,
 )
+
+CONVENTIONS = PROMPT.parent.parent / "instructions/on-demand/70-code-review-conventions.md"
 
 # --- System prompt -----------------------------------------------------------
 
@@ -54,7 +57,7 @@ def test_system_prompt_names_linked_issues_their_contract_and_comments_as_untrus
 
 
 def test_system_prompt_greps_the_workspace_for_stale_statements_of_a_changed_rule() -> None:
-    assess = PROMPT.read_text(encoding="utf-8").split("## What to assess", 1)[1]
+    assess = CONVENTIONS.read_text(encoding="utf-8").split("## What to assess", 1)[1]
     rule = " ".join(assess.split("- Stale statements", 1)[1].split("\n- ", 1)[0].split())
     assert "grep the workspace for the old wording" in rule
     assert "Report each file the diff leaves unchanged that still states the old rule" in rule
@@ -64,7 +67,7 @@ def test_system_prompt_greps_the_workspace_for_stale_statements_of_a_changed_rul
 def test_system_prompt_greps_the_workspace_for_an_existing_helper_a_new_function_duplicates() -> (
     None
 ):
-    assess = PROMPT.read_text(encoding="utf-8").split("## What to assess", 1)[1]
+    assess = CONVENTIONS.read_text(encoding="utf-8").split("## What to assess", 1)[1]
     items = assess.lstrip("\n").split("\n\n", 1)[0]
     # The item follows the stale-statements item directly.
     assert "\n- Duplicated helpers" in items.split("- Stale statements", 1)[1]
@@ -76,7 +79,7 @@ def test_system_prompt_greps_the_workspace_for_an_existing_helper_a_new_function
 
 
 def test_system_prompt_traces_where_a_destructive_shell_path_comes_from() -> None:
-    assess = PROMPT.read_text(encoding="utf-8").split("## What to assess", 1)[1]
+    assess = CONVENTIONS.read_text(encoding="utf-8").split("## What to assess", 1)[1]
     items = assess.lstrip("\n").split("\n\n", 1)[0]
     rule = " ".join(items.split("- Destructive shell commands", 1)[1].split("\n- ", 1)[0].split())
     for command in ("`rm`", "`mv`", "`>`", "`git clean`", "`git reset --hard`", "`kubectl delete`"):
@@ -106,8 +109,8 @@ def test_system_prompt_names_both_payload_sections_it_receives() -> None:
 
 # The full request for the test kit's base context: the payload is pinned byte
 # for byte, so a change to its layout shows up as a snapshot diff. The system
-# message is the review prompt file itself, so a Retro or Consolidation edit to
-# the prompt needs no fixture refresh (#1526); the rule tests above pin its key rules.
+# message is assembled from the harness and criteria at runtime, so edits to
+# either need no fixture refresh. The rule tests above pin their key rules.
 SNAPSHOT = Path(__file__).resolve().parent / "fixtures" / "pr_review_request"
 
 
@@ -117,7 +120,7 @@ def test_the_base_request_matches_the_pinned_snapshot(monkeypatch) -> None:
     assert request == {
         "model": "opus",
         "messages": [
-            {"role": "system", "content": PROMPT.read_text(encoding="utf-8")},
+            {"role": "system", "content": pr_review_standards.system_prompt_with(None)},
             {"role": "user", "content": (SNAPSHOT / "payload.txt").read_text(encoding="utf-8")},
         ],
     }

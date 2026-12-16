@@ -37,6 +37,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pr_cli
+from factory_prompt import CriteriaError
 from pr_review_claude import (
     API_KEY_ENV,
     PROVIDER_LIMIT_STATUSES,
@@ -100,8 +101,8 @@ the review artifact JSON; a missing token or a failed `claude` call is an
 unavailable artifact with exit 0, never a pass.
 
   --context FILE    context JSON produced by pr_github.py
-  --standards FILE  operator standards (UTF-8, max 65536 bytes) appended to the
-                    system prompt; a bad file exits 3. Never from the PR head
+  --standards FILE  operator standards (UTF-8, 65536 bytes with pinned criteria)
+                    appended to the system prompt; a bad file exits 3
   --workspace DIR   base checkout the model may read (Read, Grep, Glob only)
   --dry-run         print a request summary; no network call
   --output FILE     with --dry-run, write the full request JSON to FILE
@@ -488,7 +489,7 @@ def main(argv: list[str] | None = None) -> int:
         standards = None if standards_path is None else read_standards(str(standards_path))
         context = pr_cli.read_json_object(str(options["context"]), "--context")
         return _run(options, context, standards)
-    except (pr_cli.InputError, ContextError) as error:
+    except (pr_cli.InputError, ContextError, CriteriaError) as error:
         print(f"pr_review.py: {error}", file=sys.stderr)
         return pr_cli.EXIT_BAD_INPUT
 
