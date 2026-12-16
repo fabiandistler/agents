@@ -25,12 +25,11 @@ from pr_github_client import FetchError
 from pr_publish_testkit import (
     NUMBER,
     REPO,
-    FakeGitHub,
     actions_of,
     live_args,
     make_assessment,
     make_review,
-    write_calls,
+    publish_github,
 )
 
 HEAD_SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -295,7 +294,7 @@ def test_a_status_that_holds_the_merge_is_sent_even_after_a_failure(state):
 
 
 def test_a_dry_run_plans_the_status_but_writes_nothing():
-    fake = FakeGitHub([HEAD_SHA])
+    fake = publish_github(HEAD_SHA)
 
     plan = pr_publish.publish_live(
         REPO,
@@ -307,11 +306,11 @@ def test_a_dry_run_plans_the_status_but_writes_nothing():
     )
 
     assert status_of(plan)["state"] == "success"
-    assert write_calls(fake) == []
+    assert fake.writes() == []
 
 
 def test_a_head_pushed_during_the_run_gets_no_status_from_it():
-    fake = FakeGitHub([HEAD_SHA, "fedcba9876543210fedcba9876543210fedcba98"])
+    fake = publish_github(HEAD_SHA, "fedcba9876543210fedcba9876543210fedcba98")
 
     payload = pr_publish.publish_live(
         REPO,
@@ -323,11 +322,11 @@ def test_a_head_pushed_during_the_run_gets_no_status_from_it():
     )
 
     assert payload["status"] == "aborted"
-    assert write_calls(fake) == []
+    assert fake.writes() == []
 
 
 def test_a_write_sets_the_status_on_the_reviewed_head_last():
-    fake = FakeGitHub([HEAD_SHA, HEAD_SHA])
+    fake = publish_github(HEAD_SHA, HEAD_SHA)
 
     pr_publish.publish_live(
         REPO,
@@ -339,14 +338,13 @@ def test_a_write_sets_the_status_on_the_reviewed_head_last():
         status_url=RUN_URL,
     )
 
-    last = write_calls(fake)[-1]
-    assert last["path"] == STATUS_PATH
-    assert last["payload"]["state"] == "success"
-    assert last["payload"]["target_url"] == RUN_URL
+    assert fake.writes()[-1] == f"POST {STATUS_PATH}"
+    [status] = fake.statuses[HEAD_SHA]
+    assert (status["state"], status["target_url"]) == ("success", RUN_URL)
 
 
 def test_the_cli_passes_the_status_url_through(monkeypatch, tmp_path, capsys):
-    fake = FakeGitHub(["abc1234"])
+    fake = publish_github("abc1234")
 
     code = pr_publish.main([*live_args(tmp_path), "--status-url", RUN_URL], client=fake)
 

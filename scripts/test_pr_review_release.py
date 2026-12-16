@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 
+import factory_github_fake
 import pr_cli
 import pr_plan
 import pr_publish
@@ -21,13 +22,11 @@ from pr_publish_testkit import (
     MAINTAINER,
     NUMBER,
     REPO,
-    FakeGitHub,
     actions_of,
-    json_response,
     make_assessment,
     make_review,
+    publish_github,
     run_cli,
-    write_calls,
 )
 
 HEAD_SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -93,21 +92,13 @@ def test_anything_but_a_released_gated_head_gets_no_write(context, status, reaso
     assert (plan["status"], plan["abort_reason"], plan["actions"]) == ("aborted", reason, [])
 
 
-class StatusedPullRequest(FakeGitHub):
-    """Also serves the head commit's pr-review/verdict status, or none."""
-
-    verdict_status: dict | None = None
-
-    def get(self, path: str, params: dict | None = None, accept: str | None = None):
-        if path == f"/repos/{REPO}/commits/{HEAD_SHA}/status":
-            return json_response({"statuses": [self.verdict_status] if self.verdict_status else []})
-        return super().get(path, params, accept)
-
-
-def released_pull_request(status: dict | None, actor: dict | None = None) -> FakeGitHub:
-    fake = StatusedPullRequest([HEAD_SHA], labels=["review:concerns", HUMAN_RELEASED])
-    fake.changed_paths = ["install.sh"]
-    fake.events = [
+def released_pull_request(
+    status: dict | None, actor: dict | None = None
+) -> factory_github_fake.FakeGitHub:
+    """The labelled pull request; its head commit holds ``status`` as pr-review/verdict, or none."""
+    labels = ("review:concerns", HUMAN_RELEASED)
+    fake = publish_github(HEAD_SHA, labels=labels, changed_paths=("install.sh",))
+    fake.events[NUMBER] = [
         {
             "event": "labeled",
             "label": {"name": HUMAN_RELEASED},
@@ -115,7 +106,8 @@ def released_pull_request(status: dict | None, actor: dict | None = None) -> Fak
             "created_at": "2026-01-01T11:00:00Z",
         }
     ]
-    fake.verdict_status = status
+    if status is not None:
+        fake.statuses[HEAD_SHA] = [status]
     return fake
 
 
@@ -125,9 +117,9 @@ def test_the_maintainers_label_writes_the_green_status_and_nothing_else():
     payload = pr_publish.release_live(REPO, NUMBER, write=True, client=fake, status_url=RUN_URL)
 
     assert payload["ok"] is True
-    [call] = write_calls(fake)
-    assert (call["method"], call["path"]) == ("POST", f"/repos/{REPO}/statuses/{HEAD_SHA}")
-    assert (call["payload"]["state"], call["payload"]["target_url"]) == ("success", RUN_URL)
+    assert fake.writes() == [f"POST /repos/{REPO}/statuses/{HEAD_SHA}"]
+    posted = fake.statuses[HEAD_SHA][-1]
+    assert (posted["state"], posted["target_url"]) == ("success", RUN_URL)
 
 
 @pytest.mark.parametrize(
@@ -141,7 +133,7 @@ def test_the_live_release_writes_nothing_else(status, actor, reason):
     plan = pr_publish.release_live(REPO, NUMBER, write=True, client=fake)
 
     assert plan["abort_reason"] == reason
-    assert write_calls(fake) == []
+    assert fake.writes() == []
 
 
 RELEASE_ARGS = ["--release", "--live", "--repo", REPO, "--pr", str(NUMBER)]
@@ -154,7 +146,7 @@ def test_cli_release_prints_the_plan_without_writing(capsys):
     assert [action["state"] for action in json.loads(capsys.readouterr().out)["actions"]] == [
         "success"
     ]
-    assert write_calls(fake) == []
+    assert fake.writes() == []
 
 
 @pytest.mark.parametrize(

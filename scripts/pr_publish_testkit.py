@@ -14,6 +14,7 @@ import sys
 import urllib.parse
 from pathlib import Path
 
+import factory_github_fake
 import pr_actions
 import pr_comment
 import pr_github_client
@@ -249,6 +250,36 @@ class FakeGitHub:
 
     def delete(self, path: str, payload: dict | None = None):
         return self._write("DELETE", path, payload)
+
+
+# When each head of publish_github was pushed; a release after it covers the head.
+HEAD_PUSHED_AT = "2026-01-01T10:00:00Z"
+
+
+def publish_github(
+    *head_shas: str,
+    labels: tuple[str, ...] = (),
+    changed_paths: tuple[str, ...] = ("docs/guide.md",),
+) -> factory_github_fake.FakeGitHub:
+    """Pull request NUMBER in the shared fake; each single read serves the next head SHA.
+
+    Each head was pushed to the head branch at HEAD_PUSHED_AT.
+    """
+    fake = factory_github_fake.FakeGitHub(repo=REPO, login=BOT_AUTHOR)
+    pull = pull_request(head_shas[0], list(labels))
+    fake.pulls[NUMBER] = {**pull, "number": NUMBER}
+    fake.pull_reads[NUMBER] = [{"head": {**pull["head"], "sha": sha}} for sha in head_shas]
+    fake.add_issue(NUMBER, labels)
+    fake.pull_files[NUMBER] = [
+        {"filename": path, "status": "modified", "additions": 1, "deletions": 0, "patch": "@@"}
+        for path in changed_paths
+    ]
+    fake.trees[pull["base"]["sha"]] = []
+    fake.activity = [
+        {"after": sha, "ref": "refs/heads/fix/x", "timestamp": HEAD_PUSHED_AT}
+        for sha in dict.fromkeys(reversed(head_shas))
+    ]
+    return fake
 
 
 # The labels of a pull request whose auto-merge the bot armed.

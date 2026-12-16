@@ -2,17 +2,18 @@
 
 ``FakeGitHub`` holds one repository's state: refs, commits, issues with
 their assignees, issue events, labels, comments, pull requests with their
-requested reviewers, commits, files, reviews and review comments, git commits,
-commit statuses, workflow runs, jobs, check-run annotations and artifacts. It
-serves the REST paths ``factory_github`` calls and the two auto-merge GraphQL
-mutations, writes change the state, and an error raises ``FetchError`` with
-the status and the message that ``GitHubClient`` builds from GitHub's error
-body. A path it does not serve is a 404, as GitHub answers one. ``failures``
-makes one call fail as GitHub can, for example with a 502, without a state
-that causes it; ``graphql_body`` does the same for a GraphQL answer with HTTP
-200. ``total_counts`` maps an Actions listing's items key, such as ``"jobs"``,
-to the ``total_count`` it reports in place of its length, as GitHub did in
-issue #905.
+requested reviewers, commits, files, reviews and review comments, git commits
+and trees, repository activity, commit statuses, workflow runs, jobs, check-run
+annotations and artifacts. It serves the REST paths ``factory_github`` and
+``pr_github.fetch_context`` call and the two auto-merge GraphQL mutations,
+writes change the state, and an error raises ``FetchError`` with the status
+and the message that ``GitHubClient`` builds from GitHub's error body. A path
+it does not serve is a 404, as GitHub answers one. ``failures`` makes one call
+fail as GitHub can, for example with a 502, without a state that causes it;
+``graphql_body`` does the same for a GraphQL answer with HTTP 200.
+``total_counts`` maps an Actions listing's items key, such as ``"jobs"``, to
+the ``total_count`` it reports in place of its length, as GitHub did in issue
+#905.
 """
 
 from __future__ import annotations
@@ -49,7 +50,10 @@ class FakeGitHub:
     ``pull_reads`` holds, per number, the fields each single read lays over
     the pull request in turn (the last repeats): GitHub computes ``mergeable``
     only on a single read, and may need several. ``refs`` maps a branch to its
-    tip; ``git_commits`` maps a commit's sha to its git commit object.
+    tip; ``git_commits`` maps a commit's sha to its git commit object, and
+    ``trees`` to the entries of its tree. ``activity`` is the repository
+    activity, newest first, each with the ``ref`` it was pushed to. A single
+    read with a diff media type answers with the diff of ``pull_files``.
     ``statuses`` maps a commit's sha to the statuses posted on it, in order.
     ``mutations`` records each GraphQL mutation served, by name with its
     variables; ``graphql_body``, when set, is the body every auto-merge
@@ -72,6 +76,8 @@ class FakeGitHub:
     review_comments: dict[int, list[dict]] = field(default_factory=dict)
     pull_reads: dict[int, list[dict]] = field(default_factory=dict)
     git_commits: dict[str, dict] = field(default_factory=dict)
+    trees: dict[str, list[dict]] = field(default_factory=dict)
+    activity: list[dict] = field(default_factory=list)
     statuses: dict[str, list[dict]] = field(default_factory=dict)
     mutations: list[dict] = field(default_factory=list)
     graphql_body: bytes | None = None
@@ -93,10 +99,24 @@ class FakeGitHub:
         self._record("GET", path)
         params = params or {}
         local = self._local("GET", path)
-        found = self._get_actions(local, params) or self._get_repository(path, local, params)
+        found = (
+            self._get_diff(local, accept)
+            or self._get_actions(local, params)
+            or self._get_repository(path, local, params)
+        )
         if found is None:
             raise _error("GET", path, NOT_FOUND)
         return found
+
+    def _get_diff(self, local: str, accept: str | None) -> Response | None:
+        match = re.fullmatch(r"/pulls/(\d+)", local)
+        if not (accept or "").endswith(".diff") or not match or int(match[1]) not in self.pulls:
+            return None
+        files = self.pull_files.get(int(match[1]), [])
+        diff = "".join(
+            f"diff --git a/{f['filename']} b/{f['filename']}\n{f['patch']}\n" for f in files
+        )
+        return Response(status=200, body=diff.encode("utf-8"))
 
     def _get_actions(self, local: str, params: dict[str, object]) -> Response | None:
         if match := re.fullmatch(r"/actions/runs/(\d+)", local):
@@ -131,6 +151,12 @@ class FakeGitHub:
                 self._issue_payload(issue) for issue in _in_state(self.issues.values(), params)
             ],
             "/commits": self.commits.get(str(params.get("path")), []),
+            "/activity": [
+                activity
+                for activity in self.activity
+                if params.get("ref")
+                in (None, activity["ref"], activity["ref"][len("refs/heads/") :])
+            ],
         }
         if local in listings:
             return self._array(listings[local], params)
@@ -154,6 +180,12 @@ class FakeGitHub:
             return _json({"name": match[1], "commit": {"sha": self.refs[match[1]]}})
         if (match := re.fullmatch(r"/git/commits/(\w+)", local)) and match[1] in self.git_commits:
             return _json(self.git_commits[match[1]])
+        if (match := re.fullmatch(r"/git/trees/(\w+)", local)) and match[1] in self.trees:
+            return _json({"sha": match[1], "tree": self.trees[match[1]], "truncated": False})
+        if match := re.fullmatch(r"/commits/(\w+)/status", local):
+            # The combined status holds the latest status of each context.
+            latest = {status["context"]: status for status in self.statuses.get(match[1], [])}
+            return _json({"sha": match[1], "statuses": list(latest.values())})
         return None
 
     def post(self, path: str, payload: dict[str, object] | None = None) -> Response:

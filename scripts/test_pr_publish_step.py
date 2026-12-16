@@ -17,10 +17,9 @@ import pytest
 from pr_publish_testkit import (
     NUMBER,
     REPO,
-    FakeGitHub,
     make_assessment,
     make_review,
-    write_calls,
+    publish_github,
     write_json,
 )
 
@@ -91,7 +90,7 @@ def test_a_dry_run_with_the_real_publisher_writes_nothing(tmp_path, monkeypatch,
     monkeypatch.chdir(tmp_path)
     write_json(tmp_path, "assessment.json", make_assessment())
     write_json(tmp_path, "review.json", make_review())
-    fake = FakeGitHub(["abc1234"])
+    fake = publish_github("abc1234")
 
     code = pr_publish_step.main(
         [], env=step_env(tmp_path), publish=lambda arguments: pr_publish.main(arguments, fake)
@@ -99,7 +98,7 @@ def test_a_dry_run_with_the_real_publisher_writes_nothing(tmp_path, monkeypatch,
 
     assert code == pr_cli.EXIT_OK
     assert json.loads(capsys.readouterr().out)["status"] == "planned"
-    assert write_calls(fake) == []
+    assert fake.writes() == []
     assert "PR review decision" in (tmp_path / "summary.md").read_text(encoding="utf-8")
 
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+import factory_github_fake
 import pr_plan
 import pr_publish
 import pr_release
@@ -21,21 +22,18 @@ import pytest
 from pr_context_testkit import file_entry, make_context
 from pr_labels import HUMAN_RELEASED
 from pr_publish_testkit import (
-    ACTIVITY_PATH,
     EVENTS_PATH,
+    HEAD_PUSHED_AT,
     MAINTAINER,
     NUMBER,
     REPO,
-    FakeGitHub,
     actions_of,
-    json_response,
     make_assessment,
     make_review,
+    publish_github,
 )
 
 HEAD_SHA = "0123456789abcdef0123456789abcdef01234567"
-# When the fake's head commit was pushed; a release after it covers the head.
-HEAD_PUSHED_AT = "2026-01-01T10:00:00Z"
 HEAD_TIME = datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc)
 AFTER_HEAD = "2026-01-01T11:00:00Z"
 
@@ -232,35 +230,27 @@ def test_a_release_event_without_a_time_fails():
 
 
 def test_no_label_fetches_no_events():
-    fake = FakeGitHub([HEAD_SHA])
-    fake.events = [maintainer_release()]
+    fake = publish_github(HEAD_SHA)
+    fake.events[NUMBER] = [maintainer_release()]
 
     head = pr_release.HeadBranch(repo=REPO, ref="fix/x", sha=HEAD_SHA)
 
     assert pr_release.fetch_human_released(fake, REPO, NUMBER, [], head) is False
-    assert not any(call["path"] == EVENTS_PATH for call in fake.calls)
+    assert f"GET {EVENTS_PATH}" not in fake.requests
 
 
-class ActivityOnly:
-    """Serves one repository activity page and the release event."""
-
-    def __init__(self, activities: list[dict]) -> None:
-        self.activities = activities
-        self.params: dict | None = None
-
-    def get(self, path: str, params: dict | None = None, accept: str | None = None):
-        if path == ACTIVITY_PATH:
-            self.params = params
-            return json_response(self.activities)
-        if path == EVENTS_PATH:
-            return json_response([maintainer_release()])
-        raise AssertionError(f"unexpected GET {path}")
+def activity_github(activities: list[dict]) -> factory_github_fake.FakeGitHub:
+    """The release event, and ``activities`` as pushes to the head branch, newest first."""
+    fake = factory_github_fake.FakeGitHub(repo=REPO)
+    fake.events[NUMBER] = [maintainer_release()]
+    fake.activity = [{"ref": "refs/heads/fix/x", **activity} for activity in activities]
+    return fake
 
 
 def fetch_release(activities: list[dict]) -> bool:
     head = pr_release.HeadBranch(repo=REPO, ref="fix/x", sha=HEAD_SHA)
     return pr_release.fetch_human_released(
-        ActivityOnly(activities), REPO, NUMBER, [HUMAN_RELEASED], head
+        activity_github(activities), REPO, NUMBER, [HUMAN_RELEASED], head
     )
 
 
@@ -282,13 +272,14 @@ def test_the_latest_push_of_the_head_commit_counts():
 
 
 def test_the_activity_query_names_the_head_branch():
-    client = ActivityOnly([{"after": HEAD_SHA, "timestamp": HEAD_PUSHED_AT}])
+    fake = activity_github([{"after": HEAD_SHA, "timestamp": HEAD_PUSHED_AT}])
+    # A later push of the same commit to another branch, after the release:
+    # read without the head branch, it would be taken as the head's push.
+    other = {"after": HEAD_SHA, "ref": "refs/heads/other", "timestamp": "2026-01-01T12:00:00Z"}
+    fake.activity.insert(0, other)
     head = pr_release.HeadBranch(repo=REPO, ref="fix/x", sha=HEAD_SHA)
 
-    pr_release.fetch_human_released(client, REPO, NUMBER, [HUMAN_RELEASED], head)
-
-    assert client.params is not None
-    assert client.params["ref"] == "fix/x"
+    assert pr_release.fetch_human_released(fake, REPO, NUMBER, [HUMAN_RELEASED], head) is True
 
 
 @pytest.mark.parametrize(
@@ -309,7 +300,7 @@ def test_a_head_without_a_repository_fails():
     head = pr_release.HeadBranch(repo="", ref="fix/x", sha=HEAD_SHA)
 
     with pytest.raises(pr_release.FetchError, match="no head repository"):
-        pr_release.fetch_human_released(ActivityOnly([]), REPO, NUMBER, [HUMAN_RELEASED], head)
+        pr_release.fetch_human_released(activity_github([]), REPO, NUMBER, [HUMAN_RELEASED], head)
 
 
 def test_a_malformed_release_flag_fails_the_context_check():
@@ -325,10 +316,10 @@ def test_a_malformed_release_flag_fails_the_context_check():
 def publish_gated(
     labels: list[str], events: list[dict], *, head_pushed_at: str = HEAD_PUSHED_AT
 ) -> dict:
-    fake = FakeGitHub([HEAD_SHA, HEAD_SHA], labels=labels)
-    fake.changed_paths = ["scripts/check_secret_argv.py"]
-    fake.events = events
-    fake.head_pushed_at = head_pushed_at
+    changed_paths = ("scripts/check_secret_argv.py",)
+    fake = publish_github(HEAD_SHA, HEAD_SHA, labels=tuple(labels), changed_paths=changed_paths)
+    fake.events[NUMBER] = events
+    fake.activity[0]["timestamp"] = head_pushed_at
     return pr_publish.publish_live(
         REPO,
         NUMBER,
