@@ -159,6 +159,17 @@ def test_a_posted_comment_gets_an_id_no_held_comment_has():
     assert posted["id"] != 1
 
 
+def test_a_repeated_assignment_holds_each_login_once():
+    fake = FakeGitHub(repo=REPO)
+    fake.add_issue(3)
+    fake.pulls[3] = {"number": 3, "state": "open"}
+    for _ in range(2):
+        fake.post(f"/repos/{REPO}/pulls/3/requested_reviewers", {"reviewers": ["maintainer"]})
+        fake.post(f"/repos/{REPO}/issues/3/assignees", {"assignees": ["maintainer"]})
+    assert fake.pulls[3]["requested_reviewers"] == [{"login": "maintainer"}]
+    assert fake.issues[3]["assignees"] == [{"login": "maintainer"}]
+
+
 # --- Parity: GitHubClient against a local server, and the fake ---------------
 
 ERRORS = {

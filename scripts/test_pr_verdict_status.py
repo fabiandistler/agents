@@ -9,16 +9,19 @@ not write it (dry run, stale head, failed publish). None touches the network.
 
 from __future__ import annotations
 
+import json
+
+import factory_github_fake
 import pr_actions
 import pr_apply
-import pr_github_client
 import pr_plan
 import pr_publish
 import pr_summary
 import pr_verdict_status
 import pytest
-from pr_apply_testkit import FakeClient, make_plan, only_result
+from pr_apply_testkit import LABELS_PATH, NODE_ID, apply_github, make_plan, only_result
 from pr_context_testkit import make_context
+from pr_github_client import FetchError
 from pr_publish_testkit import (
     NUMBER,
     REPO,
@@ -166,33 +169,34 @@ def test_the_hold_never_sets_a_status():
 
 
 def test_the_status_resolves_to_one_commit_status_post():
-    client = FakeClient()
+    fake = apply_github()
 
-    result = only_result(
-        pr_apply.apply_plan(make_plan([status_action()], head_sha=HEAD_SHA), client)
-    )
+    result = only_result(pr_apply.apply_plan(make_plan([status_action()], head_sha=HEAD_SHA), fake))
 
     assert result == {
         "kind": "set_status",
         "ok": True,
         "detail": "set pr-review/verdict to success",
     }
-    [call] = client.calls
-    assert (call["method"], call["path"]) == ("POST", STATUS_PATH)
-    assert call["payload"] == {
-        "state": "success",
-        "context": "pr-review/verdict",
-        "description": "Verdict: pass. Advisory; read the review comment.",
+    assert fake.requests == [f"POST {STATUS_PATH}"]
+    assert fake.statuses == {
+        HEAD_SHA: [
+            {
+                "state": "success",
+                "context": "pr-review/verdict",
+                "description": "Verdict: pass. Advisory; read the review comment.",
+            }
+        ]
     }
 
 
 def test_the_run_url_becomes_the_status_link():
-    client = FakeClient()
+    fake = apply_github()
     plan = make_plan([status_action(target_url=RUN_URL)], head_sha=HEAD_SHA)
 
-    pr_apply.apply_plan(plan, client)
+    pr_apply.apply_plan(plan, fake)
 
-    assert client.calls[0]["payload"]["target_url"] == RUN_URL
+    assert fake.statuses[HEAD_SHA][0]["target_url"] == RUN_URL
 
 
 @pytest.mark.parametrize(
@@ -209,74 +213,69 @@ def test_the_run_url_becomes_the_status_link():
     ],
 )
 def test_the_writer_refuses_any_other_status(override, message):
-    client = FakeClient()
+    fake = apply_github()
     plan = make_plan([status_action(**override)], head_sha=HEAD_SHA)
 
     with pytest.raises(pr_actions.PlanError, match=message):
-        pr_apply.apply_plan(plan, client)
-    assert client.calls == [], "a refused plan must not half-apply"
+        pr_apply.apply_plan(plan, fake)
+    assert fake.requests == [], "a refused plan must not half-apply"
 
 
 def test_the_writer_sends_a_gate_failure():
-    client = FakeClient()
+    fake = apply_github()
     description = f"{pr_verdict_status.GATE_PREFIX}verdict concerns on a reach path."
     plan = make_plan([status_action(state="failure", description=description)], head_sha=HEAD_SHA)
 
-    pr_apply.apply_plan(plan, client)
+    pr_apply.apply_plan(plan, fake)
 
-    assert client.calls[0]["payload"]["state"] == "failure"
+    assert fake.statuses[HEAD_SHA][0]["state"] == "failure"
 
 
-def _fail_labels(method: str, path: str, payload: dict | None):
-    if path.endswith("/labels"):
-        return pr_github_client.FetchError("server error", status=500)
-    return pr_github_client.Response(status=201, body=b"{}")
+def failing_labels_github() -> factory_github_fake.FakeGitHub:
+    fake = apply_github()
+    fake.failures[f"POST {LABELS_PATH}"] = FetchError("server error", status=500)
+    return fake
 
 
 def test_a_failed_earlier_action_withholds_a_green_status():
-    client = FakeClient(handler=_fail_labels)
+    fake = failing_labels_github()
     plan = make_plan(
         [{"kind": "set_labels", "add": ["risk:low"], "remove": []}, status_action()],
         head_sha=HEAD_SHA,
     )
 
-    results = pr_apply.apply_plan(plan, client)
+    results = pr_apply.apply_plan(plan, fake)
 
     assert [result["ok"] for result in results] == [False, False]
     assert results[1]["detail"].startswith("not set")
-    assert not any("/statuses/" in call["path"] for call in client.calls)
-
-
-def _refuse_auto_merge(method: str, path: str, payload: dict | None):
-    # A refusal that is not decision D's, so the enable fails.
-    if path == pr_actions.GRAPHQL_PATH:
-        message = "Pull request Auto merge is not allowed for this repository"
-        body = f'{{"data": null, "errors": [{{"message": "{message}"}}]}}'
-        return pr_github_client.Response(status=200, body=body.encode("utf-8"))
-    return pr_github_client.Response(status=201, body=b"{}")
+    assert not any("/statuses/" in request for request in fake.requests)
+    assert fake.statuses == {}
 
 
 def test_a_refused_auto_merge_enable_still_publishes_the_verdict():
-    client = FakeClient(handler=_refuse_auto_merge)
+    fake = apply_github()
+    # A refusal that is not decision D's, so the enable fails.
+    message = "Pull request Auto merge is not allowed for this repository"
+    fake.graphql_body = json.dumps({"data": None, "errors": [{"message": message}]}).encode()
     enable = {
         "kind": "enable_auto_merge",
-        "pull_request_id": "PR_kwDOtest42",
+        "pull_request_id": NODE_ID,
         "method": "merge",
         "expected_head_oid": HEAD_SHA,
     }
     plan = make_plan([enable, status_action()], head_sha=HEAD_SHA)
 
-    results = pr_apply.apply_plan(plan, client)
+    results = pr_apply.apply_plan(plan, fake)
 
     assert results[0]["ok"] is False
     assert "not allowed" in results[0]["detail"]
     assert results[1]["ok"] is True
-    assert ("POST", STATUS_PATH) in [(call["method"], call["path"]) for call in client.calls]
+    assert f"POST {STATUS_PATH}" in fake.requests
 
 
 @pytest.mark.parametrize("state", ["pending", "error"])
 def test_a_status_that_holds_the_merge_is_sent_even_after_a_failure(state):
-    client = FakeClient(handler=_fail_labels)
+    fake = failing_labels_github()
     plan = make_plan(
         [
             {"kind": "set_labels", "add": ["risk:low"], "remove": []},
@@ -285,10 +284,10 @@ def test_a_status_that_holds_the_merge_is_sent_even_after_a_failure(state):
         head_sha=HEAD_SHA,
     )
 
-    results = pr_apply.apply_plan(plan, client)
+    results = pr_apply.apply_plan(plan, fake)
 
     assert results[1]["ok"] is True
-    assert ("POST", STATUS_PATH) in [(call["method"], call["path"]) for call in client.calls]
+    assert fake.statuses[HEAD_SHA][0]["state"] == state
 
 
 # --- Publish paths -----------------------------------------------------------
