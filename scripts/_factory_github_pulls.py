@@ -27,5 +27,8 @@ def auto_merge(mutation: str, variables: object, login: str) -> dict | None:
         return None
     if not isinstance(variables, dict):
         raise TypeError("an accepted enable mutation carries its variables as an object")
-    method = str(variables.get("mergeMethod")).lower()
-    return {"merge_method": method, "enabled_by": {"login": login}}
+    method = variables.get("mergeMethod")
+    if not isinstance(method, str):
+        # GitHub would apply the repository default; the fake must not invent one.
+        raise TypeError("an accepted enable mutation names its mergeMethod as a string")
+    return {"merge_method": method.lower(), "enabled_by": {"login": login}}
