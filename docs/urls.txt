@@ -2,6 +2,7 @@
 AGENTS.md
 AGENTS.md#agent-skills
 AGENTS.md#agents
+AGENTS.md#conflict-merge
 AGENTS.md#consolidation
 AGENTS.md#conventions-for-skill-authors
 AGENTS.md#domain-docs
@@ -425,6 +426,12 @@ docs/adr/0041-workload-identity-federation.md#status
 docs/adr/README.md
 docs/adr/README.md#architecture-decision-records
 docs/adr/README.md#supersession
+docs/agents/conflict-merge.md
+docs/agents/conflict-merge.md#conflict-merge
+docs/agents/conflict-merge.md#contents
+docs/agents/conflict-merge.md#outcomes
+docs/agents/conflict-merge.md#runs-and-scope
+docs/agents/conflict-merge.md#start-a-run-by-hand
 docs/agents/consolidation.md
 docs/agents/consolidation.md#consolidation
 docs/agents/consolidation.md#contents
