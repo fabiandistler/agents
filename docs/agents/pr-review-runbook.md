@@ -1,19 +1,12 @@
 # PR review runbook
 
-For the repository maintainer, who operates the PR review workflow with admin
-access to the repository settings.
-
-`.github/workflows/pr-review.yml` assesses, reviews and labels every pull
-request. It is a thin caller: the jobs live in the reusable workflow
-`.github/workflows/factory-pr-review.yml`, which other repositories call at a
-pinned commit ([ADR-0018](../adr/0018-reusable-factory-workflows.md);
-[reusable workflow and inputs](pr-review-reusable-workflow.md)). The review
-keeps one sticky comment up to date and requests the maintainer's review. For
-a gated pull request it may also enable GitHub's native
-[auto-merge](#auto-merge). It never approves, requests changes or merges
-directly: GitHub's auto-merge merges once the required checks pass. Why, and
-its limits: [ADR-0011](../adr/0011-pr-review-merge-exception.md),
-[ADR-0025](../adr/0025-small-skill-edits-low-risk.md).
+The maintainer operates `.github/workflows/pr-review.yml` with repository admin access.
+It calls `.github/workflows/factory-pr-review.yml`. Other repositories pin that workflow
+to a commit ([ADR-0018](../adr/0018-reusable-factory-workflows.md)). Review labels the PR,
+updates a sticky comment and requests the maintainer's review. For eligible PRs it can
+enable GitHub's [auto-merge](#auto-merge). GitHub merges after required checks pass.
+[ADR-0011](../adr/0011-pr-review-merge-exception.md) and
+[ADR-0025](../adr/0025-small-skill-edits-low-risk.md) define the limits.
 
 Related pages:
 
@@ -98,8 +91,9 @@ the `pull_request_target` trigger runs only with the event policy of
   defines none, because a group shared with the called workflow would cancel
   the caller.
 
-Risk rules are `PATH_RULES` in `scripts/pr_risk.py`; the prompt is
-`scripts/pr_review_prompt.md`.
+The risk rules are `PATH_RULES` in `scripts/pr_risk.py`. The review uses the
+harness in `scripts/pr_review_prompt.md` and the pinned
+`REVIEW_CRITERIA_SOURCES` in `scripts/pr_review_standards.py`.
 
 ## Auto-merge
 
