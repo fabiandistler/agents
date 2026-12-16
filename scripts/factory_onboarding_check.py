@@ -59,6 +59,7 @@ REQUIREMENTS: dict[str, dict[str, tuple[str, ...]]] = {
     "factory-triage-label.yml": {"inputs": (), "secrets": ()},
     "factory-rework.yml": {"inputs": ("check_command",), "secrets": (OAUTH_SECRET,)},
     "factory-fix-task.yml": {"inputs": (), "secrets": ()},
+    "factory-conflict-merge.yml": {"inputs": ("check_command",), "secrets": (OAUTH_SECRET,)},
 }
 
 # Inputs onboarding requires though the workflow gives them a default, each
