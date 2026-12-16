@@ -6,7 +6,6 @@ import json
 
 import pr_apply
 import pr_cli
-import pr_github_client
 import pytest
 from pr_apply_testkit import (
     ISSUE_COMMENTS_PATH,
@@ -14,11 +13,12 @@ from pr_apply_testkit import (
     MAINTAINER,
     NUMBER,
     REPO,
-    FakeClient,
+    apply_github,
     make_plan,
     run_cli,
     write_plan,
 )
+from pr_github_client import FetchError
 
 # --- CLI ---------------------------------------------------------------------
 
@@ -85,26 +85,22 @@ def test_cli_write_without_a_token_exits_five(tmp_path):
 
 
 def test_cli_write_applies_the_plan_and_exits_zero(tmp_path, monkeypatch):
-    client = FakeClient()
+    fake = apply_github()
     plan = make_plan([{"kind": "set_labels", "add": ["risk:low"], "remove": []}])
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_TOKEN", "test-token")
 
-    code = pr_apply.main(["--plan", str(write_plan(tmp_path, plan)), "--write"], client=client)
+    code = pr_apply.main(["--plan", str(write_plan(tmp_path, plan)), "--write"], client=fake)
 
     assert code == 0
-    assert len(client.calls) == 2
+    assert len(fake.requests) == 2
 
 
 def test_cli_write_lists_every_result_and_exits_one_on_failure(
     tmp_path, monkeypatch, assert_exit_cause
 ):
-    def handler(method, path, payload):
-        if method == "POST" and path == LABELS_PATH:
-            raise pr_github_client.FetchError("server error", status=500)
-        return pr_github_client.Response(status=200)
-
-    client = FakeClient(handler)
+    fake = apply_github()
+    fake.failures[f"POST {LABELS_PATH}"] = FetchError("server error", status=500)
     plan = make_plan(
         [
             {"kind": "set_labels", "add": ["risk:low"], "remove": []},
@@ -114,7 +110,7 @@ def test_cli_write_lists_every_result_and_exits_one_on_failure(
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_TOKEN", "test-token")
 
-    code = pr_apply.main(["--plan", str(write_plan(tmp_path, plan)), "--write"], client=client)
+    code = pr_apply.main(["--plan", str(write_plan(tmp_path, plan)), "--write"], client=fake)
 
     stdout, stderr = assert_exit_cause(code, pr_cli.EXIT_ACTION_FAILED)
     assert stderr.splitlines() == ["pr_apply.py: set_labels failed: server error (HTTP 500)"]
@@ -125,15 +121,15 @@ def test_cli_write_lists_every_result_and_exits_one_on_failure(
 
 
 def test_cli_write_rejects_an_unsupported_action_before_a_call(tmp_path, monkeypatch):
-    client = FakeClient()
+    fake = apply_github()
     plan = make_plan([{"kind": "merge"}])
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_TOKEN", "test-token")
 
-    code = pr_apply.main(["--plan", str(write_plan(tmp_path, plan)), "--write"], client=client)
+    code = pr_apply.main(["--plan", str(write_plan(tmp_path, plan)), "--write"], client=fake)
 
     assert code == 3
-    assert client.calls == []
+    assert fake.requests == []
 
 
 def test_cli_missing_plan_file_exits_three(tmp_path):

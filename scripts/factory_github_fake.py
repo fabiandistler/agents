@@ -173,7 +173,31 @@ class FakeGitHub:
             posted = {"body": payload.get("body"), "user": {"login": self.login}}
             comment = self.add_comment(number, posted)
             return _json(comment, status=201)
-        raise _error("POST", path, NOT_FOUND)
+        found = self._post_assignment(path, local, payload)
+        if found is None:
+            raise _error("POST", path, NOT_FOUND)
+        return found
+
+    def _post_assignment(
+        self, path: str, local: str, payload: dict[str, object]
+    ) -> Response | None:
+        if match := re.fullmatch(r"/pulls/(\d+)/requested_reviewers", local):
+            if int(match[1]) not in self.pulls:
+                raise _error("POST", path, NOT_FOUND)
+            pull = self.pulls[int(match[1])]
+            logins = payload.get("reviewers")
+            pull.setdefault("requested_reviewers", []).extend(
+                {"login": login} for login in (logins if isinstance(logins, list) else [])
+            )
+            return _json(pull, status=201)
+        if match := re.fullmatch(r"/issues/(\d+)/assignees", local):
+            issue = self._issue("POST", path, int(match[1]))
+            logins = payload.get("assignees")
+            issue.setdefault("assignees", []).extend(
+                {"login": login} for login in (logins if isinstance(logins, list) else [])
+            )
+            return _json(self._issue_payload(issue), status=201)
+        return None
 
     def patch(self, path: str, payload: dict[str, object] | None = None) -> Response:
         self._record("PATCH", path)
