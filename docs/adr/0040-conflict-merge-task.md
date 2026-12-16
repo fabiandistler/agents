@@ -215,6 +215,25 @@ Evidence, read 2026-12-14:
   prints the file's first 2,000 bytes, at most 20 lines, each behind the
   file name, in the job log and the run summary; the file stays out of the
   artifact.
+  *2026-12-15, run
+  [49637907057](https://github.com/fabiandistler/agents/actions/runs/49637907057)*
+  (throwaway #1506 again, closed since): the fix job (152876662401) ended
+  `ready`. The push job (152880552131) pushed nothing; its report step
+  printed the diagnostic: `git fetch exited 128`, `fatal: cannot use bare
+  repository '/tmp/conflict-merge-3yolf0q3' (safe.bareRepository is 'explicit')`.
+  The model's Bash tool in `claude-code-action` gets that hardening from a
+  git config file, not from `GIT_CONFIG_*`; a plain step lacks it. There
+  git refuses the bare repository that `empty_repository()` made and its
+  calls found by discovery. The setting also explains the 18 failed tests
+  of run 49603865875 (same action pin, v1.0.295): with it, exactly those 18
+  tests of `test_conflict_merge_push_bundle.py`, each running `push-bundle`
+  up to the fetch, fail on that run's code (`ec9233f`), with `git fetch
+  exited 128`, which pytest's short summary, cut to the terminal width, can
+  show as the `exited 1` quoted above. Since then `empty_repository()`
+  makes a repository that is not bare, as its calls never touch a work
+  tree; the hardening stays, and a test runs `push-bundle` with it in a
+  global git config. Q3 and the start of CI on a pushed merge commit stay
+  open.
 - **Cap.** At most 3 fixes per main commit, lowest pull request number
   first, one at a time.
 - **Rework.** The gate skips an `agent/` pull request while a bot-written
