@@ -59,7 +59,8 @@ class FakeGitHub:
     ``mutations`` records each GraphQL mutation served, by name with its
     variables; an accepted one arms or disarms the pull request's
     ``auto_merge`` as ``login``. A single read of a pull request takes its
-    labels from its issue.
+    labels from its issue; the ``/pulls`` listing serves each pull request's
+    own ``labels``.
     ``graphql_body``, when set, is the body every auto-merge mutation answers
     with HTTP 200 in place of the served one, such as a refusal's errors list
     or a page that is not JSON.
