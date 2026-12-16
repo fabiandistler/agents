@@ -29,6 +29,7 @@ CALLERS = {
     "factory-triage-label.yml": None,
     "factory-rework.yml": "    with:\n      check_command: scripts/check.sh\n",
     "factory-fix-task.yml": None,
+    "factory-conflict-merge.yml": "    with:\n      check_command: scripts/check.sh\n",
 }
 
 
@@ -137,6 +138,7 @@ def test_fully_onboarded_private_repo_exits_0(capsys, monkeypatch):
         "caller:factory-triage-label.yml",
         "caller:factory-rework.yml",
         "caller:factory-fix-task.yml",
+        "caller:factory-conflict-merge.yml",
         "pin",
     ]
     assert lines["labels"][0] == "OK"
@@ -144,6 +146,10 @@ def test_fully_onboarded_private_repo_exits_0(capsys, monkeypatch):
     assert lines["rulesets"][0] == "OK"
     assert "push guard" in lines["rulesets"][1]
     assert lines["caller:factory-pr-review.yml"] == ("OK", ".github/workflows/pr-review.yml")
+    assert lines["caller:factory-conflict-merge.yml"] == (
+        "OK",
+        ".github/workflows/conflict-merge.yml",
+    )
     assert lines["pin"][0] == "OK"
 
 
@@ -238,6 +244,20 @@ def test_one_missing_caller(capsys, monkeypatch):
     assert lines["pin"][0] == "OK"
 
 
+def test_missing_conflict_merge_caller_is_missing(capsys, monkeypatch):
+    workflows = all_callers()
+    del workflows["conflict-merge.yml"]
+
+    code, lines, _ = run(RoutedFake(workflows=workflows), capsys, monkeypatch)
+
+    assert code == 1
+    assert lines["caller:factory-conflict-merge.yml"] == (
+        "MISSING",
+        f"no workflow on {BRANCH} calls it",
+    )
+    assert lines["caller:factory-rework.yml"][0] == "OK"
+
+
 @pytest.mark.parametrize(
     ("name", "text", "problem"),
     [
@@ -255,6 +275,16 @@ def test_one_missing_caller(capsys, monkeypatch):
             "implementer.yml",
             caller("factory-implementer.yml", with_block="    with:\n      issue: '1'\n"),
             "does not pass input check_command",
+        ),
+        (
+            "conflict-merge.yml",
+            caller("factory-conflict-merge.yml", with_block="    with:\n      pr: '1'\n"),
+            "does not pass input check_command",
+        ),
+        (
+            "conflict-merge.yml",
+            caller("factory-conflict-merge.yml", secrets=""),
+            "does not pass secret CLAUDE_CODE_OAUTH_TOKEN",
         ),
         (
             "issue-triage.yml",

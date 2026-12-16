@@ -27,6 +27,7 @@ FACTORY_FILES = (
     "factory-triage-label.yml",
     "factory-rework.yml",
     "factory-fix-task.yml",
+    "factory-conflict-merge.yml",
 )
 # Called by a target that wants it; the onboarding check does not require it.
 OPTIONAL_FACTORY_FILES = (
@@ -37,11 +38,10 @@ OPTIONAL_FACTORY_FILES = (
     "factory-release.yml",
 )
 TEMPLATE_FILES = FACTORY_FILES + OPTIONAL_FACTORY_FILES
-# Run only in agents for now (ADR-0030, ADR-0040): on the inputs page, without a caller template.
+# Run only in agents for now (ADR-0030): on the inputs page, without a caller template.
 AGENTS_ONLY_FACTORY_FILES = (
     "factory-consolidation.yml",
     "factory-task-allowlist.yml",
-    "factory-conflict-merge.yml",
 )
 
 
@@ -143,9 +143,9 @@ def test_runbook_has_its_sections_and_links():
 
 def test_runbook_stays_under_the_file_size_hook_with_room_to_grow():
     # check-file-tokens.sh fails a file over 20,000 bytes; #1463 freed room
-    # for a new caller template.
+    # for the Conflict merge caller template (#1473).
     size = len(RUNBOOK.encode("utf-8"))
-    assert size <= 18_000, size
+    assert size <= 19_000, size
 
 
 def template_blocks() -> list[str]:
@@ -234,6 +234,7 @@ def local_caller(name: str) -> dict:
         ("factory-issue-triage.yml", "issue-triage.yml"),
         ("factory-rework.yml", "rework.yml"),
         ("factory-fix-task.yml", "fix-task.yml"),
+        ("factory-conflict-merge.yml", "conflict-merge.yml"),
         ("factory-review-retry.yml", "review-retry.yml"),
         ("factory-release.yml", "release.yml"),
     ],
