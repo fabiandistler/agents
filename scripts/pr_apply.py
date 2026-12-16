@@ -49,6 +49,17 @@ def _apply_action(client: WriteClient, kind: str, operations: list[Operation]) -
     return {"kind": kind, "ok": ok, "detail": detail, **record.written(sent)}
 
 
+def _withheld(action: dict, results: list[dict]) -> str | None:
+    """Why an action that depends on the earlier ones is not sent, or None.
+
+    The kind's record holds the rule (``pr_actions.KINDS``).
+    """
+    rule = pr_actions.KINDS[action["kind"]].withheld
+    if rule is None:
+        return None
+    return rule(action, {result["kind"] for result in results if not result["ok"]})
+
+
 def _fallback(plan: dict, action: dict) -> tuple[str, list[Operation]] | None:
     resolve = pr_actions.KINDS[action["kind"]].fallback
     return resolve(plan, action) if resolve is not None else None
@@ -58,26 +69,22 @@ def apply_plan(plan: dict, client: WriteClient) -> list[dict]:
     """Apply every action in ``plan`` and return one result per action.
 
     A failed action does not stop the next one, except for the actions
-    ``_withheld`` names; each of those yields a failed result instead.
+    ``_withheld`` names; each of those yields a failed result instead. An action
+    with a ``_fallback`` sends its alternate operations when the named kind failed.
     """
     resolved = pr_actions.resolve_plan(plan)
     fallbacks = [_fallback(plan, action) for action, _ in resolved]
     results: list[dict] = []
-    failed: set[str] = set()
     for (action, operations), fallback in zip(resolved, fallbacks, strict=True):
-        kind = action["kind"]
-        rule = pr_actions.KINDS[kind].withheld
-        detail = rule(action, failed) if rule is not None else None
+        detail = _withheld(action, results)
         if detail is not None:
-            failed.add(kind)
-            results.append({"kind": kind, "ok": False, "detail": detail})
+            results.append({"kind": action["kind"], "ok": False, "detail": detail})
             continue
-        if fallback is not None and fallback[0] in failed:
+        if fallback is not None and any(
+            result["kind"] == fallback[0] and not result["ok"] for result in results
+        ):
             operations = fallback[1]
-        outcome = _apply_action(client, kind, operations)
-        if not outcome["ok"]:
-            failed.add(kind)
-        results.append(outcome)
+        results.append(_apply_action(client, action["kind"], operations))
     return results
 
 

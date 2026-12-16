@@ -128,18 +128,24 @@ def _comment_operations(plan: dict, action: dict) -> list[Operation]:
     if not isinstance(body, str) or not body.strip():
         raise PlanError("upsert_comment needs a non-empty body")
     comment_id = action.get("comment_id")
-    if comment_id is not None and (type(comment_id) is not int or comment_id <= 0):
-        raise PlanError("upsert_comment comment_id must be a positive integer or null")
     if action.get("unchanged") is True:
         return []
-    issue = f"/repos/{plan['repo']}/issues"
+    if comment_id is None:
+        return [
+            Operation(
+                kind="upsert_comment",
+                method="POST",
+                path=f"/repos/{plan['repo']}/issues/{plan['number']}/comments",
+                payload={"body": body},
+            )
+        ]
+    if isinstance(comment_id, bool) or not isinstance(comment_id, int) or comment_id <= 0:
+        raise PlanError("upsert_comment comment_id must be a positive integer or null")
     return [
         Operation(
             kind="upsert_comment",
-            method="POST" if comment_id is None else "PATCH",
-            path=f"{issue}/{plan['number']}/comments"
-            if comment_id is None
-            else f"{issue}/comments/{comment_id}",
+            method="PATCH",
+            path=f"/repos/{plan['repo']}/issues/comments/{comment_id}",
             payload={"body": body},
         )
     ]
