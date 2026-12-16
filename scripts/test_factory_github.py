@@ -183,6 +183,17 @@ def test_an_accepted_auto_merge_mutation_arms_and_disarms_the_pull_request():
     assert fake.get(f"/repos/{REPO}/pulls/5").json()["auto_merge"] is None
 
 
+@pytest.mark.parametrize("variables", [{}, {"mergeMethod": None}], ids=["missing", "not text"])
+def test_an_enable_mutation_without_a_merge_method_is_a_type_error(variables):
+    fake = FakeGitHub(repo=REPO)
+    fake.pulls[5] = {"number": 5, "node_id": "PR_5", "auto_merge": None}
+    enable = "mutation($pullRequestId: ID!) { enablePullRequestAutoMerge(input: {}) { x } }"
+    with pytest.raises(TypeError, match="mergeMethod"):
+        fake.post(
+            "/graphql", {"query": enable, "variables": {"pullRequestId": "PR_5", **variables}}
+        )
+
+
 def test_a_pull_requests_labels_are_its_issues_labels():
     fake = FakeGitHub(repo=REPO)
     fake.pulls[5] = {"number": 5, "labels": [{"name": "stale"}]}
