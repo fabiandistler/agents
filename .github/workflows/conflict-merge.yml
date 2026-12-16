@@ -11,10 +11,11 @@ on:
   push:
     branches: [main]
   schedule:
-    # Daily, off the full hour; model-free, and agents is public, so it bills
-    # no minutes. Agents only (spec #1461, Q2 revised 2026-12-14). A cron line
-    # an agent wrote fires only after a squash merge (#864).
-    - cron: "37 4 * * *"
+    # Daily, off the full hour; agents is public, so it bills no minutes, but
+    # each fix runs the model. Agents only (spec #1461, Q2 revised 2026-12-14).
+    # GitHub fires a cron line only if a person wrote it: change it only in a
+    # pull request the maintainer squash-merges (#864).
+    - cron: "41 4 * * *"
       timezone: Europe/Berlin
   workflow_dispatch:
     inputs:

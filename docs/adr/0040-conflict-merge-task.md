@@ -75,6 +75,9 @@ Evidence, read 2026-12-14:
   *Amended 2026-12-15:* a push run only plans until `claude-code-action`
   accepts `push`; the schedule and a manual run fix (see *Push runs only
   plan* below).
+  *Amended 2026-12-16:* the schedule had never fired. The `claude` account
+  wrote its cron line and a merge commit kept that, so GitHub ties the line
+  to no person (#864). The line moves to 04:41 in a squash-merged PR.
 - **Lazy mergeability.** A model-free gate reads every in-scope pull request
   once, then re-reads those still `null` up to five more times, about two
   minutes in all. Only `mergeable: false` with `mergeable_state: dirty` is a
@@ -136,6 +139,8 @@ Evidence, read 2026-12-14:
   permission. Whether GitHub refuses a merge commit that only carries
   workflow changes already on main is unverified; the script names such a
   refusal `workflow-permission`, and the first live run settles it.
+  *Settled 2026-12-16:* run 49733748633 pushed a merge commit that carries
+  six workflow files from main; GitHub accepted it.
 - **Two jobs (amended 2026-12-15, #1469).** The `fix` job holds only
   `contents: read`: the model resolves and submits, a plain step after it
   (`conflict_merge_push.py bundle`) runs the check command and commits, and
@@ -234,6 +239,11 @@ Evidence, read 2026-12-14:
   tree; the hardening stays, and a test runs `push-bundle` with it in a
   global git config. Q3 and the start of CI on a pushed merge commit stay
   open.
+  *2026-12-16, run
+  [49733748633](https://github.com/fabiandistler/agents/actions/runs/49733748633)*
+  (#1506): the fix leg ended `ready`; the push leg pushed merge commit
+  `97135e3` and posted the resolution comment; CI and `pr-review` ran on
+  it, all checks green. The push path works end to end.
 - **Cap.** At most 3 fixes per main commit, lowest pull request number
   first, one at a time.
 - **Rework.** The gate skips an `agent/` pull request while a bot-written
