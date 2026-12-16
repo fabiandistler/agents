@@ -33,8 +33,9 @@ it is skipped when:
   request holds it (`pr-exists`), it has no contract (`no-contract`), a blocker
   is not done (`blocked`), or its branch exists with commits of its own, ahead
   of the default branch (`needs-human`): a run worked on it and ended without a
-  pull request. A branch with none counts as absent, as implementer_claim.py
-  reclaims it (`reclaimed`).
+  pull request. An empty branch waits while a session claimed the issue within
+  24 hours (`held-by-session`); otherwise it counts as absent, as
+  implementer_claim.py reclaims it (`reclaimed`).
 
 The dispatch goes to the implementer's workflow file on the default branch,
 with `inputs.issue`. GITHUB_TOKEN may do that: a workflow_dispatch "always
@@ -64,7 +65,7 @@ from agent_run_report import API_FAILURE_REASONS, FAILED_PREFIX
 from factory_failure_policy import failure_reason, normalize_reason
 from factory_github import default_branch, dispatch_workflow, run_failure, workflow_run_pages
 from factory_handoff import READY_FOR_AGENT, implementer_run_issue
-from implementer_intake import NEEDS_HUMAN, assess, branch_needs_person
+from implementer_intake import assess, existing_branch_stop
 from implementer_setup import (
     BRANCH_PREFIX,
     IMPLEMENT_JOB,
@@ -110,7 +111,7 @@ NOT_STARTED_REASON = "The job was not started because"
 
 # Why an issue was passed over; fixed codes, never issue text. The per-issue
 # checks report the intake's names (implementer_intake: PR_EXISTS, NO_CONTRACT,
-# BLOCKED, NEEDS_HUMAN), which are the claim's outcomes too.
+# BLOCKED, NEEDS_HUMAN, HELD_BY_SESSION), which are the claim's outcomes too.
 RUN_ACTIVE = "run-active"
 RUN_FAILED = "run-failed"
 USAGE_LIMIT = "usage-limit"
@@ -125,11 +126,12 @@ outcomes (exit 0 unless failed):
   failed      an API error (exit 1); nothing more dispatched
 usage error: exit 2, no JSON.
 skip reasons: run-active, run-failed, usage-limit, then the claim's pr-exists, no-contract,
-  blocked, needs-human, checked in that order.
+  blocked, needs-human, held-by-session, checked in that order.
   usage-limit: the latest run failed on the usage limit; retried once, 5 hours after it ended.
   A failed run whose job GitHub never started (a billing block) counts as no run.
-  needs-human: the issue's branch has commits ahead of the default branch; an empty one is
-  ignored.
+  needs-human: the issue's branch has commits ahead of the default branch.
+  held-by-session: the branch is empty and a session claimed the issue within 24 hours;
+  any other empty branch is ignored.
 order: lowest issue number first.
 env: GH_TOKEN (needs Actions write to dispatch; read access to issues, pulls, contents, Actions,
      checks; without checks a failed run reads as run-failed).
@@ -259,7 +261,7 @@ def _run_skip_reason(
 
 
 def _skip_reason(
-    client: GitHubClient, repo: str, issue: int, setup: ImplementerSetup
+    client: GitHubClient, repo: str, issue: int, setup: ImplementerSetup, now: datetime.datetime
 ) -> str | None:
     """Why ``issue`` must not be dispatched, besides its runs; None if it may be.
 
@@ -270,9 +272,7 @@ def _skip_reason(
     stop = assess(client, repo, issue, setup).stop
     if stop is not None:
         return stop
-    if branch_needs_person(client, repo, setup.branch(issue)):
-        return NEEDS_HUMAN
-    return None
+    return existing_branch_stop(client, repo, issue, setup.branch(issue), now)
 
 
 def start_next(
@@ -292,7 +292,7 @@ def start_next(
     skipped: list[Skip] = []
     for issue in waiting_issues(client, repo):
         reason = _run_skip_reason(client, repo, runs.get(issue, []), now) or _skip_reason(
-            client, repo, issue, setup
+            client, repo, issue, setup, now
         )
         if reason is not None:
             skipped.append(Skip(issue, reason))

@@ -6,6 +6,7 @@ that it only reads.
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import cast
 
 import implementer_intake
@@ -26,6 +27,8 @@ from test_implementer_claim import (
     pull_request,
 )
 from test_implementer_intake_gates import blocker
+
+NOW = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc)
 
 
 def assess(fake: FakeGitHub) -> implementer_intake.Intake:
@@ -108,17 +111,21 @@ def test_the_branch_rule_counts_only_commits_of_its_own(ahead_by, needs_person):
     assert fake.compared == [f"/repos/{REPO}/compare/{MAIN_SHA}...{AHEAD_SHA}"]
 
 
-def test_a_missing_branch_needs_no_person():
+def branch_stop(fake: FakeGitHub) -> str | None:
+    client = cast(GitHubClient, fake)
+    return implementer_intake.existing_branch_stop(client, REPO, ISSUE, BRANCH, NOW)
+
+
+def test_a_missing_branch_has_no_stop():
     fake = FakeGitHub(branch_sha=None, ahead_by=3)
-    assert not implementer_intake.branch_needs_person(cast(GitHubClient, fake), REPO, BRANCH)
+    assert branch_stop(fake) is None
     assert fake.compared == []
 
 
-@pytest.mark.parametrize(("ahead_by", "needs_person"), [(0, False), (2, True)])
-def test_an_existing_branch_is_compared_with_the_default_branch(ahead_by, needs_person):
+@pytest.mark.parametrize(("ahead_by", "stop"), [(0, None), (2, implementer_intake.NEEDS_HUMAN)])
+def test_an_existing_branch_is_compared_with_the_default_branch(ahead_by, stop):
     fake = FakeGitHub(branch_sha=AHEAD_SHA, ahead_by=ahead_by)
-    client = cast(GitHubClient, fake)
-    assert implementer_intake.branch_needs_person(client, REPO, BRANCH) is needs_person
+    assert branch_stop(fake) == stop
     assert fake.compared == [f"/repos/{REPO}/compare/main...{AHEAD_SHA}"]
     assert fake.writes == []
 
@@ -127,4 +134,4 @@ def test_a_branch_read_error_other_than_404_surfaces():
     branch_ref = f"/repos/{REPO}/git/ref/heads/{BRANCH}"
     fake = FakeGitHub(errors={("GET", branch_ref): http_error(500, branch_ref)})
     with pytest.raises(FetchError):
-        implementer_intake.branch_needs_person(cast(GitHubClient, fake), REPO, BRANCH)
+        branch_stop(fake)

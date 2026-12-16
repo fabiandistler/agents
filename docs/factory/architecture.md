@@ -191,8 +191,9 @@ trades the OIDC token for the App token. The model's first write is
 exists (`implementer_claim.claim_branch`). Otherwise it creates the branch at
 the head of the repository's default branch. An existing branch (422)
 without commits of its own is fast-forwarded to the head of the
-repository's default branch (`reclaimed`); one with commits goes to a person
-(`needs-human`). The model builds, runs the caller's
+repository's default branch (`reclaimed`), unless a person posted a session
+claim in the last 24 hours (`held-by-session`); one with commits goes to a
+person (`needs-human`). The model builds, runs the caller's
 `check_command` and opens a ready-for-review pull request. In the PR review,
 `assess` fetches the context and classifies the risk, `review` asks the
 model, which may read a base checkout (ADR-0023), and `publish` re-fetches, aborts on a moved head
@@ -211,7 +212,7 @@ issue would become a merged change. Each brake stops one path:
 | Brake | What it stops | Where |
 | --- | --- | --- |
 | Trigger filter | A bot, or the run itself, starting a run from a label | `factory-implementer.yml`, job `implement`, `if:`; any `workflow_dispatch` passes, and the action admits only people and `allowed_bots: github-actions`, the queue's dispatch (#858) |
-| Claim outcomes | Building from an outsider's text, on open blockers, beside another run, or over a branch with work | `implementer_claim.claim_branch`, `implementer_intake.assess`; `agent_run_capacity.MAX_WORKING_RUNS` |
+| Claim outcomes | Building from an outsider's text, on open blockers, beside another run, over a branch with work, or over a session's fresh claim | `implementer_claim.claim_branch`, `implementer_intake.assess`; `agent_run_capacity.MAX_WORKING_RUNS` |
 | Merge guard | An agent merging or enabling auto-merge | `pr_merge_guard.py`, loaded by `agent_run_settings.json` and `.claude/settings.json` |
 | Push guard | An agent pushing to the default branch | `default_branch_push_guard.py`, loaded by `agent_run_settings.json` in the model step of the implementer, Rework, Retro and Consolidation |
 | Prompt hard limits | Labels, branches and files outside the task | the `prompt:` of each model step |

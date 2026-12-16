@@ -257,6 +257,7 @@ def test_implementer_claims_through_the_script_before_anything_else():
         '"claimed"',
         '"reclaimed"',
         '"pr-exists"',
+        '"held-by-session"',
         '"needs-human"',
         '"blocked"',
         '"at-capacity"',
