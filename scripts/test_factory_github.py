@@ -170,6 +170,13 @@ def test_a_repeated_assignment_holds_each_login_once():
     assert fake.issues[3]["assignees"] == [{"login": "maintainer"}]
 
 
+def test_a_query_other_than_an_auto_merge_mutation_is_a_404_even_with_a_set_body():
+    fake = FakeGitHub(repo=REPO, graphql_body=b"<html>")
+    with pytest.raises(FetchError) as raised:
+        fake.post("/graphql", {"query": "query { viewer { login } }"})
+    assert raised.value.status == 404
+
+
 # --- Parity: GitHubClient against a local server, and the fake ---------------
 
 ERRORS = {
