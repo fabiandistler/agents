@@ -9,6 +9,7 @@ from pathlib import Path
 import pr_review
 import pr_review_standards
 import pytest
+from factory_prompt import CriteriaError
 from pr_context_testkit import make_context
 from pr_review_testkit import (
     FAKE_TOKEN,
@@ -116,6 +117,38 @@ def test_combined_criteria_and_repository_standards_over_the_cap_fail(tmp_path: 
     assert run.returncode == 3
     assert run.stdout == ""
     assert "combined review standards exceed 65536 bytes" in run.stderr
+
+
+def test_pinned_criteria_leave_half_the_cap_to_repository_standards() -> None:
+    pinned = pr_review_standards.read_criteria(*pr_review_standards.REVIEW_CRITERIA_SOURCES)
+    assert size(pinned) <= pr_review_standards.MAX_STANDARDS_BYTES // 2
+
+
+def without_provider(monkeypatch) -> None:
+    for name in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_FEDERATION_RULE_ID"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.mark.parametrize("breakage", ["missing source", "over the cap"])
+def test_the_reconstruction_turns_a_criteria_failure_into_unavailable(
+    monkeypatch, breakage: str
+) -> None:
+    without_provider(monkeypatch)
+    if breakage == "missing source":
+        monkeypatch.setattr(pr_review_standards, "REVIEW_CRITERIA_SOURCES", ("instructions/no.md",))
+    else:
+        monkeypatch.setattr(pr_review_standards, "MAX_STANDARDS_BYTES", 100)
+    artifact = pr_review.review(make_context())
+    assert (artifact["status"], artifact["verdict"]) == ("unavailable", None)
+    assert artifact["summary"] == pr_review.CRITERIA_SUMMARY
+
+
+def test_a_live_review_still_stops_on_a_criteria_failure(monkeypatch) -> None:
+    monkeypatch.setattr(pr_review_standards, "REVIEW_CRITERIA_SOURCES", ("instructions/no.md",))
+    calls: list[dict] = []
+    with pytest.raises(CriteriaError):
+        pr_review.review(make_context(), transport=recording_transport(calls), token=FAKE_TOKEN)
+    assert calls == []
 
 
 def test_dry_run_uses_pinned_criteria_even_with_a_caller_copy(tmp_path: Path, monkeypatch) -> None:
