@@ -27,6 +27,8 @@ as evidence even when a skill refers to a file by name.
   `needs-info` questions. If you cannot state a testable acceptance criterion,
   ask what observable result would show that the requirement is met.
   Prefer `needs-info` over a guess.
+- Recommend `wontfix` when the behaviour already exists (point to it) or
+  the request contradicts an ADR or an `.out-of-scope/` entry.
 - Return only the JSON answer. Do not post comments, set labels, close the
   issue, or edit the repository or its out-of-scope records. The publish
   job applies the factory's policy to the answer.
@@ -65,6 +67,9 @@ For reversible choices and judgement calls, prefer `ready-for-agent` when in
 doubt. Name the choice in the brief for the maintainer to review, because the
 caller's cap can start implementation automatically.
 Use `ready-for-human` for a doubt only a person can resolve under (A) to (D).
+Judgement calls and design decisions are not reasons for `ready-for-human`,
+whatever the skill says about delegation: a reversible one goes into a
+`**Decision:**` line, an expensive one becomes a `needs-info` question.
 
 ## Answer format
 
@@ -94,7 +99,8 @@ Rules:
 - `brief`: required for `ready-for-agent` and `ready-for-human`. Use the
   pinned agent brief format. After its summary, add `**Why a human:**` for
   `ready-for-human`, with the reason (A) to (D) and the action the person
-  must take. For (D), name the protected path or step. For a reversible
+  must take. For (D), name the protected path or step; that path is the
+  only exception to the guide's rule against file paths. For a reversible
   choice in a `ready-for-agent` brief, add `**Decision:**` with the choice,
   your default, the alternative, and a request that the implementer state
   their choice in the pull request.
