@@ -31,7 +31,12 @@ is watching. So check each layer before you push:
    read the `run-name`; a renamed job or step files a new Fix issue. The
    handoff protocol module (`factory_handoff.py`) is the one place to change a
    run name, marker, agent branch name, caller workflow file name or issue
-   state label; every task imports it from there. The allowlist check's
+   state label; every task imports it from there. The Conflict merge's
+   names are its workflow name `conflict-merge` (Fix matches it), its caller
+   `conflict-merge.yml`, its markers `conflict-merge` and
+   `conflict-merge-handoff`, the artifact `conflict-merge-<pr>` and the
+   outcome words in its `outcome.json`, which the `push` and `handoff` jobs
+   read. The allowlist check's
    flags are names too: in agents, `factory-task-allowlist.yml` passes its
    own flags to the base commit's `check_task_allowlist.py`. Other branches
    pass before any flag but `--branch` is read, but an `agent/retro-*` or

@@ -62,6 +62,9 @@ flowchart TD
     retro --> review
     weekly["Weekly clock"] --> consolidation["Consolidation: at most one<br/>agent/consolidation-date PR per week"]
     consolidation --> review
+    clock --> cmerge["Conflict merge: main into<br/>a conflicted bot PR"]
+    cmerge -->|"merge commit"| review
+    cmerge -->|"cannot resolve"| person
 ```
 
 Text equivalent: a new issue gets `needs-triage` from the triage label task.
@@ -95,7 +98,11 @@ factory's own prompts and runbooks after every ten merged agent pull requests
 Consolidation task may shorten or correct one instruction file in an
 `agent/consolidation-<date>` pull request, each change citing evidence; it is
 reviewed like any other but never auto-merges, so you always merge it by hand
-([consolidation runbook](../agents/consolidation.md)).
+([consolidation runbook](../agents/consolidation.md)). Each day the
+Conflict merge task merges main into a conflicted pull request from an
+`agent/`, `maintenance/` or `claude/` branch; the pushed merge commit is
+reviewed again, and one it cannot resolve gets `needs-review`
+([conflict merge runbook](../agents/conflict-merge.md)).
 
 ## Everyday tasks
 
@@ -281,12 +288,14 @@ draws the issue states as a state machine.
 | No Rework round after a `concerns` review | The gate stopped: see its outcome table | [Rework outcomes](../agents/triage-labels.md#rework); Actions, rework, Run workflow |
 | Retro did not run, or ran on the wrong pull request | The gate counts and labels `retro:done` | [Retro selection](../agents/retro.md#selection) |
 | In a target, the App token exchange fails with `401 … Workflow validation failed` | The caller is not on the target's default branch yet | [Onboarding, before you start](../agents/factory-onboarding-before-you-start.md) |
+| A bot pull request shows *This branch has conflicts* | The Conflict merge skipped it, has not run since main moved, or handed it off | [Conflict merge outcomes](../agents/conflict-merge.md#outcomes); a [manual run](../agents/conflict-merge.md#start-a-run-by-hand) |
 | Runs stay `queued` with zero jobs | A GitHub Actions incident | [Wiki](../wiki/problems/actions-runs-stuck-queued.md) |
 
 Runbooks: [PR review](../agents/pr-review-runbook.md),
 [PR review troubleshooting](../agents/pr-review-troubleshooting.md),
 [factory onboarding](../agents/factory-onboarding.md),
-[Retro](../agents/retro.md), [skill audit](../agents/skill-audit.md).
+[Retro](../agents/retro.md), [skill audit](../agents/skill-audit.md),
+[Conflict merge](../agents/conflict-merge.md).
 
 ## Keeping this page current
 
