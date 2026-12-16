@@ -142,7 +142,11 @@ Adding `ready-for-agent` to an open issue starts `.github/workflows/implementer.
 
 ### Rework
 
-A `concerns` or `block` review of a same-repository pull request from an `agent/` branch (the implementer's `agent/issue-<n>` or any `agent/<name>`, with or without an issue) starts `.github/workflows/rework.yml` through `workflow_run`, a thin caller of the reusable `.github/workflows/factory-rework.yml` (`docs/adr/0018-reusable-factory-workflows.md`): a model-free gate (`scripts/rework_gate.py`) posts a round marker, and one model run fixes only the handed findings and pushes. After two rounds the pull request goes to a person (`docs/adr/0015-rework-task.md`, `docs/adr/0026-rework-serves-all-agent-branches.md`; outcomes in `docs/agents/triage-labels.md`). Name a branch `agent/<name>` only if Rework may push to it.
+A `concerns` or `block` review of a same-repository pull request from an `agent/` branch (the implementer's `agent/issue-<n>` or any `agent/<name>`, with or without an issue) starts `.github/workflows/rework.yml` through `workflow_run`, a thin caller of the reusable `.github/workflows/factory-rework.yml` (`docs/adr/0018-reusable-factory-workflows.md`): a model-free gate (`scripts/rework_gate.py`) posts a round marker, and one model run fixes only the handed findings and pushes. After two rounds the pull request goes to a person (`docs/adr/0015-rework-task.md`, `docs/adr/0026-rework-serves-all-agent-branches.md`; outcomes in `docs/agents/triage-labels.md`). Name a branch `agent/<name>` only if Rework may push to it. The Conflict merge may push a merge commit to `agent/`, `maintenance/` and `claude/` branches, to a `claude/` one only once its head commit is 60 minutes old.
+
+### Conflict merge
+
+`.github/workflows/conflict-merge.yml` (daily, or by hand; a push to main only plans) calls the reusable `factory-conflict-merge.yml`: the model-free `scripts/conflict_merge_gate.py` picks the open `agent/`, `maintenance/` and `claude/` pull requests that GitHub reports as conflicted, at most one try per pull request and main commit and three per main commit. A fix job without a push token merges main, has the model resolve only the conflicted files and runs the check command; a push job pushes the checked merge commit with the App token, never a rebase or force-push. A resolution it cannot push goes to a person with `needs-review`. Runbook and outcomes: `docs/agents/conflict-merge.md`; decision: `docs/adr/0040-conflict-merge-task.md`.
 
 ### PR review
 
