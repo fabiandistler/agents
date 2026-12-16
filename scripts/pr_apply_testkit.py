@@ -1,7 +1,10 @@
 """Shared fakes and builders for the writer tests (test_pr_apply*.py).
 
-``FakeClient`` records the method, path and payload of every call so the tests
-assert the exact HTTP conversation; no test performs a network call.
+``apply_github`` builds the pull request the writer acts on in
+``factory_github_fake.FakeGitHub``; the tests assert its requests and the
+state the writes leave. ``FakeClient``, the routed fake it replaces, records
+the method, path and payload of every call until its last tests move (#1441).
+No test performs a network call.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ from pathlib import Path
 
 import pr_actions
 import pr_github_client
+from factory_github_fake import FakeGitHub
 
 REPO = "fabiandistler/agents"
 NUMBER = 42
@@ -25,6 +29,14 @@ ASSIGNEES_PATH = f"/repos/{REPO}/issues/{NUMBER}/assignees"
 MAINTAINER = pr_actions.MAINTAINER_LOGIN
 
 SCRIPT = Path(__file__).resolve().parent / "pr_apply.py"
+
+
+def apply_github(labels: tuple[str, ...] = ()) -> FakeGitHub:
+    """Open pull request ``NUMBER`` of ``REPO``, its issue carrying ``labels``."""
+    fake = FakeGitHub(repo=REPO)
+    fake.add_issue(NUMBER, labels)
+    fake.pulls[NUMBER] = {"number": NUMBER, "state": "open"}
+    return fake
 
 
 class FakeClient:
@@ -71,14 +83,6 @@ def make_plan(actions: list[dict] | None = None, **overrides: object) -> dict:
     }
     plan.update(overrides)
     return plan
-
-
-def calls_of(client: FakeClient, method: str) -> list[dict]:
-    return [call for call in client.calls if call["method"] == method]
-
-
-def paths(client: FakeClient) -> list[tuple[str, str]]:
-    return [(call["method"], call["path"]) for call in client.calls]
 
 
 def only_result(results: list[dict]) -> dict:
