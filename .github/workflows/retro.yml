@@ -44,6 +44,7 @@ jobs:
       check_command: scripts/check_all.sh
       editable_paths: |
         scripts/pr_review_prompt.md
+        scripts/fixtures/pr_review_request/system.txt
         scripts/issue_triage_prompt.md
         docs/agents/
         AGENTS.md
