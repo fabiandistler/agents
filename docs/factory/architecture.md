@@ -78,7 +78,7 @@ write back with that App token or with the job's `GITHUB_TOKEN`.
 title: Container diagram — software factory
 ---
 flowchart LR
-    callers["Caller workflows<br/>[YAML in each repository]<br/>triage-label, issue-triage,<br/>pr-review, implementer,<br/>rework, fix-task, retro,<br/>review-retry, consolidation,<br/>task-allowlist"]
+    callers["Caller workflows<br/>[YAML in each repository]<br/>triage-label, issue-triage,<br/>pr-review, implementer,<br/>rework, fix-task, retro,<br/>review-retry, consolidation,<br/>conflict-merge, task-allowlist"]
     subgraph factory ["Software factory, in fabiandistler/agents"]
         tl["factory-triage-label.yml<br/>[reusable]<br/>model-free"]
         it["factory-issue-triage.yml<br/>[reusable]<br/>assess, triage, publish"]
@@ -89,19 +89,20 @@ flowchart LR
         rt["factory-retro.yml<br/>[reusable]<br/>gate, model"]
         rr["factory-review-retry.yml<br/>[reusable]<br/>model-free"]
         cs["factory-consolidation.yml<br/>[reusable]<br/>gate, model"]
+        cm["factory-conflict-merge.yml<br/>[reusable]<br/>gate, fix, push, handoff"]
         ta["factory-task-allowlist.yml<br/>[reusable]<br/>model-free"]
         sa["skill-audit.yml<br/>[agents only]<br/>model"]
         scripts[("scripts/<br/>[Python, stdlib]<br/>gates, policies, guards")]
     end
-    callers -- "uses: …@SHA" --> tl & it & prr & im & rw & fx & rt & rr & cs & ta
-    tl & it & prr & im & rw & fx & rt & rr & cs & ta -- "anonymous fetch at job.workflow_sha" --> scripts
+    callers -- "uses: …@SHA" --> tl & it & prr & im & rw & fx & rt & rr & cs & cm & ta
+    tl & it & prr & im & rw & fx & rt & rr & cs & cm & ta -- "anonymous fetch at job.workflow_sha" --> scripts
     prr -- "completed run [workflow_run]" --> rw & rr
     rr -- "dispatches pr-review" --> callers
     sa -- "runs from the checkout" --> scripts
     fx -. "watches failed runs of" .-> callers
     classDef system fill:#1168bd,color:#fff
     classDef external fill:#999999,color:#fff
-    class tl,it,prr,im,rw,fx,rt,rr,cs,ta,sa,scripts system
+    class tl,it,prr,im,rw,fx,rt,rr,cs,cm,ta,sa,scripts system
     class callers external
 ```
 
@@ -126,7 +127,10 @@ model-free `follow-up` job). **`rework.yml`,
 `factory-review-retry.yml`, which dispatches `pr-review.yml`;
 **`consolidation.yml`** calls `factory-consolidation.yml` (a model-free gate,
 then one model job that opens an `agent/consolidation-<date>` pull request
-for a human merge; ADR-0030); **`task-allowlist.yml`** calls the model-free
+for a human merge; ADR-0030); **`conflict-merge.yml`** calls
+`factory-conflict-merge.yml`, which merges main into a conflicted bot
+PR; only its `push` job holds the App token (ADR-0040);
+**`task-allowlist.yml`** calls the model-free
 `factory-task-allowlist.yml` on every pull request, which fails an
 `agent/retro-*` or `agent/consolidation-*` diff outside its editable paths,
 and a Consolidation diff over more than one instruction file or skill
@@ -138,7 +142,7 @@ the default branch, whose `release_publish.py` from the `release-pr` skill
 tags and releases a release PR's merge (ADR-0034; Fix does not watch it);
 **`skill-audit.yml`** runs in agents only and
 reads `scripts/` from its own checkout; Fix watches its repository's runs by
-workflow name (in agents nine, `fix-task.yml`, trigger `workflow_run`). **`scripts/`** holds the
+workflow name (in agents ten, `fix-task.yml`, trigger `workflow_run`). **`scripts/`** holds the
 model-free logic: the claim,
 `pr_risk.py`, `pr_publish.py`, the gates and the two guards.
 `implementer_queue.py` (#847) dispatches the next waiting issue from

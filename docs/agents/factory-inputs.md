@@ -104,18 +104,19 @@ caller's:
 | `consolidation_editable_paths` | `""` | the Consolidation caller's `editable_paths`, each `dir/` written `dir/*.md` (`*` crosses `/`): `AGENTS.md`, `docs/agents/*.md`, `skills/*.md` |
 | `python_version` | `"3.12"` | `"3.12"` |
 
-`factory-conflict-merge.yml` runs only in agents for now
-([ADR-0040](../adr/0040-conflict-merge-task.md)); its examples are agents'
-`conflict-merge.yml`. A push run only plans; a scheduled run and a manual run
-with `dry_run: false` fix:
+`factory-conflict-merge.yml`
+([ADR-0040](../adr/0040-conflict-merge-task.md)) takes the implementer
+caller's `check_command`, `setup_command` and `submodules`. A push run only
+plans; a manual run with `dry_run: false` fixes, and in agents also the daily
+scheduled run:
 
 | Name | Default | Example |
 | --- | --- | --- |
 | `pr` | `""` | `${{ inputs.pr }}`; empty plans every open pull request |
 | `dry_run` | `true` | `${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}` |
-| `check_command` | required | the implementer caller's value; it checks each resolution before the bundle |
-| `setup_command` | `""` | the implementer caller's value |
-| `submodules` | `false` | `true` |
+| `check_command` | required | `scripts/maintenance-baseline.sh`; a plain step after the model runs it on each resolution before the bundle |
+| `setup_command` | `""` | `pip install -r requirements-dev.txt` |
+| `submodules` | `false` | `true` (dotfiles) |
 | `python_version` | `"3.12"` | `"3.12"` |
 | `model` | `opus` | `${{ vars.CONFLICT_MERGE_MODEL \|\| 'opus' }}` |
 | secret `CLAUDE_CODE_OAUTH_TOKEN` | required | `${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` |

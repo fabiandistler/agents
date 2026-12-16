@@ -11,7 +11,8 @@ import json
 
 import conflict_merge_gate
 import pytest
-from conflict_merge_push import OUTCOME_FILE
+from conflict_merge_checks import CHECK_LOG
+from conflict_merge_workdir import DIAGNOSTIC_FILE, OUTCOME_FILE
 
 PR = 8
 BRANCH = "agent/issue-8"
@@ -80,7 +81,27 @@ def test_a_valid_outcome_becomes_the_output_and_the_summary(tmp_path, capsys, jo
     _record(tmp_path / "work", outcome=recorded)
     outputs, summary = _outcome(tmp_path, capsys, job)
     assert outputs == [f"outcome={recorded}"]
-    assert summary.splitlines() == [f"Conflict merge of main `{MAIN[:7]}` into #{PR}: {recorded}."]
+    # checks-red adds why below this line.
+    assert summary.splitlines()[0] == f"Conflict merge of main `{MAIN[:7]}` into #{PR}: {recorded}."
+
+
+def test_a_checks_red_summary_shows_why_the_check_failed(tmp_path, capsys):
+    """Run 49589387371 ended checks-red with no sign of why: the summary now shows it."""
+    _record(tmp_path / "work", outcome="checks-red", check="the check script exited 1")
+    lines = ["PASS lint (1s)", "FAIL pytest (exit 1)", "  | 1 failed", "summary: 1 failed"]
+    (tmp_path / "work" / CHECK_LOG).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _, summary = _outcome(tmp_path, capsys, "fix")
+    first, *rest = summary.splitlines()
+    assert first == f"Conflict merge of main `{MAIN[:7]}` into #{PR}: checks-red."
+    assert "Why the check was red: `the check script exited 1`." in rest
+    assert lines[1:] == [line for line in rest if line in lines]
+
+
+def test_a_ready_summary_shows_no_check_output(tmp_path, capsys):
+    _record(tmp_path / "work")
+    (tmp_path / "work" / CHECK_LOG).write_text("PASS lint (1s)\n", encoding="utf-8")
+    _, summary = _outcome(tmp_path, capsys, "fix")
+    assert "PASS" not in summary
 
 
 @pytest.mark.parametrize(
@@ -100,9 +121,10 @@ def test_no_valid_outcome_fails_the_run(tmp_path, capsys, job, fields, reason):
         _record(tmp_path / "work", **fields)
     outputs, summary = _outcome(tmp_path, capsys, job)
     assert outputs == ["outcome="]
-    first, second = summary.splitlines()
+    first, second, third = summary.splitlines()
     assert first == "RUN FAILED: the conflict merge recorded no valid outcome"
     assert reason in second and f"#{PR}" in second
+    assert third == f"No `{DIAGNOSTIC_FILE}` in the work directory."
 
 
 def test_an_outcome_file_that_is_not_json_fails_the_run(tmp_path, capsys):

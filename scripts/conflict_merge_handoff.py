@@ -2,15 +2,18 @@
 """The hand-off writes of the Conflict merge task (spec #1461, #1468, ADR-0040).
 
 The model-free hand-off job runs this after the fix and push legs. For each
-fix the gate listed it reads the leg's final outcome from the downloaded
-artifact ``conflict-merge-<pr>/outcome.json``. An outcome a person has to take
+fix the gate listed it reads the leg's final outcome from the one downloaded
+``outcome.json`` whose ``pull_request`` names that fix, wherever it lies under
+the outcomes directory: actions/download-artifact extracts a single matching
+artifact into the directory itself, and several into ``conflict-merge-<pr>/``
+(run 49603865875). An outcome a person has to take
 over (unsure, checks-red, out-of-scope, push-refused, workflow-permission)
 gets, in Rework's order: on an ``agent/issue-<n>`` pull request whose body
 closes its issue, ``ready-for-agent`` swapped for ``ready-for-human`` on that
 issue; ``needs-review`` on the pull request; last, one bot comment with the
 hand-off marker for the head, which the gate reads as "skip this head". A
 head that already has a bot hand-off marker gets nothing new. Any other
-outcome writes nothing. A leg without a valid outcome, or a push whose
+outcome writes nothing. A leg without a valid outcome, with two records, or a push whose
 resolution comment failed, is an error, never a hand-off.
 
 Runs with GITHUB_TOKEN. Standard library only. Prints one JSON object; errors
@@ -27,8 +30,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import conflict_merge_policy as policy
-from conflict_merge_gate import leg_outcome
-from conflict_merge_push import (
+from conflict_merge_gate import leg_record
+from conflict_merge_workdir import (
     CHECKS_RED,
     OUT_OF_SCOPE,
     OUTCOME_FILE,
@@ -50,16 +53,17 @@ EXIT_FAILED = 1
 EXIT_USAGE = 2
 
 HANDOFF_OUTCOMES = (UNSURE, CHECKS_RED, OUT_OF_SCOPE, PUSH_REFUSED, WORKFLOW_PERMISSION)
-ARTIFACT_PREFIX = "conflict-merge-"
 
 HELP_EPILOG = """\
 stdout: {"handoffs": [{"number", "outcome", "issue"}], "skipped": [{"number",
   "reason"}], "errors": [{"number", "reason"}]}; "issue" is the swapped issue
   or null.
 --fixes is the gate's fix list as JSON: [{"number", "branch", "head_sha"}].
---outcomes holds one conflict-merge-<pr>/outcome.json per leg, as
-  actions/download-artifact writes them. Without --write nothing is written.
-exit codes: 0 every leg handled; 1 a leg has no valid outcome or pushed without
+--outcomes holds one outcome.json per leg, at any depth: a lone artifact sits
+  in the directory itself, several in conflict-merge-<pr>/. Each leg's file is
+  the one whose pull_request names it. Without --write nothing is written.
+exit codes: 0 every leg handled; 1 a leg has no valid outcome, two outcome
+  files, or pushed without
   its resolution comment (the others are still handed off), or a GitHub API
   error; 2 usage error.
 env: GITHUB_TOKEN.
@@ -84,15 +88,22 @@ def hand_off(client: GitHubClient, run: HandoffRun, fixes: list[dict], *, write:
     """Hand off each fix whose outcome needs a person; with ``write``, make the writes."""
     repo, main_sha = run.repo, run.main_sha
     report: dict[str, list[dict]] = {"handoffs": [], "skipped": [], "errors": []}
+    leg_dirs = _leg_dirs(run.outcomes)
     for fix in fixes:
         number, head_sha = fix["number"], fix["head_sha"]
-        leg = {"pr": number, "head": head_sha, "main": main_sha}
-        # As the push job reads it: a ready left behind means push-bundle recorded nothing.
-        outcome, reason = leg_outcome(run.outcomes / f"{ARTIFACT_PREFIX}{number}", leg, "push")
-        if outcome is None:
+        dirs = leg_dirs.get(number, [])
+        if len(dirs) != 1:
+            reason = f"{len(dirs)} {OUTCOME_FILE} files name this pull request, expected 1"
             report["errors"].append({"number": number, "reason": reason})
             continue
-        if outcome == PUSHED and _comment_failed(run.outcomes / f"{ARTIFACT_PREFIX}{number}"):
+        leg = {"pr": number, "head": head_sha, "main": main_sha}
+        # As the push job reads it: a ready left behind means push-bundle recorded nothing.
+        recorded, reason = leg_record(dirs[0], leg, "push")
+        if recorded is None:
+            report["errors"].append({"number": number, "reason": reason})
+            continue
+        outcome = recorded["outcome"]
+        if outcome == PUSHED and recorded.get("comment") == "failed":
             # Not a hand-off: the merge is on the branch, only its explanation is missing.
             report["errors"].append(
                 {"number": number, "reason": "pushed, but the resolution comment failed"}
@@ -122,10 +133,22 @@ def hand_off(client: GitHubClient, run: HandoffRun, fixes: list[dict], *, write:
     return report
 
 
-def _comment_failed(leg_dir: Path) -> bool:
-    """Whether push-bundle recorded that the comment after its push failed."""
-    record = json.loads((leg_dir / OUTCOME_FILE).read_text(encoding="utf-8"))
-    return record.get("comment") == "failed"
+def _leg_dirs(outcomes: Path) -> dict[int, list[Path]]:
+    """The directories of every outcome file under ``outcomes``, by the pull request it names.
+
+    A file that is not a JSON object naming a pull request names none; its leg
+    then has no record, which ``hand_off`` reports as an error.
+    """
+    dirs: dict[int, list[Path]] = {}
+    for path in sorted(outcomes.rglob(OUTCOME_FILE)):
+        try:
+            recorded = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        number = recorded.get("pull_request") if isinstance(recorded, dict) else None
+        if isinstance(number, int) and not isinstance(number, bool):
+            dirs.setdefault(number, []).append(path.parent)
+    return dirs
 
 
 def _fixes(value: str) -> list[dict]:

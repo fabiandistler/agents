@@ -1,9 +1,10 @@
 """The merge-and-push CLI over a throwaway repository with a local bare remote (spec #1461).
 
-Seam 2 of the Conflict merge spec: ``classify``, ``bundle`` and ``give-up`` run
-in a clone of a bare remote, without GH_TOKEN; ``push-bundle`` runs in a
-directory outside the clone, with a fake client for the re-read of the pull
-request and the comment. Each refusal leaves the remote's branch where it was.
+Seam 2 of the Conflict merge spec: ``classify``, ``submit``, ``give-up`` and
+``bundle`` run in a clone of a bare remote, without GH_TOKEN; ``push-bundle``
+runs in a directory outside the clone, with a fake client for the re-read of
+the pull request and the comment. Each refusal leaves the remote's branch
+where it was.
 """
 
 from __future__ import annotations
@@ -103,7 +104,7 @@ class Checkout:
     head: str
     main: str
     work_dir: Path
-    check: Path
+    check: str
 
     def remote_tip(self) -> str:
         return _bare(self.remote, "rev-parse", f"refs/heads/{BRANCH}")
@@ -119,7 +120,7 @@ class Checkout:
         ]
 
     def classify(self, head: str | None = None) -> int:
-        return cmp.main(["classify", *self.target(head), "--check-script", str(self.check)])
+        return cmp.main(["classify", *self.target(head)])
 
     def start_merge(self) -> None:
         """The plain step after the setup command: the merge the model resolves."""
@@ -134,16 +135,22 @@ class Checkout:
     def resolve(self, text: str = RESOLVED) -> None:
         (self.clone / CONFLICTED).write_text(text, encoding="utf-8")
 
-    def bundle(self, *resolutions: tuple[str, str]) -> int:
+    def submit(self, *resolutions: tuple[str, str]) -> int:
+        """The model's call: it checks and stages the resolution and records it."""
         pairs = resolutions or ((CONFLICTED, HOW),)
         notes = [arg for path, how in pairs for arg in ("--resolution", path, how)]
-        return cmp.main(["bundle", "--work-dir", str(self.work_dir), *notes])
+        return cmp.main(["submit", "--work-dir", str(self.work_dir), *notes])
+
+    def bundle(self) -> int:
+        """The plain step after the model's turn: checks, runs the check command, commits."""
+        work_dir = str(self.work_dir)
+        return cmp.main(["bundle", "--work-dir", work_dir, f"--check-command={self.check}"])
 
     def push_bundle(self, client: FakePull | None) -> int:
         return cmp.main(["push-bundle", *self.target()], client=client)
 
     def set_check(self, body: str) -> None:
-        self.check.write_text(f"set -u\n{body}\n", encoding="utf-8")
+        self.check = f"set -u\n{body}\n"
 
 
 def _checkout(tmp_path: Path, monkeypatch, main_files: dict[str, str]) -> Checkout:
@@ -165,9 +172,7 @@ def _checkout(tmp_path: Path, monkeypatch, main_files: dict[str, str]) -> Checko
     main = _commit(seed, main_files, "main work")
     _git(seed, "push", "-q", "origin", "main", BRANCH)
     _git(tmp_path, "clone", "-q", "-b", BRANCH, str(remote), str(clone))
-    check = tmp_path / "check-command.sh"
-    checkout = Checkout(tmp_path, remote, clone, head, main, tmp_path / "work", check)
-    checkout.set_check("exit 0")
+    checkout = Checkout(tmp_path, remote, clone, head, main, tmp_path / "work", "exit 0")
     monkeypatch.chdir(clone)
     return checkout
 
@@ -180,10 +185,16 @@ def conflicted_checkout(tmp_path: Path, monkeypatch) -> Checkout:
 
 
 def resolve_checkout(checkout: Checkout) -> Checkout:
-    """Classified, merged, and resolved by the model: ready for ``bundle``."""
+    """Classified, merged, and resolved by the model: ready for ``submit``."""
     assert checkout.classify() == cmp.EXIT_OK
     checkout.start_merge()
     checkout.resolve()
+    return checkout
+
+
+def submit_checkout(checkout: Checkout) -> Checkout:
+    """Resolved and submitted by the model: ready for the plain step's ``bundle``."""
+    assert resolve_checkout(checkout).submit() == cmp.EXIT_OK
     return checkout
 
 
@@ -195,6 +206,11 @@ def conflicted(tmp_path, monkeypatch) -> Checkout:
 @pytest.fixture
 def resolved(conflicted) -> Checkout:
     return resolve_checkout(conflicted)
+
+
+@pytest.fixture
+def submitted(conflicted) -> Checkout:
+    return submit_checkout(conflicted)
 
 
 def test_a_clean_merge_needs_no_model(tmp_path, monkeypatch, capsys):
@@ -240,6 +256,7 @@ def test_a_conflict_on_a_protected_path_is_unsure_before_any_model_run(tmp_path,
 
 
 def test_a_resolved_conflict_with_a_green_check_bundles_one_merge_commit(resolved, capsys):
+    assert resolved.submit() == cmp.EXIT_OK
     assert resolved.bundle() == cmp.EXIT_OK
     captured = capsys.readouterr()
     outcome = resolved.outcome()
@@ -261,9 +278,10 @@ def test_a_resolved_conflict_with_a_green_check_bundles_one_merge_commit(resolve
 
 def test_a_retry_after_a_fixed_marker_bundles(resolved, assert_exit_cause):
     resolved.resolve("<<<<<<< HEAD\nnotes: branch\n=======\nnotes: main\n>>>>>>> main\n")
-    _, stderr = assert_exit_cause(resolved.bundle(), cmp.EXIT_RETRY)
+    _, stderr = assert_exit_cause(resolved.submit(), cmp.EXIT_RETRY)
     assert CONFLICTED in stderr and "notes: branch" not in stderr
     resolved.resolve()
+    assert resolved.submit() == cmp.EXIT_OK
     assert resolved.bundle() == cmp.EXIT_OK
     assert resolved.outcome()["outcome"] == cmp.READY
 
@@ -299,58 +317,69 @@ def test_a_scope_or_marker_failure_names_the_path_and_bundles_nothing(
     resolved, assert_exit_cause, break_it, path
 ):
     break_it(resolved)
-    stdout, stderr = assert_exit_cause(resolved.bundle(), cmp.EXIT_RETRY)
+    stdout, stderr = assert_exit_cause(resolved.submit(), cmp.EXIT_RETRY)
     assert path in stderr
     assert json.loads(stdout) == {"outcome": None, "retry": 1, "paths": [path]}
     assert resolved.outcome() is None
+    assert not (resolved.work_dir / cmp.RESOLUTION_FILE).exists()
     assert not (resolved.work_dir / cmp.BUNDLE_FILE).exists()
 
 
 def test_the_third_scope_failure_is_final(resolved, assert_exit_cause):
     edit_outside(resolved)
     for _ in (1, 2):
-        assert_exit_cause(resolved.bundle(), cmp.EXIT_RETRY)
-    assert resolved.bundle() == cmp.EXIT_OK
+        assert_exit_cause(resolved.submit(), cmp.EXIT_RETRY)
+    assert resolved.submit() == cmp.EXIT_OK
     assert resolved.outcome()["outcome"] == cmp.OUT_OF_SCOPE
     assert resolved.outcome()["paths"] == ["other.txt"]
     # The run is decided: a fourth call records nothing more.
-    assert_exit_cause(resolved.bundle(), cmp.EXIT_USAGE)
+    assert_exit_cause(resolved.submit(), cmp.EXIT_USAGE)
 
 
-def test_a_red_check_is_final_and_bundles_nothing(resolved):
-    resolved.set_check("exit 1")
-    assert resolved.bundle() == cmp.EXIT_OK
-    assert resolved.outcome()["outcome"] == cmp.CHECKS_RED
-    assert (resolved.work_dir / cmp.CHECK_LOG).exists()
-    assert not (resolved.work_dir / cmp.BUNDLE_FILE).exists()
+def test_a_red_check_is_final_and_bundles_nothing(submitted):
+    submitted.set_check("exit 1")
+    assert submitted.bundle() == cmp.EXIT_OK
+    assert submitted.outcome()["outcome"] == cmp.CHECKS_RED
+    # The reason goes to the outcome file, which the run summary reads.
+    assert submitted.outcome()["check"] == "the check script exited 1"
+    assert (submitted.work_dir / cmp.CHECK_LOG).exists()
+    assert not (submitted.work_dir / cmp.BUNDLE_FILE).exists()
 
 
-def test_a_check_that_rewrites_a_conflicted_path_runs_once_more(resolved):
-    resolved.set_check(f"printf 'notes: formatted\\n' > {CONFLICTED}\necho run >> runs.log")
-    assert resolved.bundle() == cmp.EXIT_OK
-    assert resolved.outcome()["outcome"] == cmp.READY
-    assert (resolved.clone / "runs.log").read_text(encoding="utf-8") == "run\nrun\n"
-    assert _git(resolved.clone, "show", f"HEAD:{CONFLICTED}") == "notes: formatted"
+def test_a_check_that_rewrites_a_conflicted_path_runs_once_more(submitted):
+    submitted.set_check(f"printf 'notes: formatted\\n' > {CONFLICTED}\necho run >> runs.log")
+    assert submitted.bundle() == cmp.EXIT_OK
+    assert submitted.outcome()["outcome"] == cmp.READY
+    assert (submitted.clone / "runs.log").read_text(encoding="utf-8") == "run\nrun\n"
+    assert _git(submitted.clone, "show", f"HEAD:{CONFLICTED}") == "notes: formatted"
 
 
 @pytest.mark.parametrize(
-    "body",
+    ("body", "reason"),
     [
-        "printf 'other: rewritten\\n' > other.txt",  # outside the conflicted paths
-        "printf 'other: staged\\n' > other.txt\ngit add other.txt\ngit checkout -- other.txt",
-        "printf 'new\\n' > extra.txt",  # a new untracked file
-        f"date +%N >> {CONFLICTED}",  # rewrites on every run
+        # outside the conflicted paths
+        ("printf 'other: rewritten\\n' > other.txt", "changed other.txt"),
+        (
+            "printf 'other: staged\\n' > other.txt\ngit add other.txt\ngit checkout -- other.txt",
+            "changed other.txt",
+        ),
+        ("printf 'new\\n' > extra.txt", "changed extra.txt"),  # a new untracked file
+        (f"date +%N >> {CONFLICTED}", f"rewrote {CONFLICTED}"),  # rewrites on every run
     ],
 )
-def test_a_check_that_keeps_rewriting_is_red(resolved, body):
-    resolved.set_check(body)
-    assert resolved.bundle() == cmp.EXIT_OK
-    assert resolved.outcome()["outcome"] == cmp.CHECKS_RED
+def test_a_check_that_keeps_rewriting_is_red(submitted, body, reason):
+    submitted.set_check(body)
+    assert submitted.bundle() == cmp.EXIT_OK
+    assert submitted.outcome()["outcome"] == cmp.CHECKS_RED
+    assert submitted.outcome()["check"] == f"the check script {reason}"
 
 
-def test_an_aborted_merge_is_a_broken_state(resolved, assert_exit_cause):
+@pytest.mark.parametrize("step", [Checkout.submit, Checkout.bundle])
+def test_an_aborted_merge_is_a_broken_state(resolved, assert_exit_cause, step):
+    if step is Checkout.bundle:
+        assert resolved.submit() == cmp.EXIT_OK
     _git(resolved.clone, "merge", "--abort")
-    _, stderr = assert_exit_cause(resolved.bundle(), cmp.EXIT_FAILED)
+    _, stderr = assert_exit_cause(step(resolved), cmp.EXIT_FAILED)
     assert f"no merge of {resolved.main} is in progress" in stderr
     assert resolved.outcome() is None
 
@@ -362,16 +391,16 @@ def test_a_main_commit_git_does_not_know_is_a_git_failure(conflicted, assert_exi
 
 
 @pytest.mark.parametrize("planted", ["hooks", "custom-hooks"])
-def test_no_hook_of_the_checkout_runs_on_commit(resolved, planted):
-    hooks = resolved.clone / ".git" / planted
+def test_no_hook_of_the_checkout_runs_on_commit(submitted, planted):
+    hooks = submitted.clone / ".git" / planted
     hooks.mkdir(exist_ok=True)
-    ran = resolved.root / "hook-ran"
+    ran = submitted.root / "hook-ran"
     for name in ("pre-commit", "prepare-commit-msg", "commit-msg", "post-commit"):
         hook = hooks / name
         hook.write_text(f"#!/bin/sh\necho {name} >> {ran}\nexit 1\n", encoding="utf-8")
         hook.chmod(0o755)
     if planted == "custom-hooks":
-        _git(resolved.clone, "config", "core.hooksPath", str(hooks))
-    assert resolved.bundle() == cmp.EXIT_OK
-    assert resolved.outcome()["outcome"] == cmp.READY
+        _git(submitted.clone, "config", "core.hooksPath", str(hooks))
+    assert submitted.bundle() == cmp.EXIT_OK
+    assert submitted.outcome()["outcome"] == cmp.READY
     assert not ran.exists()

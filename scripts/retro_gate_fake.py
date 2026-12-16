@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from factory_handoff import REWORK_ROUND, format_marker
 from factory_handoff import WORKFLOW_BOT_LOGIN as COMMENT_AUTHOR
-from pr_github_client import Response
+from pr_github_client import FetchError, Response
 from pr_github_fake import json_response
 from retro_counter import RETRO_DONE
 
@@ -103,7 +103,7 @@ class RoutedClient:
         self.posts.append((path, payload))
         self.events.append(f"POST {path}")
         if path == f"/repos/{REPO}/labels" and self.routes.get("label_exists"):
-            return json_response({"message": "already_exists"}, status=422)
+            raise FetchError(f"GitHub API returned 422 for POST {path}", status=422)
         return json_response({}, status=201)
 
     def patch(self, path: str, payload: dict[str, object] | None = None) -> Response:
