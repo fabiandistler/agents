@@ -14,9 +14,7 @@ is watching. So check each layer before you push:
    and prompt inputs (`scripts/test_*_workflow.py`, `test_pr_workflow_*.py`,
    `test_agent_run_workflows.py`); guard tests are `test_pr_merge_guard.py`,
    `test_default_branch_push_guard.py` and `test_agent_run_settings.py`. Run
-   `scripts/check_all.sh`, or `--only pytest,zizmor` while iterating. PR review
-   publish tests also exercise the inline comment plan against the fresh diff
-   and the sticky fallback when GitHub rejects the review.
+   `scripts/check_all.sh`, or `--only pytest,zizmor` while iterating.
 2. **zizmor** audits `.github/workflows/` offline. Suppress a deliberate
    finding inline with its reason, as `# zizmor: ignore[dangerous-triggers]`
    does.

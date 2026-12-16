@@ -217,7 +217,7 @@ the risk reasons say why (`small-skill-edit: not applied, ...`).
 | Label | Meaning | Action |
 | --- | --- | --- |
 | `review:pass` | The model returned a parseable `pass` verdict | Auto-merge eligible with `risk:low` (or the medium tier) and a complete review |
-| `review:concerns`, `review:block` | Findings to read in the sticky comment | `needs-review`; read the findings first. On a reach path `pr-review/verdict` stays red until `human:released` ([review gate](pr-review-verdict-status.md#review-gate)) |
+| `review:concerns`, `review:block` | Findings to read in the inline review and the sticky comment | `needs-review`; read the findings first. On a reach path `pr-review/verdict` stays red until `human:released` ([review gate](pr-review-verdict-status.md#review-gate)) |
 | `review:unavailable` | Missing key, provider error or timeout | `needs-review`; no auto-merge until a review succeeds |
 
 A draft or fork pull request has no verdict label: its review is skipped.
