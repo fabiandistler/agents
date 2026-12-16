@@ -1,8 +1,8 @@
 """Tests for the auto-merge writes of scripts/pr_apply.py.
 
 GitHub has no REST endpoint for auto-merge, so both actions resolve to one
-GraphQL mutation each. Every test injects ``FakeClient``; none touches the
-network.
+GraphQL mutation each. Every test injects ``factory_github_fake.FakeGitHub``;
+none touches the network.
 """
 
 from __future__ import annotations
@@ -10,12 +10,12 @@ from __future__ import annotations
 import json
 
 import pr_apply
-import pr_github_client
 import pytest
-from pr_apply_testkit import FakeClient, make_plan, only_result
+from factory_github_fake import FakeGitHub
+from pr_apply_testkit import NODE_ID, apply_github, make_plan, only_result
+from pr_github_client import FetchError
 
 HEAD_SHA = "0123456789abcdef0123456789abcdef01234567"
-NODE_ID = "PR_kwDOtest42"
 ENABLE = {
     "kind": "enable_auto_merge",
     "pull_request_id": NODE_ID,
@@ -29,47 +29,50 @@ def plan_with(action: dict) -> dict:
     return make_plan([action], head_sha=HEAD_SHA)
 
 
-def graphql_response(payload: dict) -> pr_github_client.Response:
-    return pr_github_client.Response(status=200, body=json.dumps(payload).encode("utf-8"))
+def refusing_github(errors: list[dict]) -> FakeGitHub:
+    """GraphQL reports a refused mutation with HTTP 200 and an errors list."""
+    fake = apply_github()
+    fake.graphql_body = json.dumps({"data": None, "errors": errors}).encode("utf-8")
+    return fake
 
 
 def test_enable_sends_the_merge_commit_mutation_pinned_to_the_reviewed_head():
-    client = FakeClient()
+    fake = apply_github()
 
-    result = only_result(pr_apply.apply_plan(plan_with(ENABLE), client))
+    result = only_result(pr_apply.apply_plan(plan_with(ENABLE), fake))
 
     assert result["ok"] is True
     assert result["detail"]
-    [call] = client.calls
-    assert (call["method"], call["path"]) == ("POST", "/graphql")
-    assert "enablePullRequestAutoMerge(input:" in call["payload"]["query"]
-    assert call["payload"]["variables"] == {
-        "pullRequestId": NODE_ID,
-        "mergeMethod": "MERGE",
-        "expectedHeadOid": HEAD_SHA,
-    }
+    assert fake.requests == ["POST /graphql"]
+    assert fake.mutations == [
+        {
+            "name": "enablePullRequestAutoMerge",
+            "variables": {
+                "pullRequestId": NODE_ID,
+                "mergeMethod": "MERGE",
+                "expectedHeadOid": HEAD_SHA,
+            },
+        }
+    ]
 
 
 def test_disable_sends_the_disable_mutation_for_the_pull_request():
-    client = FakeClient()
+    fake = apply_github()
 
-    result = only_result(pr_apply.apply_plan(plan_with(DISABLE), client))
+    result = only_result(pr_apply.apply_plan(plan_with(DISABLE), fake))
 
     assert result["ok"] is True
-    [call] = client.calls
-    assert (call["method"], call["path"]) == ("POST", "/graphql")
-    assert "disablePullRequestAutoMerge(input:" in call["payload"]["query"]
-    assert call["payload"]["variables"] == {"pullRequestId": NODE_ID}
+    assert fake.requests == ["POST /graphql"]
+    assert fake.mutations == [
+        {"name": "disablePullRequestAutoMerge", "variables": {"pullRequestId": NODE_ID}}
+    ]
 
 
 def test_a_graphql_error_fails_the_action_with_its_message():
-    # GraphQL reports a refused mutation with HTTP 200 and an errors list.
     message = "Pull request Auto merge is not allowed for this repository"
-    client = FakeClient(
-        lambda *_: graphql_response({"data": None, "errors": [{"message": message}]})
-    )
+    fake = refusing_github([{"message": message}])
 
-    result = only_result(pr_apply.apply_plan(plan_with(ENABLE), client))
+    result = only_result(pr_apply.apply_plan(plan_with(ENABLE), fake))
 
     assert result["ok"] is False
     assert message in result["detail"]
@@ -89,7 +92,7 @@ UNSTABLE_REFUSAL = {**CLEAN_REFUSAL, "message": "Pull request Pull request is in
 
 
 def test_a_successful_enable_reports_auto_merge_as_armed():
-    result = only_result(pr_apply.apply_plan(plan_with(ENABLE), FakeClient()))
+    result = only_result(pr_apply.apply_plan(plan_with(ENABLE), apply_github()))
 
     assert result["armed"] is True
 
@@ -105,9 +108,9 @@ def test_a_successful_enable_reports_auto_merge_as_armed():
     ids=["clean with type", "clean message only", "unstable with type", "unstable message only"],
 )
 def test_a_status_refusal_succeeds_without_arming(error, reason):
-    client = FakeClient(lambda *_: graphql_response({"data": None, "errors": [error]}))
+    fake = refusing_github([error])
 
-    result = only_result(pr_apply.apply_plan(plan_with(ENABLE), client))
+    result = only_result(pr_apply.apply_plan(plan_with(ENABLE), fake))
 
     assert result["ok"] is True, "decision D: a refused enable is no failure"
     assert result["armed"] is False
@@ -134,26 +137,28 @@ def test_a_status_refusal_succeeds_without_arming(error, reason):
     ],
 )
 def test_anything_but_an_exact_status_refusal_still_fails(action, errors):
-    client = FakeClient(lambda *_: graphql_response({"data": None, "errors": errors}))
+    fake = refusing_github(errors)
 
-    result = only_result(pr_apply.apply_plan(plan_with(action), client))
+    result = only_result(pr_apply.apply_plan(plan_with(action), fake))
 
     assert result["ok"] is False
     assert "armed" not in result
 
 
 def test_an_unreadable_graphql_response_fails_the_action():
-    client = FakeClient(lambda *_: pr_github_client.Response(status=200, body=b"<html>"))
+    fake = apply_github()
+    fake.graphql_body = b"<html>"
 
-    result = only_result(pr_apply.apply_plan(plan_with(DISABLE), client))
+    result = only_result(pr_apply.apply_plan(plan_with(DISABLE), fake))
 
     assert result["ok"] is False
 
 
 def test_an_http_error_fails_the_action():
-    client = FakeClient(lambda *_: pr_github_client.FetchError("bad gateway", status=502))
+    fake = apply_github()
+    fake.failures["POST /graphql"] = FetchError("bad gateway", status=502)
 
-    result = only_result(pr_apply.apply_plan(plan_with(ENABLE), client))
+    result = only_result(pr_apply.apply_plan(plan_with(ENABLE), fake))
 
     assert result["ok"] is False
     assert "502" in result["detail"]
@@ -183,15 +188,15 @@ def test_an_http_error_fails_the_action():
     ],
 )
 def test_a_malformed_auto_merge_action_is_rejected_before_any_call(action):
-    client = FakeClient()
+    fake = apply_github()
 
     with pytest.raises(pr_apply.PlanError):
         pr_apply.apply_plan(
             make_plan([{"kind": "set_labels", "add": [], "remove": []}, action], head_sha=HEAD_SHA),
-            client,
+            fake,
         )
 
-    assert client.calls == []
+    assert fake.requests == []
 
 
 def test_the_dry_run_shows_the_mutation_without_a_call():

@@ -1,10 +1,8 @@
-"""Shared fakes and builders for the writer tests (test_pr_apply*.py).
+"""Shared builders for the writer tests (test_pr_apply*.py, test_pr_verdict_status.py).
 
 ``apply_github`` builds the pull request the writer acts on in
 ``factory_github_fake.FakeGitHub``; the tests assert its requests and the
-state the writes leave. ``FakeClient``, the routed fake it replaces, records
-the method, path and payload of every call until its last tests move (#1441).
-No test performs a network call.
+state the writes leave. No test performs a network call.
 """
 
 from __future__ import annotations
@@ -16,7 +14,6 @@ import sys
 from pathlib import Path
 
 import pr_actions
-import pr_github_client
 from factory_github_fake import FakeGitHub
 
 REPO = "fabiandistler/agents"
@@ -27,42 +24,17 @@ ISSUE_COMMENTS_PATH = f"/repos/{REPO}/issues/{NUMBER}/comments"
 REVIEWERS_PATH = f"/repos/{REPO}/pulls/{NUMBER}/requested_reviewers"
 ASSIGNEES_PATH = f"/repos/{REPO}/issues/{NUMBER}/assignees"
 MAINTAINER = pr_actions.MAINTAINER_LOGIN
+NODE_ID = "PR_kwDOtest42"
 
 SCRIPT = Path(__file__).resolve().parent / "pr_apply.py"
 
 
 def apply_github(labels: tuple[str, ...] = ()) -> FakeGitHub:
-    """Open pull request ``NUMBER`` of ``REPO``, its issue carrying ``labels``."""
+    """Open pull request ``NUMBER`` (node ``NODE_ID``) of ``REPO``, its issue with ``labels``."""
     fake = FakeGitHub(repo=REPO)
     fake.add_issue(NUMBER, labels)
-    fake.pulls[NUMBER] = {"number": NUMBER, "state": "open"}
+    fake.pulls[NUMBER] = {"number": NUMBER, "state": "open", "node_id": NODE_ID}
     return fake
-
-
-class FakeClient:
-    """A routed fake for the write surface, recording every call."""
-
-    def __init__(self, handler=None) -> None:
-        self.calls: list[dict] = []
-        self.handler = handler
-
-    def _call(self, method: str, path: str, payload: dict | None) -> pr_github_client.Response:
-        self.calls.append({"method": method, "path": path, "payload": payload})
-        if self.handler is not None:
-            outcome = self.handler(method, path, payload)
-            if isinstance(outcome, BaseException):
-                raise outcome
-            return outcome
-        return pr_github_client.Response(status=200, body=b"{}")
-
-    def post(self, path: str, payload: dict | None = None) -> pr_github_client.Response:
-        return self._call("POST", path, payload)
-
-    def patch(self, path: str, payload: dict | None = None) -> pr_github_client.Response:
-        return self._call("PATCH", path, payload)
-
-    def delete(self, path: str, payload: dict | None = None) -> pr_github_client.Response:
-        return self._call("DELETE", path, payload)
 
 
 def make_plan(actions: list[dict] | None = None, **overrides: object) -> dict:

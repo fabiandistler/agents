@@ -1,15 +1,18 @@
 """An in-memory GitHub that behaves like production, for ``factory_github`` tests.
 
-``FakeGitHub`` holds one repository's state: refs, commits, issues, issue
-events, labels, comments, pull requests with their commits, files, reviews
-and review comments, git commits, workflow runs, jobs, check-run annotations and artifacts. It
-serves the REST paths ``factory_github`` calls, writes change the state, and
-an error raises ``FetchError`` with the status and the message that
-``GitHubClient`` builds from GitHub's error body. A path it does not serve is
-a 404, as GitHub answers one. ``failures`` makes one call fail as GitHub can,
-for example with a 502, without a state that causes it. ``total_counts``
-maps an Actions listing's items key, such as ``"jobs"``, to the
-``total_count`` it reports in place of its length, as GitHub did in issue #905.
+``FakeGitHub`` holds one repository's state: refs, commits, issues with
+their assignees, issue events, labels, comments, pull requests with their
+requested reviewers, commits, files, reviews and review comments, git commits,
+commit statuses, workflow runs, jobs, check-run annotations and artifacts. It
+serves the REST paths ``factory_github`` calls and the two auto-merge GraphQL
+mutations, writes change the state, and an error raises ``FetchError`` with
+the status and the message that ``GitHubClient`` builds from GitHub's error
+body. A path it does not serve is a 404, as GitHub answers one. ``failures``
+makes one call fail as GitHub can, for example with a 502, without a state
+that causes it; ``graphql_body`` does the same for a GraphQL answer with HTTP
+200. ``total_counts`` maps an Actions listing's items key, such as ``"jobs"``,
+to the ``total_count`` it reports in place of its length, as GitHub did in
+issue #905.
 """
 
 from __future__ import annotations
@@ -19,10 +22,11 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import unquote
 
-from pr_github_client import FetchError, Response
+from pr_github_client import GRAPHQL_PATH, FetchError, Response
 
 NOT_FOUND = (404, "Not Found")
 VALIDATION_FAILED = (422, "Validation Failed")
+AUTO_MERGE_MUTATIONS = ("enablePullRequestAutoMerge", "disablePullRequestAutoMerge")
 
 
 def _error(method: str, path: str, status_message: tuple[int, str]) -> FetchError:
@@ -46,6 +50,11 @@ class FakeGitHub:
     the pull request in turn (the last repeats): GitHub computes ``mergeable``
     only on a single read, and may need several. ``refs`` maps a branch to its
     tip; ``git_commits`` maps a commit's sha to its git commit object.
+    ``statuses`` maps a commit's sha to the statuses posted on it, in order.
+    ``mutations`` records each GraphQL mutation served, by name with its
+    variables; ``graphql_body``, when set, is the body every GraphQL call
+    answers with HTTP 200 in place of the served one, such as a refusal's
+    errors list or a page that is not JSON.
     """
 
     repo: str = "owner/repo"
@@ -63,6 +72,9 @@ class FakeGitHub:
     review_comments: dict[int, list[dict]] = field(default_factory=dict)
     pull_reads: dict[int, list[dict]] = field(default_factory=dict)
     git_commits: dict[str, dict] = field(default_factory=dict)
+    statuses: dict[str, list[dict]] = field(default_factory=dict)
+    mutations: list[dict] = field(default_factory=list)
+    graphql_body: bytes | None = None
     runs: dict[str, list[dict]] = field(default_factory=dict)
     jobs: dict[int, list[dict]] = field(default_factory=dict)
     annotations: dict[int, list[dict]] = field(default_factory=dict)
@@ -173,7 +185,11 @@ class FakeGitHub:
             posted = {"body": payload.get("body"), "user": {"login": self.login}}
             comment = self.add_comment(number, posted)
             return _json(comment, status=201)
-        found = self._post_assignment(path, local, payload)
+        found = self._post_assignment(path, local, payload) or self._post_status(
+            path, local, payload
+        )
+        if found is None and local == GRAPHQL_PATH:
+            found = self._graphql(path, payload)
         if found is None:
             raise _error("POST", path, NOT_FOUND)
         return found
@@ -192,6 +208,30 @@ class FakeGitHub:
             _assign(issue.setdefault("assignees", []), payload.get("assignees"))
             return _json(self._issue_payload(issue), status=201)
         return None
+
+    def _post_status(self, path: str, local: str, payload: dict[str, object]) -> Response | None:
+        if not (match := re.fullmatch(r"/statuses/(\w+)", local)):
+            return None
+        if payload.get("state") not in ("error", "failure", "pending", "success"):
+            raise _error("POST", path, VALIDATION_FAILED)
+        self.statuses.setdefault(match[1], []).append(dict(payload))
+        return _json(dict(payload), status=201)
+
+    def _graphql(self, path: str, payload: dict[str, object]) -> Response:
+        if self.graphql_body is not None:
+            return Response(status=200, body=self.graphql_body)
+        query = str(payload.get("query", ""))
+        name = next((name for name in AUTO_MERGE_MUTATIONS if f"{name}(" in query), None)
+        if name is None:
+            raise _error("POST", path, NOT_FOUND)
+        variables = payload.get("variables")
+        node_id = variables.get("pullRequestId") if isinstance(variables, dict) else None
+        if node_id not in (pull.get("node_id") for pull in self.pulls.values()):
+            # GitHub answers an unresolved node with HTTP 200 and an errors list.
+            message = f"Could not resolve to a node with the global id of '{node_id}'"
+            return _json({"data": None, "errors": [{"type": "NOT_FOUND", "message": message}]})
+        self.mutations.append({"name": name, "variables": variables})
+        return _json({"data": {name: {"clientMutationId": None}}})
 
     def patch(self, path: str, payload: dict[str, object] | None = None) -> Response:
         self._record("PATCH", path)
