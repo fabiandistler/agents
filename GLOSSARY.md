@@ -67,9 +67,10 @@ axis.
 
 ## Seam
 
-A boundary in a skill's body across which content can move out, because the
-other side needs it only through one pointer. A seam decides where the content
-goes: a reference, a script, an asset, a member or a top-level skill.
+The code-design seam of `codebase-design`, applied to a skill's prose: a
+place in a skill's body where content sits behind one pointer, so it can change
+without editing the text around the pointer. Each seam has a destination for
+the content: a reference, a script, an asset, a member or a top-level skill.
 
 Not a synonym for "section": a heading marks where text starts, a seam marks
 what can leave without breaking the rest.
