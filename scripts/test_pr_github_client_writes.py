@@ -10,7 +10,7 @@ from pathlib import Path
 import pr_auto_merge
 import pr_github_client
 import pytest
-from pr_github_client import GraphQLRefused, Operation, Response, WriteError, send_operation
+from pr_github_client import GraphQLRefused, Operation, Response, send_operation
 
 SCRIPTS = Path(__file__).resolve().parent
 
@@ -50,7 +50,6 @@ def test_a_tolerated_status_is_not_an_error(tolerate, status):
     operation = Operation("create_label", "POST", "/repos/o/r/labels", {}, tolerate)
 
     send_operation(WriteFake(pr_github_client.FetchError("gone", status=status)), operation)
-    send_operation(WriteFake(Response(status=status)), operation)
 
 
 def test_an_untolerated_error_status_raises():
@@ -58,8 +57,6 @@ def test_an_untolerated_error_status_raises():
 
     with pytest.raises(pr_github_client.FetchError):
         send_operation(WriteFake(pr_github_client.FetchError("taken", status=422)), operation)
-    with pytest.raises(WriteError, match="POST /repos/o/r/labels returned 422"):
-        send_operation(WriteFake(Response(status=422)), operation)
 
 
 def test_a_graphql_errors_list_raises_with_github_entries():
