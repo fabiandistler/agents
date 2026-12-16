@@ -292,6 +292,53 @@ def test_the_check_command_and_the_guards_are_prepared_from_the_factory(tmp_path
     ) in commands
 
 
+def test_the_model_prompt_includes_the_factory_criteria_in_a_foreign_repo(tmp_path):
+    job = agent_job(FACTORY_IMPLEMENTER)
+    step = step_with_id(job, "criteria")
+    model = model_step(job)
+    assert job["steps"].index(step) < job["steps"].index(model)
+    assert step["env"]["FACTORY_DIR"] == "${{ steps.factory.outputs.dir }}"
+    prompt = model["with"]["prompt"]
+    assert "instruction fragments 20–60" in prompt
+    assert ".claude/skills/tdd/SKILL.md" in prompt
+    assert "This harness takes precedence" in prompt
+    assert "Do not run a separate code review" in prompt
+    assert "${{ steps.criteria.outputs.criteria }}" in prompt
+
+    # A caller repository can carry its own files with the same names.
+    (tmp_path / "factory_prompt.py").write_text(
+        "raise RuntimeError('caller module')", encoding="utf-8"
+    )
+    output = tmp_path / "output"
+    run = subprocess.run(  # noqa: S603 -- runs the workflow's pinned criteria step.
+        ["bash", "-e", "-c", step["run"]],  # noqa: S607 -- bash from PATH.
+        cwd=tmp_path,
+        env={
+            "FACTORY_DIR": str(REPO_ROOT),
+            "GITHUB_OUTPUT": str(output),
+            "PATH": step_path(),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    header, *criteria, delimiter = output.read_text(encoding="utf-8").splitlines()
+    assert header == f"criteria<<{delimiter}"
+    for heading in (
+        "## Coding standards",
+        "## Module design",
+        "## Python",
+        "## R",
+        "## Shell scripts",
+        "## Development best practices",
+        "## Bug fixing",
+        "## Code comments",
+        "# Test-Driven Development",
+    ):
+        assert heading in criteria
+
+
 def test_caller_calls_the_local_factory_workflow_with_this_repositorys_inputs():
     assert list(workflow(IMPLEMENTER)["jobs"]) == [implementer_setup.IMPLEMENT_JOB]
     # The Fix task reads the issue from the caller's run-name (ADR-0016).

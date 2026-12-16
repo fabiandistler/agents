@@ -1,25 +1,7 @@
-# factory-implementer - the software factory's implementer task as a reusable
-# workflow (ADR-0018): one issue labelled `ready-for-agent` becomes one pull
-# request. This repository's implementer.yml calls it with `./`; another
-# repository calls it pinned to a full commit SHA and passes
-# CLAUDE_CODE_OAUTH_TOKEN by name.
-#
-# Unlike the PR review and the triage, the model here holds a GitHub write
-# token: claude-code-action exchanges the job's OIDC token for a Claude GitHub
-# App installation token, scoped to the calling repository and without workflow
-# write (ADR-0014). Pushes and pull requests made with it start the target's
-# checks and PR review, which a GITHUB_TOKEN push would not. The brakes are the
-# prompt's hard limits, the PR merge guard and the default-branch push guard
-# (scripts/agent_run_settings.json, loaded from the factory checkout), the
-# required checks, the automated PR review and the human merge.
-#
-# The `github` context, the event included, is the caller's. Two runs for the
-# same issue queue; scripts/implementer_claim.py creates the branch atomically
-# and stops or recovers a later run. It also stops a ticket with open blockers,
-# any run while another is working, and a ticket with no contract by a person
-# with write access. A global concurrency group would keep only one pending run
-# and cancel the others. A model-free pre-check makes the stops that need no
-# write before the model step (scripts/implementer_precheck.py, #1475).
+# Reusable implementer (ADR-0018). The caller pins the workflow and passes
+# its Claude OAuth secret by name. Claude's App token writes to the calling
+# repository and starts its checks and review (ADR-0014). The claim,
+# model-free pre-check and guards enforce the harness limits.
 name: factory-implementer
 
 on:
@@ -192,6 +174,33 @@ jobs:
             --issue "$ISSUE" --summary "$RUNNER_TEMP/run-summary.md" --job-name implement \
             --branch-prefix "$BRANCH_PREFIX" --queue-workflow "$QUEUE_WORKFLOW" >> "$GITHUB_OUTPUT"
 
+      - name: Load the pinned implementation criteria
+        id: criteria
+        if: steps.precheck.outputs.stop == ''
+        env:
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+        run: |
+          cd -- "$FACTORY_DIR/scripts"
+          python3 -E - >> "$GITHUB_OUTPUT" <<'PY'
+          from uuid import uuid4
+
+          from factory_prompt import read_criteria
+
+          criteria = read_criteria(
+              "instructions/20-coding-standards.md",
+              "instructions/25-module-design.md",
+              "instructions/30-python.md",
+              "instructions/40-r.md",
+              "instructions/45-shell-scripts.md",
+              "instructions/50-dev-practices.md",
+              "instructions/55-bug-fixing.md",
+              "instructions/60-code-comments.md",
+              ".claude/skills/tdd/SKILL.md",
+          )
+          delimiter = uuid4().hex
+          print(f"criteria<<{delimiter}\n{criteria}{delimiter}")
+          PY
+
       - name: Implement the issue
         id: claude
         # A pre-check stop skips the model; its summary goes to the report.
@@ -202,15 +211,10 @@ jobs:
           ACTIONS_READ_TOKEN: ${{ github.token }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # The queue dispatches with GITHUB_TOKEN (actor github-actions[bot]).
-          # At the pinned SHA the action stops unlisted bots (validation/actor.ts)
-          # and checks no write access on a workflow_dispatch (entrypoints/run.ts),
-          # so this list is its only actor gate: it admits a GITHUB_TOKEN dispatch
-          # from any caller workflow with actions: write; the `issues` path still
-          # rejects bot senders in the job's `if` (#858).
+          # The queue dispatches as github-actions[bot]. At this pin the
+          # allowlist is the action's sole dispatch actor gate (#858); the
+          # job filter still rejects bot issue events.
           allowed_bots: github-actions
-          # No github_token input: the action uses the Claude GitHub App token,
-          # whose pull requests start the checks and the PR review.
           claude_args: >-
             --model ${{ steps.setup.outputs.model }}
             --allowedTools "Agent,Task,Bash,Read,Edit,Write,Glob,Grep,Skill,TodoWrite,WebFetch,WebSearch"
@@ -243,6 +247,12 @@ jobs:
             7. On green: push and open a READY-FOR-REVIEW PR (not a draft), so that the repository's PR review runs on it. Its body has "Closes #${{ steps.issue.outputs.number }}", a checklist mapping each acceptance criterion to its test, and anything out of scope you noticed but did not touch. If the contract was not an Agent Brief, put the criteria you derived under the heading "Acceptance criteria (derived from issue)" so the review can check your reading of the issue.
 
             Hard limits: never push to main, never merge, approve or force-push, never enable auto-merge, never delete branches, never touch other branches or repositories, never edit files under .github/workflows/, never set labels other than ready-for-agent / needs-info / ready-for-human.
+
+            Follow the pinned instruction fragments 20–60 and tdd skill (.claude/skills/tdd/SKILL.md) below. Read linked skill references as needed from ${{ steps.factory.outputs.dir }}/.claude/skills/tdd/. This harness takes precedence, including the check-round stop rule. Use the contract to select test seams without waiting for human confirmation. Do not run a separate code review before opening the PR.
+
+            # Pinned implementation criteria
+
+            ${{ steps.criteria.outputs.criteria }}
 
       - name: Report the run
         # Runs also after a failed or cancelled model step. The summary lands on
