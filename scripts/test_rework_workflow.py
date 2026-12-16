@@ -30,11 +30,12 @@ from rework_testkit import (
     REPO,
     REVIEW_RUN,
     THIRD_HEAD,
-    FakeGitHub,
     context,
+    github,
     marker,
     rest_comment,
     review,
+    writes,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -98,7 +99,7 @@ def test_permissions_are_empty_by_default_and_narrow_in_each_job():
 
 
 def _gate_write_paths(tmp_path: Path, comments: list[dict]) -> set[str]:
-    fake = FakeGitHub(comments=comments)
+    fake = github(comments=comments)
     rework_gate.decide_rework(
         cast(GitHubClient, fake),
         REPO,
@@ -109,7 +110,7 @@ def _gate_write_paths(tmp_path: Path, comments: list[dict]) -> set[str]:
         findings_path=tmp_path / "findings.json",
         write=True,
     )
-    return {path for _, path, _ in fake.writes}
+    return {request.split(" ", 1)[1] for request in writes(fake)}
 
 
 def test_the_gate_holds_write_scope_on_every_kind_of_target_it_writes(tmp_path):

@@ -5,7 +5,8 @@ pull requests, workflow runs, jobs, check-run annotations and artifacts. It
 serves the REST paths ``factory_github`` calls, writes change the state, and
 an error raises ``FetchError`` with the status and the message that
 ``GitHubClient`` builds from GitHub's error body. A path it does not serve is
-a 404, as GitHub answers one.
+a 404, as GitHub answers one. ``failures`` makes one call fail as GitHub can,
+for example with a 502, without a state that causes it.
 """
 
 from __future__ import annotations
@@ -32,7 +33,11 @@ def _json(payload: object, status: int = 200) -> Response:
 
 @dataclass
 class FakeGitHub:
-    """One repository, ``repo``, held in memory; ``dispatches`` records each workflow dispatch."""
+    """One repository, ``repo``, held in memory; ``dispatches`` records each workflow dispatch.
+
+    ``failures`` maps ``"METHOD path"`` to the ``FetchError`` that call raises;
+    ``login`` is the author of every comment a write posts.
+    """
 
     repo: str = "owner/repo"
     default_branch: str | None = "main"
@@ -47,13 +52,15 @@ class FakeGitHub:
     artifacts: dict[int, list[dict]] = field(default_factory=dict)
     dispatches: list[dict] = field(default_factory=list)
     requests: list[str] = field(default_factory=list)
+    failures: dict[str, FetchError] = field(default_factory=dict)
+    login: str = "github-actions[bot]"
 
     # --- The client surface ---------------------------------------------------
 
     def get(
         self, path: str, params: dict[str, object] | None = None, accept: str | None = None
     ) -> Response:
-        self.requests.append(f"GET {path}")
+        self._record("GET", path)
         params = params or {}
         local = self._local("GET", path)
         found = self._get_actions(local, params) or self._get_repository(path, local, params)
@@ -62,6 +69,10 @@ class FakeGitHub:
         return found
 
     def _get_actions(self, local: str, params: dict[str, object]) -> Response | None:
+        if match := re.fullmatch(r"/actions/runs/(\d+)", local):
+            run_id = int(match[1])
+            found = [run for runs in self.runs.values() for run in runs if run.get("id") == run_id]
+            return _json(found[0]) if found else None
         if match := re.fullmatch(r"/actions/workflows/([^/]+)/runs", local):
             return self._listing("workflow_runs", self._runs(match[1], params), params)
         if match := re.fullmatch(r"/actions/runs/(\d+)(?:/attempts/\d+)?/jobs", local):
@@ -83,7 +94,10 @@ class FakeGitHub:
             if self.default_branch is not None:
                 repository["default_branch"] = self.default_branch
             return _json(repository)
-        listings = {"/labels": list(self.labels.values()), "/pulls": list(self.pulls.values())}
+        # GitHub lists open pull requests unless asked for another state.
+        state = params.get("state", "open")
+        pulls = [pull for pull in self.pulls.values() if state in ("all", pull.get("state"))]
+        listings = {"/labels": list(self.labels.values()), "/pulls": pulls}
         if local in listings:
             return self._array(listings[local], params)
         if match := re.fullmatch(r"/issues/(\d+)/comments", local):
@@ -98,7 +112,7 @@ class FakeGitHub:
         return None
 
     def post(self, path: str, payload: dict[str, object] | None = None) -> Response:
-        self.requests.append(f"POST {path}")
+        self._record("POST", path)
         payload = payload or {}
         local = self._local("POST", path)
         if match := re.fullmatch(r"/actions/workflows/([^/]+)/dispatches", local):
@@ -123,13 +137,17 @@ class FakeGitHub:
         if match := re.fullmatch(r"/issues/(\d+)/comments", local):
             number = int(match[1])
             self._issue("POST", path, number)
-            comment = {"id": len(self.requests), "body": payload.get("body")}
+            comment = {
+                "id": len(self.requests),
+                "body": payload.get("body"),
+                "user": {"login": self.login},
+            }
             self.comments.setdefault(number, []).append(comment)
             return _json(comment, status=201)
         raise _error("POST", path, NOT_FOUND)
 
     def patch(self, path: str, payload: dict[str, object] | None = None) -> Response:
-        self.requests.append(f"PATCH {path}")
+        self._record("PATCH", path)
         local = self._local("PATCH", path)
         if match := re.fullmatch(r"/issues/comments/(\d+)", local):
             for comment in (c for listed in self.comments.values() for c in listed):
@@ -139,7 +157,7 @@ class FakeGitHub:
         raise _error("PATCH", path, NOT_FOUND)
 
     def delete(self, path: str, payload: dict[str, object] | None = None) -> Response:
-        self.requests.append(f"DELETE {path}")
+        self._record("DELETE", path)
         local = self._local("DELETE", path)
         if match := re.fullmatch(r"/issues/(\d+)/labels/(.+)", local):
             issue = self._issue("DELETE", path, int(match[1]))
@@ -153,7 +171,14 @@ class FakeGitHub:
     # --- State helpers --------------------------------------------------------
 
     def add_issue(self, number: int, labels: tuple[str, ...] = ()) -> None:
+        for name in labels:
+            self.labels.setdefault(name, {"name": name})
         self.issues[number] = {"number": number, "state": "open", "labels": list(labels)}
+
+    def _record(self, method: str, path: str) -> None:
+        self.requests.append(f"{method} {path}")
+        if f"{method} {path}" in self.failures:
+            raise self.failures[f"{method} {path}"]
 
     def _local(self, method: str, path: str) -> str:
         prefix = f"/repos/{self.repo}"
@@ -175,6 +200,9 @@ class FakeGitHub:
 
     def _runs(self, workflow: str, params: dict[str, object]) -> list[dict]:
         listed = self.runs.get(workflow, [])
+        for key in ("head_sha", "event"):
+            if key in params:
+                listed = [run for run in listed if run.get(key) == params[key]]
         if "status" in params:
             wanted = params["status"]
             listed = [run for run in listed if wanted in (run.get("status"), run.get("conclusion"))]
