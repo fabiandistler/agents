@@ -1,7 +1,7 @@
 """Shared builders and fakes for the publish tests (test_pr_*.py of the publisher).
 
 Every publish test builds its context, assessment and review here, and the live
-tests serve ``fetch_context`` from ``FakeGitHub``; keep new fixtures in this one
+tests serve ``fetch_context`` from ``publish_github``; keep new fixtures in this one
 place so the test modules stay small.
 """
 
@@ -11,13 +11,11 @@ import json
 import os
 import subprocess
 import sys
-import urllib.parse
 from pathlib import Path
 
 import factory_github_fake
 import pr_actions
 import pr_comment
-import pr_github_client
 from factory_handoff import WORKFLOW_BOT_LOGIN
 from pr_context_testkit import make_context
 
@@ -102,14 +100,8 @@ def comment_action(plan: dict) -> dict:
 REPO = "fabiandistler/agents"
 NUMBER = 42
 PR_PATH = f"/repos/{REPO}/pulls/{NUMBER}"
-FILES_PATH = f"{PR_PATH}/files"
 COMMENTS_PATH = f"/repos/{REPO}/issues/{NUMBER}/comments"
-REVIEWS_PATH = f"{PR_PATH}/reviews"
-CONTENTS_PREFIX = f"/repos/{REPO}/contents/"
-
-
-def json_response(payload: object) -> pr_github_client.Response:
-    return pr_github_client.Response(status=200, body=json.dumps(payload).encode("utf-8"))
+EVENTS_PATH = f"/repos/{REPO}/issues/{NUMBER}/events"
 
 
 def pull_request(head_sha: str, labels: list[str]) -> dict:
@@ -134,123 +126,6 @@ def pull_request(head_sha: str, labels: list[str]) -> dict:
 
 # The `auto_merge` object of a pull request payload while auto-merge is on.
 ACTIVE_AUTO_MERGE = {"merge_method": "merge", "enabled_by": {"login": WORKFLOW_BOT_LOGIN}}
-
-
-ISSUE_LABELS_PATH = f"/repos/{REPO}/issues/{NUMBER}/labels"
-EVENTS_PATH = f"/repos/{REPO}/issues/{NUMBER}/events"
-ACTIVITY_PATH = f"/repos/{REPO}/activity"
-COMMENT_PREFIX = f"/repos/{REPO}/issues/comments/"
-
-
-class FakeGitHub:
-    """Serves ``fetch_context`` from canned payloads and records every write.
-
-    Label and comment writes change what later fetches return, so a replan
-    after a write sees the pull request as GitHub would.
-    """
-
-    def __init__(self, head_shas: list[str], labels: list[str] | None = None) -> None:
-        self.head_shas = list(head_shas)
-        self.labels = list(labels or [])
-        self.calls: list[dict] = []
-        self.pull_fetches = 0
-        self.fail_paths: set[str] = set()
-        self.fail_status = 500
-        # Fields to override in every pull request payload, e.g. mergeable.
-        self.pull_overrides: dict = {}
-        self.comments: list[dict] = []
-        # The `errors` list every GraphQL mutation answers with; empty succeeds.
-        self.graphql_errors: list[dict] = []
-        # The changed paths and the issue events (label events) it serves.
-        self.changed_paths = ["docs/guide.md"]
-        self.events: list[dict] = []
-        # When the head branch's current head commit was pushed (repository activity).
-        self.head_pushed_at = "2026-01-01T10:00:00Z"
-        self.served_head_sha = ""
-
-    def get(self, path: str, params: dict | None = None, accept: str | None = None):
-        self.calls.append({"method": "GET", "path": path, "payload": None})
-        if path == PR_PATH and accept is None:
-            self.pull_fetches += 1
-            self.served_head_sha = self.head_shas.pop(0)
-            payload = pull_request(self.served_head_sha, self.labels)
-            return json_response({**payload, **self.pull_overrides})
-        if path == PR_PATH:
-            return pr_github_client.Response(status=200, body=b"diff --git a/x b/x\n")
-        if path == FILES_PATH:
-            return json_response(
-                [
-                    {
-                        "filename": path,
-                        "status": "modified",
-                        "additions": 1,
-                        "deletions": 0,
-                        "patch": "@@",
-                    }
-                    for path in self.changed_paths
-                ]
-            )
-        if path == COMMENTS_PATH:
-            return json_response(
-                [
-                    {"id": comment["id"], "body": comment["body"], "user": {"login": BOT_AUTHOR}}
-                    for comment in self.comments
-                ]
-            )
-        if path == REVIEWS_PATH:
-            return json_response([])
-        if path == EVENTS_PATH:
-            return json_response(self.events)
-        if path == ACTIVITY_PATH:
-            return json_response(
-                [{"after": self.served_head_sha, "timestamp": self.head_pushed_at}]
-            )
-        if path.startswith(CONTENTS_PREFIX):
-            raise pr_github_client.FetchError("not found", status=404)
-        if "/git/trees/" in path:
-            return json_response({"tree": [], "truncated": False})
-        raise AssertionError(f"unexpected GET {path}")
-
-    def _write(self, method: str, path: str, payload: dict | None):
-        self.calls.append({"method": method, "path": path, "payload": payload})
-        if path in self.fail_paths:
-            # The message shape of pr_github_client.GitHubClient._request.
-            raise pr_github_client.FetchError(
-                f"GitHub API returned {self.fail_status} for {method} {path}",
-                status=self.fail_status,
-            )
-        if path == "/graphql" and self.graphql_errors:
-            return json_response({"data": None, "errors": self.graphql_errors})
-        self._track(method, path, payload or {})
-        return pr_github_client.Response(status=200, body=b"{}")
-
-    def _track(self, method: str, path: str, payload: dict) -> None:
-        if method == "POST" and path == ISSUE_LABELS_PATH:
-            self.labels += [label for label in payload["labels"] if label not in self.labels]
-        elif method == "DELETE" and path.startswith(f"{ISSUE_LABELS_PATH}/"):
-            name = urllib.parse.unquote(path.rsplit("/", 1)[-1])
-            self.labels = [label for label in self.labels if label != name]
-        elif method == "POST" and path == COMMENTS_PATH:
-            self.comments.append({"id": 900 + len(self.comments), "body": payload["body"]})
-        elif method == "PATCH" and path.startswith(COMMENT_PREFIX):
-            comment_id = int(path.rsplit("/", 1)[-1])
-            for comment in self.comments:
-                if comment["id"] == comment_id:
-                    comment["body"] = payload["body"]
-        elif path == "/graphql":
-            # A mutation GitHub accepted arms or disarms auto-merge.
-            armed = payload["query"] == pr_actions.ENABLE_AUTO_MERGE
-            self.pull_overrides["auto_merge"] = ACTIVE_AUTO_MERGE if armed else None
-
-    def post(self, path: str, payload: dict | None = None):
-        return self._write("POST", path, payload)
-
-    def patch(self, path: str, payload: dict | None = None):
-        return self._write("PATCH", path, payload)
-
-    def delete(self, path: str, payload: dict | None = None):
-        return self._write("DELETE", path, payload)
-
 
 # When each head of publish_github was pushed; a release after it covers the head.
 HEAD_PUSHED_AT = "2026-01-01T10:00:00Z"
@@ -293,10 +168,6 @@ def bot_armed_pull_request(*head_shas: str) -> factory_github_fake.FakeGitHub:
     fake = publish_github(*head_shas, labels=tuple(BOT_LABELS))
     fake.pulls[NUMBER]["auto_merge"] = ACTIVE_AUTO_MERGE
     return fake
-
-
-def write_calls(fake: FakeGitHub) -> list[dict]:
-    return [call for call in fake.calls if call["method"] != "GET"]
 
 
 def write_json(tmp_path: Path, name: str, payload: dict) -> Path:
