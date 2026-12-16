@@ -118,7 +118,9 @@ selected. In this repository the candidates are `AGENTS.md`, `CLAUDE.md`
 skips a missing path), the review prompt `scripts/pr_review_prompt.md`, the
 triage prompt `scripts/issue_triage_prompt.md`, runbooks under `docs/agents/`,
 and Markdown under `skills/<name>/` for a skill not listed in
-`.github/protected-skills.txt`.
+`.github/protected-skills.txt`. A change to the review prompt needs no
+fixture refresh: its request snapshot test in `scripts/test_pr_review.py`
+reads the prompt file itself.
 
 The allowlist check fails the pull request when its diff leaves those paths,
 or changes more than one instruction file or skill (all files below one
