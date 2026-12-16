@@ -89,6 +89,8 @@ def gate_github(
         for pull in listed:
             fake.pulls[pull["number"]] = {"state": state, **pull}
             fake.add_issue(pull["number"], tuple(label["name"] for label in pull["labels"]))
+            # Its issue has its state, as on GitHub.
+            fake.issues[pull["number"]]["state"] = state
     fake.comments.update({number: list(c) for number, c in (comments or {}).items()})
     for number, at in (labelled_at or {}).items():
         fake.events[number] = [label_event(RETRO_DONE, at)]

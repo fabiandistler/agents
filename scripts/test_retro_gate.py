@@ -122,6 +122,14 @@ def test_every_override_lowers_the_threshold():
     assert retro_gate.run_gate(client, REPO, 3).selected == 3
 
 
+def test_the_fixture_lists_a_closed_pull_only_among_closed_issues():
+    """GitHub gives a pull request's issue the pull request's state."""
+    open_pulls = [api_pull(30, merged_at=None)]
+    client = gate_github(ten_after_floor()[:1], open_pulls=open_pulls)
+    listed = client.get(f"/repos/{REPO}/issues", {"state": "open"}).json()
+    assert [issue["number"] for issue in listed] == [30]
+
+
 # --- Labelling ---------------------------------------------------------------
 
 
