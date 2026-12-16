@@ -2,7 +2,7 @@
 
 ``FakeGitHub`` holds one repository's state: refs, commits, issues, issue
 events, labels, comments, pull requests with their commits, files, reviews
-and review comments, workflow runs, jobs, check-run annotations and artifacts. It
+and review comments, git commits, workflow runs, jobs, check-run annotations and artifacts. It
 serves the REST paths ``factory_github`` calls, writes change the state, and
 an error raises ``FetchError`` with the status and the message that
 ``GitHubClient`` builds from GitHub's error body. A path it does not serve is
@@ -42,6 +42,10 @@ class FakeGitHub:
     ``login`` is the author of every comment a write posts. ``commits`` holds
     the default branch's commits per file path, newest first; the pull request
     parts (``pull_commits`` to ``review_comments``) are keyed by number.
+    ``pull_reads`` holds, per number, the fields each single read lays over
+    the pull request in turn (the last repeats): GitHub computes ``mergeable``
+    only on a single read, and may need several. ``refs`` maps a branch to its
+    tip; ``git_commits`` maps a commit's sha to its git commit object.
     """
 
     repo: str = "owner/repo"
@@ -57,6 +61,8 @@ class FakeGitHub:
     pull_files: dict[int, list[dict]] = field(default_factory=dict)
     reviews: dict[int, list[dict]] = field(default_factory=dict)
     review_comments: dict[int, list[dict]] = field(default_factory=dict)
+    pull_reads: dict[int, list[dict]] = field(default_factory=dict)
+    git_commits: dict[str, dict] = field(default_factory=dict)
     runs: dict[str, list[dict]] = field(default_factory=dict)
     jobs: dict[int, list[dict]] = field(default_factory=dict)
     annotations: dict[int, list[dict]] = field(default_factory=dict)
@@ -132,6 +138,10 @@ class FakeGitHub:
             return _json(self._pull("GET", path, int(match[1])))
         if (match := re.fullmatch(r"/git/ref/heads/(.+)", local)) and match[1] in self.refs:
             return _json({"ref": f"refs/heads/{match[1]}", "object": {"sha": self.refs[match[1]]}})
+        if (match := re.fullmatch(r"/branches/(.+)", local)) and match[1] in self.refs:
+            return _json({"name": match[1], "commit": {"sha": self.refs[match[1]]}})
+        if (match := re.fullmatch(r"/git/commits/(\w+)", local)) and match[1] in self.git_commits:
+            return _json(self.git_commits[match[1]])
         return None
 
     def post(self, path: str, payload: dict[str, object] | None = None) -> Response:
@@ -160,13 +170,8 @@ class FakeGitHub:
         if match := re.fullmatch(r"/issues/(\d+)/comments", local):
             number = int(match[1])
             self._issue("POST", path, number)
-            held = [c.get("id", 0) for listed in self.comments.values() for c in listed]
-            comment = {
-                "id": max(held, default=0) + 1,
-                "body": payload.get("body"),
-                "user": {"login": self.login},
-            }
-            self.comments.setdefault(number, []).append(comment)
+            posted = {"body": payload.get("body"), "user": {"login": self.login}}
+            comment = self.add_comment(number, posted)
             return _json(comment, status=201)
         raise _error("POST", path, NOT_FOUND)
 
@@ -198,6 +203,13 @@ class FakeGitHub:
         for name in labels:
             self.labels.setdefault(name, {"name": name})
         self.issues[number] = {"number": number, "state": "open", "labels": list(labels)}
+
+    def add_comment(self, number: int, comment: dict) -> dict:
+        """Hold ``comment`` on issue ``number`` under an id no held comment has, as GitHub does."""
+        held = [c.get("id", 0) for listed in self.comments.values() for c in listed]
+        added = {**comment, "id": max(held, default=0) + 1}
+        self.comments.setdefault(number, []).append(added)
+        return added
 
     def writes(self) -> list[str]:
         """The ``"METHOD path"`` of every request that is not a GET, in order."""
@@ -231,7 +243,8 @@ class FakeGitHub:
     def _pull(self, method: str, path: str, number: int) -> dict:
         if number not in self.pulls:
             raise _error(method, path, NOT_FOUND)
-        return self.pulls[number]
+        reads = self.pull_reads.get(number, [{}])
+        return {**self.pulls[number], **(reads.pop(0) if len(reads) > 1 else reads[0])}
 
     def _runs(self, workflow: str, params: dict[str, object]) -> list[dict]:
         listed = self.runs.get(workflow, [])
