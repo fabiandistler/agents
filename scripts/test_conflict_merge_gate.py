@@ -38,7 +38,6 @@ def test_a_conflicted_bot_branch_is_fixed(branch):
 @pytest.mark.parametrize(
     ("overrides", "reason"),
     [
-        ({"state": "closed"}, "the pull request is not open"),
         ({"draft": True}, "the pull request is a draft"),
         (
             {"head": {"ref": "agent/x", "sha": "a" * 40, "repo": {"full_name": "fork/agents"}}},
@@ -58,10 +57,16 @@ def test_a_conflicted_bot_branch_is_fixed(branch):
         ),
     ],
 )
-def test_each_scope_rule_skips_without_a_mergeability_read(overrides, reason):
-    # Named, as with --pr: GitHub's open listing never holds a closed pull request.
+def test_each_scope_rule_skips_without_a_single_read(overrides, reason):
     fake = gate_github([pull(**overrides)], {PR: [CONFLICTED]})
-    assert decisions(run_plan(fake, only=PR)) == {PR: (policy.SKIP, reason)}
+    assert decisions(run_plan(fake)) == {PR: (policy.SKIP, reason)}
+    assert single_reads(fake, PR) == 0
+
+
+def test_a_closed_pull_request_is_skipped_without_a_mergeability_read():
+    # Named, as with --pr: GitHub's open listing never holds a closed pull request.
+    fake = gate_github([pull(state="closed")], {PR: [CONFLICTED]})
+    assert decisions(run_plan(fake, only=PR)) == {PR: (policy.SKIP, "the pull request is not open")}
     assert single_reads(fake, PR) == 1
 
 
