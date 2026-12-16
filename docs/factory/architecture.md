@@ -178,7 +178,7 @@ sequenceDiagram
     R->>R: 12. assess: context, path risk (artifacts)
     R->>R: 13. review: claude -p, read-only base tree (artifact)
     R->>GH: 14. publish: fetch, plan, fetch again, re-plan
-    R->>GH: 15. labels, comment, reviewer, auto-merge, verdict status last
+    R->>GH: 15. labels, inline review, sticky comment, reviewer, auto-merge, verdict status last
 ```
 
 Text equivalent: a person's label starts the implement job

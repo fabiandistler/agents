@@ -29,8 +29,6 @@ def _apply_action(client: WriteClient, kind: str, operations: list[Operation]) -
     record accepts is no failure (decision D for an auto-merge enable).
     """
     record: ActionKind = pr_actions.KINDS[kind]
-    if not operations and kind == "upsert_comment":
-        return {"kind": kind, "ok": True, "detail": "comment is current"}
     sent: list[Operation] = []
     try:
         for operation in operations:
@@ -39,8 +37,6 @@ def _apply_action(client: WriteClient, kind: str, operations: list[Operation]) -
     except pr_github_client.FetchError as error:
         ok = False
         detail = f"{error} (HTTP {error.status})" if error.status is not None else str(error)
-        if kind == "post_inline_review" and error.status == 422:
-            return {"kind": kind, "ok": False, "detail": detail, "rejected": True}
     except GraphQLRefused as refused:
         accepted = record.refusal(refused.errors) if record.refusal is not None else None
         if accepted is not None:
@@ -53,15 +49,9 @@ def _apply_action(client: WriteClient, kind: str, operations: list[Operation]) -
     return {"kind": kind, "ok": ok, "detail": detail, **record.written(sent)}
 
 
-def _withheld(action: dict, results: list[dict]) -> str | None:
-    """Why an action that depends on the earlier ones is not sent, or None.
-
-    The kind's record holds the rule (``pr_actions.KINDS``).
-    """
-    rule = pr_actions.KINDS[action["kind"]].withheld
-    if rule is None:
-        return None
-    return rule(action, {result["kind"] for result in results if not result["ok"]})
+def _fallback(plan: dict, action: dict) -> tuple[str, list[Operation]] | None:
+    resolve = pr_actions.KINDS[action["kind"]].fallback
+    return resolve(plan, action) if resolve is not None else None
 
 
 def apply_plan(plan: dict, client: WriteClient) -> list[dict]:
@@ -71,18 +61,22 @@ def apply_plan(plan: dict, client: WriteClient) -> list[dict]:
     ``_withheld`` names; each of those yields a failed result instead.
     """
     resolved = pr_actions.resolve_plan(plan)
-    fallbacks = [pr_actions.inline_fallback_operations(plan, action) for action, _ in resolved]
+    fallbacks = [_fallback(plan, action) for action, _ in resolved]
     results: list[dict] = []
-    rejected = False
+    failed: set[str] = set()
     for (action, operations), fallback in zip(resolved, fallbacks, strict=True):
-        detail = _withheld(action, results)
+        kind = action["kind"]
+        rule = pr_actions.KINDS[kind].withheld
+        detail = rule(action, failed) if rule is not None else None
         if detail is not None:
-            results.append({"kind": action["kind"], "ok": False, "detail": detail})
+            failed.add(kind)
+            results.append({"kind": kind, "ok": False, "detail": detail})
             continue
-        if rejected and fallback is not None:
-            operations = fallback
-        outcome = _apply_action(client, action["kind"], operations)
-        rejected |= outcome.get("rejected") is True
+        if fallback is not None and fallback[0] in failed:
+            operations = fallback[1]
+        outcome = _apply_action(client, kind, operations)
+        if not outcome["ok"]:
+            failed.add(kind)
         results.append(outcome)
     return results
 

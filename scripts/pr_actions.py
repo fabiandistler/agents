@@ -128,33 +128,33 @@ def _comment_operations(plan: dict, action: dict) -> list[Operation]:
     if not isinstance(body, str) or not body.strip():
         raise PlanError("upsert_comment needs a non-empty body")
     comment_id = action.get("comment_id")
-    if comment_id is None:
-        return [
-            Operation(
-                kind="upsert_comment",
-                method="POST",
-                path=f"/repos/{plan['repo']}/issues/{plan['number']}/comments",
-                payload={"body": body},
-            )
-        ]
-    if isinstance(comment_id, bool) or not isinstance(comment_id, int) or comment_id <= 0:
+    if comment_id is not None and (type(comment_id) is not int or comment_id <= 0):
         raise PlanError("upsert_comment comment_id must be a positive integer or null")
+    if action.get("unchanged") is True:
+        return []
+    issue = f"/repos/{plan['repo']}/issues"
     return [
         Operation(
             kind="upsert_comment",
-            method="PATCH",
-            path=f"/repos/{plan['repo']}/issues/comments/{comment_id}",
+            method="POST" if comment_id is None else "PATCH",
+            path=f"{issue}/{plan['number']}/comments"
+            if comment_id is None
+            else f"{issue}/comments/{comment_id}",
             payload={"body": body},
         )
     ]
 
 
-def inline_fallback_operations(plan: dict, action: dict) -> list[Operation] | None:
+def _comment_fallback(plan: dict, action: dict) -> tuple[str, list[Operation]] | None:
     """Resolve the alternate sticky comment before the writer makes any requests."""
-    if action["kind"] != "upsert_comment" or "fallback_body" not in action:
+    if "fallback_body" not in action:
         return None
-    operations = _comment_operations(plan, {**action, "body": action["fallback_body"]})
-    return [] if action.get("fallback_unchanged") is True else operations
+    alternate = {
+        **action,
+        "body": action["fallback_body"],
+        "unchanged": action.get("fallback_unchanged"),
+    }
+    return "post_inline_review", _comment_operations(plan, alternate)
 
 
 def _inline_review_operations(plan: dict, action: dict) -> list[Operation]:
@@ -344,6 +344,8 @@ def _written_labels(sent: list[Operation]) -> dict[str, object]:
 
 
 def _comment_detail(operations: list[Operation]) -> str:
+    if not operations:
+        return "comment is current"
     if operations[0].method == "PATCH":
         return f"updated comment {operations[0].path.rsplit('/', 1)[-1]}"
     return "posted a comment"
@@ -390,7 +392,8 @@ class ActionKind:
 
     ``resolve`` turns a plan action into operations; ``detail`` names the sent
     operations in one result line; ``withheld`` gives the reason the action is
-    not sent after the failed kinds so far, or None. ``written`` adds result
+    not sent after the failed kinds so far, or None. ``fallback`` resolves alternate
+    operations when its named prerequisite failed. ``written`` adds result
     fields from the operations sent before success or failure; ``refusal``
     turns a GraphQL refusal into the fields of a result that is no failure,
     or None to keep it a failure.
@@ -401,6 +404,7 @@ class ActionKind:
     withheld: Callable[[dict, set[str]], str | None] | None = None
     written: Callable[[list[Operation]], dict[str, object]] = _no_fields
     refusal: Callable[[object], dict[str, object] | None] | None = None
+    fallback: Callable[[dict, dict], tuple[str, list[Operation]] | None] | None = None
 
 
 # Every action kind a plan may carry. A kind missing here is refused before
@@ -412,7 +416,7 @@ KINDS: dict[str, ActionKind] = {
     "post_inline_review": ActionKind(
         _inline_review_operations, lambda _operations: "posted an inline review"
     ),
-    "upsert_comment": ActionKind(_comment_operations, _comment_detail),
+    "upsert_comment": ActionKind(_comment_operations, _comment_detail, fallback=_comment_fallback),
     "request_reviewer": ActionKind(
         _request_reviewer_operations, lambda _operations: f"requested {MAINTAINER_LOGIN}"
     ),
@@ -444,10 +448,4 @@ def resolve_plan(plan: object) -> list[tuple[dict, list[Operation]]]:
     validated = _validate_plan(plan)
     if validated["status"] == "aborted":
         return []
-    resolved = []
-    for action in validated["actions"]:
-        operations = _resolve_action(validated, action)
-        if action["kind"] == "upsert_comment" and action.get("unchanged") is True:
-            operations = []
-        resolved.append((action, operations))
-    return resolved
+    return [(action, _resolve_action(validated, action)) for action in validated["actions"]]

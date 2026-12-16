@@ -6,6 +6,7 @@ import pr_apply
 import pr_plan
 import pr_publish
 import pr_publish_step
+import pytest
 from pr_context_testkit import file_entry, make_context
 from pr_publish_testkit import (
     NUMBER,
@@ -106,30 +107,36 @@ def test_publish_plans_inline_review_on_head_lines_and_lists_only_unplaced_findi
         },
     ]
     sticky = comment_action(plan)["body"]
-    assert "**Findings without inline comments**" in sticky
+    assert "**Findings**" in sticky
+    unplaced, inline = sticky.split("<details><summary>Inline findings (3)</summary>")
+    assert "Findings without inline comments" in unplaced
     for message in ("Between hunks.", "No line.", "Removed line.", "Old path."):
-        assert message in sticky
+        assert message in unplaced
     for message in ("Context finding.", "Added finding.", "Second hunk finding."):
-        assert message not in sticky
+        assert message not in unplaced
+        assert message in inline
     assert review["summary"] in sticky
     assert len(review["findings"]) == 7
 
 
-def test_publish_keeps_findings_in_sticky_when_github_rejects_review():
+@pytest.mark.parametrize("status", [403, 422, 503, None])
+def test_publish_keeps_findings_in_sticky_when_inline_write_fails(status):
     context = make_context(diff=DIFF, files=[file_entry(PATH)])
     review = make_review(findings=[finding("Rejected finding.", 5), finding("No line.", None)])
     plan = pr_plan.plan_publish(context, make_assessment(), review)
     fake = FakeGitHub([])
     fake.fail_paths.add("/repos/fabiandistler/agents/pulls/42/reviews")
-    fake.fail_status = 422
+    fake.fail_status = status
 
     results = pr_apply.apply_plan(plan, fake)
 
     assert any(item["kind"] == "post_inline_review" and not item["ok"] for item in results)
     assert not any(call["path"].endswith("/statuses/abc1234") for call in fake.calls)
+    assert sum(call["path"].endswith("/reviews") for call in fake.calls) == 1
     assert len(fake.comments) == 1
     assert "Rejected finding." in fake.comments[0]["body"]
     assert "No line." in fake.comments[0]["body"]
+    assert "The inline review could not be published" in fake.comments[0]["body"]
 
 
 def test_manual_dry_run_prints_inline_comments_without_writes(tmp_path, monkeypatch, capsys):

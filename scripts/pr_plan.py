@@ -3,8 +3,8 @@
 The planner is model-free. It reads the risk decision produced by
 ``pr_risk.py`` and the review artifact produced by ``pr_review.py``, re-runs the
 risk policy on a fresh context, and emits the exact list of actions it would
-take: label changes, one sticky comment (``pr_comment.py``), a reviewer request
-(or an assignment when the maintainer authored the pull request), an
+take: label changes, a ``COMMENT`` review, a sticky comment (``pr_comment.py``),
+a reviewer request (or an assignment when the maintainer authored the pull request), an
 auto-merge enable or disable (``pr_auto_merge.py``) and, last, the
 `pr-review/verdict` commit status on the assessed head (``pr_verdict_status.py``).
 Nothing here writes to GitHub; the plan is the whole output.
@@ -341,10 +341,10 @@ def plan_publish(
     actions: list[dict] = []
     if add or remove:
         actions.append({"kind": "set_labels", "add": add, "remove": remove})
-    inline, unplaced = pr_inline_findings.place_findings(context, review)
+    inline, placed, unplaced = pr_inline_findings.place_findings(context, review)
     if inline and not auto_merge_refused:
         actions.append({"kind": "post_inline_review", "comments": inline})
-    sticky_review = {**review, "findings": unplaced}
+    sticky_review = {**review, "findings": unplaced, "inline_findings": placed}
     comment = pr_comment.comment_action(
         context,
         risk,

@@ -19,6 +19,7 @@ from pr_apply_testkit import make_plan
 SCRIPTS = Path(__file__).resolve().parent
 # The kinds a plan carries; pr_publish.yml writes them into plan JSON with jq.
 KIND_NAMES = {
+    "post_inline_review",
     "set_labels",
     "upsert_comment",
     "request_reviewer",

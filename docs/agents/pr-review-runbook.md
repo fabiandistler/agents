@@ -89,10 +89,10 @@ the `pull_request_target` trigger runs only with the event policy of
 - **Inline findings.** `publish` posts a `COMMENT` review on the assessed
   head. It anchors findings to added or context lines on the head side of the
   fresh diff. The sticky comment keeps the verdict and summary and lists
-  findings without an inline location. If GitHub rejects the batch with HTTP
-  422, the sticky comment lists all findings and publish reports the failure.
-  The API does not guarantee that the error identifies individual comments,
-  so the publisher keeps the batch together and withholds merge signals.
+  findings without an inline location. It also keeps a collapsed copy of
+  inline findings for Consolidation. If the inline write fails, the sticky
+  comment lists all findings and publish reports the failure and withholds
+  merge signals. GitHub's batch error can omit per-comment information.
   A manual dry run prints the same inline plan unless the caller chose quiet
   logs. Rework still reads the review artifact. Inline replies and threads
   from earlier rounds do not affect a new round.
