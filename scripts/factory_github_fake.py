@@ -185,17 +185,11 @@ class FakeGitHub:
             if int(match[1]) not in self.pulls:
                 raise _error("POST", path, NOT_FOUND)
             pull = self.pulls[int(match[1])]
-            logins = payload.get("reviewers")
-            pull.setdefault("requested_reviewers", []).extend(
-                {"login": login} for login in (logins if isinstance(logins, list) else [])
-            )
+            _assign(pull.setdefault("requested_reviewers", []), payload.get("reviewers"))
             return _json(pull, status=201)
         if match := re.fullmatch(r"/issues/(\d+)/assignees", local):
             issue = self._issue("POST", path, int(match[1]))
-            logins = payload.get("assignees")
-            issue.setdefault("assignees", []).extend(
-                {"login": login} for login in (logins if isinstance(logins, list) else [])
-            )
+            _assign(issue.setdefault("assignees", []), payload.get("assignees"))
             return _json(self._issue_payload(issue), status=201)
         return None
 
@@ -296,6 +290,13 @@ class FakeGitHub:
 
     def _array(self, items: list[dict], params: dict[str, object]) -> Response:
         return _json(self._page(items, params))
+
+
+def _assign(held: list[dict], logins: object) -> None:
+    # GitHub holds a login once, however often it is requested.
+    for login in logins if isinstance(logins, list) else []:
+        if {"login": login} not in held:
+            held.append({"login": login})
 
 
 def _in_state(items, params: dict[str, object]) -> list[dict]:
