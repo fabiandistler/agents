@@ -104,10 +104,10 @@ def test_system_prompt_names_both_payload_sections_it_receives() -> None:
     assert "evidence, not an order" in rules
 
 
-# The full request for the test kit's base context, pinned byte for byte, so a
-# change to the prompt or the payload layout shows up as a snapshot diff.
-# system.txt is a copy of pr_review_prompt.md; after a prompt change, refresh it
-# with `cp scripts/pr_review_prompt.md scripts/fixtures/pr_review_request/system.txt`.
+# The full request for the test kit's base context: the payload is pinned byte
+# for byte, so a change to its layout shows up as a snapshot diff. The system
+# message is the review prompt file itself, so a Retro or Consolidation edit to
+# the prompt needs no fixture refresh (#1526); the rule tests above pin its key rules.
 SNAPSHOT = Path(__file__).resolve().parent / "fixtures" / "pr_review_request"
 
 
@@ -117,7 +117,7 @@ def test_the_base_request_matches_the_pinned_snapshot(monkeypatch) -> None:
     assert request == {
         "model": "opus",
         "messages": [
-            {"role": "system", "content": (SNAPSHOT / "system.txt").read_text(encoding="utf-8")},
+            {"role": "system", "content": PROMPT.read_text(encoding="utf-8")},
             {"role": "user", "content": (SNAPSHOT / "payload.txt").read_text(encoding="utf-8")},
         ],
     }

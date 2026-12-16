@@ -80,7 +80,6 @@ def test_caller_calls_the_reusable_workflow_with_the_secret_by_name():
     assert job["with"]["submodules"] is True
     assert job["with"]["editable_paths"].split() == [
         "scripts/pr_review_prompt.md",
-        "scripts/fixtures/pr_review_request/system.txt",
         "scripts/issue_triage_prompt.md",
         "docs/agents/",
         "AGENTS.md",

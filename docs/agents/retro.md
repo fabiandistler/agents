@@ -84,12 +84,9 @@ every pull request through the reusable `factory-task-allowlist.yml`, with
 the same list as `retro.yml`.
 In this repository they are:
 
-- `scripts/pr_review_prompt.md` (the review prompt)
-- `scripts/fixtures/pr_review_request/system.txt` (the review prompt's
-  snapshot, which `scripts/test_pr_review.py` pins byte for byte). It is a
-  copy of the review prompt, so a change to the prompt also runs
-  `cp scripts/pr_review_prompt.md scripts/fixtures/pr_review_request/system.txt`
-  in the same commit. No other fixture is editable.
+- `scripts/pr_review_prompt.md` (the review prompt). Its request snapshot
+  test in `scripts/test_pr_review.py` reads the prompt file itself, so a
+  prompt change needs no fixture refresh. No fixture is editable.
 - `scripts/issue_triage_prompt.md` (the triage prompt)
 - runbooks under `docs/agents/`
 - `AGENTS.md`
