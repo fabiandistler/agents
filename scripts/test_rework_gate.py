@@ -188,9 +188,9 @@ NO_LONGER_WAITING = {
     "newer head": lambda fake: fake.pulls.update({PR: pull(head=head(sha=OTHER_HEAD))}),
     "closed or merged": lambda fake: fake.pulls.update({PR: pull(state="closed")}),
     "pass verdict": lambda fake: fake.pulls.update({PR: pull(labels=[{"name": "review:pass"}])}),
-    "round ran": lambda fake: fake.comments[PR].append(rest_comment(marker(1, HEAD))),
-    "handed off": lambda fake: fake.comments[PR].append(
-        rest_comment(rework_policy.handoff_comment(HEAD))
+    "round ran": lambda fake: fake.add_comment(PR, rest_comment(marker(1, HEAD))),
+    "handed off": lambda fake: fake.add_comment(
+        PR, rest_comment(rework_policy.handoff_comment(HEAD))
     ),
     "quoted by a person": lambda fake: fake.comments[PR][0].update(user=PERSON),
 }

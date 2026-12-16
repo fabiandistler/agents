@@ -136,8 +136,11 @@ def test_the_fixture_lists_a_closed_pull_only_among_closed_issues():
 def test_selected_pull_is_labelled_and_the_label_created_idempotently():
     client = gate_github(ten_after_floor())
     client.labels[retro_gate.RETRO_DONE] = {"name": retro_gate.RETRO_DONE}
+    held = dict(client.labels)
     retro_gate.run_gate(client, REPO, 10)
     assert client.writes() == [f"POST /repos/{REPO}/labels", f"POST /repos/{REPO}/issues/10/labels"]
+    # The fake answers a create of a held name with 422; any other name would be added.
+    assert client.labels == held
     assert client.issues[10]["labels"] == ["retro:done"]
 
 

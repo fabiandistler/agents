@@ -7,8 +7,6 @@ gate reads.
 
 from __future__ import annotations
 
-import itertools
-
 from factory_github_fake import FakeGitHub
 from factory_handoff import REVIEW_WORKFLOW, REWORK_WORKFLOW, WORKFLOW_BOT_LOGIN, agent_branch
 
@@ -28,8 +26,6 @@ BOT = WORKFLOW_BOT_LOGIN
 PR_COMMENTS = f"/repos/{REPO}/issues/{PR}/comments"
 ISSUE_PATH = f"/repos/{REPO}/issues/{ISSUE}"
 REWORK_DISPATCH = f"/repos/{REPO}/actions/workflows/rework.yml/dispatches"
-# Distinct ids, as GitHub gives them; the fake gives a posted comment the next free one.
-_COMMENT_IDS = itertools.count(1)
 
 
 def finding(message: str = "Missing test") -> dict:
@@ -147,7 +143,9 @@ def github(
         fake.artifacts[run_id] = [{"name": name, "expired": False} for name in names]
     fake.pulls[PR] = pull_payload or pull()
     fake.add_issue(PR)
-    fake.comments[PR] = list(comments or [])
+    fake.comments[PR] = []
+    for held in comments or []:
+        fake.add_comment(PR, held)
     set_issue(fake, issue())
     add_rework_run(fake, OWN_RUN, [gate_job()])
     return fake
@@ -172,4 +170,5 @@ def bodies(fake: FakeGitHub) -> list[str]:
 
 
 def rest_comment(body: str, login: str = BOT) -> dict:
-    return {"id": next(_COMMENT_IDS), "body": body, "user": {"login": login}}
+    """A comment without its id: ``FakeGitHub.add_comment`` gives it one."""
+    return {"body": body, "user": {"login": login}}
