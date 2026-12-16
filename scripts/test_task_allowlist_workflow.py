@@ -267,6 +267,9 @@ def _pull_request(tmp_path: Path, changed: str) -> tuple[Path, str]:
         ("agent/consolidation-2026-12-07", "skills/documentation/SKILL.md", False),
         ("agent/retro-12", "docs/agents/retro.md", True),
         ("agent/retro-12", "skills/tdd/SKILL.md", False),
+        # The review prompt's snapshot is editable; the other fixtures are not (#1511).
+        ("agent/retro-12", "scripts/fixtures/pr_review_request/payload.txt", False),
+        ("agent/retro-12", "scripts/fixtures/ticket_blockers/README.md", False),
         ("agent/issue-12", "scripts/anything.py", True),
         # The checker and its workflows are never editable by the tasks it checks.
         *[
@@ -286,6 +289,19 @@ def test_the_step_checks_each_task_against_its_own_list(tmp_path, branch, change
     root, base = _pull_request(tmp_path, changed)
     done = _run_check(tmp_path, cwd=root, factory_dir=REPO_ROOT, branch=branch, base=base)
     assert (done.returncode == 0) is passes, done.stdout + done.stderr
+
+
+def test_a_retro_may_change_the_review_prompt_with_its_snapshot(tmp_path):
+    # A retro change to the review prompt breaks the byte-for-byte snapshot
+    # test_pr_review.py pins, so the retro must update both in one diff (#1511).
+    root, base = _pull_request(tmp_path, "scripts/pr_review_prompt.md")
+    snapshot = root / "scripts" / "fixtures" / "pr_review_request" / "system.txt"
+    snapshot.parent.mkdir(parents=True)
+    snapshot.write_text("change\n")
+    _git(root, "add", ".")
+    _git(root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "snap")
+    done = _run_check(tmp_path, cwd=root, factory_dir=REPO_ROOT, branch="agent/retro-12", base=base)
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 def _run_check(

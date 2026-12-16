@@ -10,13 +10,24 @@ import subprocess
 import check_task_allowlist
 import pytest
 
-RETRO = ("scripts/pr_review_prompt.md", "docs/agents/", "AGENTS.md")
+SNAPSHOT = "scripts/fixtures/pr_review_request/system.txt"
+RETRO = ("scripts/pr_review_prompt.md", SNAPSHOT, "docs/agents/", "AGENTS.md")
 CONSOLIDATION = (*RETRO, "CLAUDE.md", "skills/*.md")
 
 CASES = [
     # (branch, changed, editable, vendored, protected, expected violations)
     ("agent/retro-12", ["AGENTS.md", "docs/agents/retro.md"], RETRO, (), (), []),
     ("agent/retro-12", ["AGENTS.md", "scripts/pr_risk.py"], RETRO, (), (), ["scripts/pr_risk.py"]),
+    # A file entry names that file only: the snapshot passes, its siblings do not.
+    ("agent/retro-12", ["scripts/pr_review_prompt.md", SNAPSHOT], RETRO, (), (), []),
+    (
+        "agent/retro-12",
+        ["scripts/fixtures/pr_review_request/payload.txt", "scripts/fixtures/x.txt"],
+        RETRO,
+        (),
+        (),
+        ["scripts/fixtures/pr_review_request/payload.txt", "scripts/fixtures/x.txt"],
+    ),
     # A dot-path component never passes, even when the list names it.
     (
         "agent/consolidation-2026-12-06",

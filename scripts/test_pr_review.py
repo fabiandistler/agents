@@ -106,6 +106,8 @@ def test_system_prompt_names_both_payload_sections_it_receives() -> None:
 
 # The full request for the test kit's base context, pinned byte for byte, so a
 # change to the prompt or the payload layout shows up as a snapshot diff.
+# system.txt is a copy of pr_review_prompt.md; after a prompt change, refresh it
+# with `cp scripts/pr_review_prompt.md scripts/fixtures/pr_review_request/system.txt`.
 SNAPSHOT = Path(__file__).resolve().parent / "fixtures" / "pr_review_request"
 
 

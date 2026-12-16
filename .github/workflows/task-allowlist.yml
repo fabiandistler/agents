@@ -23,6 +23,7 @@ jobs:
       # (scripts/test_task_allowlist_workflow.py).
       retro_editable_paths: |
         scripts/pr_review_prompt.md
+        scripts/fixtures/pr_review_request/system.txt
         scripts/issue_triage_prompt.md
         docs/agents/
         AGENTS.md
