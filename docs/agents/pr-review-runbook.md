@@ -98,8 +98,9 @@ the `pull_request_target` trigger runs only with the event policy of
   defines none, because a group shared with the called workflow would cancel
   the caller.
 
-Risk rules are `PATH_RULES` in `scripts/pr_risk.py`; the prompt is
-`scripts/pr_review_prompt.md`.
+The risk rules are `PATH_RULES` in `scripts/pr_risk.py`. The review uses the
+harness in `scripts/pr_review_prompt.md` and the pinned
+`REVIEW_CRITERIA_SOURCES` in `scripts/pr_review_standards.py`.
 
 ## Auto-merge
 

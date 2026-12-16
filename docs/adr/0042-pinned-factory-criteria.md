@@ -38,3 +38,9 @@ Changing the shared criteria updates the factory when the caller bumps its
 agents pin. Pull request authors cannot substitute criteria through their diff
 or workspace. Each job specifies which sources it includes. The follow-up
 tickets adopt this pattern in other jobs.
+
+Retro and Consolidation may edit the review harness within their existing
+allowlists. A maintainer applies changes to the review criteria because the
+fragments also drive interactive reviews. For a finding about what the
+review checks, those tasks describe the proposed criteria change in their
+PR body.
