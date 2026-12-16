@@ -12,6 +12,6 @@ habit-hooks[python]==1.5.0
 prek==0.6.1
 pytest==9.2.0
 pyyaml==6.0.4
-ruff==0.17.6
-uv==0.13.9
+ruff==0.17.7
+uv==0.13.10
 zizmor==1.33.1

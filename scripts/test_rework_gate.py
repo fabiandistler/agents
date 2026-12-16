@@ -40,7 +40,6 @@ from rework_testkit import (
     run,
     set_issue,
     slug_pull,
-    writes,
 )
 from test_rework_policy import STOP_CASES
 
@@ -62,7 +61,7 @@ def test_proceed_posts_the_round_marker_and_writes_the_findings_file(tmp_path):
     fake = github()
     decision = gate(fake, tmp_path)
     assert (decision.action, decision.round) == (rework_policy.PROCEED, 1)
-    assert writes(fake) == [f"POST {PR_COMMENTS}"]
+    assert fake.writes() == [f"POST {PR_COMMENTS}"]
     assert bodies(fake) == [rework_policy.round_comment(1, HEAD)]
     handed = json.loads((tmp_path / "rework" / "findings.json").read_text(encoding="utf-8"))
     assert handed["findings"] == review()["findings"]
@@ -77,7 +76,7 @@ def test_an_agent_branch_without_an_issue_proceeds_and_hands_off_by_comment_alon
     assert (handed["issue"], handed["branch"]) == (None, SLUG_BRANCH)
     fake = github(slug_pull(), comments=_two_rounds())
     assert gate(fake, tmp_path).action == rework_policy.HANDOFF
-    assert writes(fake) == [f"POST {PR_COMMENTS}"]
+    assert fake.writes() == [f"POST {PR_COMMENTS}"]
     assert bodies(fake)[-1] == rework_policy.handoff_comment(HEAD)
     assert f"GET {ISSUE_PATH}" not in fake.requests
 
@@ -85,7 +84,7 @@ def test_an_agent_branch_without_an_issue_proceeds_and_hands_off_by_comment_alon
 def test_a_dry_run_plans_without_writing(tmp_path):
     fake = github()
     assert gate(fake, tmp_path, write=False).action == rework_policy.PROCEED
-    assert writes(fake) == []
+    assert fake.writes() == []
     assert not (tmp_path / "rework" / "findings.json").exists()
 
 
@@ -109,7 +108,7 @@ def test_each_stop_writes_nothing(tmp_path, overrides):
     fake, review_payload, context_payload = _fake_for(overrides)
     decision = gate(fake, tmp_path, review_payload, context_payload=context_payload)
     assert decision.action == rework_policy.STOP
-    assert writes(fake) == []
+    assert fake.writes() == []
     assert not (tmp_path / "rework" / "findings.json").exists()
 
 
@@ -117,7 +116,7 @@ def test_a_verdict_without_findings_posts_no_marker(tmp_path):
     fake = github()
     decision = gate(fake, tmp_path, review(findings=[]))
     assert decision.action == rework_policy.STOP
-    assert writes(fake) == []
+    assert fake.writes() == []
 
 
 def _earlier_run_working(fake: FakeGitHub) -> None:
@@ -136,18 +135,18 @@ def test_another_working_rework_run_stops_the_gate_and_queues_the_review_once(tm
     fake = github()
     _earlier_run_working(fake)
     assert gate(fake, tmp_path, write=False).action == rework_policy.STOP
-    assert writes(fake) == []
+    assert fake.writes() == []
     decision = gate(fake, tmp_path)
     assert (decision.action, decision.reason) == (
         rework_policy.STOP,
         "another rework run is working",
     )
-    assert writes(fake) == [f"POST {PR_COMMENTS}"]
+    assert fake.writes() == [f"POST {PR_COMMENTS}"]
     assert bodies(fake) == [rework_policy.queued_comment(HEAD)]
     assert not (tmp_path / "rework" / "findings.json").exists()
     fake.requests.clear()
     assert gate(fake, tmp_path).action == rework_policy.STOP
-    assert writes(fake) == [], "one queue comment per head"
+    assert fake.writes() == [], "one queue comment per head"
 
 
 def start_next(fake: FakeGitHub, write: bool = True) -> dict:
@@ -162,22 +161,22 @@ def test_a_review_stopped_at_capacity_is_reworked_once_the_lock_frees(tmp_path):
     gate(fake, tmp_path)
     fake.requests.clear()
     assert start_next(fake) == {"action": "busy", "pull_request": None}
-    assert writes(fake) == [], "the working run's own next job takes the queue over"
+    assert fake.writes() == [], "the working run's own next job takes the queue over"
     fake.jobs[OWN_RUN - 1][1]["status"] = "completed"
-    assert (start_next(fake, write=False), writes(fake)) == (
+    assert (start_next(fake, write=False), fake.writes()) == (
         {"action": "start", "pull_request": PR},
         [],
     )
     assert start_next(fake) == {"action": "start", "pull_request": PR}
     queue_comment = f"/repos/{REPO}/issues/comments/{fake.comments[PR][0]['id']}"
-    assert writes(fake) == [f"PATCH {queue_comment}", f"POST {REWORK_DISPATCH}"]
+    assert fake.writes() == [f"PATCH {queue_comment}", f"POST {REWORK_DISPATCH}"]
     assert bodies(fake) == [rework_policy.started_comment(HEAD)]
     assert fake.dispatches == [{"workflow": "rework.yml", "ref": "main", "inputs": {"pr": str(PR)}}]
     # The dispatched run's gate takes the round; nothing is queued after it.
     assert gate(fake, tmp_path).round == 1
     fake.requests.clear()
     assert start_next(fake) == {"action": "empty", "pull_request": None}
-    assert writes(fake) == []
+    assert fake.writes() == []
 
 
 def _queued() -> FakeGitHub:
@@ -202,7 +201,7 @@ def test_next_cancels_a_queued_review_that_no_longer_waits(change):
     fake = _queued()
     change(fake)
     assert start_next(fake) == {"action": "empty", "pull_request": None}
-    assert writes(fake) == []
+    assert fake.writes() == []
 
 
 def test_a_failed_dispatch_puts_the_review_back_in_the_queue(monkeypatch, assert_exit_cause):
@@ -225,7 +224,7 @@ def test_two_markers_hand_off_once_with_the_issue_swap(tmp_path):
     fake = github(comments=_two_rounds())
     decision = gate(fake, tmp_path)
     assert decision.action == rework_policy.HANDOFF
-    assert writes(fake) == [
+    assert fake.writes() == [
         f"POST {ISSUE_PATH}/labels",
         f"DELETE {ISSUE_PATH}/labels/ready-for-agent",
         f"POST {PR_COMMENTS}",
@@ -243,11 +242,11 @@ def test_a_failed_issue_swap_leaves_no_handoff_marker_so_a_rerun_hands_off(tmp_p
     fake.failures[label_add] = FetchError(f"GitHub API returned 502 for {label_add}", status=502)
     with pytest.raises(FetchError):
         gate(fake, tmp_path)
-    assert writes(fake) == [label_add]
+    assert fake.writes() == [label_add]
     del fake.failures[label_add]
     fake.requests.clear()
     assert gate(fake, tmp_path).action == rework_policy.HANDOFF
-    assert label_add in writes(fake)
+    assert label_add in fake.writes()
     assert fake.issues[ISSUE]["labels"] == ["ready-for-human"]
 
 
@@ -258,7 +257,7 @@ def test_a_repeat_handoff_for_the_same_head_writes_nothing(tmp_path):
     fake.requests.clear()
     decision = gate(fake, tmp_path)
     assert decision.action == rework_policy.STOP
-    assert writes(fake) == []
+    assert fake.writes() == []
 
 
 def test_a_handoff_tolerates_a_ready_label_that_is_already_gone(tmp_path):
@@ -272,7 +271,7 @@ def test_a_second_run_for_the_same_head_writes_nothing(tmp_path):
     gate(fake, tmp_path)
     fake.requests.clear()
     assert gate(fake, tmp_path).action == rework_policy.STOP
-    assert writes(fake) == []
+    assert fake.writes() == []
 
 
 @pytest.mark.parametrize(
@@ -295,7 +294,7 @@ def test_a_rerun_of_a_reworked_head_stops_with_its_reason_and_spends_no_round(tm
         rework_policy.STOP,
         "a rework round already ran for this head; only a review of a new commit can start another",
     )
-    assert writes(fake) == []
+    assert fake.writes() == []
     # The review of a new commit still gets round 2: no loop, and the cap holds.
     fake.pulls[PR], fake.runs[REVIEW_WORKFLOW] = pull_at(OTHER_HEAD), [run(head_sha=OTHER_HEAD)]
     pushed = gate(
@@ -359,7 +358,7 @@ def _cli_locate(monkeypatch, tmp_path, uploaded: list[str]) -> tuple[int, set[st
     arguments = ["locate", "--repo", REPO, "--run-id", str(REVIEW_RUN), "--outputs", str(outputs)]
     code = rework_gate.main(arguments)
     lines = set(outputs.read_text(encoding="utf-8").splitlines())
-    return code, lines, writes(fake)
+    return code, lines, fake.writes()
 
 
 def test_cli_locate_stops_without_writes_when_the_run_uploaded_no_context(monkeypatch, tmp_path):
@@ -425,7 +424,7 @@ def test_cli_stops_when_the_review_job_did_not_run(monkeypatch, tmp_path, capsys
     )  # fmt: skip
     assert code == rework_gate.EXIT_OK
     assert json.loads(capsys.readouterr().out)["action"] == "stop"
-    assert writes(fake) == []
+    assert fake.writes() == []
 
 
 def test_cli_fails_on_a_malformed_artifact_without_writes(monkeypatch, tmp_path, assert_exit_cause):
@@ -447,7 +446,7 @@ def test_cli_fails_on_a_malformed_artifact_without_writes(monkeypatch, tmp_path,
     stdout, stderr = assert_exit_cause(code, rework_gate.EXIT_FAILED)
     assert json.loads(stdout)["action"] == "failed"
     assert "artifact broken.json is missing or not JSON" in stderr
-    assert writes(fake) == []
+    assert fake.writes() == []
 
 
 @pytest.mark.parametrize(

@@ -29,11 +29,11 @@ repos:
 
   # Python: formatting and linting.
   # ruff-check runs before ruff-format so --fix results still get formatted.
-  # At ruff 0.17.6, 407 rules (not 59) are default, so the first run in an
+  # At ruff 0.17.7, 407 rules (not 59) are default, so the first run in an
   # existing repo reports many findings. Keep the default (extend-select,
   # never select); clear them with ruff check --fix, then --add-noqa.
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: v0.17.7
     hooks:
       - id: ruff-check
         args: [--fix]

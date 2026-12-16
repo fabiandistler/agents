@@ -166,11 +166,6 @@ def add_rework_run(fake: FakeGitHub, run_id: int, jobs: list[dict]) -> None:
     fake.jobs[run_id] = jobs
 
 
-def writes(fake: FakeGitHub) -> list[str]:
-    """Every write ``fake`` received, as "METHOD path", in order."""
-    return [request for request in fake.requests if not request.startswith("GET ")]
-
-
 def bodies(fake: FakeGitHub) -> list[str]:
     """The bodies of the pull request's comments, oldest first."""
     return [entry["body"] for entry in fake.comments[PR]]

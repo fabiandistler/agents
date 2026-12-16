@@ -1,6 +1,6 @@
 """Shared fixtures for the Consolidation gate's tests: a checkout and its GitHub state.
 
-Built on the Retro gate's ``retro_gate_fake.gate_github``.
+Built on the Retro gate's ``retro_gate_testkit.gate_github``.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from factory_github_fake import FakeGitHub
 from factory_handoff import CONSOLIDATION_WORKFLOW, workflow_path
-from retro_gate_fake import (
+from retro_gate_testkit import (
     FLOOR,
     REPO,
     Branch,

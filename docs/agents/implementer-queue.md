@@ -36,7 +36,8 @@ The outcomes:
 | Situation | Outcome | What the run does | Who acts next |
 | --- | --- | --- | --- |
 | The branch does not exist | `claimed` | Builds on the new branch | Nobody |
-| The branch exists with no commits of its own and no pull request holds the issue (`needs-info` exit, or a crash before the first push) | `reclaimed` | Fast-forwards the branch to the head of the repository's default branch, then builds on it | Nobody |
+| The branch exists with no commits of its own, no pull request holds the issue, and a person with write access posted a [session claim](#session-claim) less than 24 hours ago | `held-by-session` | Ends without changes; the label stays, so the queue starts the issue once the claim expires | The session; a person releases the claim by deleting the branch |
+| The branch exists with no commits of its own, no pull request holds the issue, and no session claim is fresh (`needs-info` exit, a crash before the first push, or an expired claim) | `reclaimed` | Fast-forwards the branch to the head of the repository's default branch, then builds on it | Nobody |
 | An open or merged pull request closes the issue, or an open pull request uses the branch (the stop rule's draft) | `pr-exists` | Ends without changes | The maintainer, on that pull request |
 | The branch has commits and no open pull request (a crash after pushing, or a pull request closed unmerged) | `needs-human` | Comments naming the branch, replaces `ready-for-agent` with `ready-for-human`, ends | A person: open a pull request from the branch, or rescue what is needed, delete the branch and add `ready-for-agent` again |
 | The issue was opened by an account without write access, is not an audit finding a person with write access released with its body unchanged since ([ADR-0020](../adr/0020-audit-finding-issues.md)), and no owner, member or collaborator has posted a comment containing a `## Agent Brief` heading | `no-contract` | Comments, removes `ready-for-agent`, ends before any branch exists | A person with write access: post the brief, then add `ready-for-agent` again |
@@ -106,6 +107,40 @@ An issue stopped as `no-contract` carries no state label until a person adds
 `ready-for-agent` again; nothing restarts it on its own, because only a
 person's brief can. The triage workflows do not act on it either; they ignore
 the bot's comment, and their state check accepts an issue without a state.
+
+## Session claim
+
+An interactive session that starts work on an issue claims it first, so the
+implementer and other sessions leave it alone (#1456):
+
+1. Check that no branch `agent/issue-<n>` and no open pull request for the
+   issue exist; if one does, the issue is taken.
+2. Push the branch from the default branch:
+   `git push origin origin/main:refs/heads/agent/issue-<n>`. The push fails if
+   the branch exists, so of two sessions only one claims.
+3. Comment on the issue, as the person the session works for, with a line that
+   starts with `Claimed by session` followed by a link to the session.
+
+Work on a branch of your own (`claude/<name>`) and open the pull request with
+`Closes #<n>`: that pull request then holds the issue (`pr-exists`), and the
+empty claim branch can be deleted. A session that pushes to the claim branch
+itself makes it an `agent/` branch with commits: Rework may push to its pull
+request, and without one the claim hands it to a person (`needs-human`).
+
+A claim without commits and without a pull request is free 24 hours after its
+comment: the claim reclaims the branch, and the queue dispatches the issue if it
+still has `ready-for-agent`. To release a claim earlier, delete the branch.
+
+The comment, not the branch, dates the claim. An empty branch's head is the
+default branch's commit, so its date is when main last moved, not when the
+session claimed. The comment also tells a session's branch from one an
+implementer run left behind, which is still reclaimed at once when no claim
+comment is fresh. The rule does not know who made the branch: if a person
+releases a claim by deleting the branch and an implementer run then leaves the
+branch empty again within the 24 hours, the old comment holds it until it
+expires. Only a comment
+by the repository's owner, members or collaborators counts, and a claim line
+inside code does not.
 
 ## Implementer queue
 
@@ -179,9 +214,10 @@ also skipped by the claim's own checks, in the claim's order and under the
 claim's outcome names: a pull request holds it (`pr-exists`), it has no
 contract (`no-contract`), a blocker is not done (`blocked`; a blocker closed as
 not planned still blocks), or its branch has commits ahead of the default
-branch (`needs-human`: a run worked on it and ended without a pull request; a
-branch with none counts as absent, since the claim reclaims it as
-`reclaimed`).
+branch (`needs-human`: a run worked on it and ended without a pull request), or
+its branch is empty under a fresh [session claim](#session-claim)
+(`held-by-session`). Any other empty branch counts as absent, since the claim
+reclaims it as `reclaimed`.
 
 The starter dispatches nothing while a run works, so a dispatched run that
 stops `at-capacity` and ends starts no other run: no loop of model starts. The
