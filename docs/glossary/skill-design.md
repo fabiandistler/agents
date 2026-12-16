@@ -74,5 +74,7 @@ Rebuilding a skill from its rule inventory: the author decides for every item
 whether it stays in the body, moves behind a seam or is struck, and the new
 body starts with only the items that stay. Its behavior may change on purpose.
 
-Not a synonym for "refactoring": a refactoring keeps the behavior and is
-checked by a behavior diff; a recut is checked by the rule inventory.
+Not a synonym for "refactoring": both run a rule inventory, but a refactoring
+keeps the behavior, so its inventory may strike only filler and a behavior diff
+may confirm it; a recut changes behavior on purpose, so a deviating behavior
+diff does not block it and the inventory records each rule the author struck.
