@@ -33,7 +33,10 @@ risk are unchanged. The jobs and the security model are in the
   for the issue or its comments
   makes that issue `unavailable`, rendered as `(issue #n could not be
   fetched)`, with one stderr line naming the issue number and HTTP status,
-  never its text. No retry; the context fetch still exits 0.
+  never its text. The shared client has already retried a 502, 503, 504 or
+  dropped connection twice (`RETRY_DELAYS_SECONDS` in
+  `scripts/pr_github_client.py`); there is no further retry, and the context
+  fetch still exits 0.
 - **In the payload.** A `LINKED ISSUES (untrusted: ...)` section after
   the diff and the base file contents, each issue between `=== issue #n ===` and
   `=== end issue #n ===`. Title, body and brief are sanitized like the pull
