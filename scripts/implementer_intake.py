@@ -6,9 +6,16 @@ whether its blockers are done. It writes nothing: implementer_claim.py acts on
 the answer (comments, labels, its outcome), implementer_queue.py reports it as
 a skip reason.
 
-The branch rule, ``has_own_commits``, is not part of ``assess``: the claim
+The branch rule, ``branch_stop``, is not part of ``assess``: the claim
 checks capacity before the branch, and creates the branch before it inspects
 one. Capacity stays with each caller (agent_run_capacity.py).
+
+An interactive session claims an issue as the implementer does, by pushing the
+issue's branch from the default branch, and comments a line starting with
+`Claimed by session` (docs/agents/implementer-queue.md#session-claim). The
+branch's head is the default branch's commit, so its date says nothing about
+the claim; the comment's time does, and it tells a session's empty branch from
+one an implementer run left behind (#1456).
 
 Standard library only. Errors name the API call and status, never issue or
 pull request text.
@@ -16,10 +23,14 @@ pull request text.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
-from check_pr_issue_links import closing_references
+from agent_brief import is_trusted, item_body
+from check_pr_issue_links import closing_references, markdown_prose
 from factory_github import default_branch
+from github_events import parse_timestamp
 from implementer_blockers import Blockers, find_blockers
 from implementer_contract import contract_text, read_ticket
 from implementer_setup import ImplementerSetup
@@ -30,6 +41,12 @@ PR_EXISTS = "pr-exists"
 NO_CONTRACT = "no-contract"
 BLOCKED = "blocked"
 NEEDS_HUMAN = "needs-human"
+HELD_BY_SESSION = "held-by-session"
+
+# An empty branch under a session claim older than this is free again (#1456).
+SESSION_CLAIM_TTL = timedelta(hours=24)
+# Code and HTML comments hold no claim line: markdown_prose drops them.
+SESSION_CLAIM_LINE = re.compile(r"^Claimed by session\b", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -60,23 +77,52 @@ def assess(client: GitHubClient, repo: str, issue: int, setup: ImplementerSetup)
     return Intake(BLOCKED if blockers.block else None, contract=contract, blockers=blockers)
 
 
-def has_own_commits(client: GitHubClient, repo: str, base: str, branch_sha: str) -> bool:
-    """The branch rule: a branch with commits of its own beyond ``base`` goes to a person.
+def branch_stop(
+    client: GitHubClient, repo: str, issue: int, base: str, branch_sha: str, now: datetime
+) -> str | None:
+    """The branch rule for an existing branch; None when the claim may reclaim it.
 
-    A branch with none counts as absent: the claim reclaims it.
+    Commits of its own beyond ``base`` send it to a person (``needs-human``). An
+    empty one waits while a session claim on the issue is fresh (``held-by-session``).
     """
-    return commits_ahead(client, repo, base, branch_sha) > 0
+    if has_own_commits(client, repo, base, branch_sha):
+        return NEEDS_HUMAN
+    if has_fresh_session_claim(client, repo, issue, now):
+        return HELD_BY_SESSION
+    return None
 
 
-def branch_needs_person(client: GitHubClient, repo: str, branch: str) -> bool:
+def existing_branch_stop(
+    client: GitHubClient, repo: str, issue: int, branch: str, now: datetime
+) -> str | None:
     """The branch rule for a branch that may not exist, against the default branch."""
     try:
         branch_sha = read_ref_sha(client, repo, branch)
     except FetchError as error:
         if error.status == HTTP_NOT_FOUND:
-            return False
+            return None
         raise
-    return has_own_commits(client, repo, default_branch(client, repo), branch_sha)
+    return branch_stop(client, repo, issue, default_branch(client, repo), branch_sha, now)
+
+
+def has_own_commits(client: GitHubClient, repo: str, base: str, branch_sha: str) -> bool:
+    """Whether the branch has commits of its own beyond ``base``."""
+    return commits_ahead(client, repo, base, branch_sha) > 0
+
+
+def has_fresh_session_claim(client: GitHubClient, repo: str, issue: int, now: datetime) -> bool:
+    """Whether a person with write access posted a session claim younger than the TTL."""
+    path = f"/repos/{repo}/issues/{issue}/comments"
+    for comment in paginate(client, path):
+        if not isinstance(comment, dict):
+            raise FetchError(f"GitHub API returned a malformed comment for {path}")
+        if not is_trusted(comment) or not SESSION_CLAIM_LINE.search(
+            markdown_prose(item_body(comment))
+        ):
+            continue
+        if now - _created_at(comment, path) < SESSION_CLAIM_TTL:
+            return True
+    return False
 
 
 def read_ref_sha(client: GitHubClient, repo: str, branch: str) -> str:
@@ -123,3 +169,13 @@ def commits_ahead(client: GitHubClient, repo: str, base: str, head: str) -> int:
     if not isinstance(ahead_by, int) or isinstance(ahead_by, bool) or ahead_by < 0:
         raise FetchError(f"GitHub API returned a malformed comparison for {path}")
     return ahead_by
+
+
+def _created_at(comment: dict, path: str) -> datetime:
+    created_at = comment.get("created_at")
+    if isinstance(created_at, str):
+        try:
+            return parse_timestamp(created_at)
+        except ValueError as error:
+            raise FetchError(f"GitHub API returned a malformed comment for {path}") from error
+    raise FetchError(f"GitHub API returned a malformed comment for {path}")

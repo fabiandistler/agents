@@ -479,6 +479,7 @@ docs/agents/implementer-queue.md
 docs/agents/implementer-queue.md#implementer-claim
 docs/agents/implementer-queue.md#implementer-claim-and-queue
 docs/agents/implementer-queue.md#implementer-queue
+docs/agents/implementer-queue.md#session-claim
 docs/agents/issue-tracker.md
 docs/agents/issue-tracker.md#conventions
 docs/agents/issue-tracker.md#issue-tracker-github

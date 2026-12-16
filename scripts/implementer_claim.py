@@ -4,7 +4,8 @@
 factory-implementer.yml's model runs this as its first write, with the App token it
 already holds: no step before the model step has a token that can create a
 ref. Creating the branch is the atomic claim. A branch that already exists is
-recovered, kept for the pull request that holds it, or handed to a person.
+recovered, kept for the pull request that holds it or for a session that
+claimed it within 24 hours, or handed to a person.
 
 Runs for one issue are serialised by the job's concurrency group, so an
 existing branch never belongs to a live run of this workflow.
@@ -40,6 +41,7 @@ import json
 import os
 import sys
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
 
@@ -50,11 +52,12 @@ from factory_handoff import READY_FOR_AGENT, READY_FOR_HUMAN
 from implementer_contract import NO_CONTRACT_COMMENT
 from implementer_intake import (
     BLOCKED,
+    HELD_BY_SESSION,
     NEEDS_HUMAN,
     NO_CONTRACT,
     PR_EXISTS,
     assess,
-    has_own_commits,
+    branch_stop,
     read_ref_sha,
 )
 from implementer_setup import (
@@ -100,6 +103,7 @@ EXIT_NEEDS_HUMAN = 4
 EXIT_BLOCKED = 5
 EXIT_AT_CAPACITY = 6
 EXIT_NO_CONTRACT = 7
+EXIT_HELD_BY_SESSION = 8
 EXIT_CODES = {
     CLAIMED: EXIT_CONTINUE,
     RECLAIMED: EXIT_CONTINUE,
@@ -108,6 +112,7 @@ EXIT_CODES = {
     BLOCKED: EXIT_BLOCKED,
     AT_CAPACITY: EXIT_AT_CAPACITY,
     NO_CONTRACT: EXIT_NO_CONTRACT,
+    HELD_BY_SESSION: EXIT_HELD_BY_SESSION,
 }
 
 HANDOFF_COMMENT = """\
@@ -135,6 +140,8 @@ outcomes and exit codes:
                  with --queue-workflow '' both remove the label instead: no queue would start them
                  a queue that is no active workflow of --repo fails both (1) before the comment
   7 no-contract  no contract by a person with write access; commented, removed the label
+  8 held-by-session  branch has no commits and a session claimed the issue within 24 hours;
+                 no writes
   1 failed       any other API error; wrote "RUN FAILED: claim (<reason>)" to --summary
   2              usage error
 An invalid --workflow-file, --branch-prefix, --queue-workflow or GITHUB_WORKFLOW_REF fails (1)
@@ -286,13 +293,26 @@ def claim_branch(
     else:
         return ClaimOutcome(CLAIMED, branch, contract=intake.contract)
 
-    if has_own_commits(client, repo, base_sha, branch_sha):
-        _hand_to_person(client, repo, issue, branch, base_branch)
-        return ClaimOutcome(NEEDS_HUMAN, branch)
+    stop = branch_stop(client, repo, issue, base_sha, branch_sha, datetime.now(timezone.utc))
+    if stop is not None:
+        return _keep_branch(client, repo, issue, branch, base_branch, stop)
     if branch_sha != base_sha:
         # Zero commits ahead makes this a fast-forward; force stays off regardless.
         client.patch(f"/repos/{repo}/git/refs/heads/{branch}", {"sha": base_sha, "force": False})
     return ClaimOutcome(RECLAIMED, branch, contract=intake.contract)
+
+
+def _keep_branch(
+    client: GitHubClient, repo: str, issue: int, branch: str, base_branch: str, stop: str
+) -> ClaimOutcome:
+    """Leave an existing branch as it is: work on it goes to a person, a session keeps its claim."""
+    if stop == NEEDS_HUMAN:
+        _hand_to_person(client, repo, issue, branch, base_branch)
+    elif stop != HELD_BY_SESSION:
+        # Fail closed: a branch stop this claim does not handle must not move the branch.
+        raise FetchError(f"branch rule returned an unhandled stop: {stop}")
+    # A session's own comment says who works on the issue; its label stays for the queue.
+    return ClaimOutcome(stop, branch)
 
 
 def _required_token(variable: str) -> str:
