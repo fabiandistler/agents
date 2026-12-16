@@ -73,6 +73,10 @@ and gives it to the model as `GH_TOKEN`:
   `id-token: write` is the only other scope. The implementer's model step passes
   this token as `ACTIONS_READ_TOKEN`; the action already exposes it to that step
   as `DEFAULT_WORKFLOW_TOKEN`, so this adds no token the model could not reach.
+  Amended 2026-12-16 (#1475): the implementer job token also holds
+  `issues: read` and `pull-requests: read`, used only by
+  `scripts/implementer_precheck.py` before the model step. Every write still
+  goes through the App token.
 
 The prompts are versioned in the workflow files. The skill audit's prompt
 only points at its runbook, as the scheduled task's did.

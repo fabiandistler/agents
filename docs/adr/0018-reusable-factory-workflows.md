@@ -80,7 +80,10 @@ because `publish` dispatches the implementer queue
 ([ADR-0039](0039-triage-sets-ready-for-agent.md)). Amended 2026-12-15
 ([ADR-0041](0041-workload-identity-federation.md)): the PR review's and the
 issue triage's calling jobs also need `id-token: write`, because their model
-jobs exchange the OIDC token for API credit. Because the calling job
+jobs exchange the OIDC token for API credit. Amended 2026-12-16 (#1475): the
+implementer's calling job also needs `actions: write`, which its follow-up
+job has used since #863, and `issues: read` and `pull-requests: read` for the
+pre-check before the model step. Because the calling job
 caps the called workflow, a caller that grants less breaks the task, and one
 that grants more gives the called workflow nothing it does not ask for.
 

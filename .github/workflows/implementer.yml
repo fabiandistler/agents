@@ -32,11 +32,14 @@ permissions: {}
 jobs:
   implement:
     # These cap the called jobs' permissions. The model job asks for actions:
-    # read; only the follow-up job, which dispatches the two workflows below,
-    # gets actions: write (#863).
+    # read, and issues and pull-requests: read for its pre-check (#1475); only
+    # the follow-up job, which dispatches the two workflows below, gets
+    # actions: write (#863).
     permissions:
       contents: read
       actions: write
+      issues: read
+      pull-requests: read
       id-token: write
     uses: ./.github/workflows/factory-implementer.yml
     with:

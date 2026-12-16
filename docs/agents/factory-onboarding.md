@@ -151,13 +151,11 @@ jobs:
 `.github/workflows/implementer.yml`. Keep the `run-name`: the claim script
 and the Fix and Retro tasks find a run by it. `actions: write` is the cap for
 the model-free `follow-up` job (#863); the model job asks for `actions: read`
-only. GitHub refuses to start the run under a lower cap, so a caller pinned
-before #863 with `actions: read` raises it in the pull request that bumps the
-pin. `queue_workflow` names the queue caller
-below: only with it does a `blocked` or `at-capacity` issue keep
-`ready-for-agent` and wait, and only such a run fails if the queue is
-missing or not active. `fix_task_workflow` names the Fix caller; the
-`follow-up` job dispatches both after a run the queue started.
+and, since #1475, `issues: read` and `pull-requests: read`. GitHub starts no
+run under a lower cap: raise it when you bump the pin. `queue_workflow` names the queue caller below: only with it does a `blocked` or `at-capacity` issue keep
+`ready-for-agent` and wait, and only such a run fails on a missing or
+inactive queue. `fix_task_workflow` names the Fix caller; `follow-up`
+dispatches both after a run the queue started.
 
 ```yaml
 name: implementer
@@ -177,6 +175,8 @@ jobs:
     permissions:
       contents: read
       actions: write
+      issues: read
+      pull-requests: read
       id-token: write
     uses: fabiandistler/agents/.github/workflows/factory-implementer.yml@<SHA> # agents main, <date>
     with:
@@ -371,9 +371,9 @@ queue run that the `follow-up` job dispatched reaches the Fix task (#909).
 All callers of a target pin the same commit of `fabiandistler/agents` `main`,
 and one pull request bumps them together. A bump takes effect once it is
 merged (default-branch rule). Whether Dependabot bumps reusable-workflow refs
-is open (ADR-0018, open question 5): bump by hand until a Dependabot run shows
-otherwise. A bump raises a caller's cap in the same pull request, or GitHub
-refuses to start that run: `actions: write` past #863 for the implementer
+is open (ADR-0018, question 5): bump by hand. A bump raises a caller's
+cap in the same pull request, or GitHub refuses the run: `actions: write` past
+#863 and `issues: read`, `pull-requests: read` past #1475 for the implementer
 ([template](#caller-templates)), past #1225 for the Rework
 ([ADR-0031](../adr/0031-rework-queue.md)), past #1442 for the triage
 ([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)); `id-token: write`

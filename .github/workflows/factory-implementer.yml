@@ -18,7 +18,8 @@
 # and stops or recovers a later run. It also stops a ticket with open blockers,
 # any run while another is working, and a ticket with no contract by a person
 # with write access. A global concurrency group would keep only one pending run
-# and cancel the others.
+# and cancel the others. A model-free pre-check makes the stops that need no
+# write before the model step (scripts/implementer_precheck.py, #1475).
 name: factory-implementer
 
 on:
@@ -93,13 +94,16 @@ jobs:
       cancel-in-progress: false
     # contents: read for the checkout; id-token: write for the App token
     # exchange; actions: read so the claim script can count working runs (it is
-    # not established that the App token can). Every GitHub write goes through
+    # not established that the App token can); issues and pull-requests: read
+    # for the pre-check's intake. Every GitHub write goes through
     # the App token, not this one. That token exists only inside the model step,
     # so the claim script runs there as the model's first write instead of in a
     # step of its own.
     permissions:
       contents: read
       actions: read
+      issues: read
+      pull-requests: read
       id-token: write
     steps:
       - name: Resolve the issue number
@@ -174,8 +178,24 @@ jobs:
             --default-branch "$DEFAULT_BRANCH" \
             --output "$RUNNER_TEMP/agent-run-settings.json"
 
+      - name: Decide the claim's write-free stops
+        id: precheck
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ steps.issue.outputs.number }}
+          BRANCH_PREFIX: ${{ steps.setup.outputs.branch_prefix }}
+          QUEUE_WORKFLOW: ${{ steps.setup.outputs.queue_workflow }}
+        run: |
+          python3 "$FACTORY_DIR/scripts/implementer_precheck.py" --repo "$REPO" \
+            --issue "$ISSUE" --summary "$RUNNER_TEMP/run-summary.md" --job-name implement \
+            --branch-prefix "$BRANCH_PREFIX" --queue-workflow "$QUEUE_WORKFLOW" >> "$GITHUB_OUTPUT"
+
       - name: Implement the issue
         id: claude
+        # A pre-check stop skips the model; its summary goes to the report.
+        if: steps.precheck.outputs.stop == ''
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         env:
           # The claim script's capacity gate lists the caller's runs with it.

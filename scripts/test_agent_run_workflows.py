@@ -62,6 +62,9 @@ FEDERATION_NAMES = re.compile(
 )
 
 
+# The implementer's pre-check reads the intake with the job token (#1475).
+PRECHECK_READS = {"issues": "read", "pull-requests": "read"}
+
 # The two workflows whose job runs the model.
 BOTH = pytest.mark.parametrize("path", [FACTORY_IMPLEMENTER, SKILL_AUDIT], ids=lambda p: p.name)
 
@@ -70,8 +73,14 @@ BOTH = pytest.mark.parametrize("path", [FACTORY_IMPLEMENTER, SKILL_AUDIT], ids=l
     ("path", "job_scopes"),
     [
         # The caller's cap; the follow-up job needs actions: write (#863).
-        (IMPLEMENTER, {"contents": "read", "actions": "write", "id-token": "write"}),
-        (FACTORY_IMPLEMENTER, {"contents": "read", "actions": "read", "id-token": "write"}),
+        (
+            IMPLEMENTER,
+            {"contents": "read", "actions": "write", "id-token": "write", **PRECHECK_READS},
+        ),
+        (
+            FACTORY_IMPLEMENTER,
+            {"contents": "read", "actions": "read", "id-token": "write", **PRECHECK_READS},
+        ),
         (SKILL_AUDIT, {"contents": "read", "id-token": "write"}),
     ],
     ids=["implementer", "factory-implementer", "skill-audit"],

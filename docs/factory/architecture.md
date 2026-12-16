@@ -184,7 +184,9 @@ sequenceDiagram
 Text equivalent: a person's label starts the implement job
 (`factory-implementer.yml`, job `implement`, `if:`). It fetches the
 scripts at the workflow's
-own commit, renders both guards, and starts `claude-code-action`, which
+own commit, renders both guards, runs the model-free pre-check
+(`implementer_precheck.py`), which ends the run on a claim stop that needs no
+write, and otherwise starts `claude-code-action`, which
 trades the OIDC token for the App token. The model's first write is
 `implementer_claim.py`, which stops with `pr-exists`,
 `no-contract`, `blocked` or `at-capacity`, in that order, before any branch
@@ -271,8 +273,9 @@ target, a person re-adds `needs-triage`), or to `ready-for-human`. From
 `needs-triage`, the maintainer sets `ready-for-agent` or `wontfix`; the triage
 bot sets `ready-for-agent` only under the caller's daily cap. From
 `ready-for-agent`, `no-contract` comments and removes the label, leaving no
-state until a person adds it again; `blocked` and `at-capacity` comment and
-keep it, so the issue waits in the queue (#847), or remove it without one; `pr-exists`
+state until a person adds it again; `blocked` and `at-capacity` keep it, so
+the issue waits in the queue (#847; only the claim comments, #1475), or
+remove it without one; `pr-exists`
 changes nothing; `needs-human`, the implementer's red stop rule, the Rework
 handoff and the Rework model's red checks set `ready-for-human`. Pull
 requests carry separate families, written only by `hold` and `publish`
