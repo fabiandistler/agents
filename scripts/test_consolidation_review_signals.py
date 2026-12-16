@@ -1,6 +1,6 @@
 """Consolidation gate: review findings, Rework markers and maintainer commits (#1208).
 
-Each signal drives `run_gate` through the routed fake: it is attributed by the
+Each signal drives `run_gate` through `factory_github_fake`: it is attributed by the
 spec's rules (#1201, "Attributing signals") and changes the selection; one from
 before the watermark or by an untrusted author does not.
 """
