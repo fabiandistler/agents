@@ -35,7 +35,6 @@ from rework_testkit import (
     marker,
     rest_comment,
     review,
-    writes,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -110,7 +109,7 @@ def _gate_write_paths(tmp_path: Path, comments: list[dict]) -> set[str]:
         findings_path=tmp_path / "findings.json",
         write=True,
     )
-    return {request.split(" ", 1)[1] for request in writes(fake)}
+    return {request.split(" ", 1)[1] for request in fake.writes()}
 
 
 def test_the_gate_holds_write_scope_on_every_kind_of_target_it_writes(tmp_path):

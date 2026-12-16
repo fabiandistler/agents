@@ -25,7 +25,7 @@ from consolidation_gate_testkit import (
 )
 from consolidation_signals import SIGNAL_SOURCES, GateView, collect_signals
 from factory_handoff import REVIEW_STICKY, WORKFLOW_BOT_LOGIN, format_marker
-from retro_gate_fake import rework
+from retro_gate_testkit import rework
 
 REVIEW_PROMPT = "scripts/pr_review_prompt.md"
 CANDIDATES = ["AGENTS.md", "docs/agents/", REVIEW_PROMPT]

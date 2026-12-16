@@ -1,8 +1,8 @@
 """An in-memory GitHub that behaves like production, for ``factory_github`` tests.
 
 ``FakeGitHub`` holds one repository's state: refs, commits, issues, issue
-events, labels, comments, pull requests with their commits and files,
-workflow runs, jobs, check-run annotations and artifacts. It
+events, labels, comments, pull requests with their commits, files, reviews
+and review comments, workflow runs, jobs, check-run annotations and artifacts. It
 serves the REST paths ``factory_github`` calls, writes change the state, and
 an error raises ``FetchError`` with the status and the message that
 ``GitHubClient`` builds from GitHub's error body. A path it does not serve is
@@ -40,8 +40,8 @@ class FakeGitHub:
 
     ``failures`` maps ``"METHOD path"`` to the ``FetchError`` that call raises;
     ``login`` is the author of every comment a write posts. ``commits`` holds
-    the default branch's commits per file path, newest first; ``pull_commits``
-    and ``pull_files`` are keyed by pull request number.
+    the default branch's commits per file path, newest first; the pull request
+    parts (``pull_commits`` to ``review_comments``) are keyed by number.
     """
 
     repo: str = "owner/repo"
@@ -55,6 +55,8 @@ class FakeGitHub:
     pulls: dict[int, dict] = field(default_factory=dict)
     pull_commits: dict[int, list[dict]] = field(default_factory=dict)
     pull_files: dict[int, list[dict]] = field(default_factory=dict)
+    reviews: dict[int, list[dict]] = field(default_factory=dict)
+    review_comments: dict[int, list[dict]] = field(default_factory=dict)
     runs: dict[str, list[dict]] = field(default_factory=dict)
     jobs: dict[int, list[dict]] = field(default_factory=dict)
     annotations: dict[int, list[dict]] = field(default_factory=dict)
@@ -120,6 +122,8 @@ class FakeGitHub:
                 ("issues", "events"): self.events,
                 ("pulls", "commits"): self.pull_commits,
                 ("pulls", "files"): self.pull_files,
+                ("pulls", "reviews"): self.reviews,
+                ("pulls", "comments"): self.review_comments,
             }.get((match[1], match[3]))
             return None if parts is None else self._array(parts.get(int(match[2]), []), params)
         if match := re.fullmatch(r"/issues/(\d+)", local):
