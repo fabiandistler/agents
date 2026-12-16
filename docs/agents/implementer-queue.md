@@ -45,6 +45,18 @@ The outcomes:
 | Another implementer run started working first | `at-capacity` | Comments naming the capacity reason, keeps `ready-for-agent`, ends before any branch exists; without a queue, removes the label | The [queue](#implementer-queue), when no run is working; without one, a person adds `ready-for-agent` again once that run has ended |
 | Any other API error | `failed` | Writes `RUN FAILED: claim (<reason>)`, so the run turns red | The maintainer reads the run; a retry is safe |
 
+**Pre-check (#1475).** Before the model step,
+`scripts/implementer_precheck.py` reads the same gates model-free with the job
+token (`implementer_intake.assess`, the capacity count and the branch rule).
+Where the claim's stop would keep the issue's labels, it stops the run there
+and the model step is skipped: `pr-exists`, `held-by-session`, and `blocked`
+or `at-capacity` when the caller names a queue. The run summary names the
+outcome and the run ends green; the waiting comment is not posted, because no
+step before the model step holds a token that can write. `no-contract`,
+`blocked` or `at-capacity` without a queue, `needs-human` and a free branch go
+on to the claim, which must write. The claim still checks every gate again as
+the model's first write.
+
 The brief is the latest comment by a person with write access that has a
 `## Agent Brief` heading at the start of a line, so the AI disclaimer the triage
 skill puts first does not hide it. A trusted comment counts with its brief in a

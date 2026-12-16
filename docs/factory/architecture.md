@@ -184,7 +184,9 @@ sequenceDiagram
 Text equivalent: a person's label starts the implement job
 (`factory-implementer.yml`, job `implement`, `if:`). It fetches the
 scripts at the workflow's
-own commit, renders both guards, and starts `claude-code-action`, which
+own commit, renders both guards, runs the model-free pre-check
+(`implementer_precheck.py`), which ends the run on a claim stop that needs no
+write, and otherwise starts `claude-code-action`, which
 trades the OIDC token for the App token. The model's first write is
 `implementer_claim.py`, which stops with `pr-exists`,
 `no-contract`, `blocked` or `at-capacity`, in that order, before any branch
