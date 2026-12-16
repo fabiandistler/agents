@@ -1,8 +1,8 @@
 # Factory onboarding runbook
 
 For the maintainer who puts another repository on the factory: the triage
-label, the issue triage, the PR review, the implementer and its queue, Rework
-and Fix, each called from the target as a reusable workflow of this
+label, the issue triage, the PR review, the implementer and its queue, Rework,
+Fix and the Conflict merge, each called from the target as a reusable workflow of this
 repository
 ([ADR-0018](../adr/0018-reusable-factory-workflows.md)). This page lists what
 to add, what to set by hand and in which order, and how to check it
@@ -47,10 +47,11 @@ and the PR review also the optional `ANTHROPIC_API_KEY`) by name under
 zizmor's online `ref-version-mismatch` audit reads a one-word comment after a
 SHA as a version and flags it when no such tag is on that SHA. This
 repository's `triage-label.yml`, `issue-triage.yml`, `pr-review.yml`,
-`implementer.yml`, `implementer-queue.yml`, `rework.yml` and `fix-task.yml`
-are the model, with `./` replaced by the pinned path (the triage caller
+`implementer.yml`, `implementer-queue.yml`, `rework.yml`, `fix-task.yml` and
+`conflict-merge.yml` are the model, with `./` replaced by the pinned path (the triage caller
 without `issue_comment`, see below; the Fix caller with the target's own watch
-list). Replace `<SHA>` and `<date>` with the same values in all seven.
+list; the Conflict merge caller without the schedule). Replace `<SHA>` and
+`<date>` with the same values in all eight.
 
 `.github/workflows/triage-label.yml`:
 
@@ -269,6 +270,41 @@ jobs:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
 
+`.github/workflows/conflict-merge.yml`: a push only plans; a manual run with
+`dry_run: false` fixes ([Conflict merge](conflict-merge.md)). Pass the
+implementer caller's `check_command`, `setup_command` and `submodules`.
+
+```yaml
+name: conflict-merge
+on:
+  push:
+    branches: [main] # the target's default branch
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        type: string
+      dry_run:
+        description: Plan and write nothing
+        type: boolean
+        default: true
+permissions: {}
+jobs:
+  conflict-merge:
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+    uses: fabiandistler/agents/.github/workflows/factory-conflict-merge.yml@<SHA> # agents main, <date>
+    with:
+      pr: ${{ inputs.pr }}
+      dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+      check_command: scripts/check.sh
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+```
+
 `retro.yml`, `pr-issue-links.yml` and `hand-part-follow-up.yml` are optional
 last stages, with their own page: [Optional callers](factory-onboarding-optional.md).
 Add `retro` to the Fix caller's `workflow_run` list below only when the target
@@ -285,14 +321,14 @@ run. List only callers the target has. Fix files a run only if its caller's
 path is in `WATCHED_WORKFLOWS` of `scripts/factory_failure_policy.py`
 (`implementer.yml`, `implementer-queue.yml`, `issue-triage.yml`,
 `pr-review.yml`, `rework.yml`, `retro.yml`, `review-retry.yml`,
-`consolidation.yml`, and this repository's `skill-audit.yml`), not the triage
+`consolidation.yml`, `conflict-merge.yml`, and this repository's `skill-audit.yml`), not the triage
 label caller. Fix is model-free and needs no secret.
 
 ```yaml
 name: fix-task
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] model-free, GITHUB_TOKEN only
-    workflows: [implementer, implementer-queue, pr-review, issue-triage, rework]
+    workflows: [implementer, implementer-queue, pr-review, issue-triage, rework, conflict-merge]
     types: [completed]
   workflow_dispatch:
     inputs:
@@ -325,9 +361,7 @@ and the caller's optional repository variables are in
 [factory workflow inputs](factory-inputs.md).
 
 The onboarding check requires the queue caller wherever the implementer is
-called ([template](#caller-templates)): the claim lets a `blocked` or
-`at-capacity` issue wait only for the queue that the implementer caller names
-in `queue_workflow`, and otherwise removes `ready-for-agent`
+called, for the reason the implementer [template](#caller-templates) gives
 (fabiandistler/repo-maintenance#205). The queue caller passes
 `fix_task_workflow`, the same file as the implementer caller's, so a failed
 queue run that the `follow-up` job dispatched reaches the Fix task (#909).

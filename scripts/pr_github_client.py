@@ -7,8 +7,9 @@ A GET that meets a 502, 503 or 504 or a dropped connection is retried
 (``RETRY_DELAYS_SECONDS``); a write is sent once. ``client_from_env`` builds
 the client from the GITHUB_TOKEN environment variable. ``get_json`` and
 ``paginate`` decode the JSON a ``ReadClient`` returns.
-``send_operation`` sends one ``Operation`` through a ``WriteClient``; it raises
-``WriteError`` for an error status and ``GraphQLRefused`` for a refused mutation.
+``send_operation`` sends one ``Operation`` through a ``WriteClient``; an error
+status arrives as ``FetchError`` from the client, and ``GraphQLRefused`` is
+raised for a refused mutation.
 """
 
 from __future__ import annotations
@@ -308,10 +309,6 @@ def send_operation(client: WriteClient, operation: Operation) -> None:
         if _tolerated(operation, error.status):
             return
         raise
-    if _tolerated(operation, response.status):
-        return
-    if response.status >= 400:
-        raise WriteError(f"{operation.method} {operation.path} returned {response.status}")
     if operation.path == GRAPHQL_PATH:
         _check_graphql(operation, response)
 
