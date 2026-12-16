@@ -56,6 +56,33 @@ the unit a plugin symlink and the installer's skill link point at.
 Not a synonym for "auto skill": a command skill is top-level too, while a
 router member is not.
 
+## Axis
+
+An independent choice a skill makes on every run, such as its mode or how it
+runs a critic. Two axes interleaved in one body multiply the cases a reader
+must hold in mind.
+
+Not a synonym for "step": every run passes every step, but takes one value per
+axis.
+
+## Seam
+
+A boundary in a skill's body across which content can move out, because the
+other side needs it only through one pointer. A seam decides where the content
+goes: a reference, a script, an asset, a member or a top-level skill.
+
+Not a synonym for "section": a heading marks where text starts, a seam marks
+what can leave without breaking the rest.
+
+## Recut
+
+Rebuilding a skill from its rule inventory: the author decides for every item
+whether it stays in the body, moves behind a seam or is struck, and the new
+body starts with only the items that stay. Its behavior may change on purpose.
+
+Not a synonym for "refactoring": a refactoring keeps the behavior and is
+checked by a behavior diff; a recut is checked by the rule inventory.
+
 ## Plugin
 
 A directory under `plugins/` with `.claude-plugin/plugin.json`, bundling one
