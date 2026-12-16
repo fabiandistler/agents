@@ -63,6 +63,14 @@ def test_each_scope_rule_skips_without_a_single_read(overrides, reason):
     assert single_reads(fake, PR) == 0
 
 
+def test_a_named_pull_request_with_do_not_merge_is_skipped():
+    # A single read, as with --pr, serves the labels GitHub holds on the issue.
+    fake = gate_github([pull(labels=[{"name": "do-not-merge"}])], {PR: [CONFLICTED]})
+    assert decisions(run_plan(fake, only=PR)) == {
+        PR: (policy.SKIP, "the pull request carries do-not-merge")
+    }
+
+
 def test_a_closed_pull_request_is_skipped_without_a_mergeability_read():
     # Named, as with --pr: GitHub's open listing never holds a closed pull request.
     fake = gate_github([pull(state="closed")], {PR: [CONFLICTED]})
