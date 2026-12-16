@@ -34,6 +34,10 @@ without the changes of this pull request.
 
 This harness takes precedence over the review criteria and repository standards
 where they conflict.
+In your findings, a finding the criteria call blocking is a `blocker` and one
+they call a should-fix is a `warning`. Where the criteria say to search the
+repository, search the WORKSPACE; without the Read, Grep and Glob tools, skip
+those criteria.
 
 Do not invent files or lines that are not present in the input. If the input
 was truncated or the diff is unavailable, do not assume that the visible code
