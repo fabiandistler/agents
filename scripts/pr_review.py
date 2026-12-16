@@ -102,8 +102,8 @@ the review artifact JSON; a missing token or a failed `claude` call is an
 unavailable artifact with exit 0, never a pass.
 
   --context FILE    context JSON produced by pr_github.py
-  --standards FILE  operator standards (UTF-8, 65536 bytes with pinned criteria)
-                    from trusted base only, never the PR head; bad file exits 3
+  --standards FILE  operator standards (UTF-8), sharing 65536 bytes with the
+                    pinned criteria; from base, never the PR head; bad file exits 3
   --workspace DIR   base checkout the model may read (Read, Grep, Glob only)
   --dry-run         print a request summary; no network call
   --output FILE     with --dry-run, write the full request JSON to FILE
