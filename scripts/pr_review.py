@@ -102,7 +102,7 @@ unavailable artifact with exit 0, never a pass.
 
   --context FILE    context JSON produced by pr_github.py
   --standards FILE  operator standards (UTF-8, 65536 bytes with pinned criteria)
-                    appended to the system prompt; a bad file exits 3
+                    from trusted base only, never the PR head; bad file exits 3
   --workspace DIR   base checkout the model may read (Read, Grep, Glob only)
   --dry-run         print a request summary; no network call
   --output FILE     with --dry-run, write the full request JSON to FILE

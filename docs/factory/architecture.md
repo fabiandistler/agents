@@ -1,33 +1,23 @@
 # Software factory architecture
 
-For a developer, usually an agent session, about to change a factory task:
-how the tasks, their gates and the reusable workflows fit together, and which
-brake each part holds. Day-to-day use is in the [user guide](README.md), the
-checklist for a change in [changing a task](changing-a-task.md); the
-vocabulary (task, run, trigger, brake) is the
-[software-factory skill's](../../.claude/skills/software-factory/SKILL.md).
-Scripts are under `scripts/` and workflows under `.github/workflows/`.
+The [user guide](README.md) covers operation. See the [change checklist](changing-a-task.md)
+and the [software-factory vocabulary](../../.claude/skills/software-factory/SKILL.md).
+Factory code lives in `scripts/` and `.github/workflows/`.
 
 ## Context and goals
 
-Agents act under the maintainer's GitHub account, and agents that merged their
-own pull requests produced red-CI merges and reverts (#557, ADR-0011). Yet a
-clear issue should not wait for an interactive session. The factory runs
-agents unattended in GitHub Actions and bounds every model by model-free code:
-a model writes only where a gate, a guard or a human merge stands after it.
+Agents act under the maintainer's GitHub account. Agent merges produced red CI and
+reverts (#557, ADR-0011). The factory works on clear issues in GitHub Actions, bounds
+writes with deterministic gates and guards, and leaves merges to the maintainer.
 
-Goals: one issue becomes one reviewed pull request; one copy of each task
-serves several repositories (ADR-0018). Constraints: one Claude subscription,
-shared with interactive use; a personal account, so no organization rulesets
-or required workflows; private targets on GitHub Free have no rulesets. Out of
-scope: merging (the human), and starting a fix without a person.
+One issue gets one reviewed PR. Repositories share tasks (ADR-0018) and the user's
+Claude subscription. The personal account lacks organization rulesets and required
+workflows, and private GitHub Free targets lack rulesets. A person starts a fix.
 
 ## System context
 
-Factory model jobs take their operating rules and output protocol from a job
-harness. [ADR-0042](../adr/0042-pinned-factory-criteria.md) records how jobs
-share criteria with interactive skills using the same pinned checkout. The PR
-review implements this pattern first.
+[ADR-0042](../adr/0042-pinned-factory-criteria.md) separates each job's harness from its
+criteria. PR review loads its criteria from the pinned checkout.
 
 ```mermaid
 ---
