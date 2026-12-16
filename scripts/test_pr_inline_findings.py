@@ -146,7 +146,7 @@ def test_manual_dry_run_prints_inline_comments_without_writes(tmp_path, monkeypa
     write_json(tmp_path, "review.json", make_review(findings=[finding("Inline.", 4)]))
     fake = publish_github("abc1234", changed_paths=(PATH,))
     fake.pull_files[NUMBER][0]["patch"] = (
-        '--- "a/docs/new guide.md"\n+++ "b/docs/new guide.md"\n@@ -3,0 +4 @@\n+new'
+        "--- a/docs/new guide.md\n+++ b/docs/new guide.md\n@@ -3,0 +4 @@\n+new"
     )
     env = {
         "GITHUB_REPOSITORY": REPO,

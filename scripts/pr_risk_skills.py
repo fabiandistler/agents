@@ -17,7 +17,6 @@ Every doubt keeps the file medium. The context must already pass
 
 from __future__ import annotations
 
-import codecs
 import re
 
 SMALL_EDIT_LINES = 20
@@ -35,7 +34,7 @@ SKILL_SCRIPT = re.compile(rf"^skills/{SKILL_NAME.pattern}/{SKILL_SCRIPT_DIR}")
 
 FENCE = "---"
 DIFF_FILE_HEADER = "diff --git "
-NEW_PATH_HEADER = "+++ "
+NEW_PATH_HEADER = "+++ b/"
 HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 # One line of a hunk: its kind (" ", "-" or "+"), its old line number and its
@@ -159,7 +158,7 @@ def diff_sections(diff: str) -> dict[str, list[str] | None]:
     """Each file's lines from its first hunk header on, by its new path.
 
     A path the diff shows twice maps to None, since neither section can be
-    trusted.
+    trusted. A quoted path never matches a context path.
     """
     sections: dict[str, list[str] | None] = {}
     current: list[str] | None = None
@@ -171,9 +170,7 @@ def diff_sections(diff: str) -> dict[str, list[str] | None]:
         if in_header and line.startswith("@@ "):
             in_header = False
         if in_header and line.startswith(NEW_PATH_HEADER):
-            path = _new_path(line[len(NEW_PATH_HEADER) :])
-            if path is None:
-                continue
+            path = line[len(NEW_PATH_HEADER) :]
             current = None if path in sections else []
             sections[path] = current
         elif not in_header and current is not None:
@@ -195,17 +192,6 @@ def head_lines(section: list[str]) -> set[int]:
         for start, hunk in hunks or []
         for offset, _ in enumerate(line for line in hunk if line[0] != "-")
     }
-
-
-def _new_path(header: str) -> str | None:
-    # Git quotes tabs, double quotes and non-ASCII bytes using C-style escapes.
-    header = header.split("\t", 1)[0]
-    if header.startswith('"') and header.endswith('"'):
-        try:
-            header = codecs.escape_decode(header[1:-1].encode())[0].decode()
-        except ValueError:
-            return None
-    return header[2:] if header.startswith("b/") else None
 
 
 def _hunks(section: list[str]) -> list[tuple[int, list[HunkLine]]] | None:
