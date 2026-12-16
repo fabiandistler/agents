@@ -50,6 +50,7 @@ PROMPT_EXPRESSIONS = {
     "steps.gate.outputs.about",
     "steps.gate.outputs.branch",
     "steps.gate.outputs.round",
+    "steps.prepare.outputs.criteria",
     "github.repository",
 }
 
@@ -354,7 +355,8 @@ def test_the_check_command_and_the_guards_are_prepared_before_the_model_step():
         (WORKFLOWS / "factory-implementer.yml").read_text(encoding="utf-8")
     )["jobs"]["implement"]["steps"]
     same = next(s for s in implementer if s.get("name") == prepare["name"])
-    assert prepare["env"] == same["env"] and prepare["run"] == same["run"]
+    assert prepare["env"] == same["env"]
+    assert prepare["run"].startswith(same["run"])
     setup = next(s for s in steps if s.get("name") == "Run the caller's setup command")
     assert setup["env"] == {"SETUP_COMMAND": "${{ inputs.setup_command }}"}
     assert setup["run"] == 'bash -e -c "$SETUP_COMMAND"'

@@ -186,6 +186,7 @@ def test_the_push_model_may_run_only_the_checked_command():
                 "steps.gate.outputs.main",
                 "steps.gate.outputs.branch",
                 "steps.gate.outputs.head",
+                "steps.gate.outputs.criteria",
                 "steps.factory.outputs.dir",
                 "github.repository",
             },
