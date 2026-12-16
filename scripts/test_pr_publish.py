@@ -5,57 +5,65 @@
 
 from __future__ import annotations
 
+import json
+
 import pr_plan
 import pr_publish
 import pytest
+from factory_github_fake import FakeGitHub
 from pr_context_testkit import make_context
+from pr_github_client import FetchError
 from pr_publish_testkit import (
     ACTIVE_AUTO_MERGE,
     BOT_AUTHOR,
-    BOT_LABELS,
     COMMENTS_PATH,
-    FILES_PATH,
     MARKER,
     NUMBER,
     PR_PATH,
     REPO,
-    FakeGitHub,
     actions_of,
     bot_armed_pull_request,
     comment_action,
-    json_response,
     label_action,
     make_assessment,
     make_review,
-    write_calls,
+    publish_github,
 )
+
+SERVER_ERROR = FetchError("server error", status=500)
+
+
+def context_fetches(fake: FakeGitHub) -> int:
+    """How often the pull request's context was fetched: each fetch reads its files once."""
+    return fake.requests.count(f"GET {PR_PATH}/files")
+
 
 # --- Live path ---------------------------------------------------------------
 
 
 def test_live_dry_run_fetches_once_and_writes_nothing():
-    fake = FakeGitHub(["abc1234"])
+    fake = publish_github("abc1234")
 
     plan = pr_publish.publish_live(REPO, NUMBER, make_assessment(), make_review(), client=fake)
 
     assert plan["status"] == "planned"
     assert plan["head_sha"] == "abc1234"
-    assert fake.pull_fetches == 1
-    assert write_calls(fake) == []
+    assert context_fetches(fake) == 1
+    assert fake.writes() == []
 
 
 def test_live_dry_run_rechecks_the_head_sha_against_the_assessment():
-    fake = FakeGitHub(["def456"])
+    fake = publish_github("def456")
 
     plan = pr_publish.publish_live(REPO, NUMBER, make_assessment(), make_review(), client=fake)
 
     assert plan["status"] == "aborted"
     assert plan["abort_reason"] == "head_sha_changed"
-    assert write_calls(fake) == []
+    assert fake.writes() == []
 
 
 def test_live_write_applies_exactly_the_planned_actions():
-    fake = FakeGitHub(["abc1234", "abc1234"])
+    fake = publish_github("abc1234", "abc1234")
 
     payload = pr_publish.publish_live(
         REPO, NUMBER, make_assessment(), make_review(), write=True, client=fake
@@ -70,24 +78,19 @@ def test_live_write_applies_exactly_the_planned_actions():
         "request_reviewer",
         "set_status",
     ]
-    assert fake.pull_fetches == 2
-    assert [call["method"] for call in write_calls(fake)] == [
-        "POST",
-        "POST",
-        "POST",
-        "POST",
-        "POST",
-        "POST",
+    assert context_fetches(fake) == 2
+    assert fake.writes() == [
+        f"POST /repos/{REPO}/labels",
+        f"POST /repos/{REPO}/labels",
+        f"POST /repos/{REPO}/issues/{NUMBER}/labels",
+        f"POST {COMMENTS_PATH}",
+        f"POST /repos/{REPO}/pulls/{NUMBER}/requested_reviewers",
+        f"POST /repos/{REPO}/statuses/abc1234",
     ]
-    assert write_calls(fake)[0]["path"] == f"/repos/{REPO}/labels"
-    assert write_calls(fake)[2]["path"] == f"/repos/{REPO}/issues/{NUMBER}/labels"
-    assert write_calls(fake)[3]["path"] == COMMENTS_PATH
-    assert write_calls(fake)[4]["path"] == f"/repos/{REPO}/pulls/{NUMBER}/requested_reviewers"
-    assert write_calls(fake)[5]["path"] == f"/repos/{REPO}/statuses/abc1234"
 
 
 def test_a_changed_head_sha_between_the_fetches_aborts_every_write():
-    fake = FakeGitHub(["abc1234", "def456"])
+    fake = publish_github("abc1234", "def456")
 
     payload = pr_publish.publish_live(
         REPO, NUMBER, make_assessment(), make_review(), write=True, client=fake
@@ -97,12 +100,12 @@ def test_a_changed_head_sha_between_the_fetches_aborts_every_write():
     assert payload["abort_reason"] == "head_sha_changed"
     assert payload["actions"] == []
     assert payload["head_sha"] == "def456"
-    assert fake.pull_fetches == 2
-    assert write_calls(fake) == []
+    assert context_fetches(fake) == 2
+    assert fake.writes() == []
 
 
 def test_a_stale_assessment_aborts_before_the_second_fetch():
-    fake = FakeGitHub(["def456"])
+    fake = publish_github("def456")
 
     payload = pr_publish.publish_live(
         REPO,
@@ -115,49 +118,53 @@ def test_a_stale_assessment_aborts_before_the_second_fetch():
 
     assert payload["status"] == "aborted"
     assert payload["abort_reason"] == "head_sha_changed"
-    assert fake.pull_fetches == 1
-    assert write_calls(fake) == []
+    assert context_fetches(fake) == 1
+    assert fake.writes() == []
+
+
+def changed_before_the_second_fetch(change) -> FakeGitHub:
+    """Pull request NUMBER at abc1234; ``change`` lands on it just before the second fetch."""
+    fake = publish_github("abc1234", "abc1234")
+    read = fake.get
+    pending = [change]
+
+    def get(path, params=None, accept=None):
+        if pending and path == PR_PATH and accept is None and f"GET {PR_PATH}" in fake.requests:
+            pending.pop()(fake)
+        return read(path, params, accept)
+
+    fake.get = get
+    return fake
+
+
+def add_high_risk_label(fake: FakeGitHub) -> None:
+    fake.labels["risk:high"] = {"name": "risk:high"}
+    fake.issues[NUMBER]["labels"].append("risk:high")
+
+
+def change_a_workflow(fake: FakeGitHub) -> None:
+    workflow = ".github/workflows/check.yml"
+    fake.pull_files[NUMBER] = [
+        {"filename": workflow, "status": "modified", "additions": 1, "deletions": 0, "patch": "@@"}
+    ]
+
+
+def post_a_previous_review(fake: FakeGitHub) -> None:
+    previous = {"id": 77, "body": f"{MARKER}\nprevious review", "user": {"login": BOT_AUTHOR}}
+    fake.comments[NUMBER] = [previous]
 
 
 @pytest.mark.parametrize(
-    ("changed_path", "replacement", "expected_risk", "expected_comment_id"),
+    ("change", "expected_risk", "expected_comment_id"),
     [
-        (PR_PATH, {"labels": [{"name": "risk:high"}]}, "low", None),
-        (
-            FILES_PATH,
-            [
-                {
-                    "filename": ".github/workflows/check.yml",
-                    "status": "modified",
-                    "additions": 1,
-                    "deletions": 0,
-                    "patch": "@@",
-                }
-            ],
-            "high",
-            None,
-        ),
-        (
-            COMMENTS_PATH,
-            [{"id": 77, "body": f"{MARKER}\nprevious review", "user": {"login": BOT_AUTHOR}}],
-            "low",
-            77,
-        ),
+        (add_high_risk_label, "low", None),
+        (change_a_workflow, "high", None),
+        (post_a_previous_review, "low", 77),
     ],
+    ids=["labels", "files", "comments"],
 )
-def test_live_write_replans_using_the_final_context(
-    changed_path, replacement, expected_risk, expected_comment_id
-):
-    class ChangedContext(FakeGitHub):
-        def get(self, path, params=None, accept=None):
-            response = super().get(path, params, accept)
-            if self.pull_fetches == 2 and path == changed_path and accept is None:
-                if path == PR_PATH:
-                    return json_response({**response.json(), **replacement})
-                return json_response(replacement)
-            return response
-
-    fake = ChangedContext(["abc1234", "abc1234"])
+def test_live_write_replans_using_the_final_context(change, expected_risk, expected_comment_id):
+    fake = changed_before_the_second_fetch(change)
     payload = pr_publish.publish_live(
         REPO, NUMBER, make_assessment(), make_review(), write=True, client=fake
     )
@@ -165,19 +172,13 @@ def test_live_write_replans_using_the_final_context(
     plan = payload["plan"]
     assert plan["decision"]["risk"] == expected_risk
     assert comment_action(plan)["comment_id"] == expected_comment_id
-    if changed_path == PR_PATH:
+    if change is add_high_risk_label:
         assert "risk:high" in label_action(plan)["remove"]
 
 
 def test_a_pull_request_closed_between_fetches_aborts_every_write():
-    class ClosedPull(FakeGitHub):
-        def get(self, path, params=None, accept=None):
-            response = super().get(path, params, accept)
-            if self.pull_fetches == 2 and path == PR_PATH and accept is None:
-                return json_response({**response.json(), "state": "closed"})
-            return response
-
-    fake = ClosedPull(["abc1234", "abc1234"])
+    fake = publish_github("abc1234", "abc1234")
+    fake.pull_reads[NUMBER][1]["state"] = "closed"
     plan = pr_publish.publish_live(
         REPO, NUMBER, make_assessment(), make_review(), write=True, client=fake
     )
@@ -185,7 +186,7 @@ def test_a_pull_request_closed_between_fetches_aborts_every_write():
     assert plan["status"] == "aborted"
     assert plan["abort_reason"] == "pull_request_closed"
     assert plan["actions"] == []
-    assert write_calls(fake) == []
+    assert fake.writes() == []
 
 
 def test_an_already_closed_pull_request_produces_no_actions():
@@ -197,8 +198,8 @@ def test_an_already_closed_pull_request_produces_no_actions():
 
 
 def test_a_failed_write_is_reported_in_the_results():
-    fake = FakeGitHub(["abc1234", "abc1234"])
-    fake.fail_paths.add(f"/repos/{REPO}/labels")
+    fake = publish_github("abc1234", "abc1234")
+    fake.failures[f"POST /repos/{REPO}/labels"] = SERVER_ERROR
 
     payload = pr_publish.publish_live(
         REPO, NUMBER, make_assessment(), make_review(), write=True, client=fake
@@ -206,7 +207,7 @@ def test_a_failed_write_is_reported_in_the_results():
 
     assert payload["ok"] is False
     assert [result["ok"] for result in payload["results"]] == [False, True, True, False]
-    assert not any("/statuses/" in call["path"] for call in write_calls(fake)), (
+    assert not any("/statuses/" in write for write in fake.writes()), (
         "a run that failed to publish its verdict must not set the status green"
     )
 
@@ -216,7 +217,7 @@ def test_a_failed_write_is_reported_in_the_results():
 
 def test_live_plan_enables_auto_merge_on_the_fetched_node_id(monkeypatch):
     monkeypatch.setenv("PR_AUTO_MERGE", "true")
-    fake = FakeGitHub(["abc1234"])
+    fake = publish_github("abc1234")
 
     plan = pr_publish.publish_live(REPO, NUMBER, make_assessment(), make_review(), client=fake)
 
@@ -243,8 +244,8 @@ UNSTABLE_REFUSAL = {"message": "Pull request Pull request is in unstable status"
 @pytest.mark.parametrize("refusal", [CLEAN_REFUSAL, UNSTABLE_REFUSAL], ids=["clean", "unstable"])
 def test_a_status_refusal_leaves_the_pull_request_to_a_human(monkeypatch, refusal):
     monkeypatch.setenv("PR_AUTO_MERGE", "true")
-    fake = FakeGitHub([SHA, SHA, SHA])
-    fake.graphql_errors = [refusal]
+    fake = publish_github(SHA, SHA, SHA)
+    fake.graphql_body = json.dumps({"data": None, "errors": [refusal]}).encode("utf-8")
 
     payload = pr_publish.publish_live(
         REPO,
@@ -257,20 +258,18 @@ def test_a_status_refusal_leaves_the_pull_request_to_a_human(monkeypatch, refusa
 
     assert payload["ok"] is True, "decision D: the run stays green"
     assert payload["follow_up"]["plan"]["decision"]["auto_merge"] == "refused"
-    assert "needs-review" in fake.labels
-    assert "auto-merge:bot" not in fake.labels
-    [comment] = fake.comments
+    assert "needs-review" in fake.issues[NUMBER]["labels"]
+    assert "auto-merge:bot" not in fake.issues[NUMBER]["labels"]
+    [comment] = fake.comments[NUMBER]
     assert "Auto-merge could not be armed" in comment["body"]
-    graphql = [call for call in write_calls(fake) if call["path"] == "/graphql"]
-    assert len(graphql) == 1, "the refused enable is never retried"
+    assert fake.writes().count("POST /graphql") == 1, "the refused enable is never retried"
 
 
 def test_any_other_graphql_refusal_still_fails_the_run(monkeypatch):
     monkeypatch.setenv("PR_AUTO_MERGE", "true")
-    fake = FakeGitHub([SHA, SHA])
-    fake.graphql_errors = [
-        {"message": "Pull request Auto merge is not allowed for this repository"}
-    ]
+    fake = publish_github(SHA, SHA)
+    refusal = {"message": "Pull request Auto merge is not allowed for this repository"}
+    fake.graphql_body = json.dumps({"data": None, "errors": [refusal]}).encode("utf-8")
 
     payload = pr_publish.publish_live(
         REPO,
@@ -288,8 +287,8 @@ def test_any_other_graphql_refusal_still_fails_the_run(monkeypatch):
 @pytest.mark.parametrize(("mergeable", "expected"), [(None, "kept"), (False, "disabled")])
 def test_live_mergeability_still_being_computed_never_disables(monkeypatch, mergeable, expected):
     monkeypatch.setenv("PR_AUTO_MERGE", "true")
-    fake = FakeGitHub(["abc1234"], labels=BOT_LABELS)
-    fake.pull_overrides = {"mergeable": mergeable, "auto_merge": ACTIVE_AUTO_MERGE}
+    fake = bot_armed_pull_request("abc1234")
+    fake.pull_reads[NUMBER][0]["mergeable"] = mergeable
 
     plan = pr_publish.publish_live(REPO, NUMBER, make_assessment(), make_review(), client=fake)
 
@@ -311,26 +310,27 @@ def run(job: str, fake: FakeGitHub) -> dict:
 @pytest.mark.parametrize("failed", ["hold", "publish"])
 def test_a_failed_disable_keeps_the_bot_label_so_the_next_run_disables(failed, retry):
     fake = bot_armed_pull_request(*[SHA] * 4)
-    fake.fail_paths.add("/graphql")
+    fake.failures["POST /graphql"] = SERVER_ERROR
 
     first = run(failed, fake)
 
     assert first["ok"] is False
-    assert fake.pull_overrides["auto_merge"] == ACTIVE_AUTO_MERGE
-    assert "auto-merge:bot" in fake.labels, "without it the auto-merge reads as a human's"
+    assert fake.pulls[NUMBER]["auto_merge"] == ACTIVE_AUTO_MERGE
+    labels = fake.issues[NUMBER]["labels"]
+    assert "auto-merge:bot" in labels, "without it the auto-merge reads as a human's"
 
-    fake.fail_paths.clear()
+    fake.failures.clear()
     second = run(retry, fake)
 
     assert second["ok"] is True
-    assert fake.pull_overrides["auto_merge"] is None
-    assert "auto-merge:bot" not in fake.labels
+    assert fake.pulls[NUMBER]["auto_merge"] is None
+    assert "auto-merge:bot" not in fake.issues[NUMBER]["labels"]
 
 
 def test_a_failed_label_write_withholds_the_enable(monkeypatch):
     monkeypatch.setenv("PR_AUTO_MERGE", "true")
-    fake = FakeGitHub([SHA, SHA])
-    fake.fail_paths.add(f"/repos/{REPO}/issues/{NUMBER}/labels")
+    fake = publish_github(SHA, SHA)
+    fake.failures[f"POST /repos/{REPO}/issues/{NUMBER}/labels"] = SERVER_ERROR
 
     payload = pr_publish.publish_live(
         REPO,
@@ -342,7 +342,7 @@ def test_a_failed_label_write_withholds_the_enable(monkeypatch):
     )
 
     assert payload["ok"] is False
-    assert not any(call["path"] == "/graphql" for call in write_calls(fake)), (
+    assert "POST /graphql" not in fake.writes(), (
         "an auto-merge without auto-merge:bot would read as a human's"
     )
-    assert fake.pull_overrides.get("auto_merge") is None
+    assert fake.pulls[NUMBER]["auto_merge"] is None

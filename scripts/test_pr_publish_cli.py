@@ -8,19 +8,19 @@ import pr_cli
 import pr_github_client
 import pr_publish
 import pytest
+from factory_github_fake import FakeGitHub
 from pr_context_testkit import make_context
 from pr_publish_testkit import (
     COMMENTS_PATH,
     NUMBER,
     REPO,
-    FakeGitHub,
     bot_armed_pull_request,
     live_args,
     make_assessment,
     make_review,
     offline_args,
+    publish_github,
     run_cli,
-    write_calls,
     write_json,
 )
 
@@ -246,7 +246,7 @@ def test_cli_write_inside_actions_without_a_token_exits_five(monkeypatch, tmp_pa
 
 
 def test_cli_write_applies_the_plan_and_prints_the_results(monkeypatch, tmp_path, capsys):
-    fake = FakeGitHub(["abc1234", "abc1234"])
+    fake = publish_github("abc1234", "abc1234")
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_TOKEN", "test-token")
 
@@ -266,8 +266,8 @@ def test_cli_write_applies_the_plan_and_prints_the_results(monkeypatch, tmp_path
 
 
 def test_cli_write_exits_one_when_an_action_failed(monkeypatch, tmp_path, capsys):
-    fake = FakeGitHub(["abc1234", "abc1234"])
-    fake.fail_paths.add(COMMENTS_PATH)
+    fake = publish_github("abc1234", "abc1234")
+    fake.failures[f"POST {COMMENTS_PATH}"] = pr_github_client.FetchError("error", status=500)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_TOKEN", "test-token")
 
@@ -292,9 +292,10 @@ def test_cli_write_exits_one_when_an_action_failed(monkeypatch, tmp_path, capsys
 
 @pytest.mark.parametrize("status", [403, 422])
 def test_cli_write_names_each_failed_action_on_stderr(monkeypatch, tmp_path, capsys, status):
-    fake = FakeGitHub(["abc1234", "abc1234"])
-    fake.fail_paths.add(COMMENTS_PATH)
-    fake.fail_status = status
+    fake = publish_github("abc1234", "abc1234")
+    # The message shape of pr_github_client.GitHubClient._request.
+    message = f"GitHub API returned {status} for POST {COMMENTS_PATH}"
+    fake.failures[f"POST {COMMENTS_PATH}"] = pr_github_client.FetchError(message, status=status)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_TOKEN", "test-token")
 
@@ -314,7 +315,7 @@ def test_cli_write_names_each_failed_action_on_stderr(monkeypatch, tmp_path, cap
 
 
 def test_cli_write_prints_an_aborted_plan_when_the_head_changed(monkeypatch, tmp_path, capsys):
-    fake = FakeGitHub(["abc1234", "def456"])
+    fake = publish_github("abc1234", "def456")
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_TOKEN", "test-token")
 
@@ -326,7 +327,7 @@ def test_cli_write_prints_an_aborted_plan_when_the_head_changed(monkeypatch, tmp
     assert payload["abort_reason"] == "head_sha_changed"
     assert payload["actions"] == []
     assert "results" not in payload
-    assert write_calls(fake) == []
+    assert fake.writes() == []
 
 
 # --- CLI hold ----------------------------------------------------------------
@@ -353,7 +354,7 @@ def test_cli_hold_prints_the_hold_plan_without_writing(capsys):
         "set_labels",
         "set_labels",
     ]
-    assert write_calls(fake) == []
+    assert fake.writes() == []
 
 
 def test_cli_hold_write_on_a_push_disables_the_auto_merge_then_clears_the_verdict(
@@ -373,10 +374,10 @@ def test_cli_hold_write_on_a_push_disables_the_auto_merge_then_clears_the_verdic
         "set_labels",
         "set_labels",
     ]
-    assert [(call["method"], call["path"]) for call in write_calls(fake)] == [
-        ("POST", "/graphql"),
-        ("DELETE", f"/repos/{REPO}/issues/{NUMBER}/labels/auto-merge%3Abot"),
-        ("DELETE", f"/repos/{REPO}/issues/{NUMBER}/labels/review%3Apass"),
+    assert fake.writes() == [
+        "POST /graphql",
+        f"DELETE /repos/{REPO}/issues/{NUMBER}/labels/auto-merge%3Abot",
+        f"DELETE /repos/{REPO}/issues/{NUMBER}/labels/review%3Apass",
     ]
 
 
@@ -389,9 +390,9 @@ def test_cli_hold_write_on_do_not_merge_keeps_the_verdict(monkeypatch, capsys):
 
     assert code == 0
     assert json.loads(capsys.readouterr().out)["ok"] is True
-    assert [(call["method"], call["path"]) for call in write_calls(fake)] == [
-        ("POST", "/graphql"),
-        ("DELETE", f"/repos/{REPO}/issues/{NUMBER}/labels/auto-merge%3Abot"),
+    assert fake.writes() == [
+        "POST /graphql",
+        f"DELETE /repos/{REPO}/issues/{NUMBER}/labels/auto-merge%3Abot",
     ]
 
 

@@ -142,7 +142,8 @@ def github(
     for run_id, names in (run_artifacts or {}).items():
         fake.artifacts[run_id] = [{"name": name, "expired": False} for name in names]
     fake.pulls[PR] = pull_payload or pull()
-    fake.add_issue(PR)
+    # GitHub holds a pull request's labels on its issue.
+    fake.add_issue(PR, tuple(label["name"] for label in fake.pulls[PR]["labels"]))
     fake.comments[PR] = []
     for held in comments or []:
         fake.add_comment(PR, held)
