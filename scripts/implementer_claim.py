@@ -315,14 +315,14 @@ def _keep_branch(
     return ClaimOutcome(stop, branch)
 
 
-def _required_token(variable: str) -> str:
+def required_token(variable: str) -> str:
     token = os.environ.get(variable)
     if not token:
         raise MissingTokenError(f"{variable} is not set")
     return token
 
 
-def _workflow_run_id() -> int:
+def workflow_run_id() -> int:
     value = os.environ.get("GITHUB_RUN_ID", "")
     if not value.isdecimal() or int(value) < 1:
         raise FetchError("GITHUB_RUN_ID is not a positive integer")
@@ -371,14 +371,14 @@ def main(argv: list[str] | None = None) -> int:
             workflow_file(args.workflow_file), args.job_name, branch_prefix(args.branch_prefix)
         )
         queue = optional_workflow_file("--queue-workflow", args.queue_workflow)
-        client = GitHubClient(_required_token("GH_TOKEN"))
-        actions_client = GitHubClient(_required_token(ACTIONS_TOKEN_VARIABLE))
+        client = GitHubClient(required_token("GH_TOKEN"))
+        actions_client = GitHubClient(required_token(ACTIONS_TOKEN_VARIABLE))
         claim = claim_branch(
             client,
             actions_client,
             args.repo,
             args.issue,
-            _workflow_run_id(),
+            workflow_run_id(),
             setup,
             queue_workflow=queue,
         )
