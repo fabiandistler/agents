@@ -23,6 +23,7 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import unquote
 
+import _factory_github_pulls
 from pr_github_client import GRAPHQL_PATH, FetchError, Response
 
 NOT_FOUND = (404, "Not Found")
@@ -112,10 +113,7 @@ class FakeGitHub:
         match = re.fullmatch(r"/pulls/(\d+)", local)
         if not (accept or "").endswith(".diff") or not match or int(match[1]) not in self.pulls:
             return None
-        files = self.pull_files.get(int(match[1]), [])
-        diff = "".join(
-            f"diff --git a/{f['filename']} b/{f['filename']}\n{f['patch']}\n" for f in files
-        )
+        diff = _factory_github_pulls.diff(self.pull_files.get(int(match[1]), []))
         return Response(status=200, body=diff.encode("utf-8"))
 
     def _get_actions(self, local: str, params: dict[str, object]) -> Response | None:
