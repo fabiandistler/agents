@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import io
 import json
 import subprocess
@@ -190,12 +191,111 @@ def test_network_error_becomes_fetch_error():
     def opener(request, timeout=None):
         raise urllib.error.URLError("connection refused")
 
-    client = pr_github_client.GitHubClient("token", opener=opener)
+    client = pr_github_client.GitHubClient("token", opener=opener, sleep=lambda seconds: None)
 
     with pytest.raises(pr_github_client.FetchError) as info:
         client.get("/repos/o/r")
 
     assert "connection refused" in str(info.value)
+
+
+def _status_error(request, status: int) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(request.full_url, status, "error", Message(), io.BytesIO(b""))
+
+
+class ScriptedOpener:
+    """Answers each request with the next outcome: an HTTP status or an exception to raise."""
+
+    def __init__(self, *outcomes: int | BaseException) -> None:
+        self.outcomes = list(outcomes)
+        self.methods: list[str] = []
+
+    def __call__(self, request, timeout=None):
+        self.methods.append(request.get_method())
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        if outcome >= 400:
+            raise _status_error(request, outcome)
+        return FakeHTTPResponse(b'{"ok": true}', status=outcome)
+
+
+def _retrying_client(opener: ScriptedOpener) -> tuple[pr_github_client.GitHubClient, list[float]]:
+    slept: list[float] = []
+    return pr_github_client.GitHubClient("token", opener=opener, sleep=slept.append), slept
+
+
+@pytest.mark.parametrize("status", [502, 503, 504])
+def test_get_retries_a_transient_status_and_returns_the_next_success(status):
+    # Rework gate run 49319794802 failed on one 503 for an issue's comments (#1447).
+    opener = ScriptedOpener(status, 200)
+    client, slept = _retrying_client(opener)
+
+    response = client.get("/repos/o/r/issues/1/comments")
+
+    assert response.json() == {"ok": True}
+    assert opener.methods == ["GET", "GET"]
+    assert slept == [pr_github_client.RETRY_DELAYS_SECONDS[0]]
+
+
+def test_get_gives_up_after_three_transient_statuses():
+    opener = ScriptedOpener(503, 503, 503)
+    client, slept = _retrying_client(opener)
+
+    with pytest.raises(pr_github_client.FetchError) as info:
+        client.get("/repos/o/r")
+
+    assert info.value.status == 503
+    assert len(opener.methods) == 3
+    assert slept == list(pr_github_client.RETRY_DELAYS_SECONDS)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        http.client.RemoteDisconnected("Remote end closed connection without response"),
+        ConnectionResetError("connection reset by peer"),
+        urllib.error.URLError("temporary failure in name resolution"),
+    ],
+)
+def test_get_retries_a_connection_error_and_then_raises_fetch_error(error):
+    # Implementer-queue run 49428217676 died on a raw RemoteDisconnected (#1481).
+    opener = ScriptedOpener(error, error, error)
+    client, _ = _retrying_client(opener)
+
+    with pytest.raises(pr_github_client.FetchError) as info:
+        client.get("/repos/o/r/issues")
+
+    assert len(opener.methods) == 3
+    assert info.value.status is None
+    assert "/repos/o/r/issues" in str(info.value)
+
+
+def test_get_does_not_retry_a_status_that_is_not_transient():
+    opener = ScriptedOpener(404)
+    client, slept = _retrying_client(opener)
+
+    with pytest.raises(pr_github_client.FetchError):
+        client.get("/repos/o/r")
+
+    assert len(opener.methods) == 1
+    assert slept == []
+
+
+@pytest.mark.parametrize("method", ["post", "patch", "delete"])
+@pytest.mark.parametrize(
+    "outcome", [503, http.client.RemoteDisconnected("Remote end closed connection")]
+)
+def test_writes_are_never_retried(method, outcome):
+    # A write that reached GitHub before the error would run twice.
+    opener = ScriptedOpener(outcome, 200)
+    client, slept = _retrying_client(opener)
+
+    with pytest.raises(pr_github_client.FetchError):
+        getattr(client, method)("/repos/o/r/issues/1/comments", {"body": "x"})
+
+    assert opener.methods == [method.upper()]
+    assert slept == []
 
 
 def test_cli_writes_the_context_and_exits_zero(tmp_path, monkeypatch, capsys):

@@ -3,8 +3,10 @@
 ``GitHubClient`` is a small stdlib client with an injectable opener, so tests
 run without a network. ``FetchError`` is the one error every GitHub call
 raises; ``REPO_PATTERN`` is the OWNER/REPO shape every API path is built from.
-``client_from_env`` builds the client from the GITHUB_TOKEN environment
-variable. ``get_json`` and ``paginate`` decode the JSON a ``ReadClient`` returns.
+A GET that meets a 502, 503 or 504 or a dropped connection is retried
+(``RETRY_DELAYS_SECONDS``); a write is sent once. ``client_from_env`` builds
+the client from the GITHUB_TOKEN environment variable. ``get_json`` and
+``paginate`` decode the JSON a ``ReadClient`` returns.
 ``send_operation`` sends one ``Operation`` through a ``WriteClient``; an error
 status arrives as ``FetchError`` from the client, and ``GraphQLRefused`` is
 raised for a refused mutation.
@@ -15,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -38,6 +41,12 @@ HTTP_NOT_FOUND = 404
 # limit exceeded ...") tells a missing scope from a limit; a cap keeps it one
 # short line.
 MAX_API_REASON = 200
+# One 503 or dropped connection failed whole factory runs (#1447, #1481). A GET
+# changes nothing, so it is safe to send again; a write that reached GitHub
+# before the error would run twice, so writes are never retried.
+TRANSIENT_STATUSES = frozenset({502, 503, 504})
+# The waits before the second and the third GET attempt.
+RETRY_DELAYS_SECONDS = (1.0, 3.0)
 
 
 class FetchError(RuntimeError):
@@ -112,9 +121,11 @@ class GitHubClient:
         self,
         token: str | None,
         opener: Callable[..., Any] | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.token = token
         self._opener: Callable[..., Any] = opener or urllib.request.urlopen
+        self._sleep = sleep
 
     def get(
         self,
@@ -159,6 +170,17 @@ class GitHubClient:
         request = urllib.request.Request(  # noqa: S310
             url, data=data, headers=headers, method=method
         )
+        delays = RETRY_DELAYS_SECONDS if method == "GET" else ()
+        for delay in delays:
+            try:
+                return self._send(request, method, path)
+            except FetchError as error:
+                if not _transient(error):
+                    raise
+            self._sleep(delay)
+        return self._send(request, method, path)
+
+    def _send(self, request: urllib.request.Request, method: str, path: str) -> Response:
         try:
             with self._opener(request, timeout=TIMEOUT_SECONDS) as response:
                 return Response(
@@ -173,6 +195,10 @@ class GitHubClient:
             ) from error
         except urllib.error.URLError as error:
             raise FetchError(f"GitHub API request failed for {path}: {error.reason}") from error
+        # urlopen wraps errors while sending, not a connection the server drops
+        # before it answers (http.client.RemoteDisconnected is a ConnectionResetError).
+        except ConnectionResetError as error:
+            raise FetchError(f"GitHub API request failed for {path}: {error}") from error
 
 
 InjectedClient = TypeVar("InjectedClient")
@@ -189,6 +215,11 @@ def client_from_env(client: InjectedClient | None = None) -> InjectedClient | Gi
     if not token:
         raise MissingTokenError("GITHUB_TOKEN is not set")
     return GitHubClient(token)
+
+
+def _transient(error: FetchError) -> bool:
+    """A 502, 503 or 504, or a connection error (``_send`` gives those no status)."""
+    return error.status is None or error.status in TRANSIENT_STATUSES
 
 
 def _api_reason(error: urllib.error.HTTPError) -> str:
