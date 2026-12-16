@@ -13,7 +13,8 @@ pull request before it prints the list the fix jobs read.
 
 `receive` and `outcome` run in a fix or push leg, without a token: `receive`
 checks the gate job's values before the leg uses them, as Rework's gate does,
-and `outcome` reads the outcome file the leg's `conflict_merge_push.py` wrote.
+and `outcome` reads the outcome file the leg's `conflict_merge_push.py` wrote,
+and without a valid one prints the script's diagnostic.
 
 Runs with GITHUB_TOKEN. Standard library only. Prints one JSON object; errors
 name the API call and status, never pull request text.
@@ -34,7 +35,15 @@ from pathlib import Path
 import conflict_merge_policy as policy
 import factory_github
 from conflict_merge_checks import CHECK_LOG, check_failure
-from conflict_merge_push import CHECKS_RED, OUTCOME_FILE, OUTCOMES, READY, TARGET_ARGUMENTS
+from conflict_merge_workdir import (
+    CHECKS_RED,
+    DIAGNOSTIC_FILE,
+    OUTCOME_FILE,
+    OUTCOMES,
+    READY,
+    TARGET_ARGUMENTS,
+    diagnostic_lines,
+)
 from factory_handoff import is_conflict_merge_branch
 from github_events import parse_timestamp
 from implementer_setup import MODEL_PATTERN
@@ -79,6 +88,8 @@ outcome (a leg, no token) prints outcome=<outcome> from WORK_DIR/{OUTCOME_FILE},
   when none is valid: missing, not this leg's, outside the closed list, or {READY}
   after push-bundle (--job push). --summary FILE gets one line, or RUN FAILED;
   after checks-red also why, from the outcome's "check" and the capped check log.
+  Without a valid outcome it prints WORK_DIR/{DIAGNOSTIC_FILE}, capped, on stderr
+  and in the summary, each line behind the file name.
 exit codes: 0 decided; 1 GitHub API error; 2 usage error. receive and outcome
   exit 0, or 2 for a value they refuse.
 env: GITHUB_TOKEN (plan and decide).
@@ -343,10 +354,12 @@ def run_summary(leg: dict, recorded: dict | None, reason: str, work_dir: Path) -
         if outcome != CHECKS_RED:
             return line
         return line + check_failure(work_dir / CHECK_LOG, recorded.get("check"))
+    # An indented code block: Markdown shows the untrusted text as text.
+    shown = "".join(f"    {line}\n" for line in diagnostic_lines(work_dir))
     return (
         "RUN FAILED: the conflict merge recorded no valid outcome\n"
         f"Pull request #{leg['pr']}, main `{leg['main'][:7]}`: {reason}.\n"
-    )
+    ) + (f"\n{shown}" if shown else f"No `{DIAGNOSTIC_FILE}` in the work directory.\n")
 
 
 def _log(message: str) -> None:
@@ -391,6 +404,8 @@ def _leg(args: argparse.Namespace) -> int:
         args.summary.write_text(summary, encoding="utf-8")
     if recorded is None:
         _log(f"pull request #{args.pr}: {reason}")
+        for line in diagnostic_lines(args.work_dir):
+            _log(line)
     print(f"outcome={recorded['outcome'] if recorded is not None else ''}")
     return EXIT_OK
 

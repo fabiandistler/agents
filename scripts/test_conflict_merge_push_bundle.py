@@ -38,13 +38,14 @@ from test_conflict_merge_push import (
     _git,
     conflicted_checkout,
     resolve_checkout,
+    submit_checkout,
 )
 
 
 @pytest.fixture
 def bundled(tmp_path, monkeypatch) -> Checkout:
     """The fix job's ready outcome and bundle; push-bundle runs outside the clone."""
-    checkout = resolve_checkout(conflicted_checkout(tmp_path, monkeypatch))
+    checkout = submit_checkout(conflicted_checkout(tmp_path, monkeypatch))
     assert checkout.bundle() == cmp.EXIT_OK
     monkeypatch.setenv("GH_TOKEN", PUSH_TOKEN)
     monkeypatch.chdir(tmp_path)
@@ -208,6 +209,29 @@ def test_a_forged_bundle_with_a_leftover_marker_pushes_nothing_and_is_named(bund
     assert client.reads == client.posts == []
 
 
+def test_push_bundle_pushes_where_git_discovers_no_bare_repository(tmp_path, monkeypatch):
+    """The model's Bash tool sets safe.bareRepository=explicit in a git config file.
+
+    There push-bundle's fetch exited 128 (run 49637907057). The setting holds
+    from the start, so the fixtures' bare remote is checked under it too.
+    """
+    config = tmp_path / "explicit.gitconfig"
+    config.write_text("[safe]\n\tbareRepository = explicit\n", encoding="utf-8")
+    # Not GIT_CONFIG_COUNT: the fetch and the push set their own.
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    checkout = submit_checkout(conflicted_checkout(tmp_path, monkeypatch))
+    assert checkout.bundle() == cmp.EXIT_OK
+    monkeypatch.setenv("GH_TOKEN", PUSH_TOKEN)
+    monkeypatch.chdir(tmp_path)
+    code = checkout.push_bundle(FakePull(sha=checkout.head))
+    diagnostic = checkout.work_dir / cmp.DIAGNOSTIC_FILE
+    assert code == cmp.EXIT_OK, diagnostic.read_text(encoding="utf-8")
+    pushed = checkout.outcome()
+    assert pushed is not None
+    assert pushed["outcome"] == cmp.PUSHED
+    assert checkout.remote_tip() == pushed["commit"]
+
+
 def test_a_github_api_error_leaves_the_bundle_ready(bundled, assert_exit_cause):
     failing = FakePull(sha=bundled.head, failing=True)
     _, stderr = assert_exit_cause(bundled.push_bundle(failing), cmp.EXIT_FAILED)
@@ -276,6 +300,7 @@ def test_no_git_call_rebases_forces_or_pushes_elsewhere(tmp_path, monkeypatch):
         return real(*args, **kwargs)
 
     monkeypatch.setattr(conflict_merge_git, "git_status", recording)
+    assert checkout.submit() == cmp.EXIT_OK
     assert checkout.bundle() == cmp.EXIT_OK
     ready = checkout.outcome()
     assert ready is not None

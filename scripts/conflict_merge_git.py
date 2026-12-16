@@ -2,12 +2,12 @@
 
 Every git call of the merge-and-push script goes through ``git_status``:
 none rebases, none forces a push, and none runs a hook. This module reads
-git's automatic merge and the merge the model left in the checkout. In the
-push job's empty repository it fetches from GitHub, reads the bundle, writes
-the bundled commit's tree anew and pushes one commit, and tells GitHub's
-refusal for want of the workflows permission apart. It knows nothing about
-outcomes, the work directory or the pull request on GitHub. Standard library
-only.
+git's automatic merge and the merge the model left in the checkout, and
+commits that merge into a git bundle. In the push job's empty repository it
+fetches from GitHub, reads the bundle, writes the bundled commit's tree anew
+and pushes one commit, and tells GitHub's refusal for want of the workflows
+permission apart. It knows nothing about outcomes, the work directory or the
+pull request on GitHub. Standard library only.
 
 The token reaches git as an http extraheader for github.com in the
 environment of the fetch and the push, never in argv or a git config file.
@@ -40,7 +40,16 @@ _WORKFLOW_REFUSAL = re.compile(r"refusing to allow an? .+ to create or update wo
 
 
 class GitError(RuntimeError):
-    """A git command failed; the message names the subcommand and its exit status."""
+    """A git command failed; the message names the subcommand and its exit status.
+
+    ``stderr`` holds what git wrote there, for a diagnosis; the message never
+    does. A config value the call set in git's environment, such as the
+    token's header, is hidden in it.
+    """
+
+    def __init__(self, message: str, stderr: str = "") -> None:
+        super().__init__(message)
+        self.stderr = stderr
 
 
 class BrokenMergeError(RuntimeError):
@@ -64,7 +73,12 @@ def git(*args: str, env: Mapping[str, str] | None = None) -> str:
     """Run git and return its stdout; GitError names the subcommand when it fails."""
     completed = git_status(*args, env=env)
     if completed.returncode != 0:
-        raise GitError(f"git {args[0]} exited {completed.returncode}")
+        stderr = completed.stderr
+        # Git prints a config value when asked to (GIT_TRACE2_CONFIG_PARAMS).
+        for name, value in (env or {}).items():
+            if name.startswith("GIT_CONFIG_VALUE_"):
+                stderr = stderr.replace(value, f"<{name}>")
+        raise GitError(f"git {args[0]} exited {completed.returncode}", stderr)
     return completed.stdout
 
 
@@ -81,7 +95,7 @@ def auto_merge(head: str, main: str) -> tuple[str, list[str]]:
     )
     listed = nul_list(completed.stdout)
     if completed.returncode not in (0, 1) or not listed:
-        raise GitError(f"git merge-tree exited {completed.returncode}")
+        raise GitError(f"git merge-tree exited {completed.returncode}", completed.stderr)
     tree, *paths = listed
     return tree, sorted(set(paths))
 
@@ -89,6 +103,14 @@ def auto_merge(head: str, main: str) -> tuple[str, list[str]]:
 def merge_head() -> str:
     """The commit the merge in progress merges, or an empty string without one."""
     return git_status("rev-parse", "-q", "--verify", "MERGE_HEAD").stdout.strip()
+
+
+def merge_in_progress(head: str, main: str) -> None:
+    """BrokenMergeError unless HEAD is ``head`` and the merge of ``main`` is in progress."""
+    if git("rev-parse", "HEAD").strip() != head:
+        raise BrokenMergeError("HEAD is no longer the gate's head; do not commit yourself")
+    if merge_head() != main:
+        raise BrokenMergeError(f"no merge of {main} is in progress")
 
 
 def has_marker(path: str) -> bool:
@@ -115,7 +137,8 @@ def _blob(sha: str) -> bytes:
         check=False,
     )
     if completed.returncode != 0:
-        raise GitError(f"git cat-file exited {completed.returncode}")
+        stderr = completed.stderr.decode("utf-8", errors="replace")
+        raise GitError(f"git cat-file exited {completed.returncode}", stderr)
     return completed.stdout
 
 
@@ -148,8 +171,12 @@ def changed_paths(tree: str) -> set[str]:
 
 
 def stage(paths: Sequence[str]) -> None:
-    """Stage the paths; BrokenMergeError when unmerged index entries remain."""
-    git("add", "-A", "--", *paths)
+    """Stage the paths; BrokenMergeError when unmerged index entries remain.
+
+    Unlike ``git add``, ``update-index`` stages a deletion that is staged
+    already, so the plain step can stage again what the model's call staged.
+    """
+    git("update-index", "--add", "--remove", "--", *paths)
     if git("ls-files", "-u", "-z"):
         raise BrokenMergeError("unmerged index entries remain after staging the conflicted paths")
 
@@ -167,6 +194,17 @@ def blocking_paths(tree: str, paths: Sequence[str]) -> list[str]:
     return sorted(outside | marked | one_sided(paths) | (unmerged - allowed))
 
 
+def _as_author(identity: tuple[str, str]) -> dict[str, str]:
+    """The environment that makes ``identity`` (name, email) both author and committer."""
+    name, email = identity
+    return {
+        "GIT_AUTHOR_NAME": name,
+        "GIT_AUTHOR_EMAIL": email,
+        "GIT_COMMITTER_NAME": name,
+        "GIT_COMMITTER_EMAIL": email,
+    }
+
+
 def _with_token(token: str) -> dict[str, str]:
     basic = base64.b64encode(f"x-access-token:{token}".encode()).decode()
     return {
@@ -178,9 +216,15 @@ def _with_token(token: str) -> dict[str, str]:
 
 @contextlib.contextmanager
 def empty_repository() -> Generator[None, None, None]:
-    """Run the block's git calls in a new bare repository, removed afterwards."""
+    """Run the block's git calls in a new repository with no files, removed afterwards.
+
+    Not bare: the model's Bash tool sets safe.bareRepository=explicit, so git
+    refuses a bare repository it finds in the working directory (run
+    49637907057). The block's calls read and write objects and FETCH_HEAD,
+    never the work tree.
+    """
     with tempfile.TemporaryDirectory(prefix="conflict-merge-") as empty, contextlib.chdir(empty):
-        git("init", "-q", "--bare")
+        git("init", "-q")
         yield
 
 
@@ -190,6 +234,17 @@ def fetch_branch(repo: str, branch: str, main: str, token: str) -> str:
     git("fetch", "-q", "--no-tags", url, f"refs/heads/{branch}", main, env=_with_token(token))
     # FETCH_HEAD lists the fetched commits in the order asked for: the branch first.
     return git("rev-parse", "FETCH_HEAD").strip()
+
+
+def commit_to_bundle(bundle: Path, head: str, main: str, identity: tuple[str, str]) -> str:
+    """Commit the merge in progress as ``identity`` and write that one commit to ``bundle``.
+
+    A plain step has no git identity of its own. Returns the commit.
+    """
+    git("commit", "--no-verify", "--no-edit", "-q", env=_as_author(identity))
+    commit = git("rev-parse", "HEAD").strip()
+    git("bundle", "create", str(bundle), "HEAD", f"^{head}", f"^{main}")
+    return commit
 
 
 def unbundle(bundle: Path) -> str:
@@ -206,14 +261,8 @@ def recommit(commit: str, parents: Sequence[str], message: str, identity: tuple[
     The commit keeps nothing else of ``commit``: no message, author, committer
     or signature its writer chose.
     """
-    name, email = identity
-    env = {
-        "GIT_AUTHOR_NAME": name,
-        "GIT_AUTHOR_EMAIL": email,
-        "GIT_COMMITTER_NAME": name,
-        "GIT_COMMITTER_EMAIL": email,
-    }
     flags = [flag for parent in parents for flag in ("-p", parent)]
+    env = _as_author(identity)
     return git("commit-tree", f"{commit}^{{tree}}", *flags, "-m", message, env=env).strip()
 
 

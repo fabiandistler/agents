@@ -31,7 +31,7 @@ from pathlib import Path
 
 import conflict_merge_policy as policy
 from conflict_merge_gate import leg_record
-from conflict_merge_push import (
+from conflict_merge_workdir import (
     CHECKS_RED,
     OUT_OF_SCOPE,
     OUTCOME_FILE,

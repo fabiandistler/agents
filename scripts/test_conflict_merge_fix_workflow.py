@@ -2,9 +2,11 @@
 
 Spec revision 2026-12-15: the fix job resolves and bundles the merge without
 a token that can push, and the push job pushes the bundle with the Claude
-GitHub App token through one allowed command. Each leg checks the gate's
-values with ``conflict_merge_gate.py receive`` before any step uses them; the
-model-free steps run here through bash, over the throwaway repository of
+GitHub App token through one allowed command. In the fix job the model only
+resolves and submits; a plain step after it runs the check command, commits
+and bundles (run 49603865875). Each leg checks the gate's values with
+``conflict_merge_gate.py receive`` before any step uses them; the model-free
+steps run here through bash, over the throwaway repository of
 test_conflict_merge_push.py.
 """
 
@@ -24,6 +26,7 @@ from agent_run_workflow_testkit import (
     WORKFLOWS,
     checkouts,
     model_step,
+    named_step,
     report_step,
     step_path,
     step_with_id,
@@ -45,6 +48,7 @@ ARTIFACT = "conflict-merge-${{ matrix.fix.number }}"
 SETTINGS = "${{ runner.temp }}/agent-run-settings.json"
 PUSH_TOOL = "${{ steps.gate.outputs.push }}"
 SUBSCRIPTION_TOKEN = "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}"  # noqa: S105 -- a reference
+BUNDLE_STEP = "Check, commit and bundle the resolution"
 
 
 def _jobs() -> dict:
@@ -204,7 +208,7 @@ def test_the_fix_prompt_points_at_the_prompt_file():
     text = " ".join(PROMPT_FILE.read_text(encoding="utf-8").split())
     for rule in (
         (
-            "Run every command in the foreground, `bundle` included, and wait for its result"
+            "Run every command in the foreground, `submit` included, and wait for its result"
             " before you end your turn"
         ),
         (
@@ -216,7 +220,7 @@ def test_the_fix_prompt_points_at_the_prompt_file():
         "Never comment, label or write to GitHub.",
     ):
         assert rule in text
-    for command in ("bundle", "give-up"):
+    for command in ("submit", "give-up"):
         assert (
             f'python3 "$RUNNER_TEMP/factory/scripts/conflict_merge_push.py" {command}'
             ' --work-dir "$RUNNER_TEMP/conflict-merge"'
@@ -226,6 +230,59 @@ def test_the_fix_prompt_points_at_the_prompt_file():
     )
 
 
+def test_the_fix_prompt_names_no_check_run():
+    """Run 49603865875: the check runs in a plain step after the model's turn, not in it."""
+    text = " ".join(PROMPT_FILE.read_text(encoding="utf-8").split())
+    assert '/conflict_merge_push.py" bundle' not in text
+    sentences = [sentence.strip() for sentence in re.split(r"(?<=\.)\s", text)]
+    # "check out" and "checked out" name git's checkout, not the check command.
+    naming_a_check = [s for s in sentences if re.search(r"\bcheck(?!(?:ed)? out)", s)]
+    assert naming_a_check == ["Never run the check command yourself."]
+
+
+def test_a_plain_step_after_the_model_checks_commits_and_bundles():
+    """Run 49603865875: inside the model's tool call the check failed where CI passed."""
+    job = _jobs()["fix"]
+    steps = job["steps"]
+    step = named_step(job, BUNDLE_STEP)
+    assert "uses" not in step
+    assert steps.index(model_step(job)) < steps.index(step) < steps.index(report_step(job))
+    # Also after a failed model step: a resolution submitted before it still
+    # gets checked and bundled, and without one bundle leaves its diagnostic.
+    assert step["if"] == "${{ !cancelled() && steps.classify.outputs.conflict == 'true' }}"
+    assert step["env"] == {
+        "FACTORY_DIR": "${{ steps.factory.outputs.dir }}",
+        "CHECK_COMMAND": "${{ inputs.check_command }}",
+    }
+    assert "${{" not in step["run"], "values reach the shell through env only"
+    assert '/scripts/conflict_merge_push.py" bundle' in step["run"]
+    assert '--check-command="$CHECK_COMMAND"' in step["run"]
+    # The check command reaches no step before the model's but the receive check.
+    given = [s.get("id", s.get("name")) for s in steps if "inputs.check_command" in str(s)]
+    assert given == ["gate", BUNDLE_STEP]
+
+
+def test_the_plain_step_checks_and_bundles_what_the_model_submitted(tmp_path, monkeypatch):
+    checkout = conflicted_checkout(tmp_path, monkeypatch)
+    checkout.work_dir = tmp_path / "conflict-merge"
+    job = _jobs()["fix"]
+    env = _leg_env(tmp_path, HEAD_SHA=checkout.head, MAIN_SHA=checkout.main, SETUP_COMMAND="")
+    classified = _run_step(step_with_id(job, "classify"), env, checkout.clone)
+    assert classified.returncode == 0, classified.stderr
+    checkout.resolve()
+    assert checkout.submit() == cmp.EXIT_OK, "the model's call"
+    ran = checkout.clone / "check-ran.log"
+    assert not ran.exists()
+    # No HOME and no git identity in the step's environment: bundle brings its own.
+    env["CHECK_COMMAND"] = "touch check-ran.log"
+    bundled = _run_step(named_step(job, BUNDLE_STEP), env, checkout.clone)
+    assert bundled.returncode == 0, bundled.stderr
+    assert ran.exists()
+    outcome = checkout.outcome()
+    assert outcome is not None and outcome["outcome"] == cmp.READY
+    assert (checkout.work_dir / cmp.BUNDLE_FILE).exists()
+
+
 def test_the_fix_step_merges_main_after_the_setup_command(tmp_path, monkeypatch):
     checkout = conflicted_checkout(tmp_path, monkeypatch)
     step = step_with_id(_jobs()["fix"], "classify")
@@ -233,7 +290,6 @@ def test_the_fix_step_merges_main_after_the_setup_command(tmp_path, monkeypatch)
         tmp_path,
         HEAD_SHA=checkout.head,
         MAIN_SHA=checkout.main,
-        CHECK_COMMAND="exit 0",
         SETUP_COMMAND="touch setup-ran.log",
     )
     run = _run_step(step, env, checkout.clone)
@@ -250,6 +306,16 @@ def test_the_fix_step_merges_main_after_the_setup_command(tmp_path, monkeypatch)
     assert merge_head.stdout.strip() == checkout.main
     conflicts = json.loads((tmp_path / "conflict-merge" / "conflicts.json").read_text("utf-8"))
     assert conflicts["paths"] == [CONFLICTED]
+
+
+def test_a_failed_setup_leaves_the_bundle_step_skipped(tmp_path, monkeypatch):
+    """The bundle step runs under !cancelled(): only a started merge may set conflict."""
+    checkout = conflicted_checkout(tmp_path, monkeypatch)
+    step = step_with_id(_jobs()["fix"], "classify")
+    env = _leg_env(tmp_path, HEAD_SHA=checkout.head, MAIN_SHA=checkout.main, SETUP_COMMAND="exit 3")
+    run = _run_step(step, env, checkout.clone)
+    assert run.returncode == 3
+    assert _outputs(Path(env["GITHUB_OUTPUT"])) == {}
 
 
 def test_the_push_step_gets_the_command_only_for_a_ready_fix(tmp_path):
@@ -286,6 +352,26 @@ def test_each_leg_reports_its_outcome_and_hands_it_on(name, job_flag):
     assert upload["with"]["name"] == ARTIFACT
     assert upload["if"] == report["if"]
     assert job["steps"][-1] is upload
+
+
+def test_the_push_report_shows_why_push_bundle_failed_and_fails_the_job(tmp_path):
+    """Run 49617760090: push-bundle recorded nothing and its cause reached no log."""
+    work = tmp_path / "conflict-merge"
+    work.mkdir()
+    ready = {"outcome": cmp.READY, "pull_request": PR, "head": HEAD, "main": MAIN}
+    (work / cmp.OUTCOME_FILE).write_text(json.dumps(ready), encoding="utf-8")
+    why = "conflict_merge_push.py push-bundle failed: git fetch exited 128"
+    (work / cmp.DIAGNOSTIC_FILE).write_text(f"{why}\n::error::forged\n", encoding="utf-8")
+    page = tmp_path / "step-summary.md"
+    env = _leg_env(tmp_path, EXECUTION_FILE="", GITHUB_STEP_SUMMARY=str(page))
+    run = _run_step(report_step(_jobs()["push"]), env, tmp_path)
+    assert run.returncode == 1, "a missing outcome still fails the step"
+    assert run.stdout.splitlines()[-1].startswith("::error::RUN FAILED: the conflict merge")
+    assert f"conflict_merge_gate.py: {cmp.DIAGNOSTIC_FILE}: {why}" in run.stderr.splitlines()
+    assert "\n::" not in "\n" + run.stderr
+    # agent_run_report.py ran after the outcome check: its diagnosis is on the job page.
+    text = page.read_text(encoding="utf-8")
+    assert text.startswith("RUN FAILED") and why in text and "No execution file" in text
 
 
 def test_the_fix_job_hands_on_the_check_log():
