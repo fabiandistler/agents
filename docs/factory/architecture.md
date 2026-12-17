@@ -283,7 +283,8 @@ families, written only by `hold` and `publish`
 ## Data flow
 
 GitHub carries all [state between runs](data-flow.md), including artifacts,
-comments, labels, statuses and run names. A re-review uses the bot's
+comments, labels, statuses and run names. Review context includes the PR's
+closing issues. A re-review uses the bot's
 [previous findings and the delta](../agents/pr-review-previous-review.md).
 
 ## Cross-repo specifics

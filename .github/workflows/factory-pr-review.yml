@@ -218,6 +218,7 @@ jobs:
           python3 "$RUNNER_TEMP/factory/scripts/pr_github.py" \
             --pr "$PR" \
             --repo "${{ github.repository }}" \
+            --linked-issues \
             --output context.json
 
       - name: Check whether the head lives in this repository

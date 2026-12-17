@@ -197,7 +197,7 @@ Needs `gh auth status` to succeed. Run it from the repository root:
 scripts="$PWD/scripts"; pr=NNN; out=/tmp/pr-review-$pr
 mkdir -p "$out" && cd "$out"
 export GITHUB_TOKEN="$(gh auth token)"
-python3 "$scripts/pr_github.py" --repo fabiandistler/agents --pr "$pr" --output context.json
+python3 "$scripts/pr_github.py" --repo fabiandistler/agents --pr "$pr" --linked-issues --output context.json
 python3 "$scripts/pr_risk.py" --context context.json --output assessment.json
 python3 "$scripts/pr_review.py" --context context.json --dry-run --output request.json  # no network
 python3 "$scripts/pr_review.py" --context context.json > review.json  # claude -p if ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN is set (key first)
