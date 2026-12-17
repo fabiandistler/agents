@@ -11,16 +11,23 @@ from __future__ import annotations
 
 from pr_review_comments import render_comments
 from pr_review_linked_issues import render_linked_issues
-from pr_review_previous import render_previous_review
+from pr_review_previous import PREVIOUS_REVIEW_DROPPED, render_previous_review
 
 
 def render_reference(context: dict, room: int) -> str:
     """The reference sections of ``context`` within ``room`` bytes, in payload order."""
+    previous = context.get("previous_review")
+    # The issue's contract and the discussion weigh more than the delta, which
+    # repeats part of the diff: they get the room first, less the note that a
+    # dropped previous review leaves, and the previous review takes the rest.
+    reserve = len(PREVIOUS_REVIEW_DROPPED.encode("utf-8")) if previous is not None else 0
+    issues = render_linked_issues(context.get("linked_issues", []), room - reserve)
+    comments = render_comments(context["comments"], room - reserve - _size(issues))
+    earlier = render_previous_review(previous, room - _size(issues) - _size(comments))
     # What the last round found comes first; the issue's contract comes before
     # the discussion.
-    sections = render_previous_review(context.get("previous_review"), room)
-    sections += render_linked_issues(
-        context.get("linked_issues", []), room - len(sections.encode("utf-8"))
-    )
-    sections += render_comments(context["comments"], room - len(sections.encode("utf-8")))
-    return sections
+    return earlier + issues + comments
+
+
+def _size(text: str) -> int:
+    return len(text.encode("utf-8"))

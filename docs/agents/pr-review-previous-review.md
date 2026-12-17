@@ -36,9 +36,14 @@ jobs and the security model are in the [runbook](pr-review-runbook.md).
 - **In the payload.** A `PREVIOUS REVIEW (...)` section after the base file
   contents and before the linked issues, with the commit, the verdict, one
   line per finding and the delta up to `=== END OF DELTA ===`
-  (`scripts/pr_review_previous.py`). It takes the room the payload leaves. A
-  delta that does not fit is cut with a note. A cut never marks the review
-  partial, because the full diff is still reviewed. Findings and delta are
-  sanitized like the rest of the payload and never enter the system prompt.
+  (`scripts/pr_review_previous.py`). The linked issues and the comments get
+  the room the payload leaves first (`scripts/pr_review_reference.py`); the
+  section takes what they leave. Within that, the findings take at most
+  16,000 bytes (a line counts the rest) and the delta at most 32 KiB; a cut
+  delta gets a note. Without room for the section, a one-line note says an
+  earlier review exists; linked issues and comments that find no room get
+  such a note too. A cut never marks the review partial, because the full
+  diff is still reviewed. Findings and delta are sanitized like the rest of
+  the payload and never enter the system prompt.
 - **No level rule yet.** The prompt names the section as untrusted data and
   sets no rule for a re-review's levels; that is a later part of #1550.

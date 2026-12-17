@@ -231,3 +231,12 @@ def test_the_risk_assessment_ignores_the_field():
     with_issues = json.loads(json.dumps({**context, "linked_issues": [issue(7)]}))
 
     assert pr_risk.classify_pull_request(with_issues) == pr_risk.classify_pull_request(context)
+
+
+def test_issues_without_room_leave_a_note_and_dropped_ones_are_counted():
+    issues = [issue(n, body="b " * 2_000) for n in (1, 2, 3)]
+
+    assert linked.render_linked_issues(issues, 100) == linked.NONE_FIT_NOTE
+    section = linked.render_linked_issues(issues, 5_000)
+    assert len(section.encode("utf-8")) <= 5_000
+    assert section.endswith("(1 more linked issues not shown: no room)\n")

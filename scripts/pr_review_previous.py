@@ -15,6 +15,10 @@ from __future__ import annotations
 from pr_review_sanitize import sanitize_diff, single_line, truncate_bytes
 
 MAX_FINDING_BYTES = 2_000
+# The section's own caps: the delta repeats part of the diff the model sees in
+# full, so it never takes more than this, whatever room is left.
+MAX_FINDINGS_BYTES = 16_000
+MAX_DELTA_BYTES = 32 * 1024
 
 PREVIOUS_REVIEW_HEADER = (
     "PREVIOUS REVIEW (by this review bot, of an earlier commit of this pull request; "
@@ -27,32 +31,51 @@ DELTA_LABEL = (
 DELTA_END = "=== END OF DELTA ==="
 DELTA_TRUNCATED = "(The delta is incomplete: it was cut to the review limits.)"
 NO_DELTA = "(no change to this pull request's files)"
+PREVIOUS_REVIEW_DROPPED = (
+    "\n(PREVIOUS REVIEW not shown: no room left in the review limits. "
+    "An earlier review of this pull request exists.)\n"
+)
 
 
 def render_previous_review(previous: dict | None, room: int) -> str:
-    """The previous-review section within ``room`` bytes; empty without one or without room."""
+    """The previous-review section within ``room`` bytes and its own caps.
+
+    Without room for its fixed lines it is a note that it was dropped, or
+    empty when not even the note fits.
+    """
     if previous is None:
         return ""
-    head = "\n".join(
+    opening = "\n".join(
         [
             "",
             PREVIOUS_REVIEW_HEADER,
             f"Reviewed commit: {single_line(previous['head_sha'], 40)}",
             f"Verdict: {previous['verdict']}",
             "Findings:",
-            *(_finding_line(finding) for finding in previous["findings"]),
-            DELTA_LABEL,
             "",
         ]
     )
+    tail = f"{DELTA_END}\n"
+    # The longest notes and the newline a cut delta may lack are paid up front.
+    fixed = opening + _more_findings(len(previous["findings"])) + DELTA_LABEL + "\n"
+    fixed += DELTA_TRUNCATED + "\n\n" + tail
+    findings_room = min(MAX_FINDINGS_BYTES, room - _size(fixed))
+    if findings_room < 0:
+        return PREVIOUS_REVIEW_DROPPED if _size(PREVIOUS_REVIEW_DROPPED) <= room else ""
+    lines = ""
+    shown = 0
+    for finding in previous["findings"]:
+        line = _finding_line(finding) + "\n"
+        if _size(lines + line) > findings_room:
+            break
+        lines += line
+        shown += 1
+    hidden = len(previous["findings"]) - shown
+    head = opening + lines + (_more_findings(hidden) if hidden else "") + DELTA_LABEL + "\n"
     delta, _ = sanitize_diff(previous["delta"])
     cut = previous["delta_status"] != "complete"
-    tail = f"{DELTA_END}\n"
-    # Room for the note and the newline a cut delta may lack is paid up front.
-    left = room - len((head + DELTA_TRUNCATED + "\n\n" + tail).encode("utf-8"))
-    if left < 0:
-        return ""
-    if len(delta.encode("utf-8")) > left:
+    left = min(MAX_DELTA_BYTES, room - _size(head + DELTA_TRUNCATED + "\n\n" + tail))
+    if _size(delta) > left:
         delta, cut = truncate_bytes(delta, left), True
     if delta and not delta.endswith("\n"):
         delta += "\n"
@@ -60,6 +83,14 @@ def render_previous_review(previous: dict | None, room: int) -> str:
     if not delta and not cut:
         delta = f"{NO_DELTA}\n"
     return head + delta + note + tail
+
+
+def _more_findings(count: int) -> str:
+    return f"({count} more findings not shown: no room)\n"
+
+
+def _size(text: str) -> int:
+    return len(text.encode("utf-8"))
 
 
 def _finding_line(finding: dict) -> str:
