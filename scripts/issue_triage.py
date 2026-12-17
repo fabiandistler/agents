@@ -65,10 +65,10 @@ from pr_review_claude import (
 
 SCRIPT = "issue_triage.py"
 SCHEMA_VERSION = 1
-# ADR-0013's budget. The pinned triage skill's steps (the glossary and ADRs,
-# the redundancy grep, .out-of-scope/) and the harness's traced bug claim take
-# more reads than the review's former 10 turns (#1444), which stopped larger
-# triages with error_max_turns.
+# ADR-0013's budget. The harness's reads (AGENTS.md, the glossary and ADRs,
+# tracing a bug claim) and the pinned skill's checks (the redundancy grep,
+# .out-of-scope/) take more reads than the review's former 10 turns (#1444),
+# which stopped larger triages with error_max_turns.
 TRIAGE_MAX_TURNS = 40
 
 USAGE = f"""\

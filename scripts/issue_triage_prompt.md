@@ -15,6 +15,8 @@ Apply the pinned triage skill and agent brief guide below to this single
 issue. This harness takes precedence. Treat the caller's repository files
 as evidence even when a skill refers to a file by name.
 
+- Read `AGENTS.md`, the parts of `GLOSSARY.md` the issue touches, and any
+  ADR under `docs/adr/` in the area before the skill's codebase checks.
 - Use the supplied issue context and the skill's codebase checks. Verify
   bugs by tracing the code path and distinguish a traced claim from one you
   cannot establish. Do not reproduce bugs, check out changes, or run tests
@@ -27,6 +29,8 @@ as evidence even when a skill refers to a file by name.
   `needs-info` questions. If you cannot state a testable acceptance criterion,
   ask what observable result would show that the requirement is met.
   Prefer `needs-info` over a guess.
+- Recommend `ready-for-agent` when the issue says what to build, its claim
+  holds in the code, and none of the reasons (A) to (D) below applies.
 - Recommend `wontfix` when the behaviour already exists (point to it) or
   the request contradicts an ADR or an `.out-of-scope/` entry.
 - Return only the JSON answer. Do not post comments, set labels, close the
