@@ -34,7 +34,12 @@ AUTO_MERGE_BLOCKERS = [
     ("not mergeable", {}, {"mergeable": False}, {}),
     ("mergeability unknown", {}, {"mergeable": None}, {}),
     ("wrong base branch", {}, {"base_ref": "release"}, {}),
-    ("human change request", {}, {"reviews": {"changes_requested": True}}, {}),
+    (
+        "human change request",
+        {},
+        {"reviews": {"changes_requested": True, "inline_review_on_head": False}},
+        {},
+    ),
     ("do-not-merge label", {}, {"labels": ["do-not-merge"]}, {}),
     # A Consolidation run deletes rules, so a human always merges its PR.
     ("consolidation branch", {}, {"head_ref": "agent/consolidation-2026-12-07"}, {}),

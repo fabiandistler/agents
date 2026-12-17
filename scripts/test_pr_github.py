@@ -9,6 +9,7 @@ from typing import cast
 
 import pr_github_client
 import pytest
+from factory_handoff import WORKFLOW_BOT_LOGIN
 from pr_github_fake import (
     COMMENTS_PATH,
     DIFF_ACCEPT,
@@ -157,7 +158,7 @@ def test_fetch_context_maps_every_contract_field():
         # A missing association is no association: the review drops the comment.
         {"id": 2, "body": "", "author": "", "author_association": ""},
     ]
-    assert context["reviews"] == {"changes_requested": True}
+    assert context["reviews"] == {"changes_requested": True, "inline_review_on_head": False}
     # Check results are no gate (decision A): they are neither fetched nor carried.
     assert "checks" not in context
     assert not [call.path for call in client.calls if "check-runs" in call.path]
@@ -197,7 +198,7 @@ def test_files_comments_and_reviews_are_paginated():
 
     assert len(context["files"]) == 101
     assert len(context["comments"]) == 101
-    assert context["reviews"] == {"changes_requested": True}
+    assert context["reviews"] == {"changes_requested": True, "inline_review_on_head": False}
 
     for prefix in (FILES_PATH, COMMENTS_PATH, REVIEWS_PATH):
         pages = [call.params["page"] for call in client.calls if call.path == prefix]
@@ -353,7 +354,26 @@ def test_enabled_auto_merge_is_reported_as_active():
 def test_reviews_use_the_latest_submitted_state_per_user(reviews, changes_requested):
     client = FakeClient(FakePullRequest(review_pages=(reviews,)))
 
-    assert fetch(client)["reviews"] == {"changes_requested": changes_requested}
+    assert fetch(client)["reviews"]["changes_requested"] is changes_requested
+
+
+BOT = WORKFLOW_BOT_LOGIN
+
+
+@pytest.mark.parametrize(
+    ("review", "on_head"),
+    [
+        ({"user": {"login": BOT}, "state": "COMMENTED", "commit_id": "abc123"}, True),
+        # The bot's review of an earlier head, or a person's review of this one.
+        ({"user": {"login": BOT}, "state": "COMMENTED", "commit_id": "old0000"}, False),
+        ({"user": {"login": "someone"}, "state": "COMMENTED", "commit_id": "abc123"}, False),
+        ({"user": {"login": BOT}, "state": "PENDING", "commit_id": "abc123"}, False),
+    ],
+)
+def test_reviews_say_whether_the_bot_inline_review_sits_on_the_head(review, on_head):
+    client = FakeClient(FakePullRequest(review_pages=([review],)))
+
+    assert fetch(client)["reviews"]["inline_review_on_head"] is on_head
 
 
 @pytest.mark.parametrize(

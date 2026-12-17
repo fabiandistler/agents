@@ -202,3 +202,52 @@ def test_manual_dry_run_prints_inline_comments_without_writes(tmp_path, monkeypa
         {"path": PATH, "line": 4, "body": "**warning**: Inline.\n\nFix: Use the actual command."}
     ]
     assert fake.writes() == []
+
+
+def inline_pull_request(*head_shas):
+    """publish_github's pull request with one added line that a finding can anchor on."""
+    fake = publish_github(*head_shas, changed_paths=(PATH,))
+    fake.pull_files[NUMBER][0]["patch"] = "--- a/x\n+++ b/docs/new guide.md\n@@ -3,0 +4 @@\n+new"
+    return fake
+
+
+def publish_inline(fake, head_sha="abc1234"):
+    review = make_review(head_sha=head_sha, findings=[finding("Inline.", 4)])
+    return pr_publish.publish_live(
+        REPO, NUMBER, make_assessment(head_sha=head_sha), review, write=True, client=fake
+    )
+
+
+def test_a_second_publish_on_the_same_head_posts_no_further_inline_review():
+    fake = inline_pull_request("abc1234")
+
+    publish_inline(fake)
+    publish_inline(fake)
+
+    assert fake.writes().count(f"POST /repos/{REPO}/pulls/{NUMBER}/reviews") == 1
+    [inline] = fake.reviews[NUMBER]
+    assert inline["commit_id"] == "abc1234"
+    [sticky] = fake.comments[NUMBER]
+    assert "The inline review could not be published" not in sticky["body"]
+    assert "Inline." in sticky["body"].split("<details><summary>Inline findings")[1]
+
+
+def test_a_publish_on_a_new_head_posts_its_inline_review():
+    fake = inline_pull_request("abc1234")
+    publish_inline(fake)
+    fake.pull_reads[NUMBER] = [{"head": {**fake.pulls[NUMBER]["head"], "sha": "def5678"}}]
+
+    publish_inline(fake, head_sha="def5678")
+
+    assert [review["commit_id"] for review in fake.reviews[NUMBER]] == ["abc1234", "def5678"]
+
+
+def test_a_review_by_someone_else_on_the_head_does_not_stop_the_inline_review():
+    fake = inline_pull_request("abc1234")
+    fake.reviews[NUMBER] = [
+        {"user": {"login": "someone-else"}, "state": "COMMENTED", "commit_id": "abc1234"}
+    ]
+
+    publish_inline(fake)
+
+    assert fake.writes().count(f"POST /repos/{REPO}/pulls/{NUMBER}/reviews") == 1

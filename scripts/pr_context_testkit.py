@@ -104,7 +104,7 @@ def _default_fields() -> dict[str, Any]:
         "base_paths": [],
         "base_paths_truncated": False,
         "comments": [],
-        "reviews": {"changes_requested": False},
+        "reviews": {"changes_requested": False, "inline_review_on_head": False},
         # No list: every skill is protected, as in a repository without one.
         "protected_skills_file": None,
         "human_released": False,

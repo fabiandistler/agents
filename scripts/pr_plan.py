@@ -345,7 +345,11 @@ def plan_publish(
     inline, placed, unplaced = pr_inline_findings.place_findings(context, review)
     if review.get("inline_failed"):
         inline, placed, unplaced = [], [], review.get("findings") or []
-    if inline and not auto_merge_refused:
+    # A refused enable replans after this run posted it; a re-run finds it on the head.
+    post_inline = (
+        bool(inline) and not auto_merge_refused and not context["reviews"]["inline_review_on_head"]
+    )
+    if post_inline:
         actions.append({"kind": "post_inline_review", "comments": inline})
     sticky_review = {**review, "findings": unplaced, "inline_findings": placed}
     comment = pr_comment.comment_action(
@@ -354,7 +358,7 @@ def plan_publish(
         policy,
         sticky_review,
         auto_merge_state,
-        fallback_review=review if inline and not auto_merge_refused else None,
+        fallback_review=review if post_inline else None,
     )
     if comment is not None:
         actions.append(comment)

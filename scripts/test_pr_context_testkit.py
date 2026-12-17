@@ -77,7 +77,7 @@ def test_contexts_do_not_share_mutable_defaults() -> None:
 
     assert second["labels"] == []
     assert len(second["files"]) == 1
-    assert second["reviews"] == {"changes_requested": False}
+    assert second["reviews"] == {"changes_requested": False, "inline_review_on_head": False}
 
 
 def test_default_context_is_an_open_docs_only_change_the_risk_policy_rates_low() -> None:
