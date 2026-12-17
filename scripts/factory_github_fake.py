@@ -57,6 +57,7 @@ class FakeGitHub:
     activity, newest first, each with the ``ref`` it was pushed to. A single
     read with a diff media type answers with the diff of ``pull_files``.
     ``statuses`` maps a commit's sha to the statuses posted on it, in order.
+    ``compares`` maps a ``BASE...HEAD`` to the comparison GitHub serves for it.
     ``mutations`` records each GraphQL mutation served, by name with its
     variables; an accepted one arms or disarms the pull request's
     ``auto_merge`` as ``login``. A single read of a pull request takes its
@@ -85,6 +86,7 @@ class FakeGitHub:
     trees: dict[str, list[dict]] = field(default_factory=dict)
     activity: list[dict] = field(default_factory=list)
     statuses: dict[str, list[dict]] = field(default_factory=dict)
+    compares: dict[str, dict] = field(default_factory=dict)
     mutations: list[dict] = field(default_factory=list)
     graphql_body: bytes | None = None
     runs: dict[str, list[dict]] = field(default_factory=dict)
@@ -108,6 +110,7 @@ class FakeGitHub:
         found = (
             self._get_diff(local, accept)
             or self._get_actions(local, params)
+            or self._get_compare(local)
             or self._get_repository(path, local, params)
         )
         if found is None:
@@ -120,6 +123,10 @@ class FakeGitHub:
             return None
         diff = _factory_github_pulls.diff(self.pull_files.get(int(match[1]), []))
         return Response(status=200, body=diff.encode("utf-8"))
+
+    def _get_compare(self, local: str) -> Response | None:
+        match = re.fullmatch(r"/compare/(.+)", local)
+        return _json(self.compares[match[1]]) if match and match[1] in self.compares else None
 
     def _get_actions(self, local: str, params: dict[str, object]) -> Response | None:
         if match := re.fullmatch(r"/actions/runs/(\d+)", local):
