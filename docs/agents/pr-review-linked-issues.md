@@ -42,8 +42,11 @@ risk are unchanged. The jobs and the security model are in the
   `=== end issue #n ===`. Title, body and brief are sanitized like the pull
   request text; the title is capped at 500 bytes, the body or brief at 20,000
   bytes. The
-  section is rendered last, into the room the capped payload leaves, and a cut
-  adds `(issue text truncated)`. Issue text never marks the review partial and
+  section gets the room the capped payload leaves before the
+  [previous review](pr-review-previous-review.md) does, and is rendered after
+  it. A cut adds `(issue text truncated)`; issues that do not fit leave a
+  counted `(n more linked issues not shown: no room)` note, or a single
+  `(LINKED ISSUES not shown: ...)` note when none fits. Issue text never marks the review partial and
   never displaces a diff line. It never enters the system prompt.
 
 ```bash

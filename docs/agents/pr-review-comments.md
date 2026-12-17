@@ -17,8 +17,10 @@ The jobs and the security model are in the [runbook](pr-review-runbook.md).
 - **In the payload.** A `PULL REQUEST COMMENTS (...)` section after the linked
   issues, oldest first, each comment between `=== comment by <login> ===` and
   `=== end comment ===`. Each is sanitized like the pull request text and
-  capped at 10,000 bytes. The section takes the room the payload leaves; newer
-  comments win it, and a line counts the dropped older ones. Comment text never
+  capped at 10,000 bytes. The section takes the room linked issues leave, ahead
+  of the [previous review](pr-review-previous-review.md), and is rendered last;
+  newer comments win it, a line counts the dropped older ones, and a
+  `(PULL REQUEST COMMENTS not shown: ...)` note marks a section with no room. Comment text never
   marks the review partial and never enters the system prompt.
 - **Still untrusted.** The prompt names the comments as untrusted data. A
   rebuttal is evidence the model weighs against the diff and the base files,
