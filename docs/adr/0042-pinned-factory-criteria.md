@@ -16,7 +16,9 @@ statements and duplicated helpers. Editing either surface could widen the gap.
 Each factory model job keeps a harness for its input trust rules, permissions
 and output protocol. It assembles its criteria from the skills and instruction
 fragments in the agents checkout fetched at the reusable workflow's pin. The
-harness takes precedence where the two conflict.
+harness takes precedence where the two conflict. Amended 2026-12-17 (#1538):
+in a job that works in a caller's repository, that repository's
+AGENTS.md/CLAUDE.md come next, then the pinned criteria.
 
 The PR review does this first. It loads fragments 20–60 and the on-demand code
 review conventions. The caller can append repository-specific rules with

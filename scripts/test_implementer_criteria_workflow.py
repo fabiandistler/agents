@@ -23,6 +23,7 @@ def test_the_model_prompt_includes_the_factory_criteria_in_a_foreign_repo(tmp_pa
     assert "instruction fragments 20–60" in prompt
     assert ".claude/skills/tdd/SKILL.md" in prompt
     assert "This harness takes precedence" in prompt
+    assert "AGENTS.md/CLAUDE.md, then the criteria" in prompt
     assert "Do not run a separate code review" in prompt
     assert "${{ steps.criteria.outputs.criteria }}" in prompt
 
