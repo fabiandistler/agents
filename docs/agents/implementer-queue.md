@@ -106,7 +106,12 @@ visible one still does. A missing or malformed summary is an API error
 (`failed`), never zero.
 
 Runs for one issue share a concurrency group, so a branch that exists at claim
-time never belongs to a live run of this workflow.
+time never belongs to a live run of this workflow. The group is per issue
+because a global one would keep only one pending run and cancel the others.
+`scripts/implementer_claim.py` creates the branch atomically, so a later run
+for the same issue stops or recovers it. A job the workflow's `if` skips
+neither waits in the group nor takes a runner (observed 2026-11-13: run
+43503003356 ended while job 43500665465 still ran).
 
 At most one implementer run works at a time (`MAX_WORKING_RUNS` in
 `scripts/agent_run_capacity.py`).
@@ -178,7 +183,11 @@ fallback, not a guarantee: GitHub starts scheduled runs late or skips slots
 The starter dispatches with the job's `GITHUB_TOKEN`, so a dispatched run's
 actor is `github-actions[bot]`. The implementer's `claude-code-action` step
 admits it through `allowed_bots: github-actions`; without it the run fails
-seconds into the model step (#858). A run started this way starts no
+seconds into the model step (#858). At the pinned action SHA the action stops
+unlisted bots (`validation/actor.ts`) and checks no write access on a
+`workflow_dispatch` (`entrypoints/run.ts`), so this list is its only actor
+gate: it admits a `GITHUB_TOKEN` dispatch from any caller workflow with
+`actions: write`. A run started this way starts no
 `workflow_run` workflow (observed 2026-11-15), so the reusable implementer's
 model-free `follow-up` job (`scripts/implementer_follow_up.py`) starts both
 follow-ups by `workflow_dispatch` (#863): after such a run it dispatches implementer-queue (`dry_run: false`)

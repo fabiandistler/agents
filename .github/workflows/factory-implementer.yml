@@ -1,7 +1,10 @@
-# Reusable implementer (ADR-0018). The caller pins the workflow and passes
-# its Claude OAuth secret by name. Claude's App token writes to the calling
-# repository and starts its checks and review (ADR-0014). The claim,
-# model-free pre-check and guards enforce the harness limits.
+# factory-implementer - reusable implementer: one `ready-for-agent` issue
+# becomes one pull request. Callers, the pin, the secret passed by name and the
+# caller's `github` context: ADR-0018. Unlike the review and the triage, the
+# model holds a write token, the Claude App token; its scope, why its pushes
+# start the checks, and the brakes: ADR-0014. The atomic claim, its stops, the
+# pre-check (#1475) and why runs queue per issue rather than in one global
+# concurrency group: docs/agents/implementer-queue.md.
 name: factory-implementer
 
 on:
@@ -68,9 +71,8 @@ jobs:
     # One run per issue; a later trigger waits rather than cancel a run between
     # push and pull request (implementer_claim.py reclaims a branch on it). Both
     # triggers share the group; a non-canonical manual input fails before any
-    # write. A job the `if` skips neither waits here nor takes a runner (on
-    # 2026-11-13 run 43503003356 ended while job 43500665465 still ran). The
-    # caller sets no concurrency.
+    # write. A job the `if` skips neither waits here nor takes a runner
+    # (observed: docs/agents/implementer-queue.md). The caller sets none.
     concurrency:
       group: implementer-${{ github.event.issue.number || inputs.issue }}
       cancel-in-progress: false
@@ -101,11 +103,10 @@ jobs:
           fi
           echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
 
-      # The factory's scripts at the commit of this workflow file, so they match
-      # it exactly (ADR-0018). Fetched as in factory-pr-review.yml: anonymously,
-      # so no token is involved, and straight into $RUNNER_TEMP/factory, outside
-      # the workspace, so the model never takes it for the repository it works
-      # on. actions/checkout cannot do that: it writes only under the workspace.
+      # The factory's scripts at this file's commit (ADR-0018), fetched as in
+      # factory-pr-review.yml: anonymously, into $RUNNER_TEMP/factory outside the
+      # workspace (actions/checkout cannot), so the model never takes it for the
+      # repository it works on.
       - name: Fetch the factory scripts
         id: factory
         env:
@@ -203,10 +204,13 @@ jobs:
           ACTIONS_READ_TOKEN: ${{ github.token }}
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          # The queue dispatches as github-actions[bot]. At this pin the
-          # allowlist is the action's sole dispatch actor gate (#858); the
-          # job filter still rejects bot issue events.
+          # The queue dispatches with GITHUB_TOKEN (actor github-actions[bot]).
+          # At the pinned SHA this list is the action's only actor gate for it;
+          # the `issues` path still rejects bot senders in the job's `if`.
+          # Source lines and reach: docs/agents/implementer-queue.md (#858).
           allowed_bots: github-actions
+          # No github_token input: the action uses the Claude GitHub App token,
+          # whose pull requests start the checks and the PR review.
           claude_args: >-
             --model ${{ steps.setup.outputs.model }}
             --allowedTools "Agent,Task,Bash,Read,Edit,Write,Glob,Grep,Skill,TodoWrite,WebFetch,WebSearch"
