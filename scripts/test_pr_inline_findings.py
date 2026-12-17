@@ -8,11 +8,10 @@ import pr_publish
 import pr_publish_step
 import pytest
 from pr_context_testkit import file_entry, make_context
-from pr_github_client import FetchError
+from pr_github_client import GRAPHQL_PATH, FetchError
 from pr_publish_testkit import (
     NUMBER,
     REPO,
-    FakeGitHub,
     comment_action,
     make_assessment,
     make_review,
@@ -126,21 +125,19 @@ def test_publish_keeps_findings_in_sticky_when_inline_write_fails(status):
     context = make_context(diff=DIFF, files=[file_entry(PATH)])
     review = make_review(findings=[finding("Rejected finding.", 5), finding("No line.", None)])
     plan = pr_plan.plan_publish(context, make_assessment(), review, auto_merge=True)
-    fake = FakeGitHub([])
-    fake.fail_paths.add("/repos/fabiandistler/agents/pulls/42/reviews")
-    fake.fail_status = status
+    fake = publish_github("abc1234")
+    fake.failures[f"POST /repos/{REPO}/pulls/{NUMBER}/reviews"] = FetchError("x", status=status)
 
     results = pr_apply.apply_plan(plan, fake)
 
     assert any(item["kind"] == "post_inline_review" and not item["ok"] for item in results)
-    statuses = [call for call in fake.calls if call["path"].endswith("/statuses/abc1234")]
-    assert [call["payload"]["state"] for call in statuses] == ["success"]
-    assert sum(call["path"] == "/graphql" for call in fake.calls) == 1
-    assert sum(call["path"].endswith("/reviews") for call in fake.calls) == 1
-    assert len(fake.comments) == 1
-    assert "Rejected finding." in fake.comments[0]["body"]
-    assert "No line." in fake.comments[0]["body"]
-    assert "The inline review could not be published" in fake.comments[0]["body"]
+    assert [status["state"] for status in fake.statuses["abc1234"]] == ["success"]
+    assert fake.writes().count(f"POST {GRAPHQL_PATH}") == 1
+    assert fake.writes().count(f"POST /repos/{REPO}/pulls/{NUMBER}/reviews") == 1
+    [sticky] = fake.comments[NUMBER]
+    assert "Rejected finding." in sticky["body"]
+    assert "No line." in sticky["body"]
+    assert "The inline review could not be published" in sticky["body"]
 
 
 def test_publish_withholds_the_status_when_inline_review_and_its_fallback_fail():
@@ -148,8 +145,9 @@ def test_publish_withholds_the_status_when_inline_review_and_its_fallback_fail()
     plan = pr_plan.plan_publish(
         context, make_assessment(), make_review(findings=[finding("F.", 5)])
     )
-    fake = FakeGitHub([])
-    fake.fail_paths |= {f"/repos/{REPO}/pulls/42/reviews", f"/repos/{REPO}/issues/42/comments"}
+    fake = publish_github("abc1234")
+    for path in ("pulls/42/reviews", "issues/42/comments"):
+        fake.failures[f"POST /repos/{REPO}/{path}"] = FetchError("x", status=500)
 
     results = pr_apply.apply_plan(plan, fake)
 
@@ -157,7 +155,7 @@ def test_publish_withholds_the_status_when_inline_review_and_its_fallback_fail()
         "post_inline_review",
         "set_status",
     }
-    assert not any(call["path"].endswith("/statuses/abc1234") for call in fake.calls)
+    assert "abc1234" not in fake.statuses
 
 
 def test_a_refused_enable_keeps_the_fallback_sticky_after_a_failed_inline_review(monkeypatch):
