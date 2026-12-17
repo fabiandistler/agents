@@ -15,7 +15,7 @@ from factory_handoff import (
     WORKFLOW_BOT_LOGIN,
     format_marker,
 )
-from pr_github_client import FetchError
+from pr_github_client import FetchError, Response
 
 REPO = "fabiandistler/agents"
 HEAD, OTHER = "a" * 40, "b" * 40
@@ -177,10 +177,19 @@ def test_a_failed_write_fails_the_sweep_and_never_doubles_a_run(
 
 @pytest.mark.parametrize("repository", [{}, {"default_branch": None}, {"default_branch": ""}])
 def test_a_missing_default_branch_fails_the_sweep_without_a_write(
-    capsys, assert_exit_cause, repository
+    capsys, assert_exit_cause, monkeypatch, repository
 ):
     fake = unavailable_review()
-    fake.default_branch = repository.get("default_branch")
+    serve = fake.get
+
+    def get_repository_payload(path, params=None, accept=None):
+        if path == f"/repos/{REPO}":
+            fake.requests.append(f"GET {path}")
+            payload = {"full_name": REPO, **repository}
+            return Response(status=200, body=json.dumps(payload).encode("utf-8"))
+        return serve(path, params, accept)
+
+    monkeypatch.setattr(fake, "get", get_repository_payload)
 
     code = review_retry.main(["--repo", REPO, "--write"], client=fake, now=NOW)
 
