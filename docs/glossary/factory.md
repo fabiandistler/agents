@@ -43,6 +43,18 @@ maintainer sets them.
 Not a synonym for a state label: the recommendation is what the bot proposes,
 the state label is what the issue carries. Avoid "declared" for either.
 
+## Review criteria
+
+The rules a reviewer applies to assess a change. The factory PR review and
+interactive code review share the coding standards and review conventions in
+`instructions/`. A caller may add repository-specific rules.
+
+## Harness
+
+The factory job prompt that governs how the model handles inputs, which
+actions it can take and what output it must return. When a criterion and the
+harness conflict, the harness takes precedence.
+
 ## Review decision
 
 A place in a change where its author chose between several defensible options

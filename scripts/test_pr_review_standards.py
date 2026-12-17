@@ -9,6 +9,7 @@ from pathlib import Path
 import pr_review
 import pr_review_standards
 import pytest
+from factory_prompt import CriteriaError
 from pr_context_testkit import make_context
 from pr_review_testkit import (
     FAKE_TOKEN,
@@ -33,8 +34,8 @@ SECTION = (
 )
 
 
-def bundled_prompt() -> str:
-    return PROMPT.read_text(encoding="utf-8")
+def prompt_with_pinned_criteria() -> str:
+    return pr_review_standards.system_prompt_with(None)
 
 
 def pinned_payload() -> str:
@@ -61,16 +62,16 @@ def write_standards(tmp_path: Path, content: bytes | str) -> Path:
 # --- Request assembly --------------------------------------------------------
 
 
-def test_without_standards_the_system_prompt_is_the_bundled_prompt() -> None:
+def test_without_standards_the_system_prompt_includes_the_pinned_criteria() -> None:
     request, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS))
-    assert system_prompt(request) == bundled_prompt()
+    assert system_prompt(request) == prompt_with_pinned_criteria()
     assert user_payload(request) == pinned_payload()
     assert coverage.partial is False
 
 
-def test_standards_follow_the_bundled_prompt_under_a_fixed_heading() -> None:
+def test_standards_follow_the_pinned_criteria_under_a_fixed_heading() -> None:
     request, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS), STANDARDS)
-    assert system_prompt(request) == bundled_prompt() + SECTION + STANDARDS
+    assert system_prompt(request) == prompt_with_pinned_criteria() + SECTION + STANDARDS
     assert user_payload(request) == pinned_payload()
     assert coverage.partial is False
 
@@ -87,7 +88,7 @@ def test_the_standards_text_never_reaches_the_payload() -> None:
 
 def test_the_payload_budget_shrinks_by_exactly_the_standards_bytes(monkeypatch) -> None:
     extra = size(SECTION + STANDARDS)
-    exact_fit = size(bundled_prompt()) + size(pinned_payload())
+    exact_fit = size(prompt_with_pinned_criteria()) + size(pinned_payload())
 
     monkeypatch.setattr(pr_review, "MAX_TOTAL_BYTES", exact_fit)
     request, coverage = pr_review.build_request(make_context(**REVIEW_SNAPSHOT_FIELDS))
@@ -104,8 +105,81 @@ def test_the_payload_budget_shrinks_by_exactly_the_standards_bytes(monkeypatch) 
     assert coverage.partial is True
 
 
+def test_combined_criteria_and_repository_standards_over_the_cap_fail(tmp_path: Path) -> None:
+    standards = "é".encode() + b"s" * (pr_review_standards.MAX_STANDARDS_BYTES - 2)
+    run = run_cli(
+        "--context",
+        str(write_context(tmp_path, make_context())),
+        "--standards",
+        str(write_standards(tmp_path, standards)),
+        "--dry-run",
+    )
+    assert run.returncode == 3
+    assert run.stdout == ""
+    assert "combined review standards exceed 65536 bytes" in run.stderr
+
+
+def test_pinned_criteria_leave_half_the_cap_to_repository_standards() -> None:
+    pinned = pr_review_standards.read_criteria(*pr_review_standards.REVIEW_CRITERIA_SOURCES)
+    assert size(pinned) <= pr_review_standards.MAX_STANDARDS_BYTES // 2
+
+
+def without_provider(monkeypatch) -> None:
+    for name in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_FEDERATION_RULE_ID"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.mark.parametrize("breakage", ["missing source", "over the cap"])
+def test_the_reconstruction_turns_a_criteria_failure_into_unavailable(
+    monkeypatch, breakage: str
+) -> None:
+    without_provider(monkeypatch)
+    if breakage == "missing source":
+        monkeypatch.setattr(pr_review_standards, "REVIEW_CRITERIA_SOURCES", ("instructions/no.md",))
+    else:
+        monkeypatch.setattr(pr_review_standards, "MAX_STANDARDS_BYTES", 100)
+    artifact = pr_review.review(make_context())
+    assert (artifact["status"], artifact["verdict"]) == ("unavailable", None)
+    assert artifact["summary"] == pr_review.CRITERIA_SUMMARY
+
+
+def test_a_live_review_still_stops_on_a_criteria_failure(monkeypatch) -> None:
+    monkeypatch.setattr(pr_review_standards, "REVIEW_CRITERIA_SOURCES", ("instructions/no.md",))
+    calls: list[dict] = []
+    with pytest.raises(CriteriaError):
+        pr_review.review(make_context(), transport=recording_transport(calls), token=FAKE_TOKEN)
+    assert calls == []
+
+
+def test_dry_run_uses_pinned_criteria_even_with_a_caller_copy(tmp_path: Path, monkeypatch) -> None:
+    caller_instructions = tmp_path / "instructions"
+    caller_instructions.mkdir()
+    (caller_instructions / "20-coding-standards.md").write_text(MARKER, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    output = tmp_path / "request.json"
+    run = run_cli(
+        "--context",
+        str(write_context(tmp_path, make_context())),
+        "--dry-run",
+        "--output",
+        str(output),
+    )
+    assert run.returncode == 0, run.stderr
+    prompt = system_prompt(json.loads(output.read_text(encoding="utf-8")))
+    assert MARKER not in prompt
+    pinned_instructions = PROMPT.parent.parent / "instructions"
+    for path in sorted(pinned_instructions.glob("[2-6][0-9]-*.md")):
+        body = path.read_text(encoding="utf-8").split("---\n", 2)[2].strip()
+        assert body in prompt
+    conventions = pinned_instructions / "on-demand" / "70-code-review-conventions.md"
+    assert conventions.read_text(encoding="utf-8").strip() in prompt
+    assert json.loads(run.stdout)["system_bytes"] == size(prompt)
+
+
 def test_the_total_cap_holds_with_a_maximal_standards_file() -> None:
-    standards = "s" * pr_review_standards.MAX_STANDARDS_BYTES
+    pinned_bytes = size(prompt_with_pinned_criteria().split("# Review criteria\n\n", 1)[1])
+    available = pr_review_standards.MAX_STANDARDS_BYTES - pinned_bytes - size(SECTION)
+    standards = "é" + "s" * (available - 2)
     context = make_context(
         diff="\n".join("~" * 100 for _ in range(2000)),
         base_files={f"docs/file-{number}.md": "y " * 2500 for number in range(20)},
@@ -124,7 +198,7 @@ def test_the_context_cannot_supply_standards() -> None:
         "standards_file": "standards.md",
     }
     request, _ = pr_review.build_request(context)
-    assert system_prompt(request) == bundled_prompt()
+    assert system_prompt(request) == prompt_with_pinned_criteria()
 
 
 def test_review_hands_the_standards_to_the_transport() -> None:
@@ -235,7 +309,7 @@ def test_dry_run_output_carries_the_standards_in_the_system_prompt(tmp_path: Pat
     )
     assert run.returncode == 0, run.stderr
     request = json.loads(output.read_text(encoding="utf-8"))
-    assert system_prompt(request) == bundled_prompt() + SECTION + STANDARDS
+    assert system_prompt(request) == prompt_with_pinned_criteria() + SECTION + STANDARDS
     assert request == {
         **dry_run_request(tmp_path, make_context(**REVIEW_SNAPSHOT_FIELDS)),
         "messages": request["messages"],

@@ -92,4 +92,4 @@ Forge, Loop runner, Handoff protocol, Triage recommendation, Review decision,
 Decision category, Checkpoint pause, Review round, PR context, Task, Run,
 Rework, Fix task, Conflict merge, Retro, Consolidation, Consolidation candidate,
 Implementer claim, Implementer intake, Agent brief, Reach path, Review gate,
-Medium tier, Brake.
+Medium tier, Brake, Review criteria, Harness.

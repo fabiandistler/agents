@@ -8,6 +8,7 @@ import pr_review
 import pr_review_claude
 import pr_review_comments
 import pr_review_linked_issues
+import pr_review_standards
 import pytest
 from pr_context_testkit import MISSING, make_context
 from pr_review_testkit import (
@@ -17,6 +18,8 @@ from pr_review_testkit import (
     recording_transport,
     user_payload,
 )
+
+CONVENTIONS = PROMPT.parent.parent / "instructions/on-demand/70-code-review-conventions.md"
 
 # --- System prompt -----------------------------------------------------------
 
@@ -54,9 +57,9 @@ def test_system_prompt_names_linked_issues_their_contract_and_comments_as_untrus
 
 
 def test_system_prompt_greps_the_workspace_for_stale_statements_of_a_changed_rule() -> None:
-    assess = PROMPT.read_text(encoding="utf-8").split("## What to assess", 1)[1]
+    assess = CONVENTIONS.read_text(encoding="utf-8").split("## What to assess", 1)[1]
     rule = " ".join(assess.split("- Stale statements", 1)[1].split("\n- ", 1)[0].split())
-    assert "grep the workspace for the old wording" in rule
+    assert "grep the repository for the old wording" in rule
     assert "Report each file the diff leaves unchanged that still states the old rule" in rule
     assert "Report a file outside the diff only after reading it" in rule
 
@@ -64,19 +67,19 @@ def test_system_prompt_greps_the_workspace_for_stale_statements_of_a_changed_rul
 def test_system_prompt_greps_the_workspace_for_an_existing_helper_a_new_function_duplicates() -> (
     None
 ):
-    assess = PROMPT.read_text(encoding="utf-8").split("## What to assess", 1)[1]
+    assess = CONVENTIONS.read_text(encoding="utf-8").split("## What to assess", 1)[1]
     items = assess.lstrip("\n").split("\n\n", 1)[0]
     # The item follows the stale-statements item directly.
     assert "\n- Duplicated helpers" in items.split("- Stale statements", 1)[1]
     rule = " ".join(items.split("- Duplicated helpers", 1)[1].split("\n- ", 1)[0].split())
-    assert "for each function the diff adds, grep the workspace" in rule
+    assert "for each function the diff adds, grep the repository" in rule
     assert "not only its name: a copy often has a new name" in rule
     assert "Report a hit only after reading the existing function" in rule
     assert "the existing one's path and line in the message and a call to it as the fix" in rule
 
 
 def test_system_prompt_traces_where_a_destructive_shell_path_comes_from() -> None:
-    assess = PROMPT.read_text(encoding="utf-8").split("## What to assess", 1)[1]
+    assess = CONVENTIONS.read_text(encoding="utf-8").split("## What to assess", 1)[1]
     items = assess.lstrip("\n").split("\n\n", 1)[0]
     rule = " ".join(items.split("- Destructive shell commands", 1)[1].split("\n- ", 1)[0].split())
     for command in ("`rm`", "`mv`", "`>`", "`git clean`", "`git reset --hard`", "`kubectl delete`"):
@@ -85,12 +88,22 @@ def test_system_prompt_traces_where_a_destructive_shell_path_comes_from() -> Non
     assert "whether each can be empty or wrong at that point" in rule
     assert "ShellCheck checks quoting, not this" in rule
     assert "A command whose target widens when a variable is empty or a `cd` failed" in rule
-    assert '(`"$dir/"*`, a relative path after an unchecked `cd`) is a `blocker`' in rule
+    assert '(`"$dir/"*`, a relative path after an unchecked `cd`) is blocking' in rule
     assert "For a command on data the script did not create in this run" in rule
     assert "whether a rerun after an abort halfway is safe" in rule
     assert "whether a destructive run offers `--dry-run`" in rule
-    assert "a missing `--dry-run` there is a `warning`" in rule
+    assert "a missing `--dry-run` there is a should-fix" in rule
     assert "A file the script created in this run (`mktemp`, its own output) needs neither" in rule
+
+
+def test_the_harness_maps_surface_neutral_criteria_to_its_output_format() -> None:
+    criteria = CONVENTIONS.read_text(encoding="utf-8")
+    for factory_term in ("`blocker`", "`warning`", "workspace"):
+        assert factory_term not in criteria
+    harness = " ".join(PROMPT.read_text(encoding="utf-8").split())
+    assert "a finding the criteria call blocking is a `blocker`" in harness
+    assert "one they call a should-fix is a `warning`" in harness
+    assert "without the Read, Grep and Glob tools, skip those criteria" in harness
 
 
 def test_system_prompt_names_both_payload_sections_it_receives() -> None:
@@ -106,8 +119,8 @@ def test_system_prompt_names_both_payload_sections_it_receives() -> None:
 
 # The full request for the test kit's base context: the payload is pinned byte
 # for byte, so a change to its layout shows up as a snapshot diff. The system
-# message is the review prompt file itself, so a Retro or Consolidation edit to
-# the prompt needs no fixture refresh (#1526); the rule tests above pin its key rules.
+# message is assembled from the harness and criteria at runtime, so edits to
+# either need no fixture refresh. The rule tests above pin their key rules.
 SNAPSHOT = Path(__file__).resolve().parent / "fixtures" / "pr_review_request"
 
 
@@ -117,7 +130,7 @@ def test_the_base_request_matches_the_pinned_snapshot(monkeypatch) -> None:
     assert request == {
         "model": "opus",
         "messages": [
-            {"role": "system", "content": PROMPT.read_text(encoding="utf-8")},
+            {"role": "system", "content": pr_review_standards.system_prompt_with(None)},
             {"role": "user", "content": (SNAPSHOT / "payload.txt").read_text(encoding="utf-8")},
         ],
     }

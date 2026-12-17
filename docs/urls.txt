@@ -430,6 +430,13 @@ docs/adr/0041-workload-identity-federation.md#considered-options
 docs/adr/0041-workload-identity-federation.md#context
 docs/adr/0041-workload-identity-federation.md#decision
 docs/adr/0041-workload-identity-federation.md#status
+docs/adr/0042-pinned-factory-criteria.md
+docs/adr/0042-pinned-factory-criteria.md#adr-0042-factory-jobs-share-criteria-at-the-agents-pin
+docs/adr/0042-pinned-factory-criteria.md#alternatives-considered
+docs/adr/0042-pinned-factory-criteria.md#consequences
+docs/adr/0042-pinned-factory-criteria.md#context
+docs/adr/0042-pinned-factory-criteria.md#decision
+docs/adr/0042-pinned-factory-criteria.md#status
 docs/adr/README.md
 docs/adr/README.md#architecture-decision-records
 docs/adr/README.md#supersession
@@ -681,6 +688,7 @@ docs/glossary/factory.md#fix-task
 docs/glossary/factory.md#forge
 docs/glossary/factory.md#glossary-software-factory
 docs/glossary/factory.md#handoff-protocol
+docs/glossary/factory.md#harness
 docs/glossary/factory.md#implementer-claim
 docs/glossary/factory.md#implementer-intake
 docs/glossary/factory.md#loop-runner
@@ -688,6 +696,7 @@ docs/glossary/factory.md#medium-tier
 docs/glossary/factory.md#pr-context
 docs/glossary/factory.md#reach-path
 docs/glossary/factory.md#retro
+docs/glossary/factory.md#review-criteria
 docs/glossary/factory.md#review-decision
 docs/glossary/factory.md#review-gate
 docs/glossary/factory.md#review-round

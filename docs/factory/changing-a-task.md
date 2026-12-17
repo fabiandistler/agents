@@ -90,6 +90,12 @@ is watching. So check each layer before you push:
    not matter: retro ran although `claude` last changed `retro.yml`.
 10. **Docs.** Update the [architecture](architecture.md), this page and the
    source tables in `docs/agents/` in the same pull request.
+11. **Criteria and harness.** Read [ADR-0042](../adr/0042-pinned-factory-criteria.md)
+    before changing a job prompt. Keep job-specific permissions, input handling
+    and output protocol in the harness, and source criteria from the pinned
+    checkout. The review implements this pattern first. Before the first pin
+    bump to it, a caller removes any agents fragments copied into its
+    [standards file](../agents/pr-review-reusable-workflow.md#standards-file).
 
 `scripts/pr_*` and `.github/` are `risk:high`, so such a pull request always
 waits for the maintainer.

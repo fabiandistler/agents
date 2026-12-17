@@ -115,12 +115,15 @@ of reading each thread from GitHub a second time.
 Only the paths in the file the prompt names, and only the one file the gate
 selected. In this repository the candidates are `AGENTS.md`, `CLAUDE.md`
 (listed for target repositories that have one; agents has none, and the gate
-skips a missing path), the review prompt `scripts/pr_review_prompt.md`, the
+skips a missing path), the review harness `scripts/pr_review_prompt.md`, the
 triage prompt `scripts/issue_triage_prompt.md`, runbooks under `docs/agents/`,
 and Markdown under `skills/<name>/` for a skill not listed in
-`.github/protected-skills.txt`. A change to the review prompt needs no
-fixture refresh: its request snapshot test in `scripts/test_pr_review.py`
-reads the prompt file itself.
+`.github/protected-skills.txt`. The request snapshot assembles the harness
+and the pinned criteria, so harness changes need no fixture refresh. Use the
+harness for input handling, permissions or output format. When a signal
+concerns what the review should check, describe the proposed change to
+`instructions/on-demand/70-code-review-conventions.md` or the relevant
+fragment in the PR body for the maintainer.
 
 The allowlist check fails the pull request when its diff leaves those paths,
 or changes more than one instruction file or skill (all files below one
