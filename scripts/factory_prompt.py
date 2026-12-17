@@ -4,6 +4,18 @@ from __future__ import annotations
 
 from instruction_fragments import REPO_ROOT, InstructionFragmentError, parse_fragment
 
+# Fragments 20-60, the coding criteria every factory job that judges or writes code loads.
+CODING_CRITERIA_SOURCES = (
+    "instructions/20-coding-standards.md",
+    "instructions/25-module-design.md",
+    "instructions/30-python.md",
+    "instructions/40-r.md",
+    "instructions/45-shell-scripts.md",
+    "instructions/50-dev-practices.md",
+    "instructions/55-bug-fixing.md",
+    "instructions/60-code-comments.md",
+)
+
 
 class CriteriaError(ValueError):
     """A pinned source is missing or cannot supply valid criteria."""

@@ -5,21 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 
 import pr_cli
-from factory_prompt import CriteriaError, read_criteria
+from factory_prompt import CODING_CRITERIA_SOURCES, CriteriaError, read_criteria
 
 # Far below the 128 KiB Linux limit for the one argv string the system prompt
 # becomes; a larger criteria block stops the run, because dropped rules read as clean.
 MAX_STANDARDS_BYTES = 65_536
 
 REVIEW_CRITERIA_SOURCES = (
-    "instructions/20-coding-standards.md",
-    "instructions/25-module-design.md",
-    "instructions/30-python.md",
-    "instructions/40-r.md",
-    "instructions/45-shell-scripts.md",
-    "instructions/50-dev-practices.md",
-    "instructions/55-bug-fixing.md",
-    "instructions/60-code-comments.md",
+    *CODING_CRITERIA_SOURCES,
     "instructions/on-demand/70-code-review-conventions.md",
 )
 

@@ -124,9 +124,8 @@ jobs:
     concurrency:
       group: conflict-merge-fix-${{ matrix.fix.number }}
       cancel-in-progress: false
-    # Only contents: read. This job runs code the model edited, so it holds no
-    # credential that can push; with id-token: write that code could exchange
-    # an OIDC token for the App token (ADR-0040, amended 2026-12-15).
+    # Keep id-token: write out of this job so model-edited code cannot mint
+    # the App's push token (ADR-0040, amended 2026-12-15).
     permissions:
       contents: read
     # The gate's values; receive checks them before any other step uses them.
@@ -163,6 +162,7 @@ jobs:
             --check-command="$CHECK_COMMAND" >> "$GITHUB_OUTPUT"
           python3 "$FACTORY_DIR/scripts/agent_run_settings.py" --factory-dir "$FACTORY_DIR" \
             --default-branch "$DEFAULT_BRANCH" --output "$RUNNER_TEMP/agent-run-settings.json"
+          python3 -ES "$FACTORY_DIR/scripts/factory_criteria.py" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -200,7 +200,9 @@ jobs:
           # The merge guard and the default-branch push guard.
           settings: ${{ runner.temp }}/agent-run-settings.json
           prompt: |
-            Conflict merge run for pull request #${{ steps.gate.outputs.pr }} in ${{ github.repository }}: main commit `${{ steps.gate.outputs.main }}` into branch `${{ steps.gate.outputs.branch }}` at `${{ steps.gate.outputs.head }}`. Your instructions are in the factory's file "${{ steps.factory.outputs.dir }}/scripts/conflict_merge_prompt.md": read it first and follow it.
+            PR #${{ steps.gate.outputs.pr }} in ${{ github.repository }}: merge `${{ steps.gate.outputs.main }}` into `${{ steps.gate.outputs.branch }}` at `${{ steps.gate.outputs.head }}`.
+            Read "${{ steps.factory.outputs.dir }}/scripts/conflict_merge_prompt.md" first. Its harness takes precedence, then AGENTS.md/CLAUDE.md, then instruction fragments 20–60 below.
+            ${{ steps.gate.outputs.criteria }}
 
       - name: Check, commit and bundle the resolution
         if: ${{ !cancelled() && steps.classify.outputs.conflict == 'true' }}

@@ -29,8 +29,10 @@ rebase or a force-push, or hands it to a person
    `contents: read`. `scripts/conflict_merge_push.py classify` decides
    whether the merge needs the model. If it does, a plain step runs
    `git merge --no-ff --no-commit`; the model edits only the conflicted files
-   and ends with `submit` or `give-up`. A plain step after the model,
-   `bundle`, checks the resolution again, runs the caller's check command,
+   and ends with `submit` or `give-up`. Its harness takes precedence, then
+   the repository's AGENTS.md/CLAUDE.md, then instruction fragments 20–60
+   from the pinned factory checkout. A plain step after the model, `bundle`,
+   checks the resolution again, runs the caller's check command,
    commits and writes a git bundle. The leg uploads the artifact
    `conflict-merge-<pr>` (`outcome.json`, `merge.bundle`, `check.log`).
 3. **`push`**, only for a `ready` outcome, with the Claude GitHub App token
