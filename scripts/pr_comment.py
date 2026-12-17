@@ -1,7 +1,8 @@
 """Render the review bot's sticky pull request comment.
 
 One comment per pull request carries the risk, the verdict, the summary, the
-risk reasons and the findings. At risk medium or high a human reviews before
+risk reasons and any findings without a diff location. A collapsed copy of
+inline findings also serves Consolidation. At risk medium or high a human reviews before
 merge, so the comment of a review that ran opens with questions for that human
 and collapses the bot's verdict, summary and findings below them. A medium pull
 request the bot armed in the medium tier merges without one, so its comment
@@ -33,14 +34,18 @@ def _render_finding(finding: dict) -> str:
     path = _single_line(finding.get("path")).replace("`", "'") or "(unknown file)"
     line = finding.get("line")
     location = f"{path}:{line}" if isinstance(line, int) and not isinstance(line, bool) else path
+    return f"- `{location}` — " + finding_body(finding, "\n  - ")
+
+
+def finding_body(finding: dict, fix_separator: str = "\n\n") -> str:
+    """The same severity, message and fix in a sticky or inline comment."""
     severity = finding.get("severity")
     severity = severity if severity in SEVERITIES else "info"
     message = _single_line(finding.get("message")) or "(no message)"
-    rendered = f"- `{location}` — **{severity}**: {message}"
     suggestion = _single_line(finding.get("suggestion"))
-    if suggestion:
-        rendered += f"\n  - Fix: {suggestion}"
-    return rendered
+    return f"**{severity}**: {message}" + (
+        f"{fix_separator}Fix: {suggestion}" if suggestion else ""
+    )
 
 
 def _code_path(path: str) -> str:
@@ -134,10 +139,27 @@ def _summary_lines(review: dict, summary: str) -> list[str]:
     return []
 
 
-def _finding_lines(findings: list) -> list[str]:
-    if not findings:
+def _finding_lines(review: dict) -> list[str]:
+    findings = review.get("findings") or []
+    inline = review.get("inline_findings") or []
+    if not findings and not inline:
         return []
-    return ["", "**Findings**", "", *(_render_finding(finding) for finding in findings)]
+    lines = ["", "**Findings**", ""]
+    if review.get("inline_failed"):
+        lines += ["The inline review could not be published. All findings are listed here.", ""]
+    if findings and inline:
+        lines += ["Findings without inline comments", ""]
+    lines += [_render_finding(finding) for finding in findings]
+    if inline:
+        lines += [
+            "",
+            f"<details><summary>Inline findings ({len(inline)})</summary>",
+            "",
+            *(_render_finding(finding) for finding in inline),
+            "",
+            "</details>",
+        ]
+    return lines
 
 
 def _status_lines(context: dict, review: dict, status: str, summary: str) -> list[str]:
@@ -158,14 +180,14 @@ def _heading(risk: str, review: dict, human_first: bool) -> str:
 
 def _human_first_lines(risk: str, review: dict, summary: str) -> list[str]:
     """The questions, then the bot's view of a successful review collapsed below them."""
-    findings = review.get("findings") or []
+    finding_count = len(review.get("findings") or []) + len(review.get("inline_findings") or [])
     return _question_lines(risk) + [
         "",
-        f"<details><summary>Bot verdict and findings ({len(findings)})</summary>",
+        f"<details><summary>Bot verdict and findings ({finding_count})</summary>",
         "",
         f"Verdict: **{review['verdict']}**",
         *_summary_lines(review, summary),
-        *_finding_lines(findings),
+        *_finding_lines(review),
         "",
         "</details>",
     ]
@@ -221,7 +243,7 @@ def _render_comment(
         lines.append(f"- review: raised the risk from {policy['risk']} to {risk}")
 
     if status == "ok" and not human_first:
-        lines += _finding_lines(review.get("findings") or [])
+        lines += _finding_lines(review)
 
     lines += [
         "",
@@ -243,17 +265,32 @@ def _sticky_comment(context: dict) -> dict | None:
 
 
 def comment_action(
-    context: dict, risk: str, policy: dict, review: dict, auto_merge_state: str
+    context: dict,
+    risk: str,
+    policy: dict,
+    review: dict,
+    auto_merge_state: str,
+    fallback_review: dict | None = None,
 ) -> dict | None:
-    """Return the upsert action for the sticky comment, or None when it is current."""
+    """Plan the sticky comment and its alternate body for a rejected inline review."""
     body = _render_comment(context, risk, policy, review, auto_merge_state)
     existing = _sticky_comment(context)
-    if existing is not None and existing.get("body") == body:
+    unchanged = existing is not None and existing.get("body") == body
+    if unchanged and fallback_review is None:
         return None
-    comment_id = existing.get("id") if existing is not None else None
-    return {
+    action = {
         "kind": "upsert_comment",
-        "comment_id": comment_id,
+        "comment_id": existing.get("id") if existing is not None else None,
         "marker": COMMENT_MARKER,
         "body": body,
     }
+    if fallback_review is not None:
+        fallback_body = _render_comment(
+            context, risk, policy, {**fallback_review, "inline_failed": True}, auto_merge_state
+        )
+        action["fallback_body"] = fallback_body
+        action["unchanged"] = unchanged
+        action["fallback_unchanged"] = (
+            existing is not None and existing.get("body") == fallback_body
+        )
+    return action

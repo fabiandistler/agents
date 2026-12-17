@@ -161,7 +161,14 @@ On the pull request:
   [medium tier](../agents/pr-review-auto-merge.md) under
   `PR_AUTO_MERGE=medium`; no other auto-merges. One `review:*` holds the
   model's verdict; `needs-review` means you should look.
-- **Sticky comment.** The findings, kept up to date in one bot comment.
+- **Findings.** Publish anchors findings to added or context lines on the
+  assessed head in one `COMMENT` review. The sticky comment keeps the verdict,
+  summary, findings without an inline location and a collapsed copy for
+  Consolidation. If the inline write fails, it lists every finding, the job
+  goes red and the merge signals still go out. A manual dry run prints the inline plan when quiet
+  logs are off. Rework reads the review artifact. Earlier inline threads and
+  replies do not feed a new round, and a re-run on the same head posts the
+  inline review again.
 - **`pr-review/verdict`.** Green once the review of this head is published,
   whatever the verdict, except at the review gate below. `error` means the
   review was unavailable; `pending` means a draft

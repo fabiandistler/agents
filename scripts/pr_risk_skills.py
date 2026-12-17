@@ -35,7 +35,7 @@ SKILL_SCRIPT = re.compile(rf"^skills/{SKILL_NAME.pattern}/{SKILL_SCRIPT_DIR}")
 FENCE = "---"
 DIFF_FILE_HEADER = "diff --git "
 NEW_PATH_HEADER = "+++ b/"
-HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@")
+HUNK_HEADER = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 # One line of a hunk: its kind (" ", "-" or "+"), its old line number and its
 # text. An added line carries the number of the old line it is inserted before.
@@ -181,7 +181,22 @@ def diff_sections(diff: str) -> dict[str, list[str] | None]:
 
 def hunk_lines(section: list[str]) -> list[HunkLine] | None:
     """The lines of every hunk in one file's section; None when a hunk does not parse."""
-    lines: list[HunkLine] = []
+    hunks = _hunks(section)
+    return None if hunks is None else [line for _, hunk in hunks for line in hunk]
+
+
+def head_lines(section: list[str]) -> set[int]:
+    """The head line numbers GitHub can anchor in a complete file section."""
+    hunks = _hunks(section)
+    return {
+        start + offset
+        for start, hunk in hunks or []
+        for offset, _ in enumerate(line for line in hunk if line[0] != "-")
+    }
+
+
+def _hunks(section: list[str]) -> list[tuple[int, list[HunkLine]]] | None:
+    hunks: list[tuple[int, list[HunkLine]]] = []
     index = 0
     while index < len(section):
         line = section[index]
@@ -196,8 +211,8 @@ def hunk_lines(section: list[str]) -> list[HunkLine] | None:
         if body is None:
             return None
         index, parsed = body
-        lines += parsed
-    return lines
+        hunks.append((int(header[3]), parsed))
+    return hunks
 
 
 def _hunk_body(
@@ -206,7 +221,7 @@ def _hunk_body(
     """The index after one hunk and its parsed lines; None when the counts do not add up."""
     old_start = int(header[1])
     old_left = int(header[2] or "1")
-    new_left = int(header[3] or "1")
+    new_left = int(header[4] or "1")
     # An empty old range names the line after which the new lines go.
     old_line = old_start if old_left else old_start + 1
     parsed: list[HunkLine] = []

@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 import consolidation_gate
+import pr_plan
 from consolidation_candidates import Checkout
 from consolidation_gate_testkit import (
     FLOOR,
@@ -25,6 +26,8 @@ from consolidation_gate_testkit import (
 )
 from consolidation_signals import SIGNAL_SOURCES, GateView, collect_signals
 from factory_handoff import REVIEW_STICKY, WORKFLOW_BOT_LOGIN, format_marker
+from pr_context_testkit import file_entry, make_context
+from pr_publish_testkit import comment_action, make_assessment, make_review
 from retro_gate_testkit import rework
 
 REVIEW_PROMPT = "scripts/pr_review_prompt.md"
@@ -283,3 +286,18 @@ def test_a_new_view_reads_the_comment_threads_again():
         collect_signals(client, view, SIGNAL_SOURCES)
     path = f"GET /repos/{REPO}/issues/5/comments"
     assert client.requests.count(path) == 2
+
+
+def test_a_passing_review_with_only_inline_findings_still_attributes_its_signal(tmp_path):
+    path = "docs/agents/b.md"
+    diff = f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-old\n+new"
+    context = make_context(diff=diff, files=[file_entry(path)])
+    review = make_review(findings=[{"path": path, "line": 1, "message": "Clarify the rule."}])
+    sticky_body = comment_action(pr_plan.plan_publish(context, make_assessment(), review))["body"]
+    client = FakeRepo(
+        closed_pulls=[reviewed_pull(5, 3, verdict="review:pass")],
+        comments={5: [comment(sticky_body, WORKFLOW_BOT_LOGIN)]},
+    ).client()
+    selection = gate(client, write_tree(tmp_path, CLEAN))
+    assert selection.selected == path
+    assert selection.signals == 1

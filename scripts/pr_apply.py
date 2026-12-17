@@ -60,19 +60,30 @@ def _withheld(action: dict, results: list[dict]) -> str | None:
     return rule(action, {result["kind"] for result in results if not result["ok"]})
 
 
+def _fallback(plan: dict, action: dict) -> tuple[str, list[Operation]] | None:
+    resolve = pr_actions.KINDS[action["kind"]].fallback
+    return resolve(plan, action) if resolve is not None else None
+
+
 def apply_plan(plan: dict, client: WriteClient) -> list[dict]:
     """Apply every action in ``plan`` and return one result per action.
 
     A failed action does not stop the next one, except for the actions
-    ``_withheld`` names; each of those yields a failed result instead.
+    ``_withheld`` names; each of those yields a failed result instead. An action
+    with a ``_fallback`` sends its alternate operations when the named kind failed.
     """
     resolved = pr_actions.resolve_plan(plan)
+    fallbacks = [_fallback(plan, action) for action, _ in resolved]
     results: list[dict] = []
-    for action, operations in resolved:
+    for (action, operations), fallback in zip(resolved, fallbacks, strict=True):
         detail = _withheld(action, results)
         if detail is not None:
             results.append({"kind": action["kind"], "ok": False, "detail": detail})
             continue
+        if fallback is not None and any(
+            result["kind"] == fallback[0] and not result["ok"] for result in results
+        ):
+            operations = fallback[1]
         results.append(_apply_action(client, action["kind"], operations))
     return results
 
