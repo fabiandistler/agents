@@ -86,6 +86,7 @@ MAX_TREE_BYTES = 20_000
 TOTAL_CUT_NOTE = "\n\n[Input truncated to the total review limit.]\n"
 
 MISSING_KEY_SUMMARY = "Review unavailable: the provider is not configured."
+CRITERIA_SUMMARY = "Review unavailable: the pinned review criteria could not be loaded."
 PROVIDER_SUMMARY = "Review unavailable: the provider call failed."
 LIMIT_SUMMARY = (
     "Review unavailable: the provider is at its usage limit or overloaded (HTTP {status})."
@@ -101,8 +102,8 @@ the review artifact JSON; a missing token or a failed `claude` call is an
 unavailable artifact with exit 0, never a pass.
 
   --context FILE    context JSON produced by pr_github.py
-  --standards FILE  operator standards (UTF-8, 65536 bytes with pinned criteria)
-                    from trusted base only, never the PR head; bad file exits 3
+  --standards FILE  operator standards (UTF-8), sharing 65536 bytes with the
+                    pinned criteria; from base, never the PR head; bad file exits 3
   --workspace DIR   base checkout the model may read (Read, Grep, Glob only)
   --dry-run         print a request summary; no network call
   --output FILE     with --dry-run, write the full request JSON to FILE
@@ -373,11 +374,12 @@ def review(
     `workspace` is a base checkout the model may read; never the pull request head.
     """
 
+    oauth_token = token if token is not None else os.environ.get(TOKEN_ENV)
+    api_key = os.environ.get(API_KEY_ENV)
+    if not (oauth_token or api_key or federation_configured()):
+        return _review_without_provider(context, standards)
+
     def respond(request: dict, coverage: InputCoverage) -> dict:
-        oauth_token = token if token is not None else os.environ.get(TOKEN_ENV)
-        api_key = os.environ.get(API_KEY_ENV)
-        if not (oauth_token or api_key or federation_configured()):
-            return _unavailable_artifact(context, MISSING_KEY_SUMMARY, coverage)
         try:
             text = (
                 run_claude(request, oauth_token, workspace, api_key=api_key)
@@ -393,6 +395,25 @@ def review(
         return parse_response(text, context, coverage=coverage)
 
     return _review_with(context, respond, standards)
+
+
+def _review_without_provider(context: dict, standards: str | None) -> dict:
+    """Skip a draft or fork; otherwise an unavailable artifact, never a pass.
+
+    The publish job's model-free reconstruction lands here. It needs no system
+    prompt, so a criteria failure, which the review job already stopped on,
+    cannot keep it from publishing ``review:unavailable``.
+    """
+    try:
+        return _review_with(
+            context,
+            lambda _request, coverage: _unavailable_artifact(
+                context, MISSING_KEY_SUMMARY, coverage
+            ),
+            standards,
+        )
+    except CriteriaError:
+        return _unavailable_artifact(context, CRITERIA_SUMMARY, InputCoverage())
 
 
 def _review_canned(context: dict, text: str, standards: str | None) -> dict:

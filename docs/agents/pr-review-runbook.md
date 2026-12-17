@@ -2,9 +2,11 @@
 
 The maintainer operates `.github/workflows/pr-review.yml` with repository admin access.
 It calls `.github/workflows/factory-pr-review.yml`. Other repositories pin that workflow
-to a commit ([ADR-0018](../adr/0018-reusable-factory-workflows.md)). Review labels the PR,
+to a commit ([ADR-0018](../adr/0018-reusable-factory-workflows.md);
+[reusable workflow and inputs](pr-review-reusable-workflow.md)). Review labels the PR,
 updates a sticky comment and requests the maintainer's review. For eligible PRs it can
-enable GitHub's [auto-merge](#auto-merge). GitHub merges after required checks pass.
+enable GitHub's [auto-merge](#auto-merge). It never approves, requests changes or merges
+directly: GitHub's auto-merge merges once the required checks pass.
 [ADR-0011](../adr/0011-pr-review-merge-exception.md) and
 [ADR-0025](../adr/0025-small-skill-edits-low-risk.md) define the limits.
 

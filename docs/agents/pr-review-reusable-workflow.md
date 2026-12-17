@@ -93,6 +93,10 @@ content and can then cut the diff. Only a diff cut marks the review partial.
   on the command line. The pinned criteria already include the review
   conventions. If repository-specific rules are spread across files,
   concatenate those rules into one standards file for the call.
+- **Remove copied fragments before the pin bump.** A standards file that
+  holds copies of the agents fragments counts them twice against the cap.
+  A test keeps the pinned criteria at or below 32,768 bytes, so at least
+  32,768 bytes minus the section heading remain for repository standards.
 - **Cap and failures.** The standards file must contain valid UTF-8 text
   without NUL bytes and with at least one non-whitespace character. The pinned
   criteria and repository standards section together may use up to 65,536
@@ -102,7 +106,9 @@ content and can then cut the diff. Only a diff cut marks the review partial.
 - **The model-free reconstruction needs no `--standards`.** When the review
   job was skipped, the publish job runs `pr_review.py --context` without the
   model token. That yields `skipped` for a draft or fork and `unavailable`
-  otherwise; standards cannot change either outcome.
+  otherwise; standards cannot change either outcome. A pinned criteria source
+  that cannot be loaded stops the review job with exit 3, and the
+  reconstruction still publishes `unavailable`.
 
 ```bash
 python3 "$scripts/pr_review.py" --context context.json \

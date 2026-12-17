@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pr_cli
-from factory_prompt import read_criteria
+from factory_prompt import CriteriaError, read_criteria
 
 # Far below the 128 KiB Linux limit for the one argv string the system prompt
 # becomes; a larger criteria block stops the run, because dropped rules read as clean.
@@ -35,8 +35,11 @@ def system_prompt_with(standards: str | None) -> str:
     """Return the harness followed by the pinned and repository criteria."""
     harness = Path(__file__).with_name("pr_review_prompt.md").read_text(encoding="utf-8")
     criteria = read_criteria(*REVIEW_CRITERIA_SOURCES)
+    if len(criteria.encode("utf-8")) > MAX_STANDARDS_BYTES:
+        raise CriteriaError(f"pinned review criteria exceed {MAX_STANDARDS_BYTES} bytes")
     if standards is not None:
         criteria += STANDARDS_SECTION + standards
+    # The binding cap: read_standards applies the same limit only to bound the read.
     if len(criteria.encode("utf-8")) > MAX_STANDARDS_BYTES:
         raise pr_cli.InputError(f"combined review standards exceed {MAX_STANDARDS_BYTES} bytes")
     return harness + "\n# Review criteria\n\n" + criteria
