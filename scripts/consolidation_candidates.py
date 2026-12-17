@@ -1,4 +1,6 @@
-"""Consolidation candidates (GLOSSARY.md): the instruction files one run may select.
+"""Consolidation candidates: the instruction files one run may select.
+
+The term is defined in docs/glossary/factory.md#consolidation-candidate.
 
 The caller names paths, one per line, a trailing / naming every Markdown file
 below that directory (spec #1201, "Editable paths"). A path `task_paths.py`

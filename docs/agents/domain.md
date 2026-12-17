@@ -31,8 +31,9 @@ it needs in its own reference files.
 ## Use the glossary's vocabulary
 
 When your output names a domain concept (in an issue title, a refactor proposal,
-a hypothesis, a test name), use the term as defined in `GLOSSARY.md`. Don't
-drift to synonyms the glossary explicitly avoids.
+a hypothesis, a test name), use the term as defined in its topic file under
+`docs/glossary/` (`GLOSSARY.md` lists which file holds it). Don't drift to
+synonyms the glossary explicitly avoids.
 
 If the concept you need isn't in the glossary yet, that's a signal — either
 you're inventing language the project doesn't use (reconsider) or there's a
