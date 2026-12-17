@@ -1,4 +1,7 @@
-"""The repair models receive their coding criteria from the pinned factory."""
+"""The repair models receive their coding criteria from the pinned factory.
+
+The implementer's use of the same emitter is tested in test_implementer_criteria_workflow.py.
+"""
 
 import os
 import subprocess

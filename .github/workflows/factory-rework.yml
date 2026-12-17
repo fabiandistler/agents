@@ -272,7 +272,7 @@ jobs:
             --factory-dir "$FACTORY_DIR" \
             --default-branch "$DEFAULT_BRANCH" \
             --output "$RUNNER_TEMP/agent-run-settings.json"
-          python3 -ES "$FACTORY_DIR/scripts/factory_repair_criteria.py" >> "$GITHUB_OUTPUT"
+          python3 -ES "$FACTORY_DIR/scripts/factory_criteria.py" >> "$GITHUB_OUTPUT"
 
       - name: Rework the findings
         id: claude

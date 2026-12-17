@@ -181,18 +181,7 @@ jobs:
         env:
           FACTORY_DIR: ${{ steps.factory.outputs.dir }}
         run: |
-          cd -- "$FACTORY_DIR/scripts"
-          python3 -E - instructions/{20-coding-standards,25-module-design,30-python,40-r}.md \
-            instructions/{45-shell-scripts,50-dev-practices,55-bug-fixing,60-code-comments}.md \
-            .claude/skills/tdd/SKILL.md >> "$GITHUB_OUTPUT" <<'PY'
-          import sys
-          from uuid import uuid4
-
-          from factory_prompt import read_criteria
-
-          delimiter = uuid4().hex
-          print(f"criteria<<{delimiter}\n{read_criteria(*sys.argv[1:])}{delimiter}")
-          PY
+          python3 -ES "$FACTORY_DIR/scripts/factory_criteria.py" .claude/skills/tdd/SKILL.md >> "$GITHUB_OUTPUT"
 
       - name: Implement the issue
         id: claude
