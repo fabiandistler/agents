@@ -67,8 +67,15 @@ def test_a_listing_without_the_items_key_is_an_api_error():
         read(listing(runs(1, 1)), items_key="jobs")
 
 
-def test_the_jobs_listing_of_work_start_tolerates_a_total_count_beyond_its_items():
+def test_the_jobs_listing_of_a_working_run_tolerates_a_total_count_beyond_its_items():
     job = {"name": "implement", "status": "in_progress", "started_at": START}
-    fake = FakeGitHub(repo=REPO, jobs={5000: [job]}, total_counts={"jobs": 50})
-    start = agent_run_capacity._work_start(fake, REPO, 5000, ("implement",))
-    assert start is not None and start.isoformat() == "2026-11-10T10:00:00+00:00"
+    fake = FakeGitHub(
+        repo=REPO,
+        runs={WORKFLOW: [{"id": 5000, "status": "in_progress"}]},
+        jobs={5000: [job]},
+        total_counts={"jobs": 50},
+    )
+    working = agent_run_capacity.working_runs(fake, REPO, WORKFLOW, ("implement",))
+    assert {run_id: start.isoformat() for run_id, start in working.items()} == {
+        5000: "2026-11-10T10:00:00+00:00"
+    }

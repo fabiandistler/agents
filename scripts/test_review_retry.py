@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 import pytest
 import review_retry
+from factory_github_fake import FakeGitHub
 from factory_handoff import (
     REVIEW_LIMIT,
     REVIEW_RETRY,
@@ -14,8 +15,7 @@ from factory_handoff import (
     WORKFLOW_BOT_LOGIN,
     format_marker,
 )
-from pr_github_client import FetchError
-from pr_github_fake import json_response
+from pr_github_client import FetchError, Response
 
 REPO = "fabiandistler/agents"
 HEAD, OTHER = "a" * 40, "b" * 40
@@ -113,58 +113,51 @@ def test_a_wait_must_fit_one_job_on_a_github_hosted_runner(resets, seconds):
     assert waits(*resets) == seconds
 
 
-class FakeGitHub:
-    """Serves one unavailable and one passed pull request, records writes, fails ``failing``."""
-
-    def __init__(self, failing: str = "", resets: str = PAST) -> None:
-        self.routes = {
-            f"/repos/{REPO}/pulls": [pull(1), pull(2, label="review:pass")],
-            COMMENTS: [{**sticky(resets=resets), "user": {"login": WORKFLOW_BOT_LOGIN}}],
-            f"/repos/{REPO}": {"default_branch": "main"},
-        }
-        self.failing = failing
-        self.writes: list[tuple[str, dict]] = []
-
-    def get(self, path: str, params: dict | None = None, accept: str | None = None):
-        return json_response(self.routes[path])
-
-    def post(self, path: str, payload: dict | None = None):
-        self.writes.append((path, payload or {}))
-        if path == self.failing:
-            raise FetchError(f"GitHub API returned 403 for POST {path}", status=403)
-        return json_response({}, status=201)
+def unavailable_review(failing: str = "", resets: str = PAST) -> FakeGitHub:
+    """One unavailable and one passed pull request on ``main``; the write ``failing`` gets a 403."""
+    fake = FakeGitHub(repo=REPO, refs={"main": HEAD}, login=WORKFLOW_BOT_LOGIN)
+    for number, label in ((1, "review:unavailable"), (2, "review:pass")):
+        fake.add_issue(number, (label,))
+        fake.pulls[number] = {**pull(number, label=label), "state": "open"}
+    fake.add_comment(1, {**sticky(resets=resets), "user": {"login": WORKFLOW_BOT_LOGIN}})
+    if failing:
+        fake.failures[f"POST {failing}"] = FetchError(
+            f"GitHub API returned 403 for POST {failing}", status=403
+        )
+    return fake
 
 
 def test_a_retry_posts_its_marker_before_the_dispatch():
-    fake = FakeGitHub()
+    fake = unavailable_review()
 
     assert review_retry.main(["--repo", REPO, "--write"], client=fake, now=NOW) == 0
 
-    (comments, note), (dispatch, inputs) = fake.writes
-    assert (comments, dispatch) == (COMMENTS, DISPATCH)
-    assert note["body"].startswith(format_marker(REVIEW_RETRY, head=HEAD))
-    assert inputs == {"ref": "main", "inputs": {"pr": "1", "dry_run": "false"}}
+    assert fake.writes() == [f"POST {COMMENTS}", f"POST {DISPATCH}"]
+    assert fake.comments[1][-1]["body"].startswith(format_marker(REVIEW_RETRY, head=HEAD))
+    assert fake.dispatches == [
+        {"workflow": "pr-review.yml", "ref": "main", "inputs": {"pr": "1", "dry_run": "false"}}
+    ]
 
 
 def test_a_dry_run_only_plans(capsys):
-    fake = FakeGitHub()
+    fake = unavailable_review()
 
     assert review_retry.main(["--repo", REPO], client=fake, now=NOW) == 0
 
     output = json.loads(capsys.readouterr().out)
     assert [(entry["pr"], entry["action"]) for entry in output["pull_requests"]] == [(1, "retry")]
     assert output["wait_seconds"] is None
-    assert fake.writes == []
+    assert fake.writes() == []
 
 
 def test_a_sweep_names_the_wait_for_a_reset_ahead(capsys):
-    fake = FakeGitHub(resets=FUTURE)
+    fake = unavailable_review(resets=FUTURE)
 
     assert review_retry.main(["--repo", REPO, "--write"], client=fake, now=NOW) == 0
 
     output = json.loads(capsys.readouterr().out)
     assert output["wait_seconds"] == (4 * 60 + 51) * 60
-    assert fake.writes == []
+    assert fake.writes() == []
 
 
 @pytest.mark.parametrize(
@@ -173,27 +166,36 @@ def test_a_sweep_names_the_wait_for_a_reset_ahead(capsys):
 def test_a_failed_write_fails_the_sweep_and_never_doubles_a_run(
     capsys, assert_exit_cause, failing, paths
 ):
-    fake = FakeGitHub(failing)
+    fake = unavailable_review(failing)
 
     code = review_retry.main(["--repo", REPO, "--write"], client=fake, now=NOW)
 
     _, stderr = assert_exit_cause(code, review_retry.EXIT_FAILED)
     assert "403" in stderr
-    assert [path for path, _ in fake.writes] == paths
+    assert fake.writes() == [f"POST {path}" for path in paths]
 
 
 @pytest.mark.parametrize("repository", [{}, {"default_branch": None}, {"default_branch": ""}])
 def test_a_missing_default_branch_fails_the_sweep_without_a_write(
-    capsys, assert_exit_cause, repository
+    capsys, assert_exit_cause, monkeypatch, repository
 ):
-    fake = FakeGitHub()
-    fake.routes[f"/repos/{REPO}"] = repository
+    fake = unavailable_review()
+    serve = fake.get
+
+    def get_repository_payload(path, params=None, accept=None):
+        if path == f"/repos/{REPO}":
+            fake.requests.append(f"GET {path}")
+            payload = {"full_name": REPO, **repository}
+            return Response(status=200, body=json.dumps(payload).encode("utf-8"))
+        return serve(path, params, accept)
+
+    monkeypatch.setattr(fake, "get", get_repository_payload)
 
     code = review_retry.main(["--repo", REPO, "--write"], client=fake, now=NOW)
 
     _, stderr = assert_exit_cause(code, review_retry.EXIT_FAILED)
     assert "malformed repository" in stderr
-    assert fake.writes == [], "no marker and no dispatch to a branch named 'None'"
+    assert fake.writes() == [], "no marker and no dispatch to a branch named 'None'"
 
 
 def test_a_bad_repository_is_a_usage_error(assert_exit_cause):

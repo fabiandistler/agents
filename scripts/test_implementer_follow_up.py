@@ -11,7 +11,7 @@ import pr_cli
 import pr_github_client
 import pytest
 import workflow_dispatch
-from pr_github_fake import json_response
+from factory_github_fake import FakeGitHub
 
 REPO = "owner/repo"
 RUN_ID = 4242
@@ -19,25 +19,22 @@ QUEUE = "implementer-queue.yml"
 FIX_TASK = "fix-task.yml"
 QUEUE_PATH = f"/repos/{REPO}/actions/workflows/{QUEUE}/dispatches"
 FIX_TASK_PATH = f"/repos/{REPO}/actions/workflows/{FIX_TASK}/dispatches"
-QUEUE_DISPATCH = (QUEUE_PATH, {"ref": "main", "inputs": {"dry_run": "false"}})
-FIX_TASK_DISPATCH = (
-    FIX_TASK_PATH,
-    {"ref": "main", "inputs": {"run_id": str(RUN_ID), "dry_run": "false"}},
-)
+QUEUE_DISPATCH = {"workflow": QUEUE, "ref": "main", "inputs": {"dry_run": "false"}}
+FIX_TASK_DISPATCH = {
+    "workflow": FIX_TASK,
+    "ref": "main",
+    "inputs": {"run_id": str(RUN_ID), "dry_run": "false"},
+}
 
 
-class FakeClient:
-    """Records every POST; fails the ones whose path is in ``failing``."""
-
-    def __init__(self, failing: tuple[str, ...] = ()) -> None:
-        self.failing = failing
-        self.posts: list[tuple[str, dict | None]] = []
-
-    def post(self, path, payload=None):
-        self.posts.append((path, payload))
-        if path in self.failing:
-            raise pr_github_client.FetchError(f"POST {path} returned HTTP 404", status=404)
-        return json_response({}, status=204)
+def follow_up_repo(failing: tuple[str, ...] = ()) -> FakeGitHub:
+    """A repository with ``main``; each dispatch path in ``failing`` gets a 404."""
+    fake = FakeGitHub(repo=REPO, refs={"main": "a" * 40})
+    for path in failing:
+        fake.failures[f"POST {path}"] = pr_github_client.FetchError(
+            f"POST {path} returned HTTP 404", status=404
+        )
+    return fake
 
 
 def run(client, result="success", queue=QUEUE, fix_task=FIX_TASK):
@@ -51,9 +48,9 @@ def run(client, result="success", queue=QUEUE, fix_task=FIX_TASK):
 
 
 def test_a_successful_run_starts_only_the_queue():
-    client = FakeClient()
+    client = follow_up_repo()
     outcome = run(client)
-    assert client.posts == [QUEUE_DISPATCH]
+    assert client.dispatches == [QUEUE_DISPATCH]
     assert outcome.dispatched == [QUEUE]
     assert outcome.failed == []
 
@@ -62,23 +59,24 @@ def test_a_successful_run_starts_only_the_queue():
 def test_a_run_that_did_not_succeed_starts_the_fix_task_then_the_queue(result):
     # The Fix task's policy decides what is filed (FAILED_CONCLUSIONS in
     # factory_failure_policy.py); it plans nothing for a cancelled run.
-    client = FakeClient()
+    client = follow_up_repo()
     outcome = run(client, result=result)
-    assert client.posts == [FIX_TASK_DISPATCH, QUEUE_DISPATCH]
+    assert client.dispatches == [FIX_TASK_DISPATCH, QUEUE_DISPATCH]
     assert outcome.dispatched == [FIX_TASK, QUEUE]
 
 
 def test_a_workflow_left_unnamed_is_not_dispatched():
-    client = FakeClient()
+    client = follow_up_repo()
     outcome = run(client, result="failure", queue=None, fix_task=None)
-    assert client.posts == []
+    assert client.writes() == []
     assert outcome.dispatched == []
 
 
 def test_a_failed_dispatch_does_not_stop_the_other():
-    client = FakeClient(failing=(FIX_TASK_PATH,))
+    client = follow_up_repo(failing=(FIX_TASK_PATH,))
     outcome = run(client, result="failure")
-    assert client.posts == [FIX_TASK_DISPATCH, QUEUE_DISPATCH]
+    assert client.writes() == [f"POST {FIX_TASK_PATH}", f"POST {QUEUE_PATH}"]
+    assert client.dispatches == [QUEUE_DISPATCH]
     assert outcome.dispatched == [QUEUE]
     assert outcome.failed == [
         workflow_dispatch.Failure(FIX_TASK, f"POST {FIX_TASK_PATH} returned HTTP 404")
@@ -102,7 +100,7 @@ ARGV = [
 
 
 def test_main_prints_the_dispatches_and_exits_zero(monkeypatch, capsys):
-    client = FakeClient()
+    client = follow_up_repo()
     monkeypatch.setattr(implementer_follow_up, "GitHubClient", lambda token: client)
     monkeypatch.setenv("GITHUB_TOKEN", "dummy")
     assert implementer_follow_up.main(ARGV) == pr_cli.EXIT_OK
@@ -111,11 +109,11 @@ def test_main_prints_the_dispatches_and_exits_zero(monkeypatch, capsys):
         "failed": [],
         "dry_run": False,
     }
-    assert client.posts == [FIX_TASK_DISPATCH, QUEUE_DISPATCH]
+    assert client.dispatches == [FIX_TASK_DISPATCH, QUEUE_DISPATCH]
 
 
 def test_main_exits_one_when_a_dispatch_failed(monkeypatch, assert_exit_cause):
-    client = FakeClient(failing=(QUEUE_PATH,))
+    client = follow_up_repo(failing=(QUEUE_PATH,))
     monkeypatch.setattr(implementer_follow_up, "GitHubClient", lambda token: client)
     monkeypatch.setenv("GITHUB_TOKEN", "dummy")
     stdout, stderr = assert_exit_cause(implementer_follow_up.main(ARGV), pr_cli.EXIT_ACTION_FAILED)
@@ -127,12 +125,12 @@ def test_main_exits_one_when_a_dispatch_failed(monkeypatch, assert_exit_cause):
 
 def test_an_empty_workflow_argument_names_none(monkeypatch, capsys):
     # The reusable workflow passes its inputs as they are; "" is its default.
-    client = FakeClient()
+    client = follow_up_repo()
     monkeypatch.setattr(implementer_follow_up, "GitHubClient", lambda token: client)
     monkeypatch.setenv("GITHUB_TOKEN", "dummy")
     argv = [*ARGV[:-4], "--queue-workflow", "", "--fix-task-workflow", ""]
     assert implementer_follow_up.main(argv) == pr_cli.EXIT_OK
-    assert client.posts == []
+    assert client.writes() == []
 
 
 def test_main_without_a_token_exits_five_on_stderr(monkeypatch, capsys):
@@ -176,7 +174,7 @@ def test_bad_arguments_are_usage_errors(flag, value, capsys):
 
 @pytest.mark.parametrize("name", ["implementer-queue.yml", "fix-task.yaml", "a_b.c-d.yml"])
 def test_file_names_follow_the_queues_pattern(name, monkeypatch, capsys):
-    monkeypatch.setattr(implementer_follow_up, "GitHubClient", lambda token: FakeClient())
+    monkeypatch.setattr(implementer_follow_up, "GitHubClient", lambda token: follow_up_repo())
     monkeypatch.setenv("GITHUB_TOKEN", "dummy")
     argv = list(ARGV)
     argv[argv.index("--queue-workflow") + 1] = name
