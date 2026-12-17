@@ -27,6 +27,10 @@ SCHEMA_VERSION = 1
 PR_STATES = ("open", "closed")
 DIFF_STATUSES = ("complete", "truncated", "unavailable")
 LINKED_ISSUE_STATUSES = ("ok", "unavailable", "outside_author")
+# The review verdicts and finding severities, which a previous review in the
+# context carries too.
+VERDICTS = ("pass", "concerns", "block")
+SEVERITIES = ("info", "warning", "blocker")
 # GitHub reports three more file statuses than the fetcher keeps; it folds them
 # into the statuses on the right.
 STATUS_ALIASES = {"copied": "added", "changed": "modified", "unchanged": "modified"}
