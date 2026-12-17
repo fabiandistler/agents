@@ -17,7 +17,7 @@ Related pages:
 - [Labels and thresholds](triage-labels.md#pull-request-labels)
 - [Troubleshooting and reading a run](pr-review-troubleshooting.md)
 - [Acceptance record](pr-review-acceptance.md)
-- In the review payload: [linked issues](pr-review-linked-issues.md), [PR comments](pr-review-comments.md)
+- In the review payload: [previous review](pr-review-previous-review.md), [linked issues](pr-review-linked-issues.md), [PR comments](pr-review-comments.md)
 - [Verdict status](pr-review-verdict-status.md)
 - [Event policy for `pull_request_target`](pr-review-event-policy.md)
 - [Reusable workflow and inputs](pr-review-reusable-workflow.md)

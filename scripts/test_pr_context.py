@@ -117,7 +117,7 @@ def _valid(**overrides: object) -> dict:
 def test_shape_lists_exactly_the_fields_the_fetcher_emits(linked_issues):
     context = _fetched(linked_issues)
 
-    listed = set(pr_context.FIELDS)
+    listed = set(pr_context.FIELDS) - {"previous_review"}
     if not linked_issues:
         listed -= {"linked_issues"}
     assert set(context) == listed
@@ -129,7 +129,7 @@ def test_builder_takes_every_field_but_the_schema_version_by_keyword():
     assert all(p.kind is inspect.Parameter.KEYWORD_ONLY for p in parameters.values())
     assert set(parameters) == set(pr_context.FIELDS) - {"schema_version"}
     required = {name for name, p in parameters.items() if p.default is inspect.Parameter.empty}
-    assert required == set(parameters) - {"linked_issues"}
+    assert required == set(parameters) - pr_context.OPTIONAL_FIELDS
 
 
 @pytest.mark.parametrize("linked_issues", [False, True])
@@ -198,7 +198,9 @@ def test_extra_fields_are_not_findings():
     assert pr_context.check_context(_valid(future_field=1)) == []
 
 
-@pytest.mark.parametrize("field", [f for f in pr_context.FIELDS if f != "linked_issues"])
+@pytest.mark.parametrize(
+    "field", [f for f in pr_context.FIELDS if f not in pr_context.OPTIONAL_FIELDS]
+)
 def test_each_missing_field_is_one_finding_naming_it(field):
     context = _valid()
     del context[field]

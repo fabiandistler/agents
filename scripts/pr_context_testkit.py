@@ -60,8 +60,8 @@ def file_edit(path: str, base: str, new: str) -> tuple[dict, str]:
 def make_context(**overrides: object) -> dict:
     """An open, docs-only pull request context that passes ``check_context``.
 
-    ``linked_issues`` is absent by default, as the fetcher leaves it out unless
-    asked. A field name the shape does not have raises ``TypeError``.
+    ``linked_issues`` and ``previous_review`` are absent by default, as the fetcher
+    leaves them out unless asked. A field name the shape does not have raises ``TypeError``.
     """
     defaults = _default_fields()
     removed = [name for name, value in overrides.items() if value is MISSING]
