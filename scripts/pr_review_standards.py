@@ -39,6 +39,7 @@ def system_prompt_with(standards: str | None) -> str:
         raise CriteriaError(f"pinned review criteria exceed {MAX_STANDARDS_BYTES} bytes")
     if standards is not None:
         criteria += STANDARDS_SECTION + standards
+    # The binding cap: read_standards applies the same limit only to bound the read.
     if len(criteria.encode("utf-8")) > MAX_STANDARDS_BYTES:
         raise pr_cli.InputError(f"combined review standards exceed {MAX_STANDARDS_BYTES} bytes")
     return harness + "\n# Review criteria\n\n" + criteria
