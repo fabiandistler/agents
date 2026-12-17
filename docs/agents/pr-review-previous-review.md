@@ -57,6 +57,6 @@ jobs and the security model are in the [runbook](pr-review-runbook.md).
 - **Line evidence.** The optional `previous_review.changed_lines` maps paths
   to the sorted intersection of added head lines from the two GitHub patches.
   It is computed before cutting the delta for display. If a necessary patch
-  is missing or incomplete, or the compare reaches GitHub's file limit, the
-  map is absent and the parser follows the model verdict. A malformed model
+  is missing or incomplete, or either response reaches GitHub's file limit,
+  the map is absent and the parser follows the model verdict. A malformed model
   response still produces concerns at high risk.

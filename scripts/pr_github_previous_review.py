@@ -28,8 +28,9 @@ from pr_github_client import FetchError, ReadClient, get_json
 
 # The cap on the delta the context carries; the review caps it again to its room.
 DELTA_LIMIT = 32 * 1024
-# GitHub's compare lists at most this many files.
+# GitHub caps both lists even when the response is otherwise successful.
 COMPARE_FILE_LIMIT = 300
+PR_FILE_LIMIT = 3000
 
 # The lines of the sticky comment that pr_comment.py renders.
 _REVIEWED = re.compile(r"^Reviewed commit `(?P<sha>[0-9a-f]{7,40})`\.$", re.MULTILINE)
@@ -72,7 +73,9 @@ def fetch_previous_review(
     pr_files_by_path = {entry["filename"]: entry for entry in pr_files}
     compared_files = comparison.get("files")
     delta, delta_status = _delta(compared_files, pr_files_by_path.keys())
-    changed_lines = _changed_lines(compared_files, pr_files_by_path)
+    changed_lines = (
+        _changed_lines(compared_files, pr_files_by_path) if len(pr_files) < PR_FILE_LIMIT else None
+    )
     return {
         "head_sha": previous_sha,
         "verdict": verdict["verdict"],

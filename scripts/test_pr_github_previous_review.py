@@ -206,6 +206,11 @@ def test_without_verified_changed_lines_the_review_keeps_the_model_verdict(with_
     assert (review["findings"][0]["severity"], review["verdict"]) == ("warning", "concerns")
 
 
+def test_a_file_list_at_the_github_cap_cannot_prove_a_line_is_unchanged(monkeypatch):
+    monkeypatch.setattr("pr_github_previous_review.PR_FILE_LIMIT", 2)
+    assert "changed_lines" not in fetch(github(sticky_body()))["previous_review"]
+
+
 def test_a_malformed_response_keeps_the_existing_failure_verdict():
     review = parse_response("Unexpected response", fetch(github(sticky_body())))
     assert (review["findings"], review["verdict"], review["risk"]) == ([], "concerns", "high")
