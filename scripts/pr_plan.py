@@ -304,7 +304,8 @@ def plan_publish(
     ``"true"`` enables auto-merge planning for low risk, ``"medium"`` also for
     the medium tier (ADR-0038); any other value, ``None`` (unset) too, keeps it off.
     ``auto_merge_refused`` replans after GitHub refused to arm auto-merge on an
-    already mergeable pull request or one with a failing check (decision D).
+    already mergeable pull request or one with a failing check (decision D); a
+    review marked ``inline_failed`` then keeps the sticky listing every finding.
     ``status_url`` is the run the verdict status links to. The status comes
     last: after the labels and the comment that publish the verdict, and after
     the auto-merge decision. A head branch that starts with one of ``skip_prefixes`` aborts with
@@ -342,6 +343,8 @@ def plan_publish(
     if add or remove:
         actions.append({"kind": "set_labels", "add": add, "remove": remove})
     inline, placed, unplaced = pr_inline_findings.place_findings(context, review)
+    if review.get("inline_failed"):
+        inline, placed, unplaced = [], [], review.get("findings") or []
     if inline and not auto_merge_refused:
         actions.append({"kind": "post_inline_review", "comments": inline})
     sticky_review = {**review, "findings": unplaced, "inline_findings": placed}

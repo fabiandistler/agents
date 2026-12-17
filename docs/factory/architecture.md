@@ -200,8 +200,9 @@ pull request. `assess` fetches context and classifies risk. `review` asks the
 model, with access to the base checkout (ADR-0023). `publish` refetches and
 aborts on a moved head or closed PR. Otherwise it writes labels, inline
 findings, the sticky verdict, reviewer and auto-merge changes, then sets
-`pr-review/verdict` (`pr_plan.plan_publish`). A failed write withholds the
-merge signal and turns the job red.
+`pr-review/verdict` (`pr_plan.plan_publish`). A failed write turns the job red
+and withholds the merge signals, except as
+[listed](../agents/pr-review-verdict-status.md#guarantees).
 
 ## The brakes and why
 

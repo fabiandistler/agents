@@ -8,6 +8,7 @@ import pr_publish
 import pr_publish_step
 import pytest
 from pr_context_testkit import file_entry, make_context
+from pr_github_client import FetchError
 from pr_publish_testkit import (
     NUMBER,
     REPO,
@@ -157,6 +158,25 @@ def test_publish_withholds_the_status_when_inline_review_and_its_fallback_fail()
         "set_status",
     }
     assert not any(call["path"].endswith("/statuses/abc1234") for call in fake.calls)
+
+
+def test_a_refused_enable_keeps_the_fallback_sticky_after_a_failed_inline_review(monkeypatch):
+    monkeypatch.setenv("PR_AUTO_MERGE", "true")
+    fake = publish_github("abc1234", changed_paths=(PATH,))
+    fake.pull_files[NUMBER][0]["patch"] = "--- a/x\n+++ b/docs/new guide.md\n@@ -3,0 +4 @@\n+new"
+    fake.failures[f"POST /repos/{REPO}/pulls/{NUMBER}/reviews"] = FetchError("x", status=422)
+    refusal = {"message": "Pull request Pull request is in clean status"}
+    fake.graphql_body = json.dumps({"errors": [refusal]}).encode()
+    review = make_review(findings=[finding("F.", 4)])
+
+    payload = pr_publish.publish_live(
+        REPO, NUMBER, make_assessment(), review, write=True, client=fake
+    )
+
+    assert payload["follow_up"]["plan"]["decision"]["auto_merge"] == "refused"
+    [sticky] = fake.comments[NUMBER]
+    assert "The inline review could not be published" in sticky["body"]
+    assert "F." in sticky["body"].split("<details><summary>Inline findings")[0]
 
 
 def test_manual_dry_run_prints_inline_comments_without_writes(tmp_path, monkeypatch, capsys):
