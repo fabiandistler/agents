@@ -61,9 +61,10 @@ Recommend `ready-for-human` only when a person must do or permit the work:
 - (B) Manual testing neither CI nor the implementer can do: a real local
   machine, hardware, or an interactive UI.
 - (C) The fix belongs in another repository.
-- (D) A step the implementer may not take: a protected path, a release,
-  publishing, deleting, merging, or another irreversible or outward step.
-  If only part of the deliverable uses a protected path, the brief can ask
+- (D) A step the implementer may not take: a deliverable under a path it
+  may not write (listed above), a release, publishing, deleting, merging, or
+  another irreversible or outward step.
+  If only part of the deliverable lies under such a path, the brief can ask
   for that part as text under a pull request heading ending in "to add by
   hand", so `ready-for-agent` fits.
 
@@ -103,7 +104,7 @@ Rules:
 - `brief`: required for `ready-for-agent` and `ready-for-human`. Use the
   pinned agent brief format. After its summary, add `**Why a human:**` for
   `ready-for-human`, with the reason (A) to (D) and the action the person
-  must take. For (D), name the protected path or step; that path is the
+  must take. For (D), name that path or step; that path is the
   only exception to the guide's rule against file paths. For a reversible
   choice in a `ready-for-agent` brief, add `**Decision:**` with the choice,
   your default, the alternative, and a request that the implementer state
