@@ -128,6 +128,8 @@ def _comment_operations(plan: dict, action: dict) -> list[Operation]:
     if not isinstance(body, str) or not body.strip():
         raise PlanError("upsert_comment needs a non-empty body")
     comment_id = action.get("comment_id")
+    if action.get("unchanged") is True:
+        return []
     if comment_id is None:
         return [
             Operation(
@@ -147,6 +149,57 @@ def _comment_operations(plan: dict, action: dict) -> list[Operation]:
             payload={"body": body},
         )
     ]
+
+
+def _comment_fallback(plan: dict, action: dict) -> tuple[str, list[Operation]] | None:
+    """Resolve the alternate sticky comment before the writer makes any requests."""
+    if "fallback_body" not in action:
+        return None
+    alternate = {
+        **action,
+        "body": action["fallback_body"],
+        "unchanged": action.get("fallback_unchanged"),
+    }
+    return "post_inline_review", _comment_operations(plan, alternate)
+
+
+def _inline_review_operations(plan: dict, action: dict) -> list[Operation]:
+    head = plan.get("head_sha")
+    if not isinstance(head, str) or not HEAD_SHA_PATTERN.fullmatch(head):
+        raise PlanError("post_inline_review needs the assessed head SHA")
+    comments = action.get("comments")
+    if not isinstance(comments, list) or not comments or not all(map(_inline_comment, comments)):
+        raise PlanError("post_inline_review needs comments with a path, line and body")
+    return [
+        Operation(
+            kind="post_inline_review",
+            method="POST",
+            path=f"/repos/{plan['repo']}/pulls/{plan['number']}/reviews",
+            payload={
+                "commit_id": head,
+                "event": "COMMENT",
+                "body": "Automated review findings.",
+                "comments": [
+                    {"path": c["path"], "line": c["line"], "side": "RIGHT", "body": c["body"]}
+                    for c in comments
+                ],
+            },
+        )
+    ]
+
+
+def _inline_comment(comment: object) -> bool:
+    if not isinstance(comment, dict):
+        return False
+    line = comment.get("line")
+    return (
+        type(line) is int
+        and line > 0
+        and all(
+            isinstance(value, str) and value.strip()
+            for value in (comment.get("path"), comment.get("body"))
+        )
+    )
 
 
 def _maintainer(action: dict) -> str:
@@ -297,6 +350,8 @@ def _written_labels(sent: list[Operation]) -> dict[str, object]:
 
 
 def _comment_detail(operations: list[Operation]) -> str:
+    if not operations:
+        return "comment is current"
     if operations[0].method == "PATCH":
         return f"updated comment {operations[0].path.rsplit('/', 1)[-1]}"
     return "posted a comment"
@@ -312,17 +367,18 @@ def _status_detail(operations: list[Operation]) -> str:
 # the safe side, so it does not withhold the status; it stays a failed result.
 # Removing auto-merge:bot after a failed disable would leave an armed
 # auto-merge that every later run takes for a human's, so the label stays for
-# the next run to retry the disable.
+# the next run to retry the disable. A failed inline review blocks neither: its
+# sticky fallback then lists every finding, and a failed sticky write still does.
 
 
 def _status_withheld(action: dict, failed: set[str]) -> str | None:
-    if failed - {"enable_auto_merge"} and action.get("state") == "success":
+    if failed - {"enable_auto_merge", "post_inline_review"} and action.get("state") == "success":
         return "not set: an earlier action failed, so the verdict is not published"
     return None
 
 
 def _enable_withheld(action: dict, failed: set[str]) -> str | None:
-    if failed:
+    if failed - {"post_inline_review"}:
         return "not sent: an earlier action failed, so auto-merge stays off"
     return None
 
@@ -343,7 +399,8 @@ class ActionKind:
 
     ``resolve`` turns a plan action into operations; ``detail`` names the sent
     operations in one result line; ``withheld`` gives the reason the action is
-    not sent after the failed kinds so far, or None. ``written`` adds result
+    not sent after the failed kinds so far, or None. ``fallback`` resolves alternate
+    operations when its named prerequisite failed. ``written`` adds result
     fields from the operations sent before success or failure; ``refusal``
     turns a GraphQL refusal into the fields of a result that is no failure,
     or None to keep it a failure.
@@ -354,6 +411,7 @@ class ActionKind:
     withheld: Callable[[dict, set[str]], str | None] | None = None
     written: Callable[[list[Operation]], dict[str, object]] = _no_fields
     refusal: Callable[[object], dict[str, object] | None] | None = None
+    fallback: Callable[[dict, dict], tuple[str, list[Operation]] | None] | None = None
 
 
 # Every action kind a plan may carry. A kind missing here is refused before
@@ -362,7 +420,10 @@ KINDS: dict[str, ActionKind] = {
     "set_labels": ActionKind(
         _label_operations, _label_detail, withheld=_labels_withheld, written=_written_labels
     ),
-    "upsert_comment": ActionKind(_comment_operations, _comment_detail),
+    "post_inline_review": ActionKind(
+        _inline_review_operations, lambda _operations: "posted an inline review"
+    ),
+    "upsert_comment": ActionKind(_comment_operations, _comment_detail, fallback=_comment_fallback),
     "request_reviewer": ActionKind(
         _request_reviewer_operations, lambda _operations: f"requested {MAINTAINER_LOGIN}"
     ),

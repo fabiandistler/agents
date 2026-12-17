@@ -86,10 +86,13 @@ def publish_live(
         return applied
 
     after = pr_github.fetch_context(repo, number, token=token, client=client)
+    inline_failed = any(
+        item["kind"] == "post_inline_review" and not item["ok"] for item in applied["results"]
+    )
     follow_up = pr_plan.plan_publish(
         after,
         assessment,
-        review,
+        {**review, "inline_failed": inline_failed},
         auto_merge=os.environ.get(AUTO_MERGE_ENV),
         auto_merge_refused=True,
         status_url=status_url,

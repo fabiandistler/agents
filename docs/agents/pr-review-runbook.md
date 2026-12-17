@@ -4,7 +4,7 @@ The maintainer operates `.github/workflows/pr-review.yml` with repository admin 
 It calls `.github/workflows/factory-pr-review.yml`. Other repositories pin that workflow
 to a commit ([ADR-0018](../adr/0018-reusable-factory-workflows.md);
 [reusable workflow and inputs](pr-review-reusable-workflow.md)). Review labels the PR,
-updates a sticky comment and requests the maintainer's review. For eligible PRs it can
+posts findings on diff lines as an inline review, updates a sticky comment and requests the maintainer's review. For eligible PRs it can
 enable GitHub's [auto-merge](#auto-merge). It never approves, requests changes or merges
 directly: GitHub's auto-merge merges once the required checks pass.
 [ADR-0011](../adr/0011-pr-review-merge-exception.md) and
@@ -20,7 +20,6 @@ Related pages:
 - In the review payload: [previous review](pr-review-previous-review.md), [linked issues](pr-review-linked-issues.md), [PR comments](pr-review-comments.md)
 - [Verdict status](pr-review-verdict-status.md)
 - [Event policy for `pull_request_target`](pr-review-event-policy.md)
-- [Reusable workflow and inputs](pr-review-reusable-workflow.md)
 - [Auto-merge gates, ownership and revocation](pr-review-auto-merge.md)
 
 ## Contents
