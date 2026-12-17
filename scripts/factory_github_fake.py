@@ -23,6 +23,7 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import unquote
 
+import _factory_github_actions
 import _factory_github_pulls
 from _factory_github_pulls import assign, in_state
 from pr_github_client import GRAPHQL_PATH, FetchError, Response
@@ -350,18 +351,7 @@ class FakeGitHub:
         return _factory_github_pulls.payload(self.pulls[number], read, self.issues.get(number))
 
     def _runs(self, workflow: str, params: dict[str, object]) -> list[dict]:
-        listed = self.runs.get(workflow, [])
-        for key in ("head_sha", "event"):
-            if key in params:
-                listed = [run for run in listed if run.get(key) == params[key]]
-        if "status" in params:
-            wanted = params["status"]
-            listed = [run for run in listed if wanted in (run.get("status"), run.get("conclusion"))]
-        created = params.get("created")
-        if isinstance(created, str) and created.startswith(">="):
-            since = created[2:]
-            listed = [run for run in listed if str(run.get("created_at", "")) >= since]
-        return listed
+        return _factory_github_actions.filter_runs(self.runs.get(workflow, []), params)
 
     @staticmethod
     def _page(items: list[dict], params: dict[str, object]) -> list[dict]:
