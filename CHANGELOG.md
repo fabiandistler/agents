@@ -5,6 +5,37 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Releases are periodic, so `main`
 can hold changes that no release lists yet.
 
+## [0.6.0] - 2026-12-17
+
+### Added
+
+- PR review posts findings on matching lines in the GitHub diff. Findings
+  without a matching line, or from a failed inline write, stay in the
+  summary comment. Reruns on the same commit avoid duplicate inline
+  reviews (#1540, #1557).
+- PR re-review uses the previous review and the diff since that review to
+  track unresolved warnings and distinguish them from warnings introduced
+  by the latest changes (#1553, #1554, #1559).
+- The documentation check verifies that the term lists in `GLOSSARY.md`
+  match the headings in the glossary topic pages (#1558).
+
+### Changed
+
+- PR review, issue triage, the implementer, conflict merge and rework now
+  load shared criteria from the pinned factory checkout. In jobs that
+  operate in a caller repository, its instructions take precedence over
+  the pinned criteria, within the job's harness rules (ADR-0042, #1539,
+  #1541, #1542, #1544).
+- The glossary is organized into topic pages with an index in
+  `GLOSSARY.md`. The skill design page adds Axis, Seam and Recut
+  (#1549, #1551).
+
+### Fixed
+
+- PR review includes issues linked through GitHub's closing relationships,
+  including links absent from the PR description (#1560).
+- PR risk classification handles diff paths that contain spaces (#1547).
+
 ## [0.5.0] - 2026-12-16
 
 ### Added
@@ -206,7 +237,8 @@ can hold changes that no release lists yet.
 
 [Versions 0.1.0 and 0.2.0](CHANGELOG-archive.md) are in the changelog archive.
 
-[Unreleased]: https://github.com/fabiandistler/agents/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/fabiandistler/agents/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/fabiandistler/agents/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/fabiandistler/agents/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/fabiandistler/agents/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/fabiandistler/agents/compare/v0.2.0...v0.3.0
