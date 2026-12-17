@@ -91,6 +91,13 @@ def test_only_trusted_factory_metadata_adds_a_factory_evidence_section(tmp_path:
     assert factory_request["messages"][1] == plain_request["messages"][1]
 
 
+def test_the_answer_format_follows_the_pinned_criteria():
+    # The skill asks for comments and templates; the JSON-only rule comes last.
+    system = build_request(context())["messages"][0]["content"]
+    assert system.index("## Pinned triage criteria") < system.index("## Answer format")
+    assert system.rstrip().endswith("Omit or leave empty the fields a state does not use.")
+
+
 def test_a_factory_evidence_location_keeps_the_pinned_commit_in_the_comment():
     answer = parse_answer(
         answer_text(

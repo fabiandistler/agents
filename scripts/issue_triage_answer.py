@@ -71,6 +71,7 @@ TRIAGE_CRITERIA_SOURCES = (
     ".claude/skills/triage/AGENT-BRIEF.md",
 )
 FACTORY_PROMPT_MARKER = "\n<!-- factory source -->\n"
+ANSWER_FORMAT_HEADING = "## Answer format\n"
 _MENTION = re.compile(r"@(?=[A-Za-z0-9])")
 
 
@@ -103,7 +104,17 @@ def build_request(context: dict, factory: FactorySource | None = None) -> dict:
     """
     prompt = Path(__file__).with_name("issue_triage_prompt.md").read_text(encoding="utf-8")
     system, factory_prompt = prompt.split(FACTORY_PROMPT_MARKER, maxsplit=1)
-    system += "\n## Pinned triage criteria\n\n" + read_criteria(*TRIAGE_CRITERIA_SOURCES)
+    # The answer format closes the prompt, after the skill's posting and
+    # template instructions, so the JSON-only rule is the last word.
+    harness, answer_format = system.split(ANSWER_FORMAT_HEADING, maxsplit=1)
+    system = (
+        harness
+        + "## Pinned triage criteria\n\n"
+        + read_criteria(*TRIAGE_CRITERIA_SOURCES)
+        + "\n"
+        + ANSWER_FORMAT_HEADING
+        + answer_format
+    )
     if factory is not None:
         system += "\n" + factory_prompt.format(
             directory=factory.directory,
