@@ -282,15 +282,9 @@ families, written only by `hold` and `publish`
 
 ## Data flow
 
-A runner keeps nothing, so every fact one run hands the next lives on GitHub:
-artifacts, marker comments by `github-actions[bot]`, labels, a status and run
-names. Each carrier, its writer and its readers, and where data is lost:
-[data flow](data-flow.md).
-
-On a re-review, the runner uses the bot's previous findings and the lines that
-the PR changed since then to cap new warnings outside those lines at info.
-Blockers can still determine the verdict anywhere in the review.
-See [previous review](../agents/pr-review-previous-review.md).
+GitHub carries all [state between runs](data-flow.md), including artifacts,
+comments, labels, statuses and run names. A re-review uses the bot's
+[previous findings and the delta](../agents/pr-review-previous-review.md).
 
 ## Cross-repo specifics
 
