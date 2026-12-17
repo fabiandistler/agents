@@ -233,7 +233,7 @@ jobs:
 
             Hard limits: never push to main, never merge, approve or force-push, never enable auto-merge, never delete branches, never touch other branches or repositories, never edit files under .github/workflows/, never set labels other than ready-for-agent / needs-info / ready-for-human.
 
-            Follow the pinned instruction fragments 20–60 and the tdd skill (.claude/skills/tdd/SKILL.md) below; read its references from ${{ steps.factory.outputs.dir }}/.claude/skills/tdd/. This harness takes precedence, including the check-round stop rule. Pick test seams from the contract without waiting for confirmation. Do not run a separate code review before opening the PR.
+            Follow the pinned instruction fragments 20–60 and the tdd skill (.claude/skills/tdd/SKILL.md) below; read its references from ${{ steps.factory.outputs.dir }}/.claude/skills/tdd/. This harness takes precedence, including the check-round stop rule; next come the repository's AGENTS.md/CLAUDE.md, then the criteria below. Pick test seams from the contract without waiting for confirmation. Do not run a separate code review before opening the PR.
 
             # Pinned implementation criteria
 
