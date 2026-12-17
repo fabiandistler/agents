@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the hand-maintained skill catalogue, command list and CLI flags stay in sync.
+"""Verify the hand-maintained skill catalogue, command list, CLI flags and glossary overview.
 
 Run from repo root:
     python3 scripts/check_docs.py    # exit 1 on any drift
@@ -38,6 +38,11 @@ source of truth the README names:
 
 Every `python3 scripts/<name>.py` command in the same docs names a script that
 exists, and each of its flags appears quoted in that script's source.
+
+The overview in GLOSSARY.md lists, after each link to a topic file under
+docs/glossary/ (`See [x.md](docs/glossary/x.md): Term, Term.`), the terms that
+file defines. Each list names exactly the `## ` headings of its file, in any
+order, and every topic file has a list.
 
 The current skill set and each skill's category come from `skills.json` via
 `catalogue.py`, not from crawling `skills/`, so a stale manifest makes this
@@ -87,6 +92,10 @@ SKILL_RELATIVE_EXAMPLES = {"scripts/tool.py"}
 DOC_ROOT_FILES = ("README.md", "AGENTS.md", "GLOSSARY.md", "MAINTENANCE.md")
 # Records keep the flags of their day; fixtures are sample inputs.
 DATED_DOC_PARTS = ("docs/adr/", "docs/wiki/", "/fixtures/")
+# An overview term list: the topic-file link, a colon, comma-separated terms
+# up to the full stop that ends the paragraph.
+GLOSSARY_TERM_LIST = re.compile(r"\]\(docs/glossary/([a-z0-9-]+\.md)\): (.+)\.$")
+TOPIC_HEADING = re.compile(r"^## (.+)$", re.MULTILINE)
 
 
 def parse_table(path: Path, pattern: re.Pattern[str]) -> tuple[dict[str, str], dict[str, str]]:
@@ -278,6 +287,33 @@ def python_script_errors(docs: list[Path]) -> list[str]:
     return errors
 
 
+def glossary_overview_errors() -> list[str]:
+    """Term lists in GLOSSARY.md that differ from the `## ` headings of their topic file."""
+    overview = (REPO_ROOT / "GLOSSARY.md").read_text(encoding="utf-8")
+    listed = {
+        match[1]: set(match[2].split(", "))
+        for paragraph in overview.split("\n\n")
+        if (match := GLOSSARY_TERM_LIST.search(" ".join(paragraph.split())))
+    }
+    errors = []
+    for topic in sorted((REPO_ROOT / "docs" / "glossary").glob("*.md")):
+        if topic.name not in listed:
+            errors.append(f"GLOSSARY.md: no term list links docs/glossary/{topic.name}")
+            continue
+        headings = set(TOPIC_HEADING.findall(topic.read_text(encoding="utf-8")))
+        if missing := headings - listed[topic.name]:
+            errors.append(
+                f"GLOSSARY.md: the {topic.name} list lacks the headings: "
+                + ", ".join(sorted(missing))
+            )
+        if unknown := listed[topic.name] - headings:
+            errors.append(
+                f"GLOSSARY.md: the {topic.name} list names terms with no heading there: "
+                + ", ".join(sorted(unknown))
+            )
+    return errors
+
+
 def cli_errors() -> list[str]:
     try:
         install_help = script_output("install.sh", "--help")
@@ -321,6 +357,7 @@ def main() -> int:
             )
     errors += command_list_errors(catalogued)
     errors += cli_errors()
+    errors += glossary_overview_errors()
 
     if errors:
         sys.stderr.write("docs drift detected:\n")
@@ -332,7 +369,8 @@ def main() -> int:
             "docs/usage.md (## Command skills) so it names every command skill. "
             "For a flag or check name, match the docs to the script's --help and "
             "check_all.sh --list, and give each install.sh option one README "
-            "Configuration row.\n"
+            "Configuration row. Keep each GLOSSARY.md term list equal to the ## "
+            "headings of its docs/glossary/ file.\n"
         )
         return 1
 

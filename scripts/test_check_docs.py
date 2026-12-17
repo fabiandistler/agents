@@ -210,3 +210,74 @@ def test_python_script_commands_need_the_script_and_its_flags(tmp_path, monkeypa
         "example.md:2: scripts/build_site.py has no flag --out",
         "example.md:3: no script scripts/build_sites.py",
     ]
+
+
+GLOSSARY_OVERVIEW = """# Glossary
+
+<a id="skill"></a>
+
+## Skills and distribution
+
+How skills reach a runtime. See [skills.md](docs/glossary/skills.md): Skill,
+Manifest (`skills.json`), Check / CI gate.
+
+## Software factory
+
+See [factory.md](docs/glossary/factory.md): Forge, Run.
+"""
+
+
+def write_glossary(root, overview, topics):
+    (root / "GLOSSARY.md").write_text(overview, encoding="utf-8")
+    (root / "docs" / "glossary").mkdir(parents=True)
+    for name, headings in topics.items():
+        body = "".join(f"\n## {heading}\n\nText.\n" for heading in headings)
+        (root / "docs" / "glossary" / name).write_text(f"# Topic\n{body}", encoding="utf-8")
+
+
+def test_glossary_overview_matching_the_topic_headings_passes(tmp_path, monkeypatch):
+    monkeypatch.setattr(check_docs, "REPO_ROOT", tmp_path)
+    write_glossary(
+        tmp_path,
+        GLOSSARY_OVERVIEW,
+        {
+            "skills.md": ["Skill", "Manifest (`skills.json`)", "Check / CI gate"],
+            "factory.md": ["Run", "Forge"],
+        },
+    )
+
+    assert check_docs.glossary_overview_errors() == []
+
+
+def test_glossary_overview_drift_from_the_topic_headings_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(check_docs, "REPO_ROOT", tmp_path)
+    write_glossary(
+        tmp_path,
+        GLOSSARY_OVERVIEW,
+        {
+            "skills.md": ["Skill", "Manifest (`skills.json`)", "Check / CI gate", "Refresh"],
+            "factory.md": ["Forge"],
+        },
+    )
+
+    assert check_docs.glossary_overview_errors() == [
+        "GLOSSARY.md: the factory.md list names terms with no heading there: Run",
+        "GLOSSARY.md: the skills.md list lacks the headings: Refresh",
+    ]
+
+
+def test_a_topic_file_without_an_overview_list_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(check_docs, "REPO_ROOT", tmp_path)
+    write_glossary(
+        tmp_path,
+        GLOSSARY_OVERVIEW,
+        {
+            "skills.md": ["Skill", "Manifest (`skills.json`)", "Check / CI gate"],
+            "factory.md": ["Forge", "Run"],
+            "extra.md": ["Thing"],
+        },
+    )
+
+    assert check_docs.glossary_overview_errors() == [
+        "GLOSSARY.md: no term list links docs/glossary/extra.md"
+    ]
