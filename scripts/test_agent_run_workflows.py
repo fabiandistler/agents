@@ -47,6 +47,7 @@ PROMPT_EXPRESSIONS = {"steps.issue.outputs.number", "github.repository"}
 # prefix and queue workflow its validation step passed; no caller input
 # reaches the prompt raw.
 FACTORY_PROMPT_EXPRESSIONS = PROMPT_EXPRESSIONS | {
+    "steps.criteria.outputs.criteria",
     "steps.factory.outputs.dir",
     "steps.setup.outputs.branch_prefix",
     "steps.setup.outputs.queue_workflow",
