@@ -30,6 +30,7 @@ import issue_triage_ready
 import pr_cli
 import pr_github_client
 from factory_handoff import ISSUE_TRIAGE_UNAVAILABLE, NEEDS_TRIAGE, READY_FOR_AGENT, read_markers
+from factory_prompt import CriteriaError
 from issue_triage_answer import (
     NO_CREDENTIAL_REASON,
     UNAVAILABLE_REASON,
@@ -64,9 +65,10 @@ from pr_review_claude import (
 
 SCRIPT = "issue_triage.py"
 SCHEMA_VERSION = 1
-# ADR-0013's budget. The prompt's steps (AGENTS.md, GLOSSARY.md and ADRs, the
-# redundancy grep, .out-of-scope/, tracing a bug claim) take more reads than
-# the review's former 10 turns (#1444), which stopped larger triages with error_max_turns.
+# ADR-0013's budget. The harness's reads (AGENTS.md, the glossary and ADRs,
+# tracing a bug claim) and the pinned skill's checks (the redundancy grep,
+# .out-of-scope/) take more reads than the review's former 10 turns (#1444),
+# which stopped larger triages with error_max_turns.
 TRIAGE_MAX_TURNS = 40
 
 USAGE = f"""\
@@ -449,7 +451,7 @@ def main(argv: list[str] | None = None, client=None) -> int:
     command, options = parsed
     try:
         return _run(command, options, client)
-    except pr_cli.InputError as error:
+    except (pr_cli.InputError, CriteriaError) as error:
         print(f"{SCRIPT}: {error}", file=sys.stderr)
         return pr_cli.EXIT_BAD_INPUT
     except pr_github_client.MissingTokenError as error:
