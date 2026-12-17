@@ -230,17 +230,16 @@ def parse_response(text: str, context: dict, coverage: InputCoverage = COMPLETE_
 
 
 def _rereview_verdict(findings: list[dict], previous: dict) -> str:
-    earlier = {
-        _finding_identity(finding)
-        for finding in previous["findings"]
-        if finding["severity"] in {"warning", "blocker"}
-    }
+    earlier = [f for f in previous["findings"] if f["severity"] in {"warning", "blocker"}]
+    earlier_messages = {_finding_identity(finding) for finding in earlier}
+    earlier_locations = {(f["path"], f["line"]) for f in earlier if f["line"] is not None}
     changed = {path: set(lines) for path, lines in previous["changed_lines"].items()}
     for finding in findings:
         if (
             finding["severity"] == "warning"
             and finding["line"] not in changed.get(finding["path"], ())
-            and _finding_identity(finding) not in earlier
+            and _finding_identity(finding) not in earlier_messages
+            and (finding["path"], finding["line"]) not in earlier_locations
         ):
             finding["severity"] = "info"
     severities = {finding["severity"] for finding in findings}

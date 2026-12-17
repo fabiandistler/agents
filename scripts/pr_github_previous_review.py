@@ -23,7 +23,7 @@ from collections.abc import Set as AbstractSet
 
 from factory_handoff import REVIEW_STICKY, read_markers
 from pr_context import SEVERITIES, VERDICTS
-from pr_diff import added_head_lines
+from pr_diff import changed_head_lines
 from pr_github_client import FetchError, ReadClient, get_json
 
 # The cap on the delta the context carries; the review caps it again to its room.
@@ -127,7 +127,7 @@ def _delta(files: object, paths: AbstractSet[str]) -> tuple[str, str]:
 
 
 def _changed_lines(files: object, pr_files: dict[str, dict]) -> dict[str, list[int]] | None:
-    # Intersect additions in current-head coordinates to exclude base-only changes.
+    # Intersect edits in current-head coordinates to exclude base-only changes.
     if not isinstance(files, list) or len(files) >= COMPARE_FILE_LIMIT:
         return None
     overlap: dict[str, list[int]] = {}
@@ -140,13 +140,13 @@ def _changed_lines(files: object, pr_files: dict[str, dict]) -> dict[str, list[i
         if path in seen:
             return None
         seen.add(path)
-        delta_lines = added_head_lines(
+        delta_lines = changed_head_lines(
             entry.get("patch"), entry.get("additions"), entry.get("deletions")
         )
         if delta_lines == set():
             continue
         pr_file = pr_files[path]
-        pr_lines = added_head_lines(
+        pr_lines = changed_head_lines(
             pr_file.get("patch"), pr_file.get("additions"), pr_file.get("deletions")
         )
         if delta_lines is None or pr_lines is None:

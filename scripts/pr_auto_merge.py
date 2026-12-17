@@ -14,6 +14,7 @@ import re
 import pr_risk
 import pr_risk_skills
 from factory_handoff import CONSOLIDATION_BRANCH_PREFIX
+from pr_diff import diff_sections
 from pr_labels import AUTO_MERGE_BOT, DO_NOT_MERGE
 
 # Branch deletion after the merge comes from the repository setting
@@ -136,7 +137,7 @@ def _in_medium_tier(context: dict) -> bool:
     if pr_risk._size_escalations(entries, changed_lines):
         return False
     protected = pr_risk_skills.parse_protected_skills(context["protected_skills_file"])
-    sections = pr_risk_skills.diff_sections(context["diff"])
+    sections = diff_sections(context["diff"])
     return all(
         not pr_risk._entry_escalations(entry)
         and _tier_file(entry, protected, context["base_files"], sections)

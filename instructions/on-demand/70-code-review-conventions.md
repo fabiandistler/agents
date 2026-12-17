@@ -9,8 +9,8 @@
 ## Factory re-review
 
 - Resolve each earlier finding against the new head and carry forward findings
-  that still apply. New warnings must be on lines added in both the PR diff
-  and the delta since the earlier head. New findings elsewhere are info unless
+  that still apply. Anchor new warnings on additions or adjacent to deletions in both the PR
+  diff and the delta. New findings elsewhere are info unless
   they qualify as blockers for security, data loss, or a broken invariant.
 
 ## What to assess

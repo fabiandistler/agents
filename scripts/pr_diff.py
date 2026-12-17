@@ -54,8 +54,8 @@ def head_lines(section: list[str]) -> set[int]:
     }
 
 
-def added_head_lines(patch: object, additions: object, deletions: object) -> set[int] | None:
-    """Head line numbers of additions, with None for a missing or incomplete patch."""
+def changed_head_lines(patch: object, additions: object, deletions: object) -> set[int] | None:
+    """Head lines for additions and deletions, or None for an incomplete patch."""
     if type(additions) is not int or type(deletions) is not int:
         return None
     if not isinstance(patch, str):
@@ -63,17 +63,20 @@ def added_head_lines(patch: object, additions: object, deletions: object) -> set
     hunks = _hunks(patch.split("\n"))
     if hunks is None:
         return None
-    added = set()
+    added, deletion_anchors = set(), set()
     removed = 0
     for start, hunk in hunks:
+        last_head_line = start + max(0, sum(kind != "-" for kind, _, _ in hunk) - 1)
         for kind, _, _ in hunk:
             if kind == "-":
                 removed += 1
+                if last_head_line:
+                    deletion_anchors.add(min(start, last_head_line))
                 continue
             if kind == "+":
                 added.add(start)
             start += 1
-    return added if (len(added), removed) == (additions, deletions) else None
+    return added | deletion_anchors if (len(added), removed) == (additions, deletions) else None
 
 
 def _hunks(section: list[str]) -> list[tuple[int, list[HunkLine]]] | None:

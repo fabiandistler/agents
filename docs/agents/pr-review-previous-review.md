@@ -47,15 +47,13 @@ jobs and the security model are in the [runbook](pr-review-runbook.md).
   the payload and never enter the system prompt.
 - **Severity.** The harness asks the model to omit resolved findings and
   reuse the message and severity of open findings. After parsing, a new warning
-  becomes info unless its current-head line is an addition in both the PR diff
-  and the inter-head delta. This also covers a new warning with no line.
-  A warning matching an earlier warning or blocker keeps its severity. The
-  match uses the same path and message, ignoring case and whitespace so the
-  line number can move. Blockers always keep their severity. The runner
+  becomes info unless both diffs add its line or delete an adjacent line.
+  A warning also keeps its severity if it matches an earlier warning or blocker
+  on the same path by line number or by message, ignoring case and whitespace. Blockers always keep their severity. The runner
   derives the verdict from the resulting findings: block for a blocker,
   concerns for a warning, and pass otherwise.
 - **Line evidence.** The optional `previous_review.changed_lines` maps paths
-  to the sorted intersection of added head lines from the two GitHub patches.
+  to the sorted intersection of changed head lines from the two GitHub patches.
   It is computed before cutting the delta for display. If a necessary patch
   is missing or incomplete, or either response reaches GitHub's file limit,
   the map is absent and the parser follows the model verdict. A malformed model

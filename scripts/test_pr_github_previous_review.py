@@ -188,6 +188,20 @@ def test_rereview_clamps_new_warnings_and_derives_verdict(
     assert f"review:{verdict}" in labels
 
 
+def test_rewording_a_warning_at_the_same_location_keeps_it_open():
+    context = fetch(github(sticky_body(findings=[{**FINDING, "line": 10}])))
+    review = evaluate(context, "docs/guide.md:10", "warning", "Wrong command name.")
+    assert (review["findings"][0]["severity"], review["verdict"]) == ("warning", "concerns")
+
+
+def test_a_deletion_in_both_patches_can_raise_a_warning_on_an_adjacent_line():
+    deletion = delta_file("docs/guide.md", "@@ -10,3 +10,2 @@\n before\n-guard\n after")
+    fake = github(sticky_body(), delta=compare(files=[deletion]))
+    fake.pull_files[NUMBER][0] = deletion
+    review = evaluate(fetch(fake), "docs/guide.md:11", "warning", "The guard was removed.")
+    assert (review["findings"][0]["severity"], review["verdict"]) == ("warning", "concerns")
+
+
 def test_an_earlier_info_cannot_exempt_a_warning_on_an_unchanged_line():
     context = fetch(github(sticky_body(findings=[{**FINDING, "severity": "info"}])))
     review = evaluate(context, "docs/guide.md:10", "warning", FINDING["message"])
