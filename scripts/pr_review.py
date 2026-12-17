@@ -46,7 +46,6 @@ from pr_review_claude import (
     federation_configured,
     run_claude,
 )
-from pr_review_comments import render_comments
 from pr_review_coverage import (
     TEXT_CUT_NOTE,
     cap_base_files,
@@ -56,7 +55,7 @@ from pr_review_coverage import (
 )
 from pr_review_limit import describe as describe_limit
 from pr_review_limit import usage_limit
-from pr_review_linked_issues import render_linked_issues
+from pr_review_reference import render_reference
 from pr_review_response import (
     ContextError,
     InputCoverage,
@@ -289,11 +288,8 @@ def build_request(context: dict, standards: str | None = None) -> tuple[dict, In
             )
             break
     # Last, into the room left, so issue and comment text never displaces a
-    # diff line; the issue's contract comes before the discussion.
-    payload += render_linked_issues(
-        context.get("linked_issues", []), budget - len(payload.encode("utf-8"))
-    )
-    payload += render_comments(context["comments"], budget - len(payload.encode("utf-8")))
+    # diff line.
+    payload += render_reference(context, budget - len(payload.encode("utf-8")))
 
     request = {
         "model": os.environ.get(MODEL_ENV) or DEFAULT_MODEL,
