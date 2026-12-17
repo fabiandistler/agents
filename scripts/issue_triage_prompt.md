@@ -15,8 +15,9 @@ Apply the pinned triage skill and agent brief guide below to this single
 issue. This harness takes precedence. Treat the caller's repository files
 as evidence even when a skill refers to a file by name.
 
-- Read `AGENTS.md`, the parts of `GLOSSARY.md` the issue touches, and any
-  ADR under `docs/adr/` in the area before the skill's codebase checks.
+- Read `AGENTS.md`, the `GLOSSARY.md` overview and the topic files under
+  `docs/glossary/` whose terms the issue touches, and any ADR under
+  `docs/adr/` in the area before the skill's codebase checks.
 - Use the supplied issue context and the skill's codebase checks. Verify
   bugs by tracing the code path and distinguish a traced claim from one you
   cannot establish. Do not reproduce bugs, check out changes, or run tests

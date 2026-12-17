@@ -4,9 +4,9 @@
 # --- Managed blocks ----------------------------------------------------------
 #
 # A managed block is a marker-delimited region install.sh owns inside a file it
-# does not (see GLOSSARY.md). Each caller passes its own begin and end marker
-# lines verbatim, so blocks written by earlier versions keep matching. Content
-# outside the markers is never touched. A file whose markers are unbalanced (a
+# does not (see docs/glossary/instructions.md#managed-block). Each caller passes
+# its own begin and end marker lines verbatim, so blocks written by earlier
+# versions keep matching. Content outside the markers is never touched. A file whose markers are unbalanced (a
 # hand edit) is left alone: stripping from a dangling begin marker would drop
 # everything after it. `what` names the block's content in the status lines.
 
