@@ -181,24 +181,16 @@ jobs:
           FACTORY_DIR: ${{ steps.factory.outputs.dir }}
         run: |
           cd -- "$FACTORY_DIR/scripts"
-          python3 -E - >> "$GITHUB_OUTPUT" <<'PY'
+          python3 -E - instructions/{20-coding-standards,25-module-design,30-python,40-r}.md \
+            instructions/{45-shell-scripts,50-dev-practices,55-bug-fixing,60-code-comments}.md \
+            .claude/skills/tdd/SKILL.md >> "$GITHUB_OUTPUT" <<'PY'
+          import sys
           from uuid import uuid4
 
           from factory_prompt import read_criteria
 
-          criteria = read_criteria(
-              "instructions/20-coding-standards.md",
-              "instructions/25-module-design.md",
-              "instructions/30-python.md",
-              "instructions/40-r.md",
-              "instructions/45-shell-scripts.md",
-              "instructions/50-dev-practices.md",
-              "instructions/55-bug-fixing.md",
-              "instructions/60-code-comments.md",
-              ".claude/skills/tdd/SKILL.md",
-          )
           delimiter = uuid4().hex
-          print(f"criteria<<{delimiter}\n{criteria}{delimiter}")
+          print(f"criteria<<{delimiter}\n{read_criteria(*sys.argv[1:])}{delimiter}")
           PY
 
       - name: Implement the issue
@@ -248,7 +240,7 @@ jobs:
 
             Hard limits: never push to main, never merge, approve or force-push, never enable auto-merge, never delete branches, never touch other branches or repositories, never edit files under .github/workflows/, never set labels other than ready-for-agent / needs-info / ready-for-human.
 
-            Follow the pinned instruction fragments 20–60 and tdd skill (.claude/skills/tdd/SKILL.md) below. Read linked skill references as needed from ${{ steps.factory.outputs.dir }}/.claude/skills/tdd/. This harness takes precedence, including the check-round stop rule. Use the contract to select test seams without waiting for human confirmation. Do not run a separate code review before opening the PR.
+            Follow the pinned instruction fragments 20–60 and the tdd skill (.claude/skills/tdd/SKILL.md) below; read its references from ${{ steps.factory.outputs.dir }}/.claude/skills/tdd/. This harness takes precedence, including the check-round stop rule. Pick test seams from the contract without waiting for confirmation. Do not run a separate code review before opening the PR.
 
             # Pinned implementation criteria
 
