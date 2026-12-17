@@ -3,8 +3,8 @@
 The planner is model-free. It reads the risk decision produced by
 ``pr_risk.py`` and the review artifact produced by ``pr_review.py``, re-runs the
 risk policy on a fresh context, and emits the exact list of actions it would
-take: label changes, one sticky comment (``pr_comment.py``), a reviewer request
-(or an assignment when the maintainer authored the pull request), an
+take: label changes, a ``COMMENT`` review, a sticky comment (``pr_comment.py``),
+a reviewer request (or an assignment when the maintainer authored the pull request), an
 auto-merge enable or disable (``pr_auto_merge.py``) and, last, the
 `pr-review/verdict` commit status on the assessed head (``pr_verdict_status.py``).
 Nothing here writes to GitHub; the plan is the whole output.
@@ -15,6 +15,7 @@ from __future__ import annotations
 import pr_auto_merge
 import pr_comment
 import pr_context
+import pr_inline_findings
 import pr_risk
 import pr_skip
 import pr_verdict_status
@@ -303,7 +304,8 @@ def plan_publish(
     ``"true"`` enables auto-merge planning for low risk, ``"medium"`` also for
     the medium tier (ADR-0038); any other value, ``None`` (unset) too, keeps it off.
     ``auto_merge_refused`` replans after GitHub refused to arm auto-merge on an
-    already mergeable pull request or one with a failing check (decision D).
+    already mergeable pull request or one with a failing check (decision D); a
+    review marked ``inline_failed`` then keeps the sticky listing every finding.
     ``status_url`` is the run the verdict status links to. The status comes
     last: after the labels and the comment that publish the verdict, and after
     the auto-merge decision. A head branch that starts with one of ``skip_prefixes`` aborts with
@@ -340,7 +342,20 @@ def plan_publish(
     actions: list[dict] = []
     if add or remove:
         actions.append({"kind": "set_labels", "add": add, "remove": remove})
-    comment = pr_comment.comment_action(context, risk, policy, review, auto_merge_state)
+    inline, placed, unplaced = pr_inline_findings.place_findings(context, review)
+    if review.get("inline_failed"):
+        inline, placed, unplaced = [], [], review.get("findings") or []
+    if inline and not auto_merge_refused:
+        actions.append({"kind": "post_inline_review", "comments": inline})
+    sticky_review = {**review, "findings": unplaced, "inline_findings": placed}
+    comment = pr_comment.comment_action(
+        context,
+        risk,
+        policy,
+        sticky_review,
+        auto_merge_state,
+        fallback_review=review if inline and not auto_merge_refused else None,
+    )
     if comment is not None:
         actions.append(comment)
     reviewer = _reviewer_action(context)
