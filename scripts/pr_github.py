@@ -40,6 +40,7 @@ from pr_github_client import (
     paginate,
 )
 from pr_github_linked_issues import fetch_linked_issues
+from pr_github_previous_review import fetch_previous_review
 from pr_release import HeadBranch, fetch_human_released
 
 DIFF_ACCEPT = "application/vnd.github.v3.diff"
@@ -265,10 +266,13 @@ def fetch_context(
     token: str | None = None,
     client: ReadClient | None = None,
     linked_issues: bool = False,
+    previous_review: bool = False,
 ) -> dict:
     """Fetch the full context JSON for one pull request.
 
     With ``linked_issues`` the context gains the field of that name (see USAGE).
+    With ``previous_review`` it gains the bot's review of an earlier head, if
+    one is usable (``pr_github_previous_review.py``).
     """
     if client is None:
         if not isinstance(token, str) or not token:
@@ -364,6 +368,11 @@ def fetch_context(
             ),
         ),
         linked_issues=fetch_linked_issues(client, repo, body) if linked_issues else None,
+        previous_review=fetch_previous_review(
+            client, repo, comments, head_sha, {entry["path"] for entry in files}
+        )
+        if previous_review
+        else None,
     )
 
 
@@ -407,6 +416,8 @@ def main(argv: list[str] | None = None) -> int:
             int(str(options["pr"])),
             token=token,
             linked_issues=options["linked_issues"] is True,
+            # The review's assess step is this command's one caller.
+            previous_review=True,
         )
     except MissingTokenError as error:
         print(f"pr_github.py: {error}", file=sys.stderr)

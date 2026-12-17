@@ -15,15 +15,14 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from pr_context import check_context, describe_findings
+from pr_context import SEVERITIES, VERDICTS, check_context, describe_findings
 from pr_risk import RISK_ORDER
 
 SCHEMA_VERSION = 1
 
-# The artifact statuses and the verdicts and severities a model may answer with.
+# The artifact statuses; the verdicts and severities a model may answer with
+# come from pr_context.
 REVIEW_STATUSES = ("ok", "unavailable", "skipped")
-VERDICTS = ("pass", "concerns", "block")
-SEVERITIES = ("info", "warning", "blocker")
 
 # Markdown emphasis and quotes a model wraps a value in, and the punctuation
 # that can follow it. A path only loses the punctuation at its end: a leading

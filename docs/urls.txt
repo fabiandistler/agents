@@ -518,6 +518,8 @@ docs/agents/pr-review-event-policy.md#sources-and-limits
 docs/agents/pr-review-event-policy.md#why
 docs/agents/pr-review-linked-issues.md
 docs/agents/pr-review-linked-issues.md#pr-review-linked-issues
+docs/agents/pr-review-previous-review.md
+docs/agents/pr-review-previous-review.md#pr-review-previous-review
 docs/agents/pr-review-reusable-workflow.md
 docs/agents/pr-review-reusable-workflow.md#pr-review-reusable-workflow-and-inputs
 docs/agents/pr-review-reusable-workflow.md#standards-file

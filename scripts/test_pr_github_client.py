@@ -301,7 +301,7 @@ def test_writes_are_never_retried(method, outcome):
 def test_cli_writes_the_context_and_exits_zero(tmp_path, monkeypatch, capsys):
     context = fetch(FakeClient())
     monkeypatch.setattr(
-        pr_github, "fetch_context", lambda repo, number, token=None, linked_issues=False: context
+        pr_github, "fetch_context", lambda repo, number, token=None, **options: context
     )
     output = tmp_path / "context.json"
 
@@ -322,7 +322,7 @@ def test_cli_prints_a_bounded_summary_without_output(monkeypatch, capsys):
         )
     )
     monkeypatch.setattr(
-        pr_github, "fetch_context", lambda repo, number, token=None, linked_issues=False: context
+        pr_github, "fetch_context", lambda repo, number, token=None, **options: context
     )
 
     code = pr_github.main(["--pr", str(NUMBER), "--repo", REPO])
@@ -349,7 +349,7 @@ def test_cli_maps_missing_token_to_exit_five(monkeypatch):
 
 
 def test_cli_maps_fetch_failure_to_exit_four(monkeypatch):
-    def fail(repo, number, token=None, linked_issues=False):
+    def fail(repo, number, token=None, **options):
         raise pr_github_client.FetchError("boom")
 
     monkeypatch.setattr(pr_github, "fetch_context", fail)
@@ -377,7 +377,7 @@ def test_cli_output_write_failure_exits_six(tmp_path, monkeypatch):
     monkeypatch.setattr(
         pr_github,
         "fetch_context",
-        lambda repo, number, token=None, linked_issues=False: {"schema_version": 1, "files": []},
+        lambda repo, number, token=None, **options: {"schema_version": 1, "files": []},
     )
 
     assert pr_github.main(["--pr", str(NUMBER), "--repo", REPO, "--output", str(tmp_path)]) == 6

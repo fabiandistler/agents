@@ -26,7 +26,12 @@ SCHEMA_VERSION = 1
 
 PR_STATES = ("open", "closed")
 DIFF_STATUSES = ("complete", "truncated", "unavailable")
+DELTA_STATUSES = ("complete", "truncated")
 LINKED_ISSUE_STATUSES = ("ok", "unavailable", "outside_author")
+# The review verdicts and finding severities, which a previous review in the
+# context carries too.
+VERDICTS = ("pass", "concerns", "block")
+SEVERITIES = ("info", "warning", "blocker")
 # GitHub reports three more file statuses than the fetcher keeps; it folds them
 # into the statuses on the right.
 STATUS_ALIASES = {"copied": "added", "changed": "modified", "unchanged": "modified"}
@@ -208,6 +213,27 @@ _LINKED_ISSUE_ENTRY = _Object(
         "brief": _STRING,
     }
 )
+_PREVIOUS_FINDING = _Object(
+    {
+        "path": _STRING,
+        "line": _Scalar(
+            "a positive integer or null", lambda v: v is None or _is_positive_integer(v)
+        ),
+        "severity": _one_of(SEVERITIES),
+        "message": _STRING,
+        "suggestion": _STRING,
+    }
+)
+# The bot's review of an earlier head and the diff since; absent on a first review.
+_PREVIOUS_REVIEW = _Object(
+    {
+        "head_sha": _NONEMPTY_STRING,
+        "verdict": _one_of(VERDICTS),
+        "findings": _ListOf(_PREVIOUS_FINDING),
+        "delta": _STRING,
+        "delta_status": _one_of(DELTA_STATUSES),
+    }
+)
 
 # Every field of the context. A field list here is the whole contract: the
 # fetcher builds through ``build_context``, whose parameters follow it.
@@ -249,11 +275,13 @@ _CONTEXT = _Object(
         # Whether the maintainer's own label event added the `human:released`
         # the pull request carries (pr_release.py, issue #1199).
         "human_released": _BOOLEAN,
+        "previous_review": _PREVIOUS_REVIEW,
     },
-    optional=frozenset({"linked_issues"}),
+    optional=frozenset({"linked_issues", "previous_review"}),
 )
 
 FIELDS = tuple(_CONTEXT.fields)
+OPTIONAL_FIELDS = _CONTEXT.optional
 
 
 # --- Public interface --------------------------------------------------------
@@ -288,8 +316,10 @@ def build_context(
     protected_skills_file: str | None,
     human_released: bool,
     linked_issues: list[dict] | None = None,
+    previous_review: dict | None = None,
 ) -> dict:
-    """The PR context for these values; ``linked_issues`` is left out when ``None``.
+    """The PR context for these values; ``linked_issues`` and ``previous_review`` are
+    left out when ``None``.
 
     Every field is required, so a field added to the shape makes each producer
     fail to build until it supplies it. The builder does not validate: run
@@ -326,6 +356,8 @@ def build_context(
     }
     if linked_issues is not None:
         context["linked_issues"] = linked_issues
+    if previous_review is not None:
+        context["previous_review"] = previous_review
     return context
 
 

@@ -157,3 +157,7 @@ def test_a_malformed_comments_field_is_rejected_with_exit_three(tmp_path, field)
     )
     assert run.returncode == 3
     assert "comments" in run.stderr
+
+
+def test_comments_without_room_leave_a_note():
+    assert comments.render_comments([comment("A comment.")], 150) == comments.NONE_FIT_NOTE
