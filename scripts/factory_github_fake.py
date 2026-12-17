@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from urllib.parse import unquote
 
 import _factory_github_pulls
+from _factory_github_pulls import assign, in_state
 from pr_github_client import GRAPHQL_PATH, FetchError, Response
 
 NOT_FOUND = (404, "Not Found")
@@ -56,6 +57,7 @@ class FakeGitHub:
     activity, newest first, each with the ``ref`` it was pushed to. A single
     read with a diff media type answers with the diff of ``pull_files``.
     ``statuses`` maps a commit's sha to the statuses posted on it, in order.
+    ``compares`` maps a ``BASE...HEAD`` to the comparison GitHub serves for it.
     ``mutations`` records each GraphQL mutation served, by name with its
     variables; an accepted one arms or disarms the pull request's
     ``auto_merge`` as ``login``. A single read of a pull request takes its
@@ -84,6 +86,7 @@ class FakeGitHub:
     trees: dict[str, list[dict]] = field(default_factory=dict)
     activity: list[dict] = field(default_factory=list)
     statuses: dict[str, list[dict]] = field(default_factory=dict)
+    compares: dict[str, dict] = field(default_factory=dict)
     mutations: list[dict] = field(default_factory=list)
     graphql_body: bytes | None = None
     runs: dict[str, list[dict]] = field(default_factory=dict)
@@ -107,6 +110,7 @@ class FakeGitHub:
         found = (
             self._get_diff(local, accept)
             or self._get_actions(local, params)
+            or self._get_compare(local)
             or self._get_repository(path, local, params)
         )
         if found is None:
@@ -119,6 +123,10 @@ class FakeGitHub:
             return None
         diff = _factory_github_pulls.diff(self.pull_files.get(int(match[1]), []))
         return Response(status=200, body=diff.encode("utf-8"))
+
+    def _get_compare(self, local: str) -> Response | None:
+        match = re.fullmatch(r"/compare/(.+)", local)
+        return _json(self.compares[match[1]]) if match and match[1] in self.compares else None
 
     def _get_actions(self, local: str, params: dict[str, object]) -> Response | None:
         if match := re.fullmatch(r"/actions/runs/(\d+)", local):
@@ -148,9 +156,9 @@ class FakeGitHub:
             return _json(repository)
         listings = {
             "/labels": list(self.labels.values()),
-            "/pulls": _in_state(self.pulls.values(), params),
+            "/pulls": in_state(self.pulls.values(), params),
             "/issues": [
-                self._issue_payload(issue) for issue in _in_state(self.issues.values(), params)
+                self._issue_payload(issue) for issue in in_state(self.issues.values(), params)
             ],
             "/commits": self.commits.get(str(params.get("path")), []),
             "/activity": [
@@ -235,11 +243,11 @@ class FakeGitHub:
             if int(match[1]) not in self.pulls:
                 raise _error("POST", path, NOT_FOUND)
             pull = self.pulls[int(match[1])]
-            _assign(pull.setdefault("requested_reviewers", []), payload.get("reviewers"))
+            assign(pull.setdefault("requested_reviewers", []), payload.get("reviewers"))
             return _json(pull, status=201)
         if match := re.fullmatch(r"/issues/(\d+)/assignees", local):
             issue = self._issue("POST", path, int(match[1]))
-            _assign(issue.setdefault("assignees", []), payload.get("assignees"))
+            assign(issue.setdefault("assignees", []), payload.get("assignees"))
             return _json(self._issue_payload(issue), status=201)
         return None
 
@@ -367,16 +375,3 @@ class FakeGitHub:
 
     def _array(self, items: list[dict], params: dict[str, object]) -> Response:
         return _json(self._page(items, params))
-
-
-def _assign(held: list[dict], logins: object) -> None:
-    # GitHub holds a login once, however often it is requested.
-    for login in logins if isinstance(logins, list) else []:
-        if {"login": login} not in held:
-            held.append({"login": login})
-
-
-def _in_state(items, params: dict[str, object]) -> list[dict]:
-    # GitHub lists open issues and pull requests unless asked for another state.
-    state = params.get("state", "open")
-    return [item for item in items if state in ("all", item.get("state"))]

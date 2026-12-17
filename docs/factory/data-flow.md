@@ -13,7 +13,7 @@ A runner keeps nothing, so every fact one run hands the next lives on GitHub:
 | Artifacts `issue-context`, `issue-triage` | triage `assess`, `triage` | triage `publish` |
 | Artifact `run-summary` (90 days) | implementer | Retro gate |
 | Artifacts `retro-context`, `consolidation-context` | Retro gate; Consolidation gate | the Retro model job; the Consolidation model job: the context file each follows |
-| PR comment `<!-- pr-review-bot -->` | `publish`, through the handoff protocol module (`factory_handoff.py`) | `publish`, which edits only its own, and Retro gate, both through the module's reader |
+| PR comment `<!-- pr-review-bot -->` | `publish`, through the handoff protocol module (`factory_handoff.py`) | `publish`, which edits only its own, Retro gate and the review's previous review (`pr_github_previous_review.py`), all through the module's reader |
 | Issue comment `<!-- issue-triage-bot -->` | triage `publish`, through `factory_handoff.py` | triage `assess` through the module's reader: two automatic triages per issue |
 | Issue comment `<!-- issue-triage-unavailable -->` | triage `publish` on an unavailable triage, through `factory_handoff.py` | triage `publish`, which edits its own instead of adding a second; never counted as a triage |
 | PR comments `<!-- rework-round:<k> head:<sha> -->`, `<!-- rework-handoff head:<sha> -->`, `<!-- rework-queued head:<sha> -->` | Rework gate, through `factory_handoff.py`; Rework's `next` job edits a queue marker away | Rework gate (one per head; their count is the round), Retro gate, Rework's `next` job (the queue), all through the module's reader |

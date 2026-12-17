@@ -1,4 +1,4 @@
-"""Pull request payloads of ``factory_github_fake``, as GitHub derives them.
+"""Pull request payloads and state helpers of ``factory_github_fake``, as GitHub derives them.
 
 Split from ``factory_github_fake.py`` to keep that file under the 5000-token
 file budget that ``.pre-commit-config.yaml`` enforces; only the fake imports
@@ -32,3 +32,16 @@ def auto_merge(mutation: str, variables: object, login: str) -> dict | None:
         # GitHub would apply the repository default; the fake must not invent one.
         raise TypeError("an accepted enable mutation names its mergeMethod as a string")
     return {"merge_method": method.lower(), "enabled_by": {"login": login}}
+
+
+def assign(held: list[dict], logins: object) -> None:
+    # GitHub holds a login once, however often it is requested.
+    for login in logins if isinstance(logins, list) else []:
+        if {"login": login} not in held:
+            held.append({"login": login})
+
+
+def in_state(items, params: dict[str, object]) -> list[dict]:
+    # GitHub lists open issues and pull requests unless asked for another state.
+    state = params.get("state", "open")
+    return [item for item in items if state in ("all", item.get("state"))]
