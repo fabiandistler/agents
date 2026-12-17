@@ -76,6 +76,7 @@ def test_assess_fetches_the_context_with_a_token(workflow: dict[Any, Any]) -> No
     assert "--pr" in command, "the context fetch needs the pull request number"
     assert "--repo" in command, "the context fetch needs the repository"
     assert "--output context.json" in command, "the context must be written to context.json"
+    assert "--linked-issues" in command.split(), "the context must include the PR's closing issues"
     assert '--pr "$PR"' in command, "the pull request number comes from env"
     assert "github.repository" in command, "the repository comes from the event, not from a ref"
 

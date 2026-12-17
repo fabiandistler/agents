@@ -2,7 +2,8 @@
 
 For an operator of the review scripts. `pr_github.py --linked-issues` adds the
 issues a pull request says it closes to the context, so the model can check
-the diff against the ticket. Without the flag the context, the request and the
+the diff against the ticket. The factory review's `assess` job passes this
+flag when fetching the PR context. Without the flag the context, the request and the
 risk are unchanged. The jobs and the security model are in the
 [runbook](pr-review-runbook.md).
 
