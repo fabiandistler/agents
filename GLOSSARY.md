@@ -49,12 +49,15 @@ block, Instruction block, Pattern rules block, Guard, ADR, Check / CI gate.
 <a id="candidate"></a>
 <a id="rule-inventory"></a>
 <a id="behavior-diff"></a>
+<a id="axis"></a>
+<a id="seam"></a>
+<a id="recut"></a>
 
 ## Skill design and rewrites
 
 The vocabulary for diagnosing a skill and rewriting it without losing a rule.
 See [skill-design.md](docs/glossary/skill-design.md): Slop signal, Candidate,
-Rule inventory, Behavior diff.
+Rule inventory, Behavior diff, Axis, Seam, Recut.
 
 <a id="forge"></a>
 <a id="loop-runner"></a>

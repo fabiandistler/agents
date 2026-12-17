@@ -45,3 +45,36 @@ caused it.
 
 Not a synonym for a rule inventory: the behavior diff spends model runs and
 catches shifted emphasis the inventory misses.
+
+## Axis
+
+An independent choice a skill makes on every run, such as its mode or how it
+runs a critic. Two axes interleaved in one body multiply the cases a reader
+must hold in mind.
+
+Not a synonym for "step": every run passes every step, but takes one value per
+axis.
+
+Not the review axes of `code-review` (Standards and Spec): both of those run on
+every review.
+
+## Seam
+
+The code-design seam of `codebase-design`, applied to a skill's prose: a
+place in a skill's body where content sits behind one pointer, so it can change
+without editing the text around the pointer. Each seam has a destination for
+the content: a reference, a script, an asset, a member or a top-level skill.
+
+Not a synonym for "section": a heading marks where text starts, a seam marks
+what can leave without breaking the rest.
+
+## Recut
+
+Rebuilding a skill from its rule inventory: the author decides for every item
+whether it stays in the body, moves behind a seam or is struck, and the new
+body starts with only the items that stay. Its behavior may change on purpose.
+
+Not a synonym for "refactoring": both run a rule inventory, but a refactoring
+keeps the behavior, so its inventory may strike only filler and a behavior diff
+may confirm it; a recut changes behavior on purpose, so a deviating behavior
+diff does not block it and the inventory records each rule the author struck.

@@ -22,6 +22,7 @@ GLOSSARY.md
 GLOSSARY.md#adr
 GLOSSARY.md#agent-brief
 GLOSSARY.md#auto-skill
+GLOSSARY.md#axis
 GLOSSARY.md#behavior-diff
 GLOSSARY.md#brake
 GLOSSARY.md#candidate
@@ -55,6 +56,7 @@ GLOSSARY.md#plugin
 GLOSSARY.md#plugin-namespace
 GLOSSARY.md#pr-context
 GLOSSARY.md#reach-path
+GLOSSARY.md#recut
 GLOSSARY.md#refresh
 GLOSSARY.md#retro
 GLOSSARY.md#review-decision
@@ -64,6 +66,7 @@ GLOSSARY.md#rework
 GLOSSARY.md#router
 GLOSSARY.md#rule-inventory
 GLOSSARY.md#run
+GLOSSARY.md#seam
 GLOSSARY.md#skill
 GLOSSARY.md#skill-design-and-rewrites
 GLOSSARY.md#skills-and-distribution
@@ -702,10 +705,13 @@ docs/glossary/instructions.md#instruction-tier
 docs/glossary/instructions.md#managed-block
 docs/glossary/instructions.md#pattern-rules-block
 docs/glossary/skill-design.md
+docs/glossary/skill-design.md#axis
 docs/glossary/skill-design.md#behavior-diff
 docs/glossary/skill-design.md#candidate
 docs/glossary/skill-design.md#glossary-skill-design-and-rewrites
+docs/glossary/skill-design.md#recut
 docs/glossary/skill-design.md#rule-inventory
+docs/glossary/skill-design.md#seam
 docs/glossary/skill-design.md#slop-signal
 docs/glossary/skills.md
 docs/glossary/skills.md#auto-skill
