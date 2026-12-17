@@ -6,19 +6,9 @@ from pathlib import Path
 
 import pytest
 import yaml
-from factory_prompt import read_criteria
+from factory_prompt import CODING_CRITERIA_SOURCES, read_criteria
 
 FACTORY_ROOT = Path(__file__).resolve().parents[1]
-FRAGMENTS = (
-    "instructions/20-coding-standards.md",
-    "instructions/25-module-design.md",
-    "instructions/30-python.md",
-    "instructions/40-r.md",
-    "instructions/45-shell-scripts.md",
-    "instructions/50-dev-practices.md",
-    "instructions/55-bug-fixing.md",
-    "instructions/60-code-comments.md",
-)
 
 
 @pytest.mark.parametrize(
@@ -52,4 +42,10 @@ def test_repair_prompt_receives_pinned_fragments(workflow, job, prepare, tmp_pat
     )
     header, *body, delimiter = output.read_text(encoding="utf-8").splitlines()
     assert header == f"criteria<<{delimiter}"
-    assert "\n".join(body) + "\n" == read_criteria(*FRAGMENTS)
+    assert "\n".join(body) + "\n" == read_criteria(*CODING_CRITERIA_SOURCES)
+
+
+def test_coding_criteria_are_the_fragments_20_to_60_in_order():
+    fragments = (FACTORY_ROOT / "instructions").glob("[2-6][0-9]-*.md")
+    expected = sorted(str(path.relative_to(FACTORY_ROOT)) for path in fragments)
+    assert list(CODING_CRITERIA_SOURCES) == expected
