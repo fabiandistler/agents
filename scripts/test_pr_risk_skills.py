@@ -77,6 +77,16 @@ def test_reference_page_needs_no_frontmatter_check():
     assert decide(context) == (frozenset({path}), [])
 
 
+def test_a_skill_file_whose_path_holds_a_space_is_low_despite_the_header_tab():
+    path = "skills/foo/members/my member/SKILL.md"
+    context = skill_context(path)
+    # git ends a --- and +++ header with a tab when the unquoted path holds a space.
+    for header in (f"--- a/{path}", f"+++ b/{path}"):
+        context["diff"] = context["diff"].replace(f"{header}\n", f"{header}\t\n")
+
+    assert decide(context) == (frozenset({path}), [])
+
+
 # --- Not low -----------------------------------------------------------------
 
 

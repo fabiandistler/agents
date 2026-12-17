@@ -154,7 +154,7 @@ Pull requests are assessed, reviewed and labeled by `.github/workflows/pr-review
 
 ### Domain docs
 
-Single-context: one `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+Single-context: one glossary (`GLOSSARY.md`, entries by topic under `docs/glossary/`) + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
 ### Weekly skill audit
 

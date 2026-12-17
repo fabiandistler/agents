@@ -16,15 +16,16 @@ import pr_publish
 import pr_summary
 import pytest
 from pr_context_testkit import make_context
+from pr_github_client import FetchError
 from pr_publish_testkit import (
     ACTIVE_AUTO_MERGE,
+    NUMBER,
     REPO,
-    FakeGitHub,
     live_args,
     make_assessment,
     make_review,
+    publish_github,
     run_cli,
-    write_calls,
     write_json,
 )
 
@@ -53,7 +54,7 @@ def test_a_skipped_head_gets_no_labels_no_comment_and_no_status(
     monkeypatch, tmp_path, in_actions, capsys
 ):
     monkeypatch.setenv("PR_SKIP_HEAD_PREFIXES", SKIPPING)
-    fake = FakeGitHub(["abc1234", "abc1234"])
+    fake = publish_github("abc1234", "abc1234")
 
     code = pr_publish.main([*live_args(tmp_path), "--write"], client=fake)
 
@@ -62,13 +63,13 @@ def test_a_skipped_head_gets_no_labels_no_comment_and_no_status(
     assert plan["status"] == "aborted"
     assert plan["abort_reason"] == "head_skipped"
     assert plan["actions"] == []
-    assert write_calls(fake) == []
+    assert fake.writes() == []
 
 
 def test_a_skipped_head_gets_no_hold_write(monkeypatch, in_actions, capsys):
     monkeypatch.setenv("PR_SKIP_HEAD_PREFIXES", SKIPPING)
-    fake = FakeGitHub(["abc1234"], labels=["auto-merge:bot"])
-    fake.pull_overrides = {"auto_merge": ACTIVE_AUTO_MERGE}
+    fake = publish_github("abc1234", labels=("auto-merge:bot",))
+    fake.pulls[NUMBER]["auto_merge"] = ACTIVE_AUTO_MERGE
 
     code = pr_publish.main(
         ["--hold", "--live", "--repo", REPO, "--pr", "42", "--event", "synchronize", "--write"],
@@ -77,14 +78,14 @@ def test_a_skipped_head_gets_no_hold_write(monkeypatch, in_actions, capsys):
 
     assert code == pr_cli.EXIT_OK
     assert json.loads(capsys.readouterr().out)["abort_reason"] == "head_skipped"
-    assert write_calls(fake) == []
+    assert fake.writes() == []
 
 
 def test_a_skipped_head_never_fails_the_run_on_an_unavailable_review(
     monkeypatch, tmp_path, in_actions
 ):
     monkeypatch.setenv("PR_SKIP_HEAD_PREFIXES", SKIPPING)
-    fake = FakeGitHub(["abc1234", "abc1234"])
+    fake = publish_github("abc1234", "abc1234")
 
     arguments = [*args_with_review(tmp_path, **UNAVAILABLE), "--write", "--fail-on-unavailable"]
 
@@ -97,10 +98,10 @@ def test_other_heads_are_published_as_before(monkeypatch, tmp_path, in_actions, 
         monkeypatch.delenv("PR_SKIP_HEAD_PREFIXES", raising=False)
     else:
         monkeypatch.setenv("PR_SKIP_HEAD_PREFIXES", prefixes)
-    fake = FakeGitHub(["abc1234", "abc1234"])
+    fake = publish_github("abc1234", "abc1234")
 
     assert pr_publish.main([*live_args(tmp_path), "--write"], client=fake) == pr_cli.EXIT_OK
-    assert write_calls(fake), "a head outside the prefixes is published"
+    assert fake.writes(), "a head outside the prefixes is published"
 
 
 def test_the_offline_plan_honours_the_prefixes_too():
@@ -120,14 +121,14 @@ def test_the_offline_plan_honours_the_prefixes_too():
 def test_an_unavailable_review_is_published_and_then_fails_the_run(
     tmp_path, in_actions, assert_exit_cause
 ):
-    fake = FakeGitHub(["abc1234", "abc1234"])
+    fake = publish_github("abc1234", "abc1234")
     arguments = [*args_with_review(tmp_path, **UNAVAILABLE), "--write", "--fail-on-unavailable"]
 
     code = pr_publish.main(arguments, client=fake)
 
     stdout, stderr = assert_exit_cause(code, pr_cli.EXIT_REVIEW_UNAVAILABLE)
     assert json.loads(stdout)["ok"] is True
-    assert "review:unavailable" in json.dumps(write_calls(fake))
+    assert "review:unavailable" in fake.issues[NUMBER]["labels"]
     assert "--fail-on-unavailable" in stderr
 
 
@@ -135,7 +136,7 @@ def test_an_unavailable_review_is_published_and_then_fails_the_run(
 def test_a_provider_limit_adds_the_annotation_the_fix_task_skips(
     tmp_path, in_actions, assert_exit_cause, status
 ):
-    fake = FakeGitHub(["abc1234", "abc1234"])
+    fake = publish_github("abc1234", "abc1234")
     review = {**UNAVAILABLE, "provider_status": status}
     arguments = [*args_with_review(tmp_path, **review), "--write", "--fail-on-unavailable"]
 
@@ -155,7 +156,7 @@ def test_a_provider_limit_adds_the_annotation_the_fix_task_skips(
 def test_any_other_unavailable_review_prints_no_annotation(
     tmp_path, in_actions, assert_exit_cause, status
 ):
-    fake = FakeGitHub(["abc1234", "abc1234"])
+    fake = publish_github("abc1234", "abc1234")
     review = {**UNAVAILABLE, "provider_status": status}
     arguments = [*args_with_review(tmp_path, **review), "--write", "--fail-on-unavailable"]
 
@@ -166,16 +167,16 @@ def test_any_other_unavailable_review_prints_no_annotation(
 
 
 def test_a_non_integer_provider_status_is_bad_input(tmp_path, in_actions):
-    fake = FakeGitHub(["abc1234", "abc1234"])
+    fake = publish_github("abc1234", "abc1234")
     review = {**UNAVAILABLE, "provider_status": "429"}
     arguments = [*args_with_review(tmp_path, **review), "--write", "--fail-on-unavailable"]
 
     assert pr_publish.main(arguments, client=fake) == pr_cli.EXIT_BAD_INPUT
-    assert write_calls(fake) == []
+    assert fake.writes() == []
 
 
 def test_without_the_flag_an_unavailable_review_stays_green(tmp_path, in_actions):
-    fake = FakeGitHub(["abc1234", "abc1234"])
+    fake = publish_github("abc1234", "abc1234")
     arguments = [*args_with_review(tmp_path, **UNAVAILABLE), "--write"]
 
     assert pr_publish.main(arguments, client=fake) == pr_cli.EXIT_OK
@@ -187,23 +188,23 @@ def test_without_the_flag_an_unavailable_review_stays_green(tmp_path, in_actions
     ids=["ok", "skipped draft or fork"],
 )
 def test_the_flag_fails_only_an_unavailable_review(tmp_path, in_actions, review):
-    fake = FakeGitHub(["abc1234", "abc1234"])
+    fake = publish_github("abc1234", "abc1234")
     arguments = [*args_with_review(tmp_path, **review), "--write", "--fail-on-unavailable"]
 
     assert pr_publish.main(arguments, client=fake) == pr_cli.EXIT_OK
 
 
 def test_a_dry_run_fails_on_an_unavailable_review_too(tmp_path):
-    fake = FakeGitHub(["abc1234"])
+    fake = publish_github("abc1234")
     arguments = [*args_with_review(tmp_path, **UNAVAILABLE), "--fail-on-unavailable"]
 
     assert pr_publish.main(arguments, client=fake) == pr_cli.EXIT_REVIEW_UNAVAILABLE
-    assert write_calls(fake) == []
+    assert fake.writes() == []
 
 
 def test_a_failed_write_keeps_its_own_exit_code(tmp_path, in_actions):
-    fake = FakeGitHub(["abc1234", "abc1234"])
-    fake.fail_paths.add(f"/repos/{REPO}/issues/42/comments")
+    fake = publish_github("abc1234", "abc1234")
+    fake.failures[f"POST /repos/{REPO}/issues/42/comments"] = FetchError("error", status=500)
     arguments = [*args_with_review(tmp_path, **UNAVAILABLE), "--write", "--fail-on-unavailable"]
 
     assert pr_publish.main(arguments, client=fake) == pr_cli.EXIT_ACTION_FAILED
@@ -229,7 +230,7 @@ def test_the_quiet_summary_holds_no_model_text_and_no_json():
 
 
 def test_quiet_writes_a_summary_without_model_text(tmp_path, in_actions):
-    fake = FakeGitHub(["abc1234", "abc1234"])
+    fake = publish_github("abc1234", "abc1234")
     summary = tmp_path / "summary.md"
 
     code = pr_publish.main(

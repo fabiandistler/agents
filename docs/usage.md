@@ -16,7 +16,7 @@ request matches. You do not name them.
 You want a category's skills and subagents in Claude Code, claude.ai or Cowork,
 and the name to call each by. The catalogue reaches these runtimes as plugins
 from a marketplace, not as linked skill directories. Each category ships as one
-[plugin](../GLOSSARY.md#plugin) named after it, so installing `architecture`
+[plugin](glossary/skills.md#plugin) named after it, so installing `architecture`
 brings its skills and its subagents. Two plugins may ship the same name, so
 Claude puts the plugin namespace in front of what a plugin ships:
 `/workflow:repo-status` is the `repo-status` command skill from the `workflow`
