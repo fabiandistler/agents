@@ -167,8 +167,8 @@ On the pull request:
   Consolidation. If the inline write fails, it lists every finding, the job
   goes red and the merge signals still go out. A manual dry run prints the inline plan when quiet
   logs are off. Rework reads the review artifact. Earlier inline threads and
-  replies do not feed a new round, and a re-run on the same head posts the
-  inline review again.
+  replies do not feed a new round. A re-run on the same head posts no second
+  inline review; its sticky comment still carries every finding.
 - **`pr-review/verdict`.** Green once the review of this head is published,
   whatever the verdict, except at the review gate below. `error` means the
   review was unavailable; `pending` means a draft

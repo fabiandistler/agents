@@ -2,10 +2,11 @@
 
 ``FakeGitHub`` holds one repository's state: refs, commits, issues with
 their assignees, issue events, labels, comments, pull requests with their
-requested reviewers, commits, files, reviews and review comments, git commits
-and trees, repository activity, commit statuses, workflow runs, jobs, check-run
-annotations and artifacts. It serves the REST paths ``factory_github`` and
-``pr_github.fetch_context`` call and the two auto-merge GraphQL mutations,
+requested reviewers, commits, files, reviews (a submitted one too) and review
+comments, git commits and trees, repository activity, commit statuses,
+workflow runs, jobs, check-run annotations and artifacts. It serves the REST
+paths ``factory_github`` and ``pr_github.fetch_context`` call and the two
+auto-merge GraphQL mutations,
 writes change the state, and an error raises ``FetchError`` with the status
 and the message that ``GitHubClient`` builds from GitHub's error body. A path
 it does not serve is a 404, as GitHub answers one. ``failures`` makes one call
@@ -23,6 +24,7 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import unquote
 
+import _factory_github_actions
 import _factory_github_pulls
 from _factory_github_pulls import assign, in_state
 from pr_github_client import GRAPHQL_PATH, FetchError, Response
@@ -227,8 +229,10 @@ class FakeGitHub:
             posted = {"body": payload.get("body"), "user": {"login": self.login}}
             comment = self.add_comment(number, posted)
             return _json(comment, status=201)
-        found = self._post_assignment(path, local, payload) or self._post_status(
-            path, local, payload
+        found = (
+            self._post_assignment(path, local, payload)
+            or self._post_status(path, local, payload)
+            or self._post_review(path, local, payload)
         )
         if found is None and local == GRAPHQL_PATH:
             found = self._graphql(path, payload)
@@ -250,6 +254,18 @@ class FakeGitHub:
             assign(issue.setdefault("assignees", []), payload.get("assignees"))
             return _json(self._issue_payload(issue), status=201)
         return None
+
+    def _post_review(self, path: str, local: str, payload: dict[str, object]) -> Response | None:
+        if not (match := re.fullmatch(r"/pulls/(\d+)/reviews", local)):
+            return None
+        if int(match[1]) not in self.pulls:
+            raise _error("POST", path, NOT_FOUND)
+        held = self.reviews.setdefault(int(match[1]), [])
+        review = _factory_github_pulls.submitted_review(payload, self.login, len(held) + 1)
+        if review is None:
+            raise _error("POST", path, VALIDATION_FAILED)
+        held.append(review)
+        return _json(review)
 
     def _post_status(self, path: str, local: str, payload: dict[str, object]) -> Response | None:
         if not (match := re.fullmatch(r"/statuses/(\w+)", local)):
@@ -350,18 +366,7 @@ class FakeGitHub:
         return _factory_github_pulls.payload(self.pulls[number], read, self.issues.get(number))
 
     def _runs(self, workflow: str, params: dict[str, object]) -> list[dict]:
-        listed = self.runs.get(workflow, [])
-        for key in ("head_sha", "event"):
-            if key in params:
-                listed = [run for run in listed if run.get(key) == params[key]]
-        if "status" in params:
-            wanted = params["status"]
-            listed = [run for run in listed if wanted in (run.get("status"), run.get("conclusion"))]
-        created = params.get("created")
-        if isinstance(created, str) and created.startswith(">="):
-            since = created[2:]
-            listed = [run for run in listed if str(run.get("created_at", "")) >= since]
-        return listed
+        return _factory_github_actions.filter_runs(self.runs.get(workflow, []), params)
 
     @staticmethod
     def _page(items: list[dict], params: dict[str, object]) -> list[dict]:

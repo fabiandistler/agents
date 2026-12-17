@@ -19,6 +19,7 @@ import sys
 import urllib.parse
 
 import pr_cli
+from factory_handoff import WORKFLOW_BOT_LOGIN
 from pr_context import (
     BASE_BYTES_LIMIT,
     BASE_FILE_LIMIT,
@@ -129,8 +130,17 @@ def comment_entry(entry: dict) -> dict:
 DECIDING_REVIEW_STATES = frozenset({"APPROVED", "CHANGES_REQUESTED", "DISMISSED"})
 
 
-def _review_state(reviews: list[dict]) -> dict[str, bool]:
+def _review_state(reviews: list[dict], head_sha: str) -> dict[str, bool]:
+    """Whether a reviewer still requests changes, and whether the workflow bot's
+    inline review already sits on ``head_sha``: the bot posts no other review,
+    so a re-run on the same head does not post it twice."""
     latest: dict[str, str] = {}
+    inline_review_on_head = any(
+        author_login(review) == WORKFLOW_BOT_LOGIN
+        and review.get("state") == "COMMENTED"
+        and review.get("commit_id") == head_sha
+        for review in reviews
+    )
     for review in reviews:
         state = review.get("state")
         user = review.get("user")
@@ -138,7 +148,10 @@ def _review_state(reviews: list[dict]) -> dict[str, bool]:
         if state not in DECIDING_REVIEW_STATES or not isinstance(login, str) or not login:
             continue
         latest[login] = state
-    return {"changes_requested": any(state == "CHANGES_REQUESTED" for state in latest.values())}
+    return {
+        "changes_requested": any(state == "CHANGES_REQUESTED" for state in latest.values()),
+        "inline_review_on_head": inline_review_on_head,
+    }
 
 
 def _labels(pull: dict, pr_path: str) -> list[str]:
@@ -293,14 +306,13 @@ def fetch_context(
         comment_entry(entry)
         for entry in paginate(client, f"/repos/{repo}/issues/{number}/comments")
     ]
-    reviews = _review_state(paginate(client, f"{pr_path}/reviews"))
-
     head_value = pull.get("head")
     head = head_value if isinstance(head_value, dict) else {}
     base_value = pull.get("base")
     base = base_value if isinstance(base_value, dict) else {}
     head_sha_value = head.get("sha")
     head_sha = head_sha_value if isinstance(head_sha_value, str) else ""
+    reviews = _review_state(paginate(client, f"{pr_path}/reviews"), head_sha)
 
     diff, diff_status = _diff(client, pr_path)
 

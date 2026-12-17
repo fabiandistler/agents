@@ -45,3 +45,25 @@ def in_state(items, params: dict[str, object]) -> list[dict]:
     # GitHub lists open issues and pull requests unless asked for another state.
     state = params.get("state", "open")
     return [item for item in items if state in ("all", item.get("state"))]
+
+
+# The state GitHub gives a submitted review, by the event that submitted it.
+_REVIEW_STATES = {
+    "COMMENT": "COMMENTED",
+    "APPROVE": "APPROVED",
+    "REQUEST_CHANGES": "CHANGES_REQUESTED",
+}
+
+
+def submitted_review(payload: dict[str, object], login: str, review_id: int) -> dict | None:
+    """The review ``login`` submits with ``payload``; None where GitHub answers 422."""
+    event = payload.get("event")
+    if event not in _REVIEW_STATES or not isinstance(payload.get("commit_id"), str):
+        return None
+    return {
+        "id": review_id,
+        "user": {"login": login},
+        "state": _REVIEW_STATES[str(event)],
+        "commit_id": payload["commit_id"],
+        "body": payload.get("body"),
+    }

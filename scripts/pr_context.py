@@ -267,7 +267,7 @@ _CONTEXT = _Object(
         "base_paths": _ListOf(_STRING),
         "base_paths_truncated": _BOOLEAN,
         "comments": _ListOf(_COMMENT_ENTRY),
-        "reviews": _Object({"changes_requested": _BOOLEAN}),
+        "reviews": _Object({"changes_requested": _BOOLEAN, "inline_review_on_head": _BOOLEAN}),
         "protected_skills_file": _Scalar(
             "a string or null", lambda value: value is None or _is_string(value)
         ),

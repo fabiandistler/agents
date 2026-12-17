@@ -101,7 +101,7 @@ def _valid(**overrides: object) -> dict:
         "base_paths": ["docs/guide.md"],
         "base_paths_truncated": False,
         "comments": [{"id": 1, "body": "hi", "author": "a", "author_association": "OWNER"}],
-        "reviews": {"changes_requested": False},
+        "reviews": {"changes_requested": False, "inline_review_on_head": False},
         "protected_skills_file": "tldr\n",
         "human_released": False,
         "linked_issues": [{"number": 7, "status": "ok", "title": "t", "body": "b", "brief": ""}],
@@ -364,7 +364,9 @@ def test_file_binary_and_renamed_from_are_checked():
 
 
 def test_reviews_changes_requested_must_be_boolean():
-    findings = pr_context.check_context(_valid(reviews={"changes_requested": "yes"}))
+    findings = pr_context.check_context(
+        _valid(reviews={"changes_requested": "yes", "inline_review_on_head": False})
+    )
 
     assert [f.path for f in findings] == [("reviews", "changes_requested")]
 
