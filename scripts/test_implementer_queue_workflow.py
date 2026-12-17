@@ -31,7 +31,7 @@ from agent_run_workflow_testkit import (
     step_with_id,
     workflow,
 )
-from test_implementer_follow_up import FakeClient
+from test_implementer_follow_up import follow_up_repo
 
 QUEUE = WORKFLOWS / "implementer-queue.yml"
 FACTORY_QUEUE = WORKFLOWS / "factory-implementer-queue.yml"
@@ -332,15 +332,16 @@ def report_command_line(tmp_path: Path) -> list[str]:
 
 def test_the_failure_report_dispatches_only_the_fix_task_with_this_run_id(tmp_path, monkeypatch):
     # The queue's own dispatch stays off: a failed run must not start the next one.
-    client = FakeClient()
+    client = follow_up_repo()
     monkeypatch.setattr(implementer_follow_up, "GitHubClient", lambda token: client)
     monkeypatch.setenv("GITHUB_TOKEN", "dummy")
     assert implementer_follow_up.main(report_command_line(tmp_path)) == pr_cli.EXIT_OK
-    assert client.posts == [
-        (
-            f"/repos/owner/repo/actions/workflows/{FIX_TASK.name}/dispatches",
-            {"ref": "main", "inputs": {"run_id": "4242", "dry_run": "false"}},
-        )
+    assert client.dispatches == [
+        {
+            "workflow": FIX_TASK.name,
+            "ref": "main",
+            "inputs": {"run_id": "4242", "dry_run": "false"},
+        }
     ]
 
 
