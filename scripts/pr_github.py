@@ -301,7 +301,8 @@ def fetch_context(
     if not isinstance(pull, dict):
         raise FetchError(f"GitHub API returned an unexpected payload for {pr_path}")
 
-    files = [_map_file(entry) for entry in paginate(client, f"{pr_path}/files")]
+    github_files = paginate(client, f"{pr_path}/files")
+    files = [_map_file(entry) for entry in github_files]
     comments = [
         comment_entry(entry)
         for entry in paginate(client, f"/repos/{repo}/issues/{number}/comments")
@@ -380,9 +381,7 @@ def fetch_context(
             ),
         ),
         linked_issues=fetch_linked_issues(client, repo, body) if linked_issues else None,
-        previous_review=fetch_previous_review(
-            client, repo, comments, head_sha, {entry["path"] for entry in files}
-        )
+        previous_review=fetch_previous_review(client, repo, comments, head_sha, github_files)
         if previous_review
         else None,
     )

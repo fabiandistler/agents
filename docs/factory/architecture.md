@@ -287,6 +287,11 @@ artifacts, marker comments by `github-actions[bot]`, labels, a status and run
 names. Each carrier, its writer and its readers, and where data is lost:
 [data flow](data-flow.md).
 
+On a re-review, the runner uses the bot's previous findings and the lines that
+the PR changed since then to cap new warnings outside those lines at info.
+Blockers can still determine the verdict anywhere in the review.
+See [previous review](../agents/pr-review-previous-review.md).
+
 ## Cross-repo specifics
 
 A target calls the reusable workflows through callers pinned to one agents

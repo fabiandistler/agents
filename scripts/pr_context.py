@@ -170,6 +170,15 @@ def _is_string_map(value: object) -> bool:
     )
 
 
+def _is_line_map(value: object) -> bool:
+    return isinstance(value, dict) and all(
+        is_nonempty_string(path)
+        and isinstance(lines, list)
+        and all(_is_positive_integer(line) for line in lines)
+        for path, lines in value.items()
+    )
+
+
 def _one_of(values: tuple[str, ...] | frozenset[str]) -> _Scalar:
     # Sorted for a frozenset so the finding text is stable.
     listed = values if isinstance(values, tuple) else tuple(sorted(values))
@@ -232,7 +241,11 @@ _PREVIOUS_REVIEW = _Object(
         "findings": _ListOf(_PREVIOUS_FINDING),
         "delta": _STRING,
         "delta_status": _one_of(DELTA_STATUSES),
-    }
+        "changed_lines": _Scalar(
+            "an object mapping paths to lists of positive integers", _is_line_map
+        ),
+    },
+    optional=frozenset({"changed_lines"}),
 )
 
 # Every field of the context. A field list here is the whole contract: the

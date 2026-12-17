@@ -54,6 +54,28 @@ def head_lines(section: list[str]) -> set[int]:
     }
 
 
+def added_head_lines(patch: object, additions: object, deletions: object) -> set[int] | None:
+    """Head line numbers of additions, with None for a missing or incomplete patch."""
+    if type(additions) is not int or type(deletions) is not int:
+        return None
+    if not isinstance(patch, str):
+        return set() if additions == deletions == 0 else None
+    hunks = _hunks(patch.split("\n"))
+    if hunks is None:
+        return None
+    added = set()
+    removed = 0
+    for start, hunk in hunks:
+        for kind, _, _ in hunk:
+            if kind == "-":
+                removed += 1
+                continue
+            if kind == "+":
+                added.add(start)
+            start += 1
+    return added if (len(added), removed) == (additions, deletions) else None
+
+
 def _hunks(section: list[str]) -> list[tuple[int, list[HunkLine]]] | None:
     hunks: list[tuple[int, list[HunkLine]]] = []
     index = 0

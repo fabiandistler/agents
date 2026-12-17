@@ -45,5 +45,18 @@ jobs and the security model are in the [runbook](pr-review-runbook.md).
   such a note too. A cut never marks the review partial, because the full
   diff is still reviewed. Findings and delta are sanitized like the rest of
   the payload and never enter the system prompt.
-- **No level rule yet.** The prompt names the section as untrusted data and
-  sets no rule for a re-review's levels; that is a later part of #1550.
+- **Severity.** The harness asks the model to omit resolved findings and
+  reuse the message and severity of open findings. After parsing, a new warning
+  becomes info unless its current-head line is an addition in both the PR diff
+  and the inter-head delta. This also covers a new warning with no line.
+  A warning matching an earlier warning or blocker keeps its severity. The
+  match uses the same path and message, ignoring case and whitespace so the
+  line number can move. Blockers always keep their severity. The runner
+  derives the verdict from the resulting findings: block for a blocker,
+  concerns for a warning, and pass otherwise.
+- **Line evidence.** The optional `previous_review.changed_lines` maps paths
+  to the sorted intersection of added head lines from the two GitHub patches.
+  It is computed before cutting the delta for display. If a necessary patch
+  is missing or incomplete, or the compare reaches GitHub's file limit, the
+  map is absent and the parser follows the model verdict. A malformed model
+  response still produces concerns at high risk.

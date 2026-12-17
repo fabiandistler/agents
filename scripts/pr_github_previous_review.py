@@ -19,9 +19,11 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Set as AbstractSet
 
 from factory_handoff import REVIEW_STICKY, read_markers
 from pr_context import SEVERITIES, VERDICTS
+from pr_diff import added_head_lines
 from pr_github_client import FetchError, ReadClient, get_json
 
 # The cap on the delta the context carries; the review caps it again to its room.
@@ -43,12 +45,9 @@ _FIX = re.compile(r"^  - Fix: (?P<suggestion>.*)$")
 
 
 def fetch_previous_review(
-    client: ReadClient, repo: str, comments: list[dict], head_sha: str, paths: set[str]
+    client: ReadClient, repo: str, comments: list[dict], head_sha: str, pr_files: list[dict]
 ) -> dict | None:
-    """The previous review of the pull request at ``head_sha``, or None for a first review.
-
-    ``paths`` are the files of the pull request's own diff.
-    """
+    """The previous review and the verified overlap of the two GitHub diffs."""
     reads = read_markers(REVIEW_STICKY, comments)
     if not reads:
         return None
@@ -70,13 +69,17 @@ def fetch_previous_review(
     previous_sha = base.get("sha") if isinstance(base, dict) else None
     if not isinstance(previous_sha, str):
         return None
-    delta, delta_status = _delta(comparison.get("files"), paths)
+    pr_files_by_path = {entry["filename"]: entry for entry in pr_files}
+    compared_files = comparison.get("files")
+    delta, delta_status = _delta(compared_files, pr_files_by_path.keys())
+    changed_lines = _changed_lines(compared_files, pr_files_by_path)
     return {
         "head_sha": previous_sha,
         "verdict": verdict["verdict"],
         "findings": _findings(body),
         "delta": delta,
         "delta_status": delta_status,
+        **({"changed_lines": changed_lines} if changed_lines is not None else {}),
     }
 
 
@@ -102,10 +105,10 @@ def _findings(body: str) -> list[dict]:
     return findings
 
 
-def _delta(files: object, paths: set[str]) -> tuple[str, str]:
+def _delta(files: object, paths: AbstractSet[str]) -> tuple[str, str]:
     """The diff sections of the files in ``paths``, capped, and complete or truncated."""
     listed = files if isinstance(files, list) else []
-    complete = len(listed) < COMPARE_FILE_LIMIT
+    complete = isinstance(files, list) and len(listed) < COMPARE_FILE_LIMIT
     sections = ""
     for entry in listed:
         name = entry.get("filename") if isinstance(entry, dict) else None
@@ -118,3 +121,33 @@ def _delta(files: object, paths: set[str]) -> tuple[str, str]:
             continue
         sections += section
     return sections, "complete" if complete else "truncated"
+
+
+def _changed_lines(files: object, pr_files: dict[str, dict]) -> dict[str, list[int]] | None:
+    # Intersect additions in current-head coordinates to exclude base-only changes.
+    if not isinstance(files, list) or len(files) >= COMPARE_FILE_LIMIT:
+        return None
+    overlap: dict[str, list[int]] = {}
+    seen = set()
+    for entry in files:
+        if not isinstance(entry, dict) or not isinstance(path := entry.get("filename"), str):
+            return None
+        if path not in pr_files:
+            continue
+        if path in seen:
+            return None
+        seen.add(path)
+        delta_lines = added_head_lines(
+            entry.get("patch"), entry.get("additions"), entry.get("deletions")
+        )
+        if delta_lines == set():
+            continue
+        pr_file = pr_files[path]
+        pr_lines = added_head_lines(
+            pr_file.get("patch"), pr_file.get("additions"), pr_file.get("deletions")
+        )
+        if delta_lines is None or pr_lines is None:
+            return None
+        if lines := delta_lines & pr_lines:
+            overlap[path] = sorted(lines)
+    return overlap

@@ -215,6 +215,9 @@ def parse_response(text: str, context: dict, coverage: InputCoverage = COMPLETE_
             coverage=coverage,
             raw=text,
         )
+    previous = context.get("previous_review")
+    if previous is not None and "changed_lines" in previous:
+        verdict = _rereview_verdict(findings, previous)
     return build_artifact(
         context,
         "ok",
@@ -224,3 +227,28 @@ def parse_response(text: str, context: dict, coverage: InputCoverage = COMPLETE_
         findings=findings,
         coverage=coverage,
     )
+
+
+def _rereview_verdict(findings: list[dict], previous: dict) -> str:
+    earlier = {
+        _finding_identity(finding)
+        for finding in previous["findings"]
+        if finding["severity"] in {"warning", "blocker"}
+    }
+    changed = {path: set(lines) for path, lines in previous["changed_lines"].items()}
+    for finding in findings:
+        if (
+            finding["severity"] == "warning"
+            and finding["line"] not in changed.get(finding["path"], ())
+            and _finding_identity(finding) not in earlier
+        ):
+            finding["severity"] = "info"
+    severities = {finding["severity"] for finding in findings}
+    if "blocker" in severities:
+        return "block"
+    return "concerns" if "warning" in severities else "pass"
+
+
+def _finding_identity(finding: dict) -> tuple[str, str]:
+    # Earlier line numbers can move. The harness asks the model to reuse the message.
+    return finding["path"], " ".join(finding["message"].casefold().split())
