@@ -31,7 +31,7 @@ auto-merges: the maintainer merges it by hand (spec #1201).
   pull request from an `agent/retro-*` or `agent/consolidation-*` branch is
   open. Retro's gate ends on the same open pull requests, so the two tasks
   never edit one file against each other.
-- **Candidates** (Consolidation candidates in GLOSSARY.md, not
+- **Candidates** ([Consolidation candidates](../glossary/factory.md#consolidation-candidate), not
   `improve-skill`'s): the caller's editable paths, less the paths no task may
   edit (`scripts/task_paths.py`, the same rule as the allowlist check):
   dot-paths, paths git marks `linguist-vendored`, and skills listed in
@@ -115,12 +115,15 @@ of reading each thread from GitHub a second time.
 Only the paths in the file the prompt names, and only the one file the gate
 selected. In this repository the candidates are `AGENTS.md`, `CLAUDE.md`
 (listed for target repositories that have one; agents has none, and the gate
-skips a missing path), the review prompt `scripts/pr_review_prompt.md`, the
+skips a missing path), the review harness `scripts/pr_review_prompt.md`, the
 triage prompt `scripts/issue_triage_prompt.md`, runbooks under `docs/agents/`,
 and Markdown under `skills/<name>/` for a skill not listed in
-`.github/protected-skills.txt`. A change to the review prompt needs no
-fixture refresh: its request snapshot test in `scripts/test_pr_review.py`
-reads the prompt file itself.
+`.github/protected-skills.txt`. The request snapshot assembles the harness
+and the pinned criteria, so harness changes need no fixture refresh. Use the
+harness for input handling, permissions or output format. When a signal
+concerns what the review should check, describe the proposed change to
+`instructions/on-demand/70-code-review-conventions.md` or the relevant
+fragment in the PR body for the maintainer.
 
 The allowlist check fails the pull request when its diff leaves those paths,
 or changes more than one instruction file or skill (all files below one

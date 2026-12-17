@@ -70,7 +70,8 @@ def gate_github(
     )
     for listed in [pull()] if pulls is None else pulls:
         fake.pulls[listed["number"]] = listed
-        fake.add_issue(listed["number"])
+        labels = tuple(label["name"] for label in listed.get("labels", []))
+        fake.add_issue(listed["number"], labels)
         fake.pull_reads[listed["number"]] = (reads or {}).get(listed["number"], [CLEAN])
     return fake
 

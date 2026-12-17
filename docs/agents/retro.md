@@ -84,9 +84,12 @@ every pull request through the reusable `factory-task-allowlist.yml`, with
 the same list as `retro.yml`.
 In this repository they are:
 
-- `scripts/pr_review_prompt.md` (the review prompt). Its request snapshot
-  test in `scripts/test_pr_review.py` reads the prompt file itself, so a
-  prompt change needs no fixture refresh. No fixture is editable.
+- `scripts/pr_review_prompt.md` (the review harness). The request snapshot
+  test in `scripts/test_pr_review.py` assembles the harness and the pinned
+  criteria, so a harness change needs no fixture refresh. No fixture is
+  editable. When a lesson changes what the review should check, describe the
+  proposed change to `instructions/on-demand/70-code-review-conventions.md`
+  or the relevant fragment in the PR body for the maintainer.
 - `scripts/issue_triage_prompt.md` (the triage prompt)
 - runbooks under `docs/agents/`
 - `AGENTS.md`

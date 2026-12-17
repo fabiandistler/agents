@@ -158,7 +158,8 @@ def diff_sections(diff: str) -> dict[str, list[str] | None]:
     """Each file's lines from its first hunk header on, by its new path.
 
     A path the diff shows twice maps to None, since neither section can be
-    trusted. A quoted path never matches a context path.
+    trusted. A quoted path never matches a context path. git ends the header
+    of an unquoted path that holds a space with a tab, which is not part of it.
     """
     sections: dict[str, list[str] | None] = {}
     current: list[str] | None = None
@@ -170,7 +171,7 @@ def diff_sections(diff: str) -> dict[str, list[str] | None]:
         if in_header and line.startswith("@@ "):
             in_header = False
         if in_header and line.startswith(NEW_PATH_HEADER):
-            path = line[len(NEW_PATH_HEADER) :]
+            path = line[len(NEW_PATH_HEADER) :].removesuffix("\t")
             current = None if path in sections else []
             sections[path] = current
         elif not in_header and current is not None:
