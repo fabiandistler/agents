@@ -22,6 +22,7 @@ def test_repair_prompt_receives_pinned_fragments(workflow, job, prepare, tmp_pat
     prompt = model["with"]["prompt"]
     assert "instruction fragments 20–60" in prompt
     assert "takes precedence" in prompt
+    assert "AGENTS.md/CLAUDE.md, then" in prompt
     assert f"${{{{ steps.{prepare}.outputs.criteria }}}}" in prompt
 
     preparation = next(step for step in steps[: steps.index(model)] if step.get("id") == prepare)

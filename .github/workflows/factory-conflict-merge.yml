@@ -201,7 +201,7 @@ jobs:
           settings: ${{ runner.temp }}/agent-run-settings.json
           prompt: |
             PR #${{ steps.gate.outputs.pr }} in ${{ github.repository }}: merge `${{ steps.gate.outputs.main }}` into `${{ steps.gate.outputs.branch }}` at `${{ steps.gate.outputs.head }}`.
-            Read "${{ steps.factory.outputs.dir }}/scripts/conflict_merge_prompt.md" first. Its harness takes precedence over the pinned instruction fragments 20–60 below.
+            Read "${{ steps.factory.outputs.dir }}/scripts/conflict_merge_prompt.md" first. Its harness takes precedence, then AGENTS.md/CLAUDE.md, then instruction fragments 20–60 below.
             ${{ steps.gate.outputs.criteria }}
 
       - name: Check, commit and bundle the resolution

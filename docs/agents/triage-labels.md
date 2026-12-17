@@ -141,7 +141,8 @@ any `agent/` branch, an issue only on `agent/issue-<n>`: [ADR-0026](../adr/0026-
 calls the reusable `.github/workflows/factory-rework.yml`, which other
 repositories call too ([factory onboarding](factory-onboarding.md)). The
 model job loads instruction fragments 20–60 from the pinned factory checkout.
-The rework harness takes precedence and limits edits to the review findings.
+The rework harness takes precedence and limits edits to the review findings;
+the repository's AGENTS.md/CLAUDE.md come next, then the fragments.
 The model-free gate, `scripts/rework_gate.py` over `scripts/rework_policy.py`,
 decides from the review run's artifacts and the live pull request:
 

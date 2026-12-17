@@ -309,7 +309,7 @@ jobs:
 
             Hard limits: never push to main, never merge, approve or force-push, never enable auto-merge, never delete branches, never touch other branches or repositories, never open or edit a pull request, never edit files under .github/workflows/, never set labels other than ready-for-human.
 
-            Follow the pinned instruction fragments 20–60 below. This harness takes precedence, including the limit to the listed findings.
+            Follow the pinned instruction fragments 20–60 below. This harness takes precedence, including the limit to the listed findings; next come the repository's AGENTS.md/CLAUDE.md, then the fragments.
 
             ${{ steps.prepare.outputs.criteria }}
 
