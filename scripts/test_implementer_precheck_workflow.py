@@ -29,7 +29,11 @@ def test_implementer_decides_write_free_stops_before_the_model_step():
     precheck = step_with_id(job, "precheck")
     model = model_step(job)
     prepare = named_step(job, "Prepare the check command and the guards")
-    assert steps.index(prepare) < steps.index(precheck) == steps.index(model) - 1
+    criteria = step_with_id(job, "criteria")
+    assert steps.index(prepare) < steps.index(precheck)
+    # Only the read-only criteria step sits between the pre-check and the model.
+    assert steps[steps.index(precheck) + 1 : steps.index(model)] == [criteria]
+    assert criteria["if"] == "steps.precheck.outputs.stop == ''"
     assert "if" not in precheck and "continue-on-error" not in precheck, "a failure stops the job"
     assert model["if"] == "steps.precheck.outputs.stop == ''"
     assert precheck["env"] == {

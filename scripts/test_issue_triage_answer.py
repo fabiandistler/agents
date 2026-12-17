@@ -91,6 +91,13 @@ def test_only_trusted_factory_metadata_adds_a_factory_evidence_section(tmp_path:
     assert factory_request["messages"][1] == plain_request["messages"][1]
 
 
+def test_the_answer_format_follows_the_pinned_criteria():
+    # The skill asks for comments and templates; the JSON-only rule comes last.
+    system = build_request(context())["messages"][0]["content"]
+    assert system.index("## Pinned triage criteria") < system.index("## Answer format")
+    assert system.rstrip().endswith("Omit or leave empty the fields a state does not use.")
+
+
 def test_a_factory_evidence_location_keeps_the_pinned_commit_in_the_comment():
     answer = parse_answer(
         answer_text(
@@ -153,7 +160,7 @@ def test_doubt_between_a_human_and_the_implementer_goes_to_ready_for_agent():
     assert "Prefer `ready-for-human` over" not in system
     assert "prefer `ready-for-agent` when in doubt" in system
     assert "Prefer `needs-info` over a guess" in system
-    human = system.split("- `ready-for-human`:", 1)[1].split("- `wontfix`:", 1)[0]
+    human = system.split("Recommend `ready-for-human` only", 1)[1].split("## Answer format", 1)[0]
     for reason in ("(A)", "(B)", "(C)", "(D)"):
         assert reason in human
 

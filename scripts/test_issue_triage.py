@@ -203,6 +203,14 @@ def test_triage_cli_passes_the_pinned_factory_along_to_the_transport(tmp_path, m
     factory = tmp_path / "factory"
     workspace.mkdir()
     factory.mkdir()
+    skill_path = Path(".claude/skills/triage")
+    checkout_skill = workspace / skill_path
+    checkout_skill.mkdir(parents=True)
+    (checkout_skill / "SKILL.md").write_text("Consumer replacement skill", encoding="utf-8")
+    (checkout_skill / "AGENT-BRIEF.md").write_text("Consumer replacement brief", encoding="utf-8")
+    pinned_skill = Path(issue_triage.__file__).resolve().parents[1] / skill_path
+    skill = (pinned_skill / "SKILL.md").read_text(encoding="utf-8").split("---\n", 2)[2]
+    brief = (pinned_skill / "AGENT-BRIEF.md").read_text(encoding="utf-8")
     context_path = tmp_path / "context.json"
     context_path.write_text(json.dumps(assessed(FakeClient(api_issue()))), encoding="utf-8")
     sha = "abcdef0" + "1" * 33
@@ -224,6 +232,11 @@ def test_triage_cli_passes_the_pinned_factory_along_to_the_transport(tmp_path, m
     assert json.loads(capsys.readouterr().out)["status"] == "ok"
     assert requests[0][1:] == (workspace, None)
     assert requests[1][1:] == (workspace, factory)
+    for request, _, _ in requests:
+        system = request["messages"][0]["content"]
+        assert skill.strip() in system
+        assert brief.strip() in system
+        assert "Consumer replacement" not in system
     assert f"{REPO}@{sha}" in requests[1][0]["messages"][0]["content"]
     assert issue_triage.main(local_args + factory_args[:2]) == pr_cli.EXIT_USAGE
 
