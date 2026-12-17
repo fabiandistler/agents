@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 
+import pr_diff
 import pr_risk
 import pr_risk_skills
 import pytest
@@ -293,7 +294,7 @@ def test_a_missing_or_unparsable_list_is_unreadable(listed):
 def test_a_path_shown_twice_in_the_diff_is_not_trusted():
     _, diff = file_edit(PATH, BASE_SKILL, BODY_EDIT)
 
-    assert pr_risk_skills.diff_sections(diff + diff) == {PATH: None}
+    assert pr_diff.diff_sections(diff + diff) == {PATH: None}
 
 
 @pytest.mark.parametrize(
@@ -302,11 +303,11 @@ def test_a_path_shown_twice_in_the_diff_is_not_trusted():
     ids=["short", "long", "no-header", "bad-prefix"],
 )
 def test_hunks_whose_counts_do_not_add_up_do_not_parse(section):
-    assert pr_risk_skills.hunk_lines(section) is None
+    assert pr_diff.hunk_lines(section) is None
 
 
 def test_no_newline_markers_inside_and_after_a_hunk_are_skipped():
     section = ["@@ -1 +1 @@", "-old", "\\ No newline at end of file", "+new"]
     section.append("\\ No newline at end of file")
 
-    assert pr_risk_skills.hunk_lines(section) == [("-", 1, "old"), ("+", 2, "new")]
+    assert pr_diff.hunk_lines(section) == [("-", 1, "old"), ("+", 2, "new")]

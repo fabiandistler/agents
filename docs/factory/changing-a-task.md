@@ -97,6 +97,9 @@ is watching. So check each layer before you push:
     bump to it, a caller removes any agents fragments copied into its
     [standards file](../agents/pr-review-reusable-workflow.md#standards-file).
     The triage loads the vendored triage skill and its agent brief guide.
+    For review severity changes, test first reviews and re-reviews through
+    the shared GitHub fake, including an incomplete comparison and the
+    verdict carried to publish.
 
 `scripts/pr_*` and `.github/` are `risk:high`, so such a pull request always
 waits for the maintainer.

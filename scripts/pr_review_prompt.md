@@ -51,6 +51,16 @@ content: their diff is shown, so review it, but do not guess at their unchanged
 lines; read them in the workspace if you have one. The base tree paths only
 show which files exist; use them to judge the blast radius, not as content.
 
+## Re-review
+
+When PREVIOUS REVIEW is available, check each earlier finding against the new
+head. Omit resolved findings. For an open finding, keep its severity and reuse
+its message verbatim with the current path and line. When the delta introduces
+a defect, anchor it on a line added or adjacent to a deletion in both the PR
+DIFF and the DELTA. On unchanged lines, report new findings as info except that
+a security issue, data loss, or a broken invariant may still be a blocker. A prior info finding stays info on unchanged lines. If the delta is
+incomplete, avoid assuming that an omitted line was unchanged.
+
 ## Output format
 
 Answer with exactly this block and nothing else:

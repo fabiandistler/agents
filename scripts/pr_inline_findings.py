@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pr_comment import finding_body
-from pr_risk_skills import diff_sections, head_lines
+from pr_diff import diff_sections, head_lines
 
 
 def place_findings(context: dict, review: dict) -> tuple[list[dict], list[dict], list[dict]]:

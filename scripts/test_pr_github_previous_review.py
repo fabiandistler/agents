@@ -19,11 +19,13 @@ from pr_publish_testkit import (
     make_review,
     publish_github,
 )
+from pr_review_response import parse_response
 
 OLD = "a" * 40
 NEW = "b" * 40
 COMPARE = f"{OLD[:7]}...{NEW}"
-GUIDE_PATCH = "@@ -10,3 +10,4 @@\n ctx\n-old\n+new\n+added"
+GUIDE_PATCH = "@@ -10,2 +10,3 @@\n ctx\n-old\n+new\n+added"
+PR_PATCH = "@@ -10,2 +10,4 @@\n+already reviewed\n ctx\n+new\n base"
 FINDING = {
     "path": "docs/guide.md",
     "line": 12,
@@ -50,12 +52,18 @@ def compare(status: str = "ahead", files: list[dict] | None = None) -> dict:
 
 
 def delta_file(path: str, patch: str | None) -> dict:
-    entry = {"filename": path, "status": "modified", "additions": 1, "deletions": 1}
+    entry = {
+        "filename": path,
+        "status": "modified",
+        "additions": sum(line.startswith("+") for line in (patch or "+").split("\n")),
+        "deletions": sum(line.startswith("-") for line in (patch or "").split("\n")),
+    }
     return entry if patch is None else {**entry, "patch": patch}
 
 
 def github(sticky: str | None, author: str = BOT_AUTHOR, delta: dict | None = None):
     fake = publish_github(NEW, changed_paths=("docs/guide.md", "scripts/tool.py"))
+    fake.pull_files[NUMBER][0] = delta_file("docs/guide.md", PR_PATCH)
     if sticky is not None:
         fake.add_comment(NUMBER, {"body": sticky, "user": {"login": author}})
     fake.compares[COMPARE] = delta if delta is not None else compare()
@@ -82,6 +90,7 @@ def test_a_re_review_carries_the_previous_verdict_findings_and_the_pr_files_delt
         "findings": [FINDING],
         "delta": f"diff --git a/docs/guide.md b/docs/guide.md\n{GUIDE_PATCH}\n",
         "delta_status": "complete",
+        "changed_lines": {"docs/guide.md": [12]},
     }
 
 
@@ -151,3 +160,79 @@ def test_the_cli_always_fetches_the_previous_review(monkeypatch):
     pr_github.main(["--pr", "42", "--repo", REPO])
 
     assert calls[0]["previous_review"] is True
+
+
+@pytest.mark.parametrize(
+    ("location", "severity", "message", "expected_level", "verdict"),
+    [
+        ("docs/guide.md:10", "info", "The old warning is fixed.", "info", "pass"),
+        ("docs/guide.md:10", "warning", "Unrelated warning on the same path.", "info", "pass"),
+        ("docs/guide.md:10", "warning", FINDING["message"], "warning", "concerns"),
+        ("docs/guide.md:12", "warning", "New defect.", "warning", "concerns"),
+        ("docs/guide.md:11", "warning", "A delta context line.", "info", "pass"),
+        ("docs/guide.md:13", "warning", "A base-only edit in a PR file.", "info", "pass"),
+        ("docs/guide.md:13", "blocker", "Broken invariant.", "blocker", "block"),
+        ("docs/guide.md", "warning", "New file-level finding.", "info", "pass"),
+        ("scripts/tool.py:1", "warning", FINDING["message"], "info", "pass"),
+    ],
+)
+def test_rereview_clamps_new_warnings_and_derives_verdict(
+    location, severity, message, expected_level, verdict
+):
+    context = fetch(github(sticky_body()))
+    review = evaluate(context, location, severity, message)
+
+    assert (review["findings"][0]["severity"], review["verdict"]) == (expected_level, verdict)
+    plan = pr_plan.plan_publish(context, make_assessment(head_sha=NEW), review)
+    labels = next(action["add"] for action in plan["actions"] if action["kind"] == "set_labels")
+    assert f"review:{verdict}" in labels
+
+
+def test_rewording_a_warning_at_the_same_location_keeps_it_open():
+    context = fetch(github(sticky_body(findings=[{**FINDING, "line": 10}])))
+    review = evaluate(context, "docs/guide.md:10", "warning", "Wrong command name.")
+    assert (review["findings"][0]["severity"], review["verdict"]) == ("warning", "concerns")
+
+
+def test_a_deletion_in_both_patches_can_raise_a_warning_on_an_adjacent_line():
+    deletion = delta_file("docs/guide.md", "@@ -10,3 +10,2 @@\n before\n-guard\n after")
+    fake = github(sticky_body(), delta=compare(files=[deletion]))
+    fake.pull_files[NUMBER][0] = deletion
+    review = evaluate(fetch(fake), "docs/guide.md:11", "warning", "The guard was removed.")
+    assert (review["findings"][0]["severity"], review["verdict"]) == ("warning", "concerns")
+
+
+def test_an_earlier_info_cannot_exempt_a_warning_on_an_unchanged_line():
+    context = fetch(github(sticky_body(findings=[{**FINDING, "severity": "info"}])))
+    review = evaluate(context, "docs/guide.md:10", "warning", FINDING["message"])
+    assert (review["findings"][0]["severity"], review["verdict"]) == ("info", "pass")
+
+
+@pytest.mark.parametrize("with_sticky", [False, True], ids=["first-review", "incomplete-delta"])
+def test_without_verified_changed_lines_the_review_keeps_the_model_verdict(with_sticky):
+    fake = github(
+        sticky_body() if with_sticky else None,
+        delta=compare(files=[delta_file("docs/guide.md", "@@ -10,2 +10,2 @@\n-old\n+new")]),
+    )
+    context = fetch(fake)
+    assert "changed_lines" not in context.get("previous_review", {})
+    review = evaluate(context, "docs/guide.md:10", "warning", "New defect.")
+    assert (review["findings"][0]["severity"], review["verdict"]) == ("warning", "concerns")
+
+
+def test_a_file_list_at_the_github_cap_cannot_prove_a_line_is_unchanged(monkeypatch):
+    monkeypatch.setattr("pr_github_previous_review.PR_FILE_LIMIT", 2)
+    assert "changed_lines" not in fetch(github(sticky_body()))["previous_review"]
+
+
+def test_a_malformed_response_keeps_the_existing_failure_verdict():
+    review = parse_response("Unexpected response", fetch(github(sticky_body())))
+    assert (review["findings"], review["verdict"], review["risk"]) == ([], "concerns", "high")
+
+
+def evaluate(context, location, severity, message):
+    return parse_response(
+        f"RISK: low\nVERDICT: concerns\nSUMMARY: Re-reviewed.\n"
+        f"FINDINGS:\n- {location} [{severity}] {message} | fix: none\nEND",
+        context,
+    )

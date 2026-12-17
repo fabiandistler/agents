@@ -6,6 +6,13 @@
 - If you would comment on formatting or naming that a linter/formatter could catch, report it once as a missing CI gate.
 - After folding review findings into a change, review the commits made in response before calling it done: the fold is new, unreviewed code. Stop when a pass returns only findings you consciously accept, or after two extra rounds, then hand it to a human.
 
+## Factory re-review
+
+- Resolve each earlier finding against the new head and carry forward findings
+  that still apply. Anchor new warnings on additions or adjacent to deletions in both the PR
+  diff and the delta. New findings elsewhere are info unless
+  they qualify as blockers for security, data loss, or a broken invariant.
+
 ## What to assess
 
 - The intent of the change against what the changed code actually does.
