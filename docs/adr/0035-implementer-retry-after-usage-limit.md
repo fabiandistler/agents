@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted (2026-12-07); the maintainer accepted it on 2026-12-13. The
+Accepted (2026-12-18) by the maintainer, since commits 91952147 and
+486b2370 implement it on main; proposed 2026-12-07. The
 maintainer chose option (c) of #1276 on 2026-12-07: retry a usage-limit
 failure, and ignore an empty agent branch. The window and the bound below
 were this ADR's proposal. It applies the
