@@ -45,14 +45,43 @@ import shutil
 import sys
 from pathlib import Path
 
+EXIT_PASS = 0
+EXIT_SKIP = 1  # non-blocking: Claude Code shows the error and lets the agent stop
+EXIT_COACH = 2  # a Stop hook exiting 2 shows stderr to the agent and keeps it working
+
+MIN_PYTHON = (3, 11)  # python_baseline, imported below via new_smells, needs tomllib
+# Searched in check_all.sh's order, so the hook runs on the interpreter the checks use.
+NEWER_PYTHONS = ("python3.14", "python3.13", "python3.12", "python3.11")
+
+
+def run_on_supported_python() -> None:
+    """Re-run this script under a Python 3.11+ when the bare `python3` is older.
+
+    Claude Code starts the hook as `python3`, which is 3.9 on RHEL 9 and Posit
+    Workbench, while a `python3.12` package sits next to it. Without one the
+    hook cannot run at all, so it exits 1 and lets the agent stop.
+    """
+    if sys.version_info >= MIN_PYTHON:
+        return
+    for name in NEWER_PYTHONS:
+        interpreter = shutil.which(name)
+        if interpreter:
+            # argv is this script and its own arguments; no shell parses them.
+            os.execv(interpreter, [interpreter, *sys.argv])  # noqa: S606
+    sys.stderr.write(
+        f"habit_on_stop.py needs Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+, "
+        f"found {sys.version_info[0]}.{sys.version_info[1]} as python3 "
+        f"and none of {', '.join(NEWER_PYTHONS)} on PATH\n"
+    )
+    sys.exit(EXIT_SKIP)
+
+
+run_on_supported_python()
+
 import accepted_findings
 import new_smells
 from accepted_findings import AcceptedFindingsError
 from new_smells import DetectionError, Finding, NoForkPoint
-
-EXIT_PASS = 0
-EXIT_SKIP = 1  # non-blocking: Claude Code shows the error and lets the agent stop
-EXIT_COACH = 2  # a Stop hook exiting 2 shows stderr to the agent and keeps it working
 
 # Ruff code -> Habit Hooks smell, as in the python plugin's ruff.jq (1.5.0).
 SMELL_OF_CODE = {

@@ -465,3 +465,39 @@ def test_the_ruff_pin_matches_the_pre_commit_pin():
         if entry["repo"] == "https://github.com/astral-sh/ruff-pre-commit"
     ]
     assert f"v{pinned('ruff')}" == rev
+
+
+def test_an_older_python3_hands_the_run_to_a_newer_interpreter(monkeypatch):
+    executed = []
+    monkeypatch.setattr(habit_on_stop.sys, "version_info", (3, 9, 25))
+    monkeypatch.setattr(habit_on_stop.sys, "argv", ["habit_on_stop.py"])
+    found = {"python3.12": "/usr/bin/python3.12"}
+    monkeypatch.setattr(habit_on_stop.shutil, "which", found.get)
+
+    def execv(path, argv):  # the real execv never returns
+        executed.append((path, argv))
+        raise SystemExit(0)
+
+    monkeypatch.setattr(habit_on_stop.os, "execv", execv)
+
+    with pytest.raises(SystemExit):
+        habit_on_stop.run_on_supported_python()
+
+    assert executed == [("/usr/bin/python3.12", ["/usr/bin/python3.12", "habit_on_stop.py"])]
+
+
+def test_an_older_python3_without_a_newer_one_names_the_cause(monkeypatch, assert_exit_cause):
+    monkeypatch.setattr(habit_on_stop.sys, "version_info", (3, 9, 25))
+    monkeypatch.setattr(habit_on_stop.shutil, "which", lambda name: None)
+
+    with pytest.raises(SystemExit) as exited:
+        habit_on_stop.run_on_supported_python()
+
+    _, stderr = assert_exit_cause(exited.value.code, habit_on_stop.EXIT_SKIP)
+    assert "needs Python 3.11+" in stderr
+
+
+def test_a_supported_python3_runs_in_place(monkeypatch):
+    monkeypatch.setattr(habit_on_stop.os, "execv", lambda *_: pytest.fail("re-executed"))
+
+    habit_on_stop.run_on_supported_python()
