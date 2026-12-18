@@ -14,13 +14,14 @@ Standard library only. Errors name the API call, never issue or comment text.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from factory_handoff import ISSUE_TRIAGE, STATE_LABELS, WORKFLOW_BOT_LOGIN
 from issue_triage_policy import BOT_STATES
 from pr_github_client import FetchError, ReadClient, paginate
+from retro_counter import timestamp
 
 # How long after its marked comment the triage's own label event may come.
 TRIAGE_WINDOW = timedelta(minutes=1)
@@ -62,32 +63,33 @@ def _label(event: dict) -> str:
     return name if isinstance(name, str) else ""
 
 
-def _triage_times(comments: Sequence[dict], parse: Callable[[object], datetime]) -> list[datetime]:
+def _time(value: object) -> datetime:
+    return timestamp(value, what="event or comment time")
+
+
+def _triage_times(comments: Sequence[dict]) -> list[datetime]:
     return [
-        parse(comment.get("created_at"))
+        _time(comment.get("created_at"))
         for comment in comments
         if _login(comment, "user") == WORKFLOW_BOT_LOGIN
         and ISSUE_TRIAGE.pattern.search(str(comment.get("body") or ""))
     ]
 
 
-def find_overrides(
-    events: Sequence[dict], comments: Sequence[dict], parse: Callable[[object], datetime]
-) -> list[Override]:
+def find_overrides(events: Sequence[dict], comments: Sequence[dict]) -> list[Override]:
     """The overrides in an issue's label events, oldest first.
 
-    ``parse`` reads a GitHub timestamp. A triage label stays the one to
-    override until any state label is added after it; only a person's addition
-    of another state label is an override.
+    A triage label stays the one to override until any state label is added
+    after it; only a person's addition of another state label is an override.
     """
-    triage_times = _triage_times(comments, parse)
+    triage_times = _triage_times(comments)
     overrides: list[Override] = []
     current: tuple[str, datetime] | None = None
     for event in events:
         name = _label(event)
         if event.get("event") != "labeled" or name not in STATE_LABELS:
             continue
-        at = parse(event.get("created_at"))
+        at = _time(event.get("created_at"))
         if _login(event, "actor") == WORKFLOW_BOT_LOGIN and name in BOT_STATES:
             by_triage = any(timedelta(0) <= at - t <= TRIAGE_WINDOW for t in triage_times)
             current = (name, at) if by_triage else None
@@ -108,15 +110,13 @@ def find_overrides(
     return overrides
 
 
-def explaining_comments(
-    override: Override, comments: Sequence[dict], parse: Callable[[object], datetime]
-) -> list[dict]:
+def explaining_comments(override: Override, comments: Sequence[dict]) -> list[dict]:
     """The overrider's comments from the triage label until shortly after the override."""
     return [
         comment
         for comment in comments
         if _login(comment, "user") == override.login
-        and override.set_at <= parse(comment.get("created_at")) <= override.at + COMMENT_WINDOW
+        and override.set_at <= _time(comment.get("created_at")) <= override.at + COMMENT_WINDOW
     ]
 
 
@@ -129,9 +129,7 @@ class IssueOverride:
     comments: list[dict]
 
 
-def issue_overrides(
-    client: ReadClient, repo: str, since: datetime, parse: Callable[[object], datetime]
-) -> list[IssueOverride]:
+def issue_overrides(client: ReadClient, repo: str, since: datetime) -> list[IssueOverride]:
     """The overrides after ``since`` in the issues (not pull requests) updated since then."""
     found = []
     params: dict[str, object] = {"state": "all", "since": since.isoformat()}
@@ -147,9 +145,9 @@ def issue_overrides(
             IssueOverride(
                 f"https://github.com/{repo}/issues/{number}#event-{override.event_id}",
                 override,
-                explaining_comments(override, comments, parse),
+                explaining_comments(override, comments),
             )
-            for override in find_overrides(events, comments, parse)
+            for override in find_overrides(events, comments)
             if override.at > since
         )
     return found

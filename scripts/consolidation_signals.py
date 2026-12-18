@@ -19,7 +19,6 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from functools import partial
 
 from agent_brief import is_trusted, item_body
 from consolidation_attribution import IMPLEMENTER_FILES, REVIEW_PROMPT, TRIAGE_PROMPT, attribute
@@ -369,9 +368,8 @@ def triage_overrides(client: ReadClient, view: GateView) -> list[Signal]:
     A cited instruction file in the overrider's trusted comments wins; else it
     counts for the triage prompt. Label changes by bots alone are no override.
     """
-    time = partial(timestamp, what="event or comment time")
     signals = []
-    for found in issue_overrides(client, view.repo, view.since, time):
+    for found in issue_overrides(client, view.repo, view.since):
         said = [item_body(item) for item in found.comments if trusted(item)]
         files = attribute("\n".join(said), view.candidates, (TRIAGE_PROMPT,))
         source = {"url": found.url, "author": found.override.login}
