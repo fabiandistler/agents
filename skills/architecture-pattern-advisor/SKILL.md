@@ -7,77 +7,64 @@ description: Guides choosing a repository's architecture — topology (monolith,
 
 # Architecture Pattern Advisor
 
-## When to Use
-
-Help the user pick the architecture that fits *their* project, then help implement it. The decision spans two independent axes — **system topology** (how many deployable units) and **code organization** (how one unit is structured internally). They compose: a system is, for example, a *modular monolith + by-domain + hexagonal boundaries*.
-
-- "Which architecture / pattern should I use for this project?"
-- "How should I structure this repo?" / "organize the code?"
-- "Monolith or microservices?" / "should I split this into services?"
-- "by-domain vs by-layer", "hexagonal / ports & adapters", "clean architecture", "onion"
-- Restructuring an existing repo whose layout has become hard to maintain
-
-**Not for:** generic project bootstrapping with no shape decision ("run `uv init`", "create a new file", "set up CI").
+The decision spans two independent axes that compose: **system topology** (how many deployable units) and **code organization** (how one unit is structured internally), for example *modular monolith + by-domain + hexagonal boundaries*.
 
 ## Workflow
 
 Follow the steps in order.
 
-### 1. Establish context: new or existing repo
+### 1. Establish context
 
-- **Existing repo:** inspect it read-only first — main language, build system, current layout. Name the current pattern and any smells (God-modules, circular dependencies, technical-only layering, business logic in transport/ORM code). Read [references/decision-drivers.md](references/decision-drivers.md) for what to look for.
-- **New repo:** go straight to diagnosis.
+For an existing repo, inspect it read-only first: language, build system, current layout. Name the current pattern and its smells.
 
 ### 2. Diagnose — ask before recommending
 
-Ask a short, focused set of the diagnostic questions in [references/decision-drivers.md](references/decision-drivers.md): project type and language, team size, domain complexity, scaling and deployment needs, independent deployability, data-consistency needs, testability and external integrations, expected lifetime and rate of change, operational maturity (CI/CD, observability).
-
-Ask only the questions that discriminate for this project, preferably one
-multiple-choice question at a time. Wait for the answers before recommending.
+Ask only the questions that discriminate for this project, preferably one multiple-choice question at a time, and wait for the answers before recommending. Candidate drivers: project type and language, team size, domain complexity, scaling and deployment needs, independent deployability, data-consistency needs, swappable external integrations, expected lifetime and change rate, operational maturity, and whether coding agents make most changes.
 
 ### 3. Recommend — up to three candidates per axis, topology first
 
-Work the two axes independently and in sequence: topology first, code organization second. For each axis, use this exact shape:
+Work the axes independently, topology first. Per axis:
 
-- For every candidate, including the recommendation, give a one-line definition and honest **Pros** and **Cons**.
-- Put the **recommended option first** and label it as recommended; in addition to its pros/cons, give it one "fits you because …" line grounded in the diagnosis answers.
-- Include only candidates that genuinely fit the project's context. When there is no genuine topology choice, as with many small libraries and R packages, skip that axis and explain why.
-- Close by stating how the chosen topology and code organization compose.
+- Every candidate gets a one-line definition and honest **Pros** and **Cons**.
+- The **recommended option comes first**, labelled as recommended, with one "fits you because …" line grounded in the diagnosis answers.
+- Include only candidates that genuinely fit. For a library, CLI or single R package there is no topology choice: skip that axis and say why.
+- Close by stating how topology and code organization compose.
 
-Pull the candidate set, their pros/cons, and "when it fits / when to avoid" from [references/pattern-catalog.md](references/pattern-catalog.md). Map diagnosis answers to candidates using the heuristic table in [references/decision-drivers.md](references/decision-drivers.md).
+House defaults that override generic advice:
 
-Let the user choose. If they pick against the recommendation, accept it and note any consequence worth flagging.
+- Unsure on topology → **modular monolith**.
+- Coding agents make most changes → favor by-domain or vertical slices with enforced module contracts and a short per-module README or AGENTS.md; avoid deep Clean/Onion layering that spreads one change across many directories.
+- Framework-centric stacks (Shiny, Django) → follow the framework's convention instead of fighting it with heavy hexagonal layers.
+- Thin CRUD app → layered by technical role is fine; by-domain or hexagonal structure costs more than it returns there.
+- Add CQRS, event sourcing or event-driven overlays only when a concrete requirement demands them.
+
+When candidates are close, weigh them against the 3–7 characteristics that matter; for an existing repo always include the status quo.
+
+Let the user choose. If they pick against the recommendation, accept it and flag any consequence.
 
 ### 4. Record the decision as an ADR
 
-Once chosen, document it. Write an ADR capturing context, the decision drivers from step 2, the considered options from step 3 (the real candidates, not strawmen), and the consequences — including the downsides of the chosen option.
+Context, the decision drivers from step 2, the real options from step 3, consequences including the chosen option's downsides, and a review date.
 
 ### 5. Implement — scaffold or migrate
 
-- **New repo:** generate the folder/file skeleton from the annotated example tree for the chosen pattern in [references/pattern-catalog.md](references/pattern-catalog.md), adapted to the repo name and language.
-- **Existing repo:** produce an **incremental migration plan** (strangler-fig): smallest first move, what moves where, keeping the build green at every step. Never a big-bang rewrite.
-- Apply deep-module thinking when shaping boundaries: narrow interface, deep implementation (Ousterhout) — small interfaces hiding complexity.
-- Make the new boundaries enforceable: read `members/fitness-functions/SKILL.md` (via the `architecture` router) and add one check that fails CI when a module reaches into another module's internals. That skill picks the tool for the ecosystem and proves the check can fail; do not choose the tool here.
+- **New repo:** scaffold the folder skeleton for the chosen pattern, adapted to the repo's name and language.
+- **Existing repo:** an **incremental migration plan** (strangler fig): smallest first move, what moves where, build green at every step. Never a big-bang rewrite.
+- Make the new boundaries enforceable: read `members/fitness-functions/SKILL.md` (via the `architecture` router) and add one check that fails CI when a module reaches into another module's internals. That skill picks the tool; do not choose it here.
 
 ### 6. Verify
 
-Sanity-check the result: the project's build/test command passes and the boundary check from step 5 passes. For a migration, confirm the first step is green before listing the rest.
-
-## Trade-off Analysis
-
-When step 3's candidates are close or the choice is contentious, weigh the real alternatives (two is fine; for an existing repo always include the status quo) against the 3–7 characteristics that actually matter, separating short-term effects from long-run ones. Use a weighted matrix as a discussion aid, not a verdict, and record the choice with a review date in the ADR (step 4).
+The build/test command and the boundary check from step 5 pass. For a migration, confirm the first step is green before listing the rest.
 
 ## Once topology lands on microservices
 
-Choose the architecture style inside each bounded context together with its business-logic pattern: see the "Architecture follows the pattern" table in `members/ddd/SKILL.md` (read via the `architecture` router).
-
-Stop here for boundary work: find bounded contexts with `members/ddd/SKILL.md`, then cut and wire services with `members/microservices-design/SKILL.md` (both read via the `architecture` router). This skill's only rule: extract from a modular monolith along module seams already proven by change-locality. Never cut along technical layers.
+Choose the style inside each bounded context with its business-logic pattern: the "Architecture follows the pattern" table in `members/ddd/SKILL.md`. Find bounded contexts with `members/ddd/SKILL.md`, cut and wire services with `members/microservices-design/SKILL.md` (both via the `architecture` router). This skill's only rule: extract from a modular monolith along module seams already proven by change-locality, never along technical layers.
 
 ## Related skills
 
 Sibling sub-skills, each read via the `architecture` router:
-- `members/ddd/SKILL.md` — use when domain boundaries are unclear and bounded contexts must be found first.
-- `members/microservices-design/SKILL.md` — use when services exist and their boundaries, communication, or contracts need design or review.
-- `members/logical-component-design/SKILL.md` — use when decomposing a new system or feature into named logical components.
-- `members/c4-modeling/SKILL.md` — use when the chosen architecture must be drawn as Context, Container, or Component diagrams.
-- `members/coupling-cohesion/SKILL.md` — use when measuring whether an existing decomposition is sound.
+- `members/ddd/SKILL.md` — domain boundaries unclear; bounded contexts must be found first.
+- `members/microservices-design/SKILL.md` — services exist and their boundaries, communication or contracts need design or review.
+- `members/logical-component-design/SKILL.md` — decomposing a new system or feature into named logical components.
+- `members/c4-modeling/SKILL.md` — drawing the chosen architecture as Context, Container or Component diagrams.
+- `members/coupling-cohesion/SKILL.md` — measuring whether an existing decomposition is sound.
