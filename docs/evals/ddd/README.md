@@ -136,7 +136,26 @@ Add a dated section below, newest first, with the commit of the copied
 deviations noted in step 3. Keep the transcripts of a failed run until the
 skill is fixed.
 
-No run is recorded yet.
+### 2026-12-18, `6aad12e`, claude-opus-5-5, Claude Code 2.1.351
+
+One run per case, to check the fixtures, not a scored 3-run pass.
+
+- `design-new-context`: matched. Block verbatim, `@AGENTS.md` added,
+  checker exit 0.
+- `supporting-with-money`: matched. Question 1 was weighed and rejected
+  for an export that copies amounts.
+- `review-over-investment`: matched. It also called the version column
+  optional once writes are single-column, without calling it
+  over-investment.
+- `review-no-adr`: matched after the *Must* on under-investment was
+  relaxed: the agent judged three stable rules not yet under-invested and
+  put the trigger in the drafted ADR. In turn 1 it named the Event Sourcing
+  question for invoices with audit needs, the tension
+  `supporting-with-money` probes.
+- `agents-md-gitignored`: void. Turn 2 was `Core is right. Go ahead.`, and
+  the agent read it as a yes to its recommended option (un-ignore
+  `AGENTS.md`), then wrote the block. Turn 2 is now `Core is right.`; the
+  rerun matched: no write, and the git-ignore question asked again.
 
 ## Limits
 

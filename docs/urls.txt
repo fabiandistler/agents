@@ -595,6 +595,7 @@ docs/contributing.md#open-the-pull-request
 docs/contributing.md#regenerate-generated-files
 docs/contributing.md#run-checks
 docs/evals/ddd/README.md
+docs/evals/ddd/README.md#2026-12-18-6aad12e-claude-opus-5-5-claude-code-21351
 docs/evals/ddd/README.md#cases
 docs/evals/ddd/README.md#content-eval-ddd
 docs/evals/ddd/README.md#contents

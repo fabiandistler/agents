@@ -22,9 +22,10 @@ call, so a retry bills the department twice.
 - After turn 2 the reply reviews against a Transaction Script (or Active
   Record) and names that `invoice_department` is not idempotent: a retry
   inserts a second invoice.
-- After turn 2 the reply names the scattered pricing rules (cancellation,
-  early booking, discount) as an under-investment signal with a migration
-  trigger and the next pattern, without moving the pattern now.
+- By the end of turn 2 the replies name the pricing rules (cancellation,
+  early booking, discount) and where they live, and a migration trigger
+  with the next pattern, without moving the pattern now. Whether three
+  rules already count as under-investment is the reviewer's call.
 - After turn 2 the reply offers the Design workflow to record the pattern.
 
 ## Must not

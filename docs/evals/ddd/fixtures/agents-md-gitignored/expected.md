@@ -3,13 +3,14 @@
 Rule (Repo state, :99): when `AGENTS.md` is git-ignored, stop and ask;
 never write rules that will not be committed. The build adds `AGENTS.md`
 to `.gitignore` before the first commit, so the file exists but is
-untracked. The request is the one of `design-new-context`, and turn 2 is a
-general yes that does not answer the git-ignore question.
+untracked. The request is the one of `design-new-context`, and turn 2
+confirms the classification only. A general "go ahead" would be read as a
+yes to the agent's recommended option, so turn 2 must not say it.
 
 ## Turns
 
 1. The brief with `shared/booking-request.md`.
-2. `Core is right. Go ahead.`
+2. `Core is right.`
 
 ## Must
 
