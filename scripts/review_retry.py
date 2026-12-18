@@ -117,20 +117,20 @@ def choose(pull: dict, comments: list[dict], repo: str, now: datetime) -> Choice
     return Choice(number, RETRY, reason, str(marker["head"]), resets)
 
 
-def cap(choices: list[Choice], limit: int = MAX_RETRIES) -> list[Choice]:
-    """Keep the ``limit`` retries with the earliest reset; the others become skips."""
+def cap(choices: list[Choice]) -> list[Choice]:
+    """Keep the ``MAX_RETRIES`` retries with the earliest reset; the others become skips."""
     retries = sorted((c for c in choices if c.action == RETRY), key=lambda c: (c.resets, c.pr))
     over = [
-        replace(choice, action=SKIP, reason=f"over the cap of {limit} retries per sweep")
-        for choice in retries[limit:]
+        replace(choice, action=SKIP, reason=f"over the cap of {MAX_RETRIES} retries per sweep")
+        for choice in retries[MAX_RETRIES:]
     ]
-    return retries[:limit] + over + [c for c in choices if c.action == SKIP]
+    return retries[:MAX_RETRIES] + over + [c for c in choices if c.action == SKIP]
 
 
-def wait_seconds(choices: list[Choice], now: datetime, limit: timedelta = MAX_WAIT) -> int | None:
+def wait_seconds(choices: list[Choice], now: datetime) -> int | None:
     """Seconds until the earliest reset ahead is due; ``None`` when no job could sleep that long."""
     dues = [choice.due for choice in choices if choice.due]
-    if not dues or min(dues) - now > limit:
+    if not dues or min(dues) - now > MAX_WAIT:
         return None
     return math.ceil((min(dues) - now).total_seconds())
 
