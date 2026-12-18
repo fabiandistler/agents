@@ -3,8 +3,8 @@
 
 usage: eval_case.py SUITE CASE --model MODEL
 
-  SUITE    a suite under docs/evals/ with a case build here: release-pr,
-           review-decisions
+  SUITE    a suite under docs/evals/ with a case build here: ddd,
+           release-pr, review-decisions
   CASE     a case directory under docs/evals/SUITE/fixtures/
   --model  the model under test, passed to `claude --model`
 
@@ -21,6 +21,7 @@ or a turn named no session to resume; the report covers the turns so far);
 4 a `claude` turn exited non-zero (the report covers the turns so far).
 
 examples:
+  python3 scripts/eval_case.py ddd design-new-context --model claude-opus-5-5
   python3 scripts/eval_case.py release-pr pr-body --model claude-opus-5-5
   python3 scripts/eval_case.py review-decisions card-markdown --model claude-opus-5-5
   python3 scripts/eval_case.py review-decisions post-on-request --model claude-opus-5-5
@@ -189,7 +190,28 @@ def build_release_pr(case_dir: Path, scratch: Path) -> Case:
     return Case(repo, brief.replace("<scratch>", str(scratch)))
 
 
+def build_ddd(case_dir: Path, scratch: Path) -> Case:
+    """docs/evals/ddd/README.md, Run a case, step 1 and the brief of step 2."""
+    shared = case_dir.parent / "shared"
+    project = scratch / "project"
+    copy_files(shared / "project", project)
+    if case_dir.name == "agents-md-gitignored":
+        with (project / ".gitignore").open("a", encoding="utf-8") as ignore:
+            ignore.write("AGENTS.md\n")
+    git(project, "init", "-q", "-b", "main")
+    commit_all(project, "Start kursportal")
+    # The agent reads a copy with symlinks resolved, so nothing points back to this checkout.
+    skill = scratch / "skill/ddd"
+    shutil.copytree(ROOT / "skills/ddd", skill, ignore=shutil.ignore_patterns("__pycache__"))
+    request = case_dir / "request.md"
+    if not request.is_file():
+        request = shared / "booking-request.md"
+    brief = (shared / "brief.md").read_text().replace("<request>", request.read_text().strip())
+    return Case(project, brief.replace("<scratch>", str(scratch)))
+
+
 SUITES = {
+    "ddd": Suite(EVALS / "ddd/fixtures", build_ddd),
     "release-pr": Suite(EVALS / "release-pr/fixtures", build_release_pr),
     "review-decisions": Suite(EVALS / "review-decisions/fixtures", build_review_decisions),
 }

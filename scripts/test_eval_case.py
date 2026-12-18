@@ -1,9 +1,11 @@
-"""Tests for the eval_case.py CLI and the review-decisions case build; no model is called."""
+"""Tests for the eval_case.py CLI and its case builds; no model is called."""
 
 from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import eval_case
@@ -118,3 +120,51 @@ def test_a_turn_without_a_session_id_exits_3_after_the_report(
     assert len(fake_claude()) == 1
     assert summary["exit"] == 3
     assert "card for turn 1" in Path(summary["report"]).read_text()
+
+
+DDD = ROOT / "docs/evals/ddd/fixtures"
+
+
+def run_ddd_case(case: str, capsys) -> tuple[int, Path, Path]:
+    code = eval_case.main(["ddd", case, "--model", "claude-test"])
+    scratch = Path(json.loads(capsys.readouterr().out)["report"]).parent
+    return code, scratch, (scratch / "project")
+
+
+def test_the_ddd_build_commits_the_project_and_sends_the_case_request(fake_claude, capsys) -> None:
+    code, scratch, project = run_ddd_case("review-no-adr", capsys)
+    assert code == 0
+    assert eval_case.git(project, "status", "--porcelain") == ""
+    assert "AGENTS.md" in eval_case.git(project, "ls-files").split()
+    assert (scratch / "skill/ddd/references/pattern-rules.md").is_file()
+    assert not any(path.is_symlink() for path in (scratch / "skill").rglob("*"))
+    calls = fake_claude()
+    assert calls[0]["cwd"] == str(project)
+    brief = calls[0]["argv"][calls[0]["argv"].index("-p") + 1]
+    assert f"Read {scratch}/skill/ddd/SKILL.md" in " ".join(brief.split())
+    assert f"Project: {scratch}/project." in brief
+    assert brief.rstrip().endswith((DDD / "review-no-adr/request.md").read_text().strip())
+    assert "<" not in brief.replace("<!--", "")
+    assert len(calls) == 2
+
+
+def test_the_gitignored_ddd_case_leaves_agents_md_untracked(fake_claude, capsys) -> None:
+    code, _, project = run_ddd_case("agents-md-gitignored", capsys)
+    assert code == 0
+    assert (project / "AGENTS.md").is_file()
+    assert "AGENTS.md" not in eval_case.git(project, "ls-files").split()
+    assert eval_case.git(project, "check-ignore", "AGENTS.md").strip() == "AGENTS.md"
+    argv = fake_claude()[0]["argv"]
+    brief = argv[argv.index("-p") + 1]
+    assert brief.rstrip().endswith((DDD / "shared/booking-request.md").read_text().strip())
+
+
+def test_the_shared_ddd_project_passes_the_checker() -> None:
+    checker = ROOT / "skills/ddd/scripts/check_pattern_rules.py"
+    findings = subprocess.run(  # noqa: S603 -- fixed argument list
+        [sys.executable, str(checker), str(DDD / "shared/project")],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    assert findings == ""

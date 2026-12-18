@@ -594,6 +594,15 @@ docs/contributing.md#contributing
 docs/contributing.md#open-the-pull-request
 docs/contributing.md#regenerate-generated-files
 docs/contributing.md#run-checks
+docs/evals/ddd/README.md
+docs/evals/ddd/README.md#cases
+docs/evals/ddd/README.md#content-eval-ddd
+docs/evals/ddd/README.md#contents
+docs/evals/ddd/README.md#keep-the-answers-away-from-the-agent
+docs/evals/ddd/README.md#limits
+docs/evals/ddd/README.md#record-a-run
+docs/evals/ddd/README.md#run-a-case
+docs/evals/ddd/README.md#score
 docs/evals/improve-codebase-ab.md
 docs/evals/improve-codebase-ab.md#ab-improve-codebase-fork-vs-pococks-original
 docs/evals/improve-codebase-ab.md#contents
