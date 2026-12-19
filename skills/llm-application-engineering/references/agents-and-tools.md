@@ -50,6 +50,16 @@ Citations: Huyen = Chip Huyen, *AI Engineering* (O'Reilly, 2025); Albada = Micha
 - **If a tool stays error-prone after prompting, examples, and finetuning,
   replace the tool with a simpler interface** — don't keep patching the agent.
   (Huyen Ch. 6)
+- **Decide explicitly which tool exceptions go back to the model, and have the
+  error text say whether a retry can help.** LangGraph's default handler
+  (langgraph-prebuilt 1.1.0) catches only argument-validation errors and
+  re-raises the rest, which kills the run (e.g. a 200 with invalid JSON). With
+  `langgraph.prebuilt.ToolNode` / `create_react_agent`, set
+  `handle_tool_errors`; `langchain.agents.create_agent` (langchain 1.4.2) has
+  no such parameter, so add `ToolErrorMiddleware(on_error=...)`. Timeout,
+  connection error, 429 and 5xx are "retryable"; other 4xx and auth errors are
+  "not retryable" plus what the caller must change. (Baseline test 27.09.2026:
+  agents skipped both points unprompted.)
 - **Namespace tools by domain so names never collide across groups.**
   - ✅ `orders_cancel`, `users_get_profile`
   - ❌ `cancel`, `get`
