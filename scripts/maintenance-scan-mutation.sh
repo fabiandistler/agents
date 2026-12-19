@@ -5,7 +5,8 @@
 # bats-exempt: sourced library; its tests are test/maintenance-scan-mutation.bats.
 #
 # The scanner takes no flags (#187): it computes the scope from git and hands each language
-# its files. A backend is an executable maintenance-mutation-<lang> (r, python, bash) next to
+# its files. Its one environment input is MAINTENANCE_NO_FETCH=1 (#393): in a shallow clone
+# it then does not run `git fetch --unshallow origin` and blocks the job at once. A backend is an executable maintenance-mutation-<lang> (r, python, bash) next to
 # the scanner, called from the repo root as `maintenance-mutation-<lang> BUDGET FILE...`:
 # BUDGET is the number of mutants it may plan (its share of the cap), FILE... are source
 # files, highest churn first. It runs the unmutated suite itself, mutates temporary copies
@@ -24,8 +25,9 @@
 # or missing ([skipped]), for a backend that runs it per file: for every FILE with tests (a
 # red FILE among green ones is `deferred-red`); 11 = a sanity check of its own failed, such
 # as the canary ([not checked]). For 6, 10 and 11 the first stdout line is the reason. 127, the
-# shell's "command not found" (such as no python3 for the shebang, #311), is [blocked] too. Any
-# other status is [not checked]. This file checks the counts, K > 0 and the budget, and sorts the findings.
+# shell's "command not found" (such as no python3 for the shebang, #311), is [blocked] too. 2 =
+# bad arguments, with the usage line on stderr; like any other status, it is [not
+# checked]. This file checks the counts, K > 0 and the budget, and sorts the findings.
 #
 # The R backend treats a timeout as a failed run (#344): muttest's timeout is one budget for
 # the whole call, so once a mutant times out no kill count is trusted. It exits 11 ([not
@@ -53,6 +55,12 @@ MUTATION_PLANNED=0
 # is not run and prints `[mutation] deferred (budget): <lang>, <n> files`.
 mutation_survivors() {
   local since budget share remaining path lang languages=() files=()
+  if ! mutation_full_history; then
+    mutation_read_backlog
+    MUTATION_DEFERRED=("${MUTATION_PRIORITY[@]+"${MUTATION_PRIORITY[@]}"}")
+    mutation_report
+    return 0
+  fi
   since="$(mutation_since)"
   mutation_scope "$since"
   if [ "${#MUTATION_PRIORITY[@]}" -eq 0 ]; then
@@ -100,11 +108,31 @@ is_test_file() {
   [[ /$1 == */test/* || /$1 == */tests/* || $base == test_* || $base == test-* || $base == *_test.py || $base == *.bats ]]
 }
 
-# mutation_since - the date of the newest run record of the job, else 30 days ago.
+# mutation_full_history - the scope counts commits, so it needs the whole history (#393): a
+# shallow clone undercounts them, and its boundary commit lists every file as added. Fetch
+# the rest from origin, unless MAINTENANCE_NO_FETCH=1 (the read-only ad-hoc job-runner);
+# if that fails or is off, the job is [blocked] and runs no backend. The caller then defers
+# the Backlog files as they are, and the run record's output names `shallow clone`, so
+# mutation_since keeps the window.
+mutation_full_history() {
+  [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = true ] || return 0
+  if [ "${MAINTENANCE_NO_FETCH:-}" = 1 ]; then
+    blocked mutation-survivors "shallow clone, fetch off (MAINTENANCE_NO_FETCH=1): churn not counted"
+    return 1
+  fi
+  git fetch --quiet --unshallow origin >&2 && return 0
+  blocked mutation-survivors "shallow clone, git fetch --unshallow origin failed: churn not counted"
+  return 1
+}
+
+# mutation_since - the date of the newest run record of the job, else 30 days ago. A record
+# whose output names `shallow clone` counted no churn (#393), so it does not move the window.
 mutation_since() {
   local record date=""
   for record in maintenance/runs/????-??-??-mutation-survivors.md; do
-    [ -f "$record" ] && date="${record#maintenance/runs/}" && date="${date%%-mutation-survivors.md}"
+    [ -f "$record" ] || continue
+    grep -q '^- output: .*shallow clone' "$record" && continue
+    date="${record#maintenance/runs/}" && date="${date%%-mutation-survivors.md}"
   done
   printf '%s\n' "${date:-$MUTATION_FIRST_RUN_DAYS days ago}"
 }
