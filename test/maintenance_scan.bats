@@ -103,8 +103,25 @@ setup() {
 @test "deps-audit skips the package audit and recommends Dependabot or Renovate" {
   run "$SCAN" deps-audit
   assert_success
-  assert_line '[skipped] no DESCRIPTION, pyproject.toml or requirements.txt -> R and Python package audit'
+  assert_line '[skipped] no DESCRIPTION, pyproject.toml or requirements*.txt -> R and Python package audit'
   assert_line 'Neither Renovate nor Dependabot is configured. Add a recommendation to the report:'
+}
+
+@test "deps-audit runs pip-audit on a nested *.requirements.txt and skips outdated packages" {
+  # The layout of this repository: no root package, one pinned tool file under scripts/.
+  mkdir scripts
+  echo 'pytest==8.0.0' >scripts/check_all.requirements.txt
+  # A stub uvx stands in for pip-audit, so the test never reaches PyPI or OSV.
+  local stub_bin="$BATS_TEST_TMPDIR/stub-bin"
+  mkdir -p "$stub_bin"
+  printf '#!/usr/bin/env bash\necho %q\n' '{"dependencies": [], "fixes": []}' >"$stub_bin/uvx"
+  chmod +x "$stub_bin/uvx"
+  PATH="$stub_bin:$(path_without uvx)" run "$SCAN" deps-audit
+  assert_success
+  refute_line --partial 'R and Python package audit'
+  assert_line '[skipped] no pyproject.toml or top-level requirements.txt -> outdated Python packages'
+  assert_line '--- pip-audit -r scripts/check_all.requirements.txt ---'
+  assert_line 'pip-audit: no known vulnerabilities in scripts/check_all.requirements.txt'
 }
 
 @test "deps-audit defers update work to a configured Renovate" {

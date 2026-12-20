@@ -182,18 +182,22 @@ two scripts it sources (`scripts/maintenance-scan-update-automation.sh`,
 still run on all of them, as they do upstream.
 
 The scanner keys off `DESCRIPTION` (R) and `pyproject.toml` / `requirements.txt` (Python)
-**at the repository root**, and this repo has none of them, at the root or below it. What
-each pre-stage covers here:
+**at the repository root**, and this repo has none of them, at the root or below it.
+`deps-audit` also lists pip requirement files at any depth (`requirements*.txt`,
+`*.requirements.txt`, outside vendor and fixture directories). What each pre-stage covers
+here:
 
-- `deps-audit` exits 0 and prints `[skipped] no DESCRIPTION, pyproject.toml or
-  requirements.txt -> R and Python package audit`; it only checks that Renovate or
-  Dependabot is configured.
+- `deps-audit` exits 0 and finds one requirement file, `scripts/check_all.requirements.txt`.
+  It prints `[skipped] no pyproject.toml or top-level requirements.txt -> outdated Python
+  packages`, runs `pip-audit` on that file (`uvx pip-audit -r`; network), and checks that
+  Renovate or Dependabot is configured. Outdated pins in that file stay a manual check (see
+  the `deps-audit` row below).
 - `dead-exports` exits 3 (`Nothing to scan.`).
 - `test-flakiness` scans `test/`: this repo's Bats suites, without the vendored Bats
   libraries under `test/bats/`. The pytest files under `scripts/` and `skills/*/scripts/`
   are outside its reach.
 
-The `[skipped]` package audit and the `dead-exports` exit 3 mean "no tooling coverage", not
+The `[skipped]` outdated-package check and the `dead-exports` exit 3 mean "no tooling coverage", not
 "nothing found". A run says so in the report and works through the analogue below by hand
 instead of inventing findings.
 

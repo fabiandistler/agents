@@ -66,8 +66,9 @@ ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || {
 cd "$ROOT" || exit 3
 
 has() { command -v "$1" >/dev/null 2>&1; }
-# Job code in sibling files (token limit of check-file-tokens). They call blocked(), skip()
-# and not_checked() below, which exist by the time a job runs. A missing file is an
+# Job code in sibling files (token limit of check-file-tokens). They call blocked(), skip(),
+# not_checked(), check_status() and sibling_has() below, which exist by the time a job runs
+# (deps_audit also hdr(), is_r_pkg() and is_python()). A missing file is an
 # environment error.
 # shellcheck source=/dev/null
 case "$JOB" in
@@ -96,135 +97,50 @@ not_checked() {
   NOT_CHECKED+=("$1: $2")
 }
 
+# check_status STATUS CHECK RULE... - map the exit STATUS of CHECK to its outcome. A RULE is
+# CODES=OUTCOME[:REASON]: CODES is a |-list of exit codes, or * for any non-zero one; OUTCOME
+# is pass, blocked, not_checked or skip (skip prints REASON, else CHECK); any other OUTCOME
+# is a bug in the rule and makes CHECK [not checked]. The first rule naming STATUS wins;
+# status 0 passes and any unmatched non-zero status is [not checked].
+# {status} in REASON becomes STATUS.
+check_status() {
+  local status="$1" check="$2" rule codes outcome reason
+  shift 2
+  [ "$status" -eq 0 ] && return 0
+  for rule; do
+    codes="${rule%%=*}" outcome="${rule#*=}"
+    [ "$codes" = "*" ] || [[ "|$codes|" == *"|$status|"* ]] || continue
+    reason=""
+    [[ $outcome == *:* ]] && reason="${outcome#*:}" outcome="${outcome%%:*}"
+    reason="${reason//\{status\}/$status}"
+    case "$outcome" in
+      blocked) blocked "$check" "$reason" ;;
+      not_checked) not_checked "$check" "$reason" ;;
+      skip) skip "${reason:-$check}" ;;
+      pass) ;;
+      *) not_checked "$check" "check_status: unknown outcome '$outcome' for exit $status" ;;
+    esac
+    return 0
+  done
+  not_checked "$check" "unexpected exit status $status"
+}
+
+# sibling_has CHECK ISSUE FUNCTION... - true if every FUNCTION is defined. A sibling adapted
+# before #ISSUE lacks them, and asset-drift only reports such copies: CHECK is then
+# [not checked], never a silent pass.
+sibling_has() {
+  local check="$1" issue="$2" fn
+  shift 2
+  for fn; do
+    declare -F "$fn" >/dev/null && continue
+    not_checked "$check" "maintenance-scan-update-automation.sh predates #$issue - update it"
+    return 1
+  done
+}
+
 case "$JOB" in
 
-  deps-audit)
-    # The changelog note and the Renovate/Dependabot check below need no package.
-    if ! is_r_pkg && ! is_python; then
-      skip "no DESCRIPTION, pyproject.toml or requirements.txt -> R and Python package audit"
-    fi
-
-    if is_r_pkg; then
-      if [ -f renv.lock ] && has Rscript; then
-        hdr "R: renv::vulns(lockfile = renv.lock)  [Posit PM Vulnerability API]"
-        Rscript -e 'if (!requireNamespace("renv", quietly = TRUE) || !requireNamespace("curl", quietly = TRUE)) {
-                    cat("renv or curl not installed\n"); quit(status = 3)
-                  }
-                  res <- try(renv::vulns(lockfile = "renv.lock"), silent = TRUE)
-                  if (inherits(res, "try-error")) {
-                    cat("renv::vulns() failed:", conditionMessage(attr(res, "condition")), "\n"); quit(status = 6)
-                  }
-                  hit <- Filter(function(p) length(p$vulns) > 0L, res)
-                  if (!length(hit)) cat("no known vulnerabilities\n") else str(hit, max.level = 3)'
-        case $? in
-          3) blocked "renv::vulns()" "tool missing - R package renv or curl" ;;
-          6) blocked "renv::vulns()" "unreachable - Posit PM Vulnerability API (renv::vulns() error above)" ;;
-        esac
-      elif [ -f renv.lock ]; then
-        blocked "renv::vulns()" "tool missing - Rscript"
-      else
-        skip "no renv.lock -> renv::vulns()"
-      fi
-
-      # Needs neither R nor renv.lock: DESCRIPTION constraints against the OSV dump.
-      hdr "R: DESCRIPTION constraints vs. OSV CRAN advisories  [R Consortium advisory database]"
-      if has python3 && [ -f "$SCRIPT_DIR/maintenance-r-advisories.py" ] && [ -f "$SCRIPT_DIR/maintenance-new-deps.py" ]; then
-        python3 "$SCRIPT_DIR/maintenance-r-advisories.py" 2>&1
-        # Exit 3 (dump unreadable) is printed above as "not checked", not blocked.
-        status=$?
-        case $status in
-          0 | 3) ;;
-          6) blocked "OSV CRAN advisories" "unreachable - OSV CRAN dump (error above)" ;;
-          *) not_checked "OSV CRAN advisories" "maintenance-r-advisories.py exited $status (error above)" ;;
-        esac
-      elif has python3; then
-        blocked "OSV CRAN advisories" "tool missing - maintenance-r-advisories.py or maintenance-new-deps.py next to the scanner"
-      else
-        blocked "OSV CRAN advisories" "tool missing - python3"
-      fi
-
-      if has Rscript; then
-        hdr "R: outdated packages (old.packages)"
-        # No package index from any repository would read as "none" outdated.
-        Rscript -e 'ap <- available.packages()
-                  if (!nrow(ap)) { cat("no package index from any repository in getOption(\"repos\")\n"); quit(status = 6) }
-                  op <- old.packages(available = ap); if (is.null(op)) cat("none\n") else print(op[, c("Package","Installed","ReposVer"), drop = FALSE])' ||
-          blocked "old.packages()" "unreachable - CRAN mirror, or none set in the repos option (R message above)"
-      else
-        blocked "old.packages()" "tool missing - Rscript"
-      fi
-    fi
-
-    if is_python; then
-      hdr "Python: outdated packages (uv)"
-      # Without a project environment uv pip list reads the system Python (#149); the lock needs none.
-      if [ -f uv.lock ] && has uv; then
-        uv tree --outdated --depth 1 --frozen 2>&1 || skip "uv tree --outdated"
-      elif [ -f uv.lock ]; then
-        blocked "uv tree --outdated" "tool missing - uv"
-      elif ! has uv; then
-        blocked "uv pip list --outdated" "tool missing - uv"
-      elif [ -d .venv ] || [ -n "${VIRTUAL_ENV:-}" ]; then
-        uv pip list --outdated 2>&1 || skip "uv pip list --outdated"
-      else
-        blocked "uv pip list --outdated" "no project environment - no .venv, VIRTUAL_ENV unset"
-      fi
-
-      hdr "Python: Vulnerabilities"
-      if [ -f uv.lock ] && [ -f .github/workflows/maintenance-deps-audit.yml ]; then
-        echo "Scanned in CI (uv audit, workflow maintenance-deps-audit). Triage its latest"
-        echo "weekly report: artifact 'uv-audit' of the last scheduled run."
-        if has gh; then
-          gh run list --workflow maintenance-deps-audit.yml --event schedule --limit 1 2>&1 || true
-        fi
-      elif [ -f uv.lock ] && has uv; then
-        uv audit --locked --preview-features audit-command 2>&1
-        # Exit 1 means findings, printed above. uv exits 2 on any error: an OSV or index
-        # failure, but also a stale uv.lock under --locked - the error above names which.
-        case $? in
-          2) blocked "uv audit" "unreachable - OSV or package index (uv exit 2, error above; a stale uv.lock exits 2 too)" ;;
-        esac
-      elif [ -f requirements.txt ] && has uvx; then
-        # An adapted sibling from before #318 lacks it: asset-drift only reports those.
-        if declare -F pip_audit_requirements >/dev/null; then
-          pip_audit_requirements 2>&1
-        else
-          not_checked "pip-audit" "maintenance-scan-update-automation.sh predates #318 - update it"
-        fi
-      elif [ -f uv.lock ]; then
-        blocked "uv audit" "tool missing - uv"
-      elif [ -f requirements.txt ]; then
-        blocked "pip-audit" "tool missing - uvx"
-      else
-        skip "no uv.lock or requirements.txt -> vulnerability scan"
-      fi
-    fi
-
-    hdr "Changelog sources for the risk assessment"
-    echo "For each candidate, read NEWS.md / CHANGELOG / release notes and cite them in the report."
-    echo "Find call sites in the repo: git grep -n <package-name>"
-
-    hdr "Automation"
-    if has_dependabot_config; then
-      # An adapted sibling from before #331 lacks these: asset-drift only reports those.
-      if ! declare -F github_origin >/dev/null || ! declare -F dependabot_check >/dev/null; then
-        not_checked "Dependabot update runs" "maintenance-scan-update-automation.sh predates #331 - update it"
-      elif repo="$(github_origin)"; then
-        dependabot_check "$repo"
-        case $? in
-          0) echo "Renovate/Dependabot is configured - the update work belongs there." ;;
-          1) echo "Dependabot is configured but not working ([finding] above): the update work it should do is not covered." ;;
-        esac
-      else
-        skip "Dependabot update runs: origin is not a github.com URL"
-      fi
-    elif has_update_automation; then
-      echo "Renovate/Dependabot is configured - the update work belongs there."
-    else
-      echo "Neither Renovate nor Dependabot is configured. Add a recommendation to the report:"
-      echo "the plain update work belongs there, not in an agent run."
-    fi
-    ;;
+  deps-audit) sibling_has "deps-audit" 380 deps_audit && deps_audit ;;
 
   dead-exports)
     # Exports are NAMESPACE or __all__ entries: without an R or Python package there are none.
@@ -263,7 +179,7 @@ from pathlib import Path
 
 warnings.simplefilter("ignore", SyntaxWarning)
 ls = subprocess.run(["git", "ls-files", "-z", "--", "*.py"], capture_output=True, check=True)
-found, unparsed, unread, candidates = False, [], [], []
+found, unparsed, unread, exports = False, [], [], []
 for name in map(os.fsdecode, filter(None, ls.stdout.split(b"\0"))):
     try:
         tree = ast.parse(Path(name).read_bytes(), filename=name)
@@ -283,12 +199,20 @@ for name in map(os.fsdecode, filter(None, ls.stdout.split(b"\0"))):
             if not (isinstance(item, ast.Constant) and isinstance(item.value, str)):
                 unread.append(f"{name}:{node.lineno}")
                 continue
-            grep = ["git", "grep", "-q", "-w", "-F", "-e", item.value, "--", ".", f":(exclude){package}"]
-            hit = subprocess.run(grep)
-            if hit.returncode > 1:
-                hit.check_returncode()
-            if hit.returncode == 1:
-                candidates.append(f"- {item.value}  ({name})")
+            exports.append((item.value, package, name))
+# One git grep per package, not per name (#382): -o prints each whole-word hit, -a reads
+# binary files like a text file; the --no-* flags keep grep.* config out of the hit lines.
+used = {}
+for package in dict.fromkeys(package for _, package, _ in exports):
+    names = dict.fromkeys(value for value, where, _ in exports if where == package)
+    grep = ["git", "grep", "-o", "-h", "-a", "-w", "-F", "--no-line-number", "--no-column",
+            "--no-color", "-f", "-", "--", ".", f":(exclude){package}"]
+    hit = subprocess.run(grep, input="\n".join(names).encode() + b"\n", stdout=subprocess.PIPE)
+    if hit.returncode > 1:
+        hit.check_returncode()
+    used[package] = set(hit.stdout.splitlines())
+candidates = [f"- {value}  ({name})" for value, package, name in exports
+              if value.encode() not in used[package]]
 print("\n".join(candidates) or ("none" if found else "no __all__ in any tracked *.py file"))
 for name in unparsed:
     print(f"cannot parse as Python 3: {name}")
