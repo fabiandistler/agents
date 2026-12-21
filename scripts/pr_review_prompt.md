@@ -55,11 +55,10 @@ show which files exist; use them to judge the blast radius, not as content.
 
 When PREVIOUS REVIEW is available, check each earlier finding against the new
 head. Omit resolved findings. For an open finding, keep its severity and reuse
-its message verbatim with the current path and line. When the delta introduces
-a defect, anchor it on a line added or adjacent to a deletion in both the PR
-DIFF and the DELTA. On unchanged lines, report new findings as info except that
-a security issue, data loss, or a broken invariant may still be a blocker. A prior info finding stays info on unchanged lines. If the delta is
-incomplete, avoid assuming that an omitted line was unchanged.
+its message verbatim with the current path and line. Anchor and rate new
+findings as the criteria's *Factory re-review* section says. A prior info
+finding stays info on unchanged lines. If the delta is incomplete, avoid
+assuming that an omitted line was unchanged.
 
 ## Output format
 
