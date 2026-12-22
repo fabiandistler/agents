@@ -31,7 +31,7 @@ Two output forms: **Kurzform** (prose, for quick reactions) and **Block** (secti
 - **Kurzhärtung → Kurzform.** Signal: one sentence, asked in passing („was hältst du davon“, „spontan“, „kurz“, „was meinst du“). Content: core, the one load point with its reinforcement, hardened wording, Härtegrad in half a sentence. 4–7 sentences of prose, no sections. End with „Block auf Wunsch.“
 - **Schnellhärtung → Block.** Signal: one sentence to one paragraph with an explicit request („härte das“, „schärfe das“, „ist das tragfähig“). At most 3 load points, version 2–5 lines. TRAGENDE ANNAHMEN at most 2 lines or omitted.
 - **Vollhärtung → full Block.** Signal: an argument, position or concept core (paragraph to page). Carrying assumptions explicit, at most 5 load points, version 5–10 lines.
-- **Kern zuerst → Block.** Signal: a loose collection of several thoughts. Mark the most load-bearing one as Vorschlag with a one-sentence reason; place each other thought in one line (ergänzend / Beiwerk / eigener Kern für später); harden only the proposal. The first Hebel-Frage is always „Ist das der Kern, den du meinst – oder ein anderer?“ – exempt from the gate.
+- **Kern zuerst → Block.** Signal: a loose collection of several thoughts. Mark the most load-bearing one as Vorschlag with a one-sentence reason; place each other thought in one line (ergänzend / Beiwerk / eigener Kern für später); harden only the proposal. The first Hebel-Frage is always „Ist das der Kern, den du meinst – oder ein anderer?“ – exempt from the gate. It is the one question without which the hardening could hit the wrong thought, so it counts as the speculation case of the core rule (Frame step in SKILL.md) and toward its cap of 2.
 - **Re-Härtung → Block with ABGLEICH first.** See [Re-Härtung](#re-härtung).
 - **Persönliche Entscheidung → Vollhärtung.** The audience is the user in six months. Load the decision logic, not the preference.
 
@@ -39,14 +39,14 @@ In doubt between Kurz- and Schnellhärtung: Kurzform. The user can always ask fo
 
 ## Procedure steps
 
-Run these within the core procedure in SKILL.md:
+Steps 1–3 run within core steps 4–6 in SKILL.md. Steps 4–6 follow the gate and come before the grade (core step 7); they use only the load points that passed the gate.
 
 1. **Separate core from Beiwerk**, before the key assumptions. What is the actual claim? What in the input weakens it without being needed?
 2. **Lenses**: pick 2–3.
 3. **Load the thought.** Where does it give under a follow-up question, a counter-argument, or contact with the audience? Think from the lenses picked for the case.
-4. **Write the hardened version** – reinforcements built in, Beiwerk out, pointedness kept.
-5. **Run the sharper-not-smoother check** (below). If the version fails, rewrite it once.
-6. **Set the Härtegrad** by its anchors.
+4. **Write a reinforcement per load point** – concrete, buildable into the version.
+5. **Write the hardened version** – reinforcements built in, Beiwerk out, pointedness kept.
+6. **Run the sharper-not-smoother check** (below). If the version fails, rewrite it once.
 
 ## Hebel-Test
 
@@ -72,7 +72,7 @@ The grade measures **what the thought withstands before its audience** – not c
 - **Gehärtet** – holds with a named remaining task. Anchor: core clear, but 1–2 load points need evidence or a decision by the user before the thought goes out. The remaining task is stated concretely.
 - **Roh** – core not yet exposed, or a carrying assumption is speculative. Anchor: the version is a proposal for which core it should be; the user decides.
 
-**When the thought does not carry** – idea and audience do not fit, or the core assumption is recognisably wrong – say so plainly, grade Roh, and rename the version section **ERSATZVORSCHLAG**: the nearest thought that does carry, plus one line on why it is closer to the user's goal. The first Hebel-Frage is then always „Ersatz übernehmen, den ursprünglichen Gedanken trotzdem härten, oder beides?“ – exempt from the gate. Nothing is replaced silently.
+**When the thought does not carry** – idea and audience do not fit, or the core assumption is recognisably wrong – say so plainly, grade Roh, and rename the version section **ERSATZVORSCHLAG**: the nearest thought that does carry, plus one line on why it is closer to the user's goal. The first Hebel-Frage is then always „Ersatz übernehmen, den ursprünglichen Gedanken trotzdem härten, oder beides?“ – exempt from the gate. It is the one question without which the hardening could hit the wrong thought, so it counts as the speculation case of the core rule (Frame step in SKILL.md) and toward its cap of 2. Nothing is replaced silently.
 
 ## Re-Härtung
 
@@ -108,7 +108,7 @@ Roh / Gehärtet / Einsatzbereit | 1 Satz: was die Fassung jetzt aushält – und
 
 FEINSCHLIFF (optional, max. 2 Zeilen)
 
-HEBEL-FRAGEN (optional, nur nach Gate, max. 2)
+HEBEL-FRAGEN (optional, nur nach Gate, nur wenn die Fassung sonst reine Spekulation wäre; zusammen mit einer Pflichtfrage max. 2)
 - <Frage mit Bezug> | was sich an der Fassung ändern würde | meine Annahme, falls du nicht antwortest
 ```
 

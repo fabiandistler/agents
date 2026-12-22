@@ -79,9 +79,9 @@ several-critics path, and the outside check, each with its offer rule.
    transcripts; work from their content, not from a description of them.
 2. **Frame.** Name the subject, the audience, and the decision it must
    survive. If no audience is named, assume one and mark it in one line: the
-   grade always refers to an audience. Fill gaps with explicit assumptions,
-   not questions. Zero questions is the norm; ask at most 2, and only when the
-   result would otherwise be pure speculation.
+   grade always refers to an audience. Fill gaps with explicit assumptions (at
+   most 4), not questions. Zero questions is the norm; ask at most 2, and only
+   when the result would otherwise be pure speculation.
 3. **Steelman.** In 2–3 sentences, reconstruct the strongest reading: what
    the author wants, which problem it solves, the best argument for it, and
    for whom it must finally hold. Attack or harden this reading. A point that
