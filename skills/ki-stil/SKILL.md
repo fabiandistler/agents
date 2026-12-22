@@ -3,7 +3,7 @@ name: ki-stil
 category: communication
 activation: auto
 environments: coding, chat
-description: Checks a German draft for wording that reads generic or AI-typical, with counted, located signals and rewrites. Use when a German post, PR text or letter should not sound like a template; style only, not content (red-team) or raw ideas (blue-team).
+description: Checks a German draft for wording that reads generic or AI-typical, with counted, located signals and rewrites. Use when a German post, PR text or letter should not sound like a template; style only, not content or raw ideas (purple-team).
 metadata:
   version: "1.0"
 ---
@@ -22,7 +22,7 @@ writers. See [the evidence in the marker catalogue](references/marker-katalog.md
   weniger nach ChatGPT“ or "Does this German post read like AI?".
 - A German draft is about to go out: LinkedIn post or article, PR description
   or ADR, project proposal or work mail, application or cover letter.
-- Route argument review to red-team and development of a raw idea to blue-team.
+- Route argument review and development of a raw idea to purple-team.
   Fact-checking, grammar-only proofreading, plagiarism and copyright checks,
   and authorship claims are outside this style check.
 
@@ -91,7 +91,7 @@ writers. See [the evidence in the marker catalogue](references/marker-katalog.md
    question, not answers: an application is full of „ich“ and can still say
    nothing. Stage 3 reports only whether substance and an edge are *present*,
    never whether the position holds or how to sharpen it: for that, point to
-   red-team (finished text) or blue-team (raw idea).
+   purple-team (finished text or raw idea).
 7. **Grade** with the [Ampel](#ampel) anchors and weigh by
    [evidence tier](#evidence-tiers).
 8. **Write** the output with the [template](#output-template): the 2–4 most

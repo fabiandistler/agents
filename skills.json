@@ -31,17 +31,6 @@
       ]
     },
     {
-      "name": "blue-team",
-      "summary": "Develops a raw idea (tech decision, pitch, thesis, personal choice) into a sharper version that holds up before its audience.",
-      "category": "communication",
-      "path": "skills/blue-team/SKILL.md",
-      "environments": [
-        "coding",
-        "chat"
-      ],
-      "version": "1.0"
-    },
-    {
       "name": "c4-modeling",
       "summary": "Drafts a C4 model of a software system with the user and renders it as Mermaid at Context, Container, Component, Landscape, Dynamic, and Deployment level (not Code).",
       "category": "architecture",
@@ -242,6 +231,17 @@
       "version": "1.0"
     },
     {
+      "name": "purple-team",
+      "summary": "Attacks a finished artefact before it goes out, or hardens a raw idea.",
+      "category": "communication",
+      "path": "skills/purple-team/SKILL.md",
+      "environments": [
+        "coding",
+        "chat"
+      ],
+      "version": "1.0"
+    },
+    {
       "name": "pypet-snippets",
       "summary": "Curates shell-command snippets with the pypet CLI, offering once to save a recurring command.",
       "category": "workflow",
@@ -250,17 +250,6 @@
       "environments": [
         "coding"
       ]
-    },
-    {
-      "name": "red-team",
-      "summary": "Red-teams a finished or near-finished artefact or decision before it goes out.",
-      "category": "communication",
-      "path": "skills/red-team/SKILL.md",
-      "environments": [
-        "coding",
-        "chat"
-      ],
-      "version": "1.0"
     },
     {
       "name": "refactoring",
