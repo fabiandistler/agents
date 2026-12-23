@@ -15,7 +15,7 @@ team lead who signs off the migration quarter. Its claim: Dagster's asset
 model halves debugging time. Evidence: one PoC pipeline, two weeks.
 
 ```markdown
-**Red-Team-Prüfung | ADR Airflow → Dagster** · 14.03.2027
+**Angriff | ADR Airflow → Dagster** · 14.03.2027
 
 **Kurzurteil**
 Die Begründung für Dagster ist stark, wo es um Lineage und lokales Testen geht.

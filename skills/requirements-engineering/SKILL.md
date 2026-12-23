@@ -39,7 +39,7 @@ Do not use for:
 - Planning a project's purpose, outcome and next actions (use
   `natural-planning`).
 - Attacking a finished proposal, ADR or decision before it goes out (use
-  `red-team`).
+  `purple-team`).
 - Taking a greenfield PoC to production through a spec and a TDD loop:
   suggest the user run the `poc-spec-loop` command.
 

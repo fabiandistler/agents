@@ -1,4 +1,4 @@
-# Blue team examples
+# Hardening examples
 
 Two illustrative outputs. Tone, length and structure are binding; the subject matter is not. Numbers the user has not supplied stay as marked gaps in square brackets.
 
@@ -17,7 +17,7 @@ Input: „Härte das: Wir ersetzen das R-Shiny-Dashboard für den Vertrieb durch
 Output:
 
 ```text
-BLUE TEAM | Shiny-Dashboard → LLM-Chat
+Härtung | Shiny-Dashboard → LLM-Chat · 14.03.2027
 
 KERN
 Das Team ist der Engpass für Ad-hoc-Auswertungen im Vertrieb; ein Text-to-SQL-Chat auf dem Warehouse verlagert einfache Fragen zum Fachbereich und entlastet das Team (Adressat: Architekturrunde und Teamlead – Annahme).

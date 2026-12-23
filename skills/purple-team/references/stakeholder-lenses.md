@@ -1,6 +1,7 @@
 # Stakeholder lenses
 
-Lens catalogue for the red-team procedure (step 5) and the lens sets for the
+Lens catalogue for the Lenses step of the procedure: the use-case sections
+for attacking, the lens set for hardening, and the lens sets for the
 several-critics path.
 
 ## Contents
@@ -12,6 +13,7 @@ several-critics path.
 - [LinkedIn posts and articles](#linkedin-posts-and-articles)
 - [Applications](#applications)
 - [Career and private decisions](#career-and-private-decisions)
+- [Lenses for hardening](#lenses-for-hardening)
 - [Lens sets for several critics](#lens-sets-for-several-critics)
 
 ## How to pick
@@ -20,10 +22,6 @@ several-critics path.
   dimensions: decision power, implementation, risk and compliance,
   economics, acceptance. Swap a lens if a dimension that matters is empty.
 - Prefer the person who decides or pays over the person who merely reads.
-- Pick 3–5 lenses. Use 3 when 5 would be artificial.
-- Each lens line in the output names a concrete objection or condition in
-  German and a tendency (zustimmend / offen / skeptisch / ablehnend). Omit
-  percentages.
 
 ## Tech decisions: ADR, architecture, tool choice
 
@@ -110,6 +108,16 @@ Salary negotiation, job change, choice between options.
     dynamics.
   - **Neutral mentor**: base rates for this kind of move, what is being
     overlooked.
+
+## Lenses for hardening
+
+Pick from: Adressat · Gegenposition · Umsetzung/Betrieb · Wertbeitrag/Kosten ·
+Risiko (Datenschutz, Governance, Reputation).
+
+Defaults: tech decisions → Umsetzung and Risiko; work proposals →
+Wertbeitrag and Risiko, rarely dispensable; LinkedIn theses → Adressat and
+Gegenposition; personal decisions → Gegenposition and what the choice gives
+up.
 
 ## Lens sets for several critics
 

@@ -6,6 +6,9 @@ and phone-readable: lists, no wide tables.
 
 ## Document and deck review order
 
+Dokumentprüfung (a long memo, PDF, or deck): architecture first, then the
+3–5 most critical points, no equal depth per page.
+
 1. Goal, audience, purpose of the decision.
 2. Core claim or core message.
 3. Structure, red thread, storyline.
@@ -29,9 +32,9 @@ Cite file plus page, slide, or section for every critical point.
 Append after the standard output, under the heading **Detailanalyse**. Keep
 only the blocks that carry information.
 
-- **Kontext, Claims, Annahmen**: the frame from step 1 and the key
-  assumptions check from step 3, each assumption with belegt / plausibel /
-  unbelegt.
+- **Kontext, Claims, Annahmen**: the frame and the key assumptions check
+  from the SKILL.md procedure, each assumption with gesichert / plausibel /
+  spekulativ.
 - **Steelman**: the 2–3 sentence strongest reading.
 - **Stakeholder-Details**: per lens, the objection, the condition under
   which they would agree, and the tendency.
