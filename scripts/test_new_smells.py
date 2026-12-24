@@ -1,7 +1,7 @@
 """Tests for scripts/new_smells.py, which finds the design smells a branch added.
 
 They run the real ruff from PATH against throwaway git repos and call the
-detector through its interface, without the Stop hook around it.
+detector through its interface.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ from pathlib import Path
 import new_smells
 import pytest
 import python_baseline
+import yaml
 from new_smells import Finding, NoForkPoint
 from new_smells_testkit import (
     MANY_PARAMETERS,
@@ -21,6 +22,7 @@ from new_smells_testkit import (
     init_project,
 )
 
+REPO_ROOT = Path(__file__).resolve().parent.parent
 BROAD_EXCEPT = (
     "def load():\n    try:\n        return 1\n    except Exception:\n        return None\n"
 )
@@ -164,6 +166,48 @@ def test_a_file_that_is_not_utf8_is_reported(repo):
 
     with pytest.raises(new_smells.DetectionError, match="latin1.py is not UTF-8"):
         new_findings_of(repo)
+
+
+def test_a_syntax_error_is_left_to_lint_on_edit(repo):
+    """Ruff reports invalid-syntax whatever --select says; it is no design smell."""
+    (repo / "broken.py").write_text("def broken(:\n    pass\n", encoding="utf-8")
+
+    assert new_findings_of(repo) == []
+
+
+def test_a_file_ruff_excludes_is_not_checked(repo):
+    (repo / "ruff.toml").write_text('extend-exclude = ["vendored.py"]\n', encoding="utf-8")
+    (repo / "vendored.py").write_text(MANY_PARAMETERS, encoding="utf-8")
+
+    assert new_findings_of(repo) == []
+
+
+def test_a_user_level_ruff_config_does_not_change_the_thresholds(repo, tmp_path, monkeypatch):
+    user_config = tmp_path / "xdg-config" / "ruff"
+    user_config.mkdir(parents=True)
+    (user_config / "ruff.toml").write_text(
+        "[lint.pylint]\nmax-args = 9\n\n[lint.mccabe]\nmax-complexity = 30\n", encoding="utf-8"
+    )
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(user_config.parent))
+    (repo / "bill.py").write_text(MANY_PARAMETERS, encoding="utf-8")
+
+    (finding,) = new_findings_of(repo)
+
+    assert finding.rule == "PLR0913"
+
+
+def test_the_ruff_pin_matches_the_pre_commit_pin():
+    """The detector's ruff and the commit hooks' ruff are one version, pinned twice."""
+    requirements = (REPO_ROOT / "scripts" / "check_all.requirements.txt").read_text("utf-8")
+    (pin,) = re.findall(r"^ruff==(\S+)$", requirements, re.MULTILINE)
+    pre_commit = yaml.safe_load((REPO_ROOT / ".pre-commit-config.yaml").read_text("utf-8"))
+
+    (rev,) = [
+        entry["rev"]
+        for entry in pre_commit["repos"]
+        if entry["repo"] == "https://github.com/astral-sh/ruff-pre-commit"
+    ]
+    assert f"v{pin}" == rev
 
 
 def test_current_findings_include_a_smell_the_fork_point_had(repo):

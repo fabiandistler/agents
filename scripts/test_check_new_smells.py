@@ -49,6 +49,9 @@ def entry(rule: str, file: str, function: str) -> dict:
     return {"rule": rule, "file": file, "function": function, "reason": "the spec mandates it"}
 
 
+VALID_ENTRY = entry("PLR0913", "legacy.py", "bill")
+
+
 def test_a_branch_without_new_smells_passes(repo, capsys):
     assert check_new_smells.main(["--root", str(repo)]) == check_new_smells.EXIT_PASS
 
@@ -82,6 +85,13 @@ def test_a_finding_an_entry_accepts_passes(repo):
         entry("PLR0915", "added.py", "long"),
         entry("BLE001", "added.py", "load"),
     )
+
+    assert check_new_smells.main(["--root", str(repo)]) == check_new_smells.EXIT_PASS
+
+
+def test_an_accepted_finding_stays_accepted_when_its_function_moves(repo):
+    accept(repo, entry("PLR0913", "new.py", "bill"))
+    (repo / "new.py").write_text("import os\n\n\n" + MANY_PARAMETERS, encoding="utf-8")
 
     assert check_new_smells.main(["--root", str(repo)]) == check_new_smells.EXIT_PASS
 
@@ -141,14 +151,52 @@ def test_a_checkout_without_the_default_branch_skips(tmp_path, assert_exit_cause
     assert "new-smells: skipped: no default branch to compare against" in stderr
 
 
-def test_an_invalid_accepted_entry_is_reported(repo, assert_exit_cause):
-    accept(repo, {**entry("PLR0913", "legacy.py", "bill"), "reason": ""})
+@pytest.mark.parametrize(
+    ("invalid", "cause"),
+    [
+        (
+            {field: value for field, value in VALID_ENTRY.items() if field != "reason"},
+            "entry 1: reason is missing or not a non-empty string",
+        ),
+        (
+            {**VALID_ENTRY, "reason": "  "},
+            "entry 1: reason is missing or not a non-empty string",
+        ),
+        ({**VALID_ENTRY, "rule": "E501"}, "entry 1: rule is not one of C901, PLR0913"),
+        ({**VALID_ENTRY, "reasn": "typo"}, "entry 1: unknown field reasn"),
+        ("bill", "entry 1: must be an object"),
+    ],
+)
+def test_an_invalid_accepted_entry_is_reported(repo, assert_exit_cause, invalid, cause):
+    accept(repo, invalid)
 
     _, stderr = assert_exit_cause(
         check_new_smells.main(["--root", str(repo)]), check_new_smells.EXIT_BROKEN
     )
 
-    assert "entry 1: reason is missing or not a non-empty string" in stderr
+    assert cause in stderr
+
+
+def test_the_entry_number_names_the_invalid_entry(repo, assert_exit_cause):
+    accept(repo, VALID_ENTRY, {**VALID_ENTRY, "reason": ""})
+
+    _, stderr = assert_exit_cause(
+        check_new_smells.main(["--root", str(repo)]), check_new_smells.EXIT_BROKEN
+    )
+
+    assert "entry 2: reason is missing" in stderr
+
+
+@pytest.mark.parametrize("content", ["{not json", '["accepted"]', '{"accepted": {}}'])
+def test_a_malformed_accepted_findings_file_is_reported(repo, assert_exit_cause, content):
+    (repo / ".habit-hooks").mkdir()
+    (repo / ".habit-hooks" / "accepted-findings.json").write_text(content, encoding="utf-8")
+
+    _, stderr = assert_exit_cause(
+        check_new_smells.main(["--root", str(repo)]), check_new_smells.EXIT_BROKEN
+    )
+
+    assert ".habit-hooks/accepted-findings.json" in stderr
 
 
 def test_a_missing_ruff_is_reported(repo, monkeypatch, assert_exit_cause):

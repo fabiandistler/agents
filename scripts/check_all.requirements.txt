@@ -1,14 +1,13 @@
 # Python tools scripts/check_all.sh needs, pinned. CI installs exactly this
 # file; install it locally with `pip install -r scripts/check_all.requirements.txt`.
 # ruff, ty, shellcheck, shfmt and the secret scanner are pinned in
-# .pre-commit-config.yaml and run through prek. The exception: habit-hooks
-# and ruff serve the Stop hook scripts/habit_on_stop.py, which runs ruff on
-# stdin, outside prek. ruff stays at the rev in .pre-commit-config.yaml
-# (scripts/test_habit_on_stop.py checks it). uv lands next to prek, which
-# uses it before any uv on PATH to build the Python hooks: ty-pre-commit
-# v0.0.112 declares hashed build constraints that an older uv cannot parse,
-# such as the cloud image's 0.11.32 (#1354; scripts/test_hook_uv_pin.py).
-habit-hooks[python]==1.5.0
+# .pre-commit-config.yaml and run through prek. The exception: the new-smells
+# check runs ruff on stdin, outside prek. ruff stays at the rev in
+# .pre-commit-config.yaml (scripts/test_new_smells.py checks it). uv lands
+# next to prek, which uses it before any uv on PATH to build the Python hooks:
+# ty-pre-commit v0.0.112 declares hashed build constraints that an older uv
+# cannot parse, such as the cloud image's 0.11.32 (#1354;
+# scripts/test_hook_uv_pin.py).
 prek==0.6.1
 pytest==9.2.0
 pyyaml==6.0.4

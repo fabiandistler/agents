@@ -12,8 +12,8 @@ max-statements) come from the Python baseline block in instructions/30-python.md
 of the repository this script lives in, never from the checked repository's or
 a user-level ruff config, so both sides and every project use the same limits.
 
-Nothing here knows how a finding is coached or reported: callers turn the
-`Finding` list into guides, exit codes or a check result.
+Nothing here knows how a finding is reported: callers turn the `Finding` list
+into exit codes or a check result.
 """
 
 from __future__ import annotations
@@ -153,11 +153,6 @@ def threshold_overrides(baseline: Path) -> list[str]:
             raise DetectionError(f"{key} in {baseline.name} must be an integer")
         overrides.append(f"--config={key.removeprefix('tool.ruff.')} = {value}")
     return overrides
-
-
-def repository_root(start: Path) -> Path:
-    """The top-level directory of the git repository around start."""
-    return Path(git(start, "rev-parse", "--show-toplevel").strip())
 
 
 def git(repo: Path, *args: str) -> str:
