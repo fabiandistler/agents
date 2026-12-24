@@ -65,11 +65,11 @@ is watching. So check each layer before you push:
    holds your change: all its callers (the
    [caller templates](../agents/factory-onboarding.md#caller-templates) and any
    [optional callers](../agents/factory-onboarding-optional.md)) in one pull
-   request, merged there. Dependabot opens it within a week
-   ([one SHA for all callers](../agents/factory-onboarding.md#one-sha-for-all-callers));
-   bump by hand when the change cannot wait. Then run the onboarding check; its
-   `pin` line reads `OK` when the template callers pin one SHA on agents `main`
-   (it does not read the optional ones):
+   request, merged there. Dependabot opens it within a week under the conditions
+   in [one SHA for all callers](../agents/factory-onboarding.md#one-sha-for-all-callers);
+   bump by hand when one does not hold or the change cannot wait. Then run the
+   onboarding check; its `pin` line reads `OK` when the template callers pin one
+   SHA on agents `main` (it does not read the optional ones):
 
    ```bash
    gh api repos/fabiandistler/agents/commits/main --jq .sha

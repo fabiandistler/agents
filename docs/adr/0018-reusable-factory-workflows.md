@@ -256,8 +256,17 @@ Numbered as in #786's "Not verified" list.
    2026-12-24: it proposes the newest commit of `main`. Under a 7-day
    `cooldown` it never did, because `main` moves daily and that commit is
    always too young. repo-maintenance#446 took the pins out of the cooldown,
-   and a minute after its merge repo-maintenance#448 bumped all twelve. That
-   target was public by then; no private target has shown it yet.
+   and a minute after its merge repo-maintenance#448 bumped all twelve.
+   A pin counts as current while a branch here sits on its commit, even when
+   `main` has moved on (`head_commit_for_ref_sha` in
+   [Dependabot's source](https://github.com/dependabot/dependabot-core/blob/main/common/lib/dependabot/git_metadata_fetcher.rb)).
+   So the first runs in the private dotfiles and home found no update:
+   `agent/issue-1599`, a fresh claim, sat on the pinned commit. A
+   [session claim](../agents/implementer-queue.md#session-claim) therefore
+   starts from a commit that was never the head of `main`. An implementer run
+   that stops without a change still leaves its branch on one, so look for
+   that branch when a pin stands still. Also read in the source, but not seen
+   yet: a pin on a release commit follows the release tags from then on.
 6. **App installation and secrets of the targets.** Settled for dotfiles
    (2026-11-12: the probe's exchange succeeded and its model step ran on
    `CLAUDE_CODE_OAUTH_TOKEN`). Open for repo-maintenance, settled by its own

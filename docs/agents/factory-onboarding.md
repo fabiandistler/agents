@@ -45,14 +45,13 @@ reusable workflow to a full 40-hex commit SHA with the comment
 and the PR review also the optional `ANTHROPIC_API_KEY`) by name under
 `secrets:`, never with `secrets: inherit`. The comment has more than one word:
 zizmor's online `ref-version-mismatch` audit reads a one-word comment after a
-SHA as a version and flags it when no such tag is on that SHA. It has no date:
-Dependabot keeps the comment. This
+SHA as a version and flags it when no such tag is on that SHA. This
 repository's `triage-label.yml`, `issue-triage.yml`, `pr-review.yml`,
 `implementer.yml`, `implementer-queue.yml`, `rework.yml`, `fix-task.yml` and
 `conflict-merge.yml` are the model, with `./` replaced by the pinned path (the triage caller
 without `issue_comment`, see below; the Fix caller with the target's own watch
-list; the Conflict merge caller without the schedule). Replace `<SHA>` and
-`<date>` with the same values in all eight.
+list; the Conflict merge caller without the schedule). Replace `<SHA>` with the
+same value in all eight.
 
 `.github/workflows/triage-label.yml`:
 
@@ -368,10 +367,11 @@ queue run that the `follow-up` job dispatched reaches the Fix task (#909).
 
 ## One SHA for all callers
 
-All callers of a target pin the same commit of `fabiandistler/agents` `main`,
-and one pull request bumps them together. A bump takes effect once it is
-merged (default-branch rule). Dependabot opens it weekly if the pins skip the
-`cooldown` and form a group, as in repo-maintenance's `dependabot.yml`. A bump
+All callers of a target pin the same commit of agents `main`, and one pull
+request bumps them together. A bump takes effect once it is merged
+(default-branch rule). Dependabot opens it weekly if the pins skip the
+`cooldown` and form a group, as in repo-maintenance's `dependabot.yml`, and no
+agents branch sits on their commit (ADR-0018, question 5). A bump
 raises a caller's cap in the same pull request, or GitHub refuses the run:
 `actions: write` past #863 and `issues: read`, `pull-requests: read` past
 #1475 for the implementer

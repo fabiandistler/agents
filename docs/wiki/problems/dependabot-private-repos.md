@@ -52,7 +52,10 @@ Read in the [2026-11-20 status sweep](../snapshots/2026-11-20-status.md).
 - 2026-12-24 (settles the open point above) [read]: it bumps them once they skip
   the 7-day `cooldown`, because `main` moves daily and its newest commit is
   always too young. repo-maintenance#448 moved all twelve pins, about a minute
-  after repo-maintenance#446 merged. That repository was public by then; no
-  private one has shown it yet.
+  after repo-maintenance#446 merged. That repository was public by then. The
+  first runs in the private dotfiles and home, about 09:30 UTC, checked the
+  pins but found no update, because a claim branch sat on the pinned commit
+  ([ADR-0018](../../adr/0018-reusable-factory-workflows.md#open-questions),
+  question 5). So no private repository has shown a bump yet.
 - 2026-11-20: escoRAG, def, rrefactor, gtd-cli and dnd-solo were outside the
   sweep; nothing newer than 2026-11-10 is recorded for them.
