@@ -1,6 +1,6 @@
 # Matching the User's Style
 
-Read this reference alongside the artifact's category reference. Match the user's existing design system or use the defaults below.
+Read this reference for every artifact. Match the user's existing design system or use the defaults below.
 
 ## Contents
 
@@ -25,7 +25,7 @@ When the user has an existing design system, skill or brand, use its conventions
 The flow:
 
 1. Point the agent at the user's codebase (Tailwind config, theme file, design tokens, CSS variables, any `theme.ts` / `colors.ts`).
-2. Generate `design-system.html` — color swatches with hex/token name, type scale specimens, spacing/radius/shadow examples. (See `design-and-prototypes.md` for the layout.)
+2. Generate `design-system.html` — color swatches with hex/token name, type scale specimens, spacing/radius/shadow examples.
 3. Save it somewhere it can be reused: project root, an agent config folder, wherever fits.
 4. For every subsequent HTML artifact, read `design-system.html` first, then use those tokens as the artifact's CSS variables.
 

@@ -30,7 +30,7 @@ It decides how a deliverable is rendered. What goes *in* the deliverable is ofte
 - Weekly/monthly leadership status, launch announcements, risk escalations → `stakeholder-update`.
 - Standup prep or a status update assembled from recent repo activity → suggest the user run `repo-status`, then render its Yesterday / Today / Blockers output as HTML.
 - The internal structure of a technical explanation (problem before solution) → `problem-first-explanation`.
-- Review findings on a diff or PR, and a PR description → whichever review or PR-writing skill is installed (for example `code-review` or `pr`) supplies the substance; render it with `references/code-review-and-pr.md`. The PR body posted on the forge stays markdown; the HTML page is the shareable companion for reviewers.
+- Review findings on a diff or PR, and a PR description → whichever review or PR-writing skill is installed (for example `code-review` or `pr`) supplies the substance. The PR body posted on the forge stays markdown; the HTML page is the shareable companion for reviewers.
 
 ## When to stay in markdown
 
@@ -61,27 +61,18 @@ Every artifact this skill produces must satisfy all of these:
    - **Touch** keeps the page scrollable: a swipe that starts on a chart or canvas still scrolls it (`touch-action: pan-y` unless the figure needs drags), and a tap, not `pointerdown`, adds a point.
    - **API keys** stay in memory when the page shares its origin with other pages, as every page in the learning gallery does: there, one injectable page can read every key in `localStorage`.
 
-## Category index
+## Rules per kind of page
 
-Before drafting, read `references/matching-your-style.md` for every artifact, alongside its category reference: it holds the default look when no style exists and the steps for adopting one that does. Then pick exactly one row below. Choose by what the page is built around, not by the verbs in the request; "explain" or "compare" alone fits several rows.
+Before drafting, read `references/matching-your-style.md` for every artifact: it holds the default look when no style exists and the steps for adopting one that does. A page of one of these kinds also follows its line:
 
-| The page is built around… | Typical requests | Read… |
-|---|---|---|
-| Two or more candidates side by side, or a plan for the one chosen | compare approaches, flows, or UI directions; brainstorm; implementation plan | `references/exploration-and-planning.md` |
-| Code at file and line level that the reader reviews, changes, or navigates | annotated diff, code review, PR writeup, module map of a package | `references/code-review-and-pr.md` |
-| One design to look at or click through | mockup, component sheet, design tokens, animation or interaction prototype | `references/design-and-prototypes.md` |
-| How the parts of a system connect, drawn as boxes and arrows | how services fit together, request flow, deploy pipeline, figures for an article | `references/diagrams-and-illustrations.md` |
-| How or why something works, or what happened, in prose sections | concept or feature explainer, onboarding material, status report, incident timeline, post-mortem | `references/reports-and-research.md` |
-| Slides presented in sequence | deck, arrow-key presentation, talk | `references/decks.md` |
-| Controls that change state and export it back as text | triage or reorder board, flag toggles, prompt tuner, dataset curator | `references/custom-editors.md` |
-
-When two rows still seem to fit, these tie-breaks decide:
-
-- **Code, system, or concept.** Code the reader reviews, changes, or walks file by file → `code-review-and-pr`. How the parts of a system connect (services, pipelines, request paths) → `diagrams-and-illustrations`. How or why something works, for a learner → `reports-and-research`; an explainer that contains a figure stays there.
-- **Several candidates or one.** Two or more candidates to choose between → `exploration-and-planning`, even when each candidate is a mockup or a flow. One design to build out → `design-and-prototypes`.
-- **State the reader changes.** If the reader manipulates the page and exports the result → `custom-editors`, even when it lays items out side by side.
-
-If the request asks for several deliverables (e.g., "implementation plan with mockups and a flowchart"), read the reference for each. They're short.
+- **Options side by side.** Every option has the same rows in the same order, also where the value is "none". The page ends with one recommendation, never "it depends".
+- **Diff, review or PR writeup.** The diff stays readable as code: comments sit in the margin as numbered notes pinned to their lines, never between them, each with its severity as text (`blocking`, `nit`, `question`, `praise`). The page opens with the motivation and where to look first.
+- **Design tokens or component sheet.** Values are read from the code base, never made up. The loading, empty and error states are shown too.
+- **Animation prototype.** It covers the one transition asked about, can be replayed, and shows the current parameters as code with a copy button.
+- **Diagram.** Hand-placed inline SVG with arrowheads and a legend. The happy path has its own color, states differ in shape as well as color, and rare branches share one node. Each node opens its details; each figure can be copied as SVG.
+- **Explainer, report or post-mortem.** The summary gives the answer away. A concept with moving parts or state (hashing, scheduling, geometry) gets a small demo the reader can play with. A timeline is drawn to scale, so the pace shows. Action items name an owner and a date.
+- **Deck.** One idea per slide at 16:9. Text, code and diagram labels are large enough for the back row (32px or more on a laptop screen); on a phone the slide fills the screen and long strings wrap. Arrow keys, visible Previous/Next buttons and swipe all work, with a slide counter and fullscreen.
+- **Board or other editor.** It opens with the data from the request already filled in and shows a broken constraint at the item, at the moment it breaks. The state survives a reload through guarded storage, and repeated actions have keys. It has no settings and no backend.
 
 ## Output mechanics
 
