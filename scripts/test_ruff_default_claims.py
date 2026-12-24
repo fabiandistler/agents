@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import re
 
-import check_python_baseline
 import tomllib
 from python_baseline import CANONICAL, REPO_ROOT, baseline_block, baseline_toml
 
@@ -56,8 +55,3 @@ def test_claude_rules_copy_selects_dtz() -> None:
     rule = (REPO_ROOT / ".claude/rules/agents-30-python.md").read_text(encoding="utf-8")
     assert 'extend-select = ["S", "DTZ", "C901", "PLR0913", "PLR0915"]' in rule
     assert "`DTZ` is selected explicitly" in rule
-
-
-def test_toolchains_copy_matches_canonical_baseline(capsys) -> None:
-    assert check_python_baseline.main([]) == 0
-    assert capsys.readouterr().out == "Python baseline copies match\n"

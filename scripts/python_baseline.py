@@ -1,8 +1,7 @@
 """The Python project baseline block between its markers, and the TOML it holds.
 
-`instructions/30-python.md` holds the canonical block; `check_python_baseline.py`
-keeps the copy in the poc-spec-loop toolchains reference equal to it, and
-`new_smells.py` takes its design-rule thresholds from the block's TOML.
+`instructions/30-python.md` holds the canonical block, and `new_smells.py` takes
+its design-rule thresholds from the block's TOML.
 """
 
 from __future__ import annotations
