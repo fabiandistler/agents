@@ -172,8 +172,8 @@ def _tier_file(
 def armed_in_medium_tier(risk: str, state: str) -> bool:
     """Whether the bot's auto-merge holds a medium pull request, which only the tier arms.
 
-    Such a pull request asks no human: no ``needs-review`` and no human-first
-    questions in the sticky comment (maintainer, 2026-12-14; ADR-0038).
+    Such a pull request asks no human: no ``needs-review`` and no collapsed
+    bot verdict in the sticky comment (maintainer, 2026-12-14; ADR-0038).
     """
     return risk == pr_risk.MEDIUM and state in BOT_STATES
 

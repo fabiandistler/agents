@@ -35,8 +35,8 @@ unreadable list protects every skill), `plugins`, `catalogue`, `docs` or
 change. No size escalation applies (at most 300 changed lines and 20 files),
 and no file is removed, renamed or binary. Once the bot arms a tier pull
 request, it adds no `needs-review`, and the sticky comment says in one
-sentence that it auto-merges in the medium tier instead of asking the
-questions for a human (`pr_auto_merge.armed_in_medium_tier`).
+sentence that it auto-merges in the medium tier instead of collapsing the
+bot's verdict for a human (`pr_auto_merge.armed_in_medium_tier`).
 
 The required checks are not a gate in the script (decision A). The default
 ruleset requires the six checks of [setup step 6](pr-review-runbook.md#setup); native auto-merge

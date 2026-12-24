@@ -3,12 +3,12 @@
 One comment per pull request carries the risk, the verdict, the summary, the
 risk reasons and any findings without a diff location. A collapsed copy of
 inline findings also serves Consolidation. At risk medium or high a human reviews before
-merge, so the comment of a review that ran opens with questions for that human
-and collapses the bot's verdict, summary and findings below them. A medium pull
-request the bot armed in the medium tier merges without one, so its comment
-says that in one sentence instead (ADR-0038); status
-notices, risk reasons and the footer stay visible. A review that did not run
-has no findings to anchor on, so its comment asks no questions at any risk.
+merge, so the comment of a review that ran names only the risk in its heading
+and collapses the bot's verdict, summary and findings (#1197, #1600). A medium
+pull request the bot armed in the medium tier merges without one, so its
+comment says that in one sentence instead (ADR-0038); status notices, risk
+reasons and the footer stay visible. A review that did not run has no verdict
+to collapse at any risk.
 It is found again through the handoff protocol reader (``factory_handoff``),
 which counts its marker only in a comment by the workflow bot, and updated in
 place; an unchanged body plans no action.
@@ -109,20 +109,6 @@ MEDIUM_TIER_NOTICE = (
     "> This pull request auto-merges in the medium tier (ADR-0038) once the required checks pass."
 )
 
-HUMAN_QUESTIONS = (
-    "Does the diff do what the issue asked, and nothing more?",
-    "Does it break a constraint or boundary of the system that tests cannot see?",
-    "Is there complexity the issue did not ask for: extra validation, options, layers?",
-    "Did existing tests get weaker: deleted assertions, new skips, rewritten snapshots?",
-)
-
-
-def _question_lines(risk: str) -> list[str]:
-    """Questions a human answers before reading the bot's view, against anchoring (#1197)."""
-    lines = ["", f"**Before you open the bot's findings** (risk: {risk})"]
-    lines += [f"{number}. {question}" for number, question in enumerate(HUMAN_QUESTIONS, 1)]
-    return lines
-
 
 def _summary_lines(review: dict, summary: str) -> list[str]:
     """The bot's summary of a successful review, or its unparsed response."""
@@ -169,19 +155,19 @@ def _status_lines(context: dict, review: dict, status: str, summary: str) -> lis
     return lines + pr_review_limit.comment_lines(review, context["head_sha"])
 
 
-def _heading(risk: str, review: dict, human_first: bool) -> str:
+def _heading(risk: str, review: dict, collapse_bot_view: bool) -> str:
     status = review["status"]
     if status != "ok":
         return f"## Automated PR review: risk **{risk}**, review {status}"
-    if human_first:
+    if collapse_bot_view:
         return f"## Automated PR review: risk **{risk}**"
     return f"## Automated PR review: risk **{risk}**, verdict **{review['verdict']}**"
 
 
-def _human_first_lines(risk: str, review: dict, summary: str) -> list[str]:
-    """The questions, then the bot's view of a successful review collapsed below them."""
+def _collapsed_bot_view_lines(review: dict, summary: str) -> list[str]:
+    """The bot's view of a successful review, collapsed so the human reads the diff first."""
     finding_count = len(review.get("findings") or []) + len(review.get("inline_findings") or [])
-    return _question_lines(risk) + [
+    return [
         "",
         f"<details><summary>Bot verdict and findings ({finding_count})</summary>",
         "",
@@ -220,18 +206,18 @@ def _render_comment(
     status = review["status"]
     summary = _single_line(review.get("summary"))
     tier_armed = pr_auto_merge.armed_in_medium_tier(risk, auto_merge_state)
-    # Without a successful review there are no bot findings to anchor on, so no questions.
-    # A pull request the bot armed in the medium tier asks no human either.
-    human_first = status == "ok" and risk in HUMAN_REVIEW_RISKS and not tier_armed
-    lines = [COMMENT_MARKER, _heading(risk, review, human_first)]
+    # Without a successful review there is no verdict to collapse.
+    # A pull request the bot armed in the medium tier asks no human.
+    collapse_bot_view = status == "ok" and risk in HUMAN_REVIEW_RISKS and not tier_armed
+    lines = [COMMENT_MARKER, _heading(risk, review, collapse_bot_view)]
     lines += ["", f"Reviewed commit `{context['head_sha'][:7]}`."]
 
     if status in ("unavailable", "skipped"):
         lines += _status_lines(context, review, status, summary)
-    elif not human_first:
+    elif not collapse_bot_view:
         lines += _summary_lines(review, summary)
-    if human_first:
-        lines += _human_first_lines(risk, review, summary)
+    if collapse_bot_view:
+        lines += _collapsed_bot_view_lines(review, summary)
 
     lines += _input_notices(review, auto_merge_state)
     if tier_armed:
@@ -242,7 +228,7 @@ def _render_comment(
     if risk != policy["risk"]:
         lines.append(f"- review: raised the risk from {policy['risk']} to {risk}")
 
-    if status == "ok" and not human_first:
+    if status == "ok" and not collapse_bot_view:
         lines += _finding_lines(review)
 
     lines += [
