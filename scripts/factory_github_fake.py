@@ -157,6 +157,7 @@ class FakeGitHub:
                 repository["default_branch"] = self.default_branch
             return _json(repository)
         listings = {
+            "/branches": [{"name": n, "commit": {"sha": s}} for n, s in self.refs.items()],
             "/labels": list(self.labels.values()),
             "/pulls": in_state(self.pulls.values(), params),
             "/issues": [
@@ -186,8 +187,6 @@ class FakeGitHub:
             return _json(self._issue_payload(self._issue("GET", path, int(match[1]))))
         if match := re.fullmatch(r"/pulls/(\d+)", local):
             return _json(self._pull("GET", path, int(match[1])))
-        if (match := re.fullmatch(r"/git/ref/heads/(.+)", local)) and match[1] in self.refs:
-            return _json({"ref": f"refs/heads/{match[1]}", "object": {"sha": self.refs[match[1]]}})
         if (match := re.fullmatch(r"/branches/(.+)", local)) and match[1] in self.refs:
             return _json({"name": match[1], "commit": {"sha": self.refs[match[1]]}})
         if (match := re.fullmatch(r"/git/commits/(\w+)", local)) and match[1] in self.git_commits:
@@ -284,12 +283,12 @@ class FakeGitHub:
             return Response(status=200, body=self.graphql_body)
         variables = payload.get("variables")
         node_id = variables.get("pullRequestId") if isinstance(variables, dict) else None
-        if node_id not in (pull.get("node_id") for pull in self.pulls.values()):
+        pull = next((p for p in self.pulls.values() if p.get("node_id") == node_id), None)
+        if pull is None:
             # GitHub answers an unresolved node with HTTP 200 and an errors list.
             message = f"Could not resolve to a node with the global id of '{node_id}'"
             return _json({"data": None, "errors": [{"type": "NOT_FOUND", "message": message}]})
         self.mutations.append({"name": name, "variables": variables})
-        pull = next(pull for pull in self.pulls.values() if pull.get("node_id") == node_id)
         pull["auto_merge"] = _factory_github_pulls.auto_merge(name, variables, self.login)
         return _json({"data": {name: {"clientMutationId": None}}})
 
@@ -313,6 +312,10 @@ class FakeGitHub:
                 raise _error("DELETE", path, NOT_FOUND)
             issue["labels"].remove(name)
             return _json([])
+        if match := re.fullmatch(r"/git/refs/heads/(.+)", local):
+            if self.refs.pop(match[1], None) is None:
+                raise _error("DELETE", path, (422, "Reference does not exist"))
+            return Response(status=204)
         raise _error("DELETE", path, NOT_FOUND)
 
     # --- State helpers --------------------------------------------------------

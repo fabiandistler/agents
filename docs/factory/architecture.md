@@ -146,13 +146,13 @@ workflow name (in agents ten, `fix-task.yml`, trigger `workflow_run`). **`script
 model-free logic: the claim,
 `pr_risk.py`, `pr_publish.py`, the gates and the two guards.
 `implementer_queue.py` (#847) dispatches the next waiting issue from
-`implementer-queue.yml`, which calls the reusable
-`factory-implementer-queue.yml`; after a run it dispatched, the `follow-up`
-job's `implementer_follow_up.py` starts the queue and the Fix task (#863),
-because such a run starts no `workflow_run`. A queue run that job dispatched
-starts none either, so the queue's `report-failure` job runs the same script
-to start the Fix task when that run's starter fails (#909). The diagram omits
-them and the release workflow.
+`implementer-queue.yml`, which calls `factory-implementer-queue.yml`; after a
+run it dispatched, the `follow-up` job's `implementer_follow_up.py` starts the
+queue and the Fix task (#863), because such a run starts no `workflow_run`. Nor
+does a queue run that job dispatched, so its `report-failure` job starts the Fix
+task the same way when its starter fails (#909). In agents the caller's
+`clean-up` job deletes empty claim branches of closed issues
+(`factory_clean_up.py`, #1607). The diagram omits them and the release workflow.
 
 ## Dynamic view: claim to verdict
 

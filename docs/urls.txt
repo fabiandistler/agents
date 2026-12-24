@@ -492,6 +492,7 @@ docs/agents/factory-onboarding.md#start-slow
 docs/agents/factory-setup-wizard.md
 docs/agents/factory-setup-wizard.md#factory-setup-wizard
 docs/agents/implementer-queue.md
+docs/agents/implementer-queue.md#clean-up
 docs/agents/implementer-queue.md#implementer-claim
 docs/agents/implementer-queue.md#implementer-claim-and-queue
 docs/agents/implementer-queue.md#implementer-queue
