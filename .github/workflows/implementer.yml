@@ -5,7 +5,8 @@
 # A local `./` call runs the called workflow from the same commit as this file.
 # The called job holds the trigger filter, the per-issue concurrency, the
 # timeout, the prompt and the report; this file sets only this repository's
-# inputs. The Actions jobs API lists the job as `implement / implement`, which
+# inputs and pins a released audit finding first (ADR-0020). The Actions jobs
+# API lists the called job as `implement / implement`, which
 # scripts/implementer_claim.py's `--job-name implement` matches.
 #
 # Triggers: a person adds `ready-for-agent` to an open issue; a manual run for
@@ -26,11 +27,48 @@ on:
         required: true
         type: string
 
-# No scope by default; the job below opts in to exactly what it needs.
+# No scope by default; each job below opts in to exactly what it needs.
 permissions: {}
 
 jobs:
+  pin-release:
+    # An audit finding's body is a contract only while it matches the hash the
+    # workflow bot posted after a person released it (ADR-0020). The job is here
+    # and not in the called workflow because only this repository runs the skill
+    # audit, and every caller would have to grant issues: write for it (#1606).
+    if: >-
+      github.event.label.name == 'ready-for-agent' &&
+      github.event.sender.type != 'Bot' &&
+      github.event.issue.state == 'open' &&
+      contains(github.event.issue.labels.*.name, 'audit-finding')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Pin the released text
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: python3 scripts/audit_release_pin.py --repo "$REPO" --issue "$ISSUE"
+
   implement:
+    # The implementer reads the issue only after the pin. The pin is skipped for
+    # every other issue and for a dispatch, which must not skip this job too.
+    needs: pin-release
+    if: >-
+      !cancelled() &&
+      (needs.pin-release.result == 'success' || needs.pin-release.result == 'skipped')
     # These cap the called jobs' permissions. The model job asks for actions:
     # read, and issues and pull-requests: read for its pre-check (#1475); only
     # the follow-up job, which dispatches the two workflows below, gets

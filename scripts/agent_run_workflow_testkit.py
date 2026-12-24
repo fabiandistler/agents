@@ -49,10 +49,11 @@ def single_job(path: Path) -> dict:
 
 
 def agent_job(path: Path) -> dict:
-    """The workflow's only job, or of several the one that runs the model.
+    """The workflow's only job, or of several the one that runs the model or calls it.
 
     factory-implementer.yml adds a model-free follow-up job after its model job
-    (#863); every other agent-run workflow has one job.
+    (#863), its caller implementer.yml a model-free pin job before the call
+    (#1606); every other agent-run workflow has one job.
     """
     jobs = workflow(path)["jobs"]
     if len(jobs) == 1:
@@ -60,7 +61,8 @@ def agent_job(path: Path) -> dict:
     with_model = [
         job
         for job in jobs.values()
-        if any(step.get("uses", "").startswith(ACTION) for step in job.get("steps", []))
+        if "uses" in job
+        or any(step.get("uses", "").startswith(ACTION) for step in job.get("steps", []))
     ]
     assert len(with_model) == 1, f"{path.name} should have exactly one model job"
     return with_model[0]
