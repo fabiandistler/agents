@@ -157,6 +157,7 @@ class FakeGitHub:
                 repository["default_branch"] = self.default_branch
             return _json(repository)
         listings = {
+            "/branches": [{"name": n, "commit": {"sha": s}} for n, s in self.refs.items()],
             "/labels": list(self.labels.values()),
             "/pulls": in_state(self.pulls.values(), params),
             "/issues": [
@@ -311,6 +312,10 @@ class FakeGitHub:
                 raise _error("DELETE", path, NOT_FOUND)
             issue["labels"].remove(name)
             return _json([])
+        if match := re.fullmatch(r"/git/refs/heads/(.+)", local):
+            if self.refs.pop(match[1], None) is None:
+                raise _error("DELETE", path, (422, "Reference does not exist"))
+            return Response(status=204)
         raise _error("DELETE", path, NOT_FOUND)
 
     # --- State helpers --------------------------------------------------------
