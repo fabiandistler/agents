@@ -6,7 +6,8 @@ Accepted (2026-10-28) by the maintainer on #621, for the gated cases below
 only. Amended 2026-11-07 with decisions A–D, 2026-11-11 with the five
 required checks of decision A (#764), and 2026-11-15 with the low set and
 the write order of `auto-merge:bot` (#765), and 2026-12-09 with the
-unstable-status refusal under decision D (#1309). Noted 2026-12-06 that
+unstable-status refusal under decision D (#1309), and 2026-12-24 with the run
+records in the low set. Noted 2026-12-06 that
 `allowlist / allowlist` is the sixth required check. Implemented in #635 and
 in force from merge, but inert until the maintainer sets `PR_AUTO_MERGE=true`
 at the end of the [rollout](../agents/pr-review-runbook.md#rollout). The
@@ -148,6 +149,13 @@ the already-mergeable one: auto-merge stays off, the run stays green,
 - **Only the exact message.** Any other refusal of the enable still fails
   the action and turns `publish` red; the verdict status is still set then
   (#1308).
+
+**Amendment of 2026-12-24 to the low set.** Markdown under
+`maintenance/runs/` is low too, within the limits of the amendment of
+2026-11-15. Every maintenance run adds a run record next to its report, and
+the record alone made a pull request that only adds a report medium, so it
+waited for the maintainer (#1573). With a `pass` verdict it now auto-merges.
+Any other file under `maintenance/runs/` stays medium.
 
 ## Considered options
 

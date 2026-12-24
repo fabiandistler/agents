@@ -144,13 +144,14 @@ PATH_RULES = (
         MEDIUM,
         "scripts",
     ),
-    (re.compile(r"^maintenance/(?!reports/)"), MEDIUM, "maintenance"),
+    (re.compile(rf"^maintenance/(?!reports/|runs/{PLAIN_MARKDOWN})"), MEDIUM, "maintenance"),
     # Low: documentation and generated reports, as plain Markdown only. Any
     # other file there, or one under a dot-directory such as a nested .claude/,
-    # matches no rule and is high; an instruction file name above is medium.
+    # matches no rule and is high (medium in runs/); an instruction file name above
+    # is medium.
     (re.compile(r"^(?:MAINTENANCE|GLOSSARY)\.md$"), LOW, "docs"),
     (re.compile(r"^docs/(?!agents/|adr/|factory/)" + PLAIN_MARKDOWN), LOW, "docs"),
-    (re.compile(r"^maintenance/reports/" + PLAIN_MARKDOWN), LOW, "maintenance-reports"),
+    (re.compile(r"^maintenance/(?:reports|runs)/" + PLAIN_MARKDOWN), LOW, "maintenance-reports"),
 )
 
 

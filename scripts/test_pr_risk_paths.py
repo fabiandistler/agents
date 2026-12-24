@@ -21,6 +21,7 @@ PATH_CASES = [
     ("docs/wiki/decisions/0001-x.md", "low", "docs"),
     ("docs/factory.md", "low", "docs"),
     ("maintenance/reports/weekly.md", "low", "maintenance-reports"),
+    ("maintenance/runs/2026-12-19-deps-audit.md", "low", "maintenance-reports"),
     # medium: agent instruction files under the low prefixes (#765)
     ("docs/.claude/skills/x/SKILL.md", "medium", "agent-docs"),
     ("docs/guides/SKILL.md", "medium", "agent-docs"),
@@ -44,6 +45,7 @@ PATH_CASES = [
     ("CLAUDE.md", "medium", "agent-docs"),
     ("docs/guides/AGENTS.md", "medium", "agent-docs"),
     ("maintenance/reports/CLAUDE.md", "medium", "agent-docs"),
+    ("maintenance/runs/CLAUDE.md", "medium", "agent-docs"),
     # medium: documents that state repository policy, such as the merge rule
     ("README.md", "medium", "policy-docs"),
     ("docs/adr/0001-record-decisions.md", "medium", "adr"),
@@ -74,6 +76,10 @@ PATH_CASES = [
     (".out-of-scope/pr-description-skill.md", "medium", "agent-docs"),
     ("maintenance/scan.sh", "medium", "maintenance"),
     ("maintenance/reports.md", "medium", "maintenance"),
+    ("maintenance/runs.md", "medium", "maintenance"),
+    # medium: a run record that is not plain Markdown
+    ("maintenance/runs/scan.sh", "medium", "maintenance"),
+    ("maintenance/runs/.claude/notes.md", "medium", "maintenance"),
     # high: the triage automation itself
     ("scripts/pr_risk.py", "high", "triage-automation"),
     ("scripts/pr_github.py", "high", "triage-automation"),
