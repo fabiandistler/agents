@@ -16,16 +16,11 @@ Assess classes and other units, including files of functions, using the same
 cohesion questions. A reusable seam keeps the parts cohesive without merely
 shifting their shared knowledge to a new dependency.
 
-Full definitions, the source examples, and the LCOM equations live in
-[cohesion-taxonomy.md](cohesion-taxonomy.md). Read it when
-you need precision on a type or on the metric; this file is the workflow.
-
 ## The cohesion scale
 
-Name the dominant relationship binding the parts, best to worst
-(functional, sequential, communicational, procedural, temporal, logical,
-coincidental); definitions and health judgments live in
-[cohesion-taxonomy.md](cohesion-taxonomy.md#the-seven-types-best-to-worst).
+Name the dominant relationship binding the parts, best to worst:
+functional, sequential, communicational, procedural, temporal, logical,
+coincidental.
 
 ## Cohesion workflow
 
@@ -63,9 +58,9 @@ imports each module: one reused by other callers has earned its seam.
 
 ### 3. Classify the dominant cohesion type
 
-Using the scale and definitions in the reference, name the strongest
-relationship that holds the parts together. Be honest about the *dominant* one:
-a class can have one functional core plus a coincidental straggler.
+Using the scale above, name the strongest relationship that holds the parts
+together. Be honest about the *dominant* one: a class can have one functional
+core plus a coincidental straggler.
 
 ### 4. Structural check with LCOM (where it applies)
 
@@ -86,16 +81,16 @@ members (`--json` carries them as `groups`), so the seam has names.
 Use LCOM groups as structural evidence. A constructor or cache can mask a
 seam, and a high score can point to pieces that would recouple. A
 single-function group linked to the rest only by the data it is handed
-(not by a shared module symbol) is usually not a seam. Apply steps 5–6 and
-the reference's "What LCOM cannot tell you." For tiny units or where the
+(not by a shared module symbol) is usually not a seam. LCOM sees structure
+only: two methods can share no field and still serve one concept, or share one
+and not belong together. So apply steps 5–6. For tiny units or where the
 script does not fit, rely on steps 2–3. For a set of sibling modules, the
 step-2b map outranks per-file LCOM.
 
 ### 5. Apply the trade-off questions before recommending a split
 
-A multi-group result is an *invitation* to split, not an order. Ask the
-three trade-off questions from the source's Customer/Order Maintenance example
-([reference](cohesion-taxonomy.md#worked-example-when-to-split-a-module)):
+A multi-group result is an *invitation* to split, not an order. Ask three
+trade-off questions:
 
 1. **Too small to stand alone?** If the group to extract is a couple of
    operations that will never grow, keep it where it is (or, for a module

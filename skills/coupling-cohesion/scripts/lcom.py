@@ -37,8 +37,8 @@ Backends:
 
 The numbers are diagnostic signals, not verdicts. The R and Bash backends are
 heuristic and can miss dynamic constructs; treat their output as a prompt to
-look closer, never as proof. See ../references/cohesion-taxonomy.md for what
-LCOM can and cannot tell you ("why is more important than how").
+look closer, never as proof. LCOM finds structure only: it cannot tell whether
+two parts that share no field still belong to the same concept.
 
 Usage:
     python lcom.py <path...> [--lang auto|python|r|bash] [--json]

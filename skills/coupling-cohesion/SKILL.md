@@ -46,9 +46,7 @@ Open the relevant reference when its condition applies:
 
 Modes B and C are complementary halves of a coupling audit: the metrics (B) find
 the hotspots, the balance model (C) explains and fixes a specific relationship.
-Mode A is the cohesion half of the same law. The per-scale expressions and the
-classic failure shapes live in
-[references/cohesion-taxonomy.md](references/cohesion-taxonomy.md#the-same-law-at-every-scale).
+Mode A is the cohesion half of "high cohesion, low coupling".
 
 ## Output contract (all modes)
 
