@@ -47,6 +47,12 @@ def in_state(items, params: dict[str, object]) -> list[dict]:
     return [item for item in items if state in ("all", item.get("state"))]
 
 
+def combined_status(sha: str, statuses: list[dict]) -> dict:
+    # The combined status holds the latest status of each context.
+    latest = {status["context"]: status for status in statuses}
+    return {"sha": sha, "statuses": list(latest.values())}
+
+
 # The state GitHub gives a submitted review, by the event that submitted it.
 _REVIEW_STATES = {
     "COMMENT": "COMMENTED",
