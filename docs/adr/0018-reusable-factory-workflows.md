@@ -264,9 +264,11 @@ Numbered as in #786's "Not verified" list.
    `agent/issue-1599`, a fresh claim, sat on the pinned commit. A
    [session claim](../agents/implementer-queue.md#session-claim) therefore
    starts from a commit that was never the head of `main`. An implementer run
-   that stops without a change still leaves its branch on one, so look for
-   that branch when a pin stands still. Also read in the source, but not seen
-   yet: a pin on a release commit follows the release tags from then on.
+   that stops without a change still leaves its branch on one until the issue
+   is closed and the [clean-up](../agents/implementer-queue.md#clean-up)
+   deletes it (#1607), so look for the claim of an open issue when a pin
+   stands still. Also read in the source, but not seen yet: a pin on a release
+   commit follows the release tags from then on.
 6. **App installation and secrets of the targets.** Settled for dotfiles
    (2026-11-12: the probe's exchange succeeded and its model step ran on
    `CLAUDE_CODE_OAUTH_TOKEN`). Open for repo-maintenance, settled by its own

@@ -1,8 +1,9 @@
 # Implementer Claim and Queue
 
 How the implementer picks up an issue labelled `ready-for-agent`: the claim
-each run makes first, and the queue that starts waiting issues. The label
-vocabulary is in [triage labels](triage-labels.md).
+each run makes first, the queue that starts waiting issues, and the clean-up of
+claims whose issue is closed. The label vocabulary is in
+[triage labels](triage-labels.md).
 
 ## Implementer claim
 
@@ -135,10 +136,9 @@ implementer and other sessions leave it alone (#1456):
 2. Push the branch from the default branch:
    `git push origin origin/main:refs/heads/agent/issue-<n>`. The push fails if
    the branch exists, so of two sessions only one claims. In agents push
-   `origin/main^2` instead, the head of the last merged pull request: a claim
-   can outlive its issue, because a cloud session cannot delete a branch (403
-   on 2026-12-24), and Dependabot does not bump a target's pin while a branch
-   here sits on its commit
+   `origin/main^2` instead, the head of the last merged pull request: Dependabot
+   does not bump a target's pin while a branch here sits on its commit, and the
+   claim stays until the issue is closed and the [clean-up](#clean-up) runs
    ([ADR-0018](../adr/0018-reusable-factory-workflows.md#open-questions),
    question 5).
 3. Comment on the issue, as the person the session works for, with a line that
@@ -146,7 +146,8 @@ implementer and other sessions leave it alone (#1456):
 
 Work on a branch of your own (`claude/<name>`) and open the pull request with
 `Closes #<n>`: that pull request then holds the issue (`pr-exists`), and the
-empty claim branch can be deleted. A session that pushes to the claim branch
+empty claim branch can be deleted; in agents the [clean-up](#clean-up) does it
+once the issue is closed. A session that pushes to the claim branch
 itself makes it an `agent/` branch with commits: Rework may push to its pull
 request, and without one the claim hands it to a person (`needs-human`).
 
@@ -253,3 +254,20 @@ one of the two runs stops `at-capacity`, keeps waiting, and starts after the
 other. Adding `ready-for-agent` again to a waiting issue fires no event; to
 restart one by hand, dispatch `implementer.yml` with its number, or remove and
 add the label.
+
+## Clean-up
+
+The `clean-up` job of `implementer-queue.yml` runs beside the starter, and
+neither waits for the other (#1607). Its script, `scripts/factory_clean_up.py`,
+deletes each branch `agent/issue-<n>` whose issue is closed and that has no
+commits of its own. A run that stops without a change leaves one behind, and so
+does a cloud session, which cannot delete a branch (403 on 2026-12-24). The
+empty branch of an open issue stays: a session holds it, or the next run
+reclaims it. A branch with commits stays for a person.
+
+The job is in agents only: no branch elsewhere holds a pin back, and every
+caller would have to grant `contents: write`. By hand it is a dry run by
+default, which prints the branches it would delete. `report-failure` watches
+only the starter. So when the clean-up fails in a run that a workflow
+dispatched, the Fix task sees it only if it fails again in a run that starts
+`workflow_run`, such as the hourly one.
