@@ -36,9 +36,12 @@ READY = json.dumps(
 )
 
 
+# One clock reading for all events: a second that passes between two of them would swap their order.
+NOW = datetime.now(timezone.utc)
+
+
 def ago(hours: float) -> str:
-    moment = datetime.now(timezone.utc) - timedelta(hours=hours)
-    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (NOW - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def labeled(issue: int, hours: float = 1, login="github-actions[bot]", label="ready-for-agent"):
@@ -181,7 +184,7 @@ def test_the_count_reads_newest_first_pages_only_until_the_window_ends():
     people = [labeled(100 + n, login="fabiandistler") for n in range(100)]
     older = [labeled(200 + n, 30, login="fabiandistler") for n in range(99)]
     client = CapClient([people, [labeled(11, 2), *older], [labeled(12)]])
-    assert issue_triage_ready.labeled_today(client, REPO, datetime.now(timezone.utc)) == 1
+    assert issue_triage_ready.labeled_today(client, REPO, NOW) == 1
     assert client.event_pages == [1, 2]
 
 
