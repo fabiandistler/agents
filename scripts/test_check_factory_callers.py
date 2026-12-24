@@ -90,10 +90,16 @@ def test_every_misfit_of_every_caller_is_one_line(pins, assert_exit_cause):
 def test_a_pin_that_cannot_be_read_does_not_hide_the_other_misfits(pins, assert_exit_cause):
     write_caller("a.yml", f"{CALL}@{'1' * 40}", FITS_OLD)
     write_caller("b.yml", f"{CALL}.gone@{pins[0]}", FITS_OLD)
-    write_caller("c.yml", f"{CALL}@{pins[1]}", {**GRANTS, "with": ARGUMENTS["with"]})
+    write_caller("c.yml", LOCAL, {})
+    write_caller("d.yml", f"{CALL}@{pins[1]}", {**GRANTS, "with": ARGUMENTS["with"]})
 
     lines = assert_exit_cause(check.main([]), 1)[1].splitlines()
-    causes = ("which cannot be read: fatal: ", "does not exist in", "requires secret `TOKEN`")
+    causes = (
+        "which cannot be read: fatal: ",
+        "does not exist in",
+        f"{LOCAL}, which does not exist",
+        "requires secret `TOKEN`",
+    )
     assert all(cause in line for cause, line in zip(causes, lines, strict=True)), lines
 
 
@@ -115,6 +121,13 @@ def test_every_form_of_permissions_and_secrets(pins, called, job, top_level, fit
     write_caller("form.yml", LOCAL, {**ARGUMENTS, **job}, **top_level)
 
     assert check.main([]) == (0 if fits else 1)
+
+
+def test_a_caller_without_permissions_is_told_so(pins, assert_exit_cause):
+    write_caller("a.yml", f"{CALL}@{pins[0]}", {"with": {"command": "make"}})
+
+    _, stderr = assert_exit_cause(check.main([]), 1)
+    assert stderr.endswith("asks for `contents: read`; the job declares no permissions\n")
 
 
 def test_a_directory_without_a_factory_caller_is_a_usage_error(pins, assert_exit_cause):

@@ -64,15 +64,24 @@ def misfits(caller: dict, job: dict, factory: Path) -> Iterator[str]:
     except subprocess.CalledProcessError as error:
         yield f"cannot be read: {error.stderr.strip().splitlines()[-1]}"
         return
+    except FileNotFoundError:
+        yield "does not exist"
+        return
     asked = _asked_levels(called)
-    # Undeclared, the grant is a repository setting this check cannot read: none.
-    grants = job.get("permissions", caller.get("permissions")) or {}
+    declared_grants = job.get("permissions", caller.get("permissions"))
+    grants = declared_grants or {}
     if isinstance(grants, str):  # `read-all` or `write-all`
         grants = dict.fromkeys(asked, grants.removesuffix("-all"))
     for scope, level in asked.items():
         granted = grants.get(scope, "none")
         if LEVELS.index(granted) < LEVELS.index(level):
-            yield f"asks for `{scope}: {level}`; the job grants `{scope}: {granted}`"
+            # Undeclared, the grant is a repository setting this check cannot read.
+            grant = (
+                "declares no permissions"
+                if declared_grants is None
+                else f"grants `{scope}: {granted}`"
+            )
+            yield f"asks for `{scope}: {level}`; the job {grant}"
     call = called[True]["workflow_call"] or {}  # YAML 1.1 reads the bare key `on` as True.
     for kind, key in (("input", "with"), ("secret", "secrets")):
         declared, passed = call.get(f"{kind}s") or {}, job.get(key) or {}
