@@ -266,7 +266,7 @@ def test_implementer_run_name_is_the_title_the_gate_looks_for():
 
 
 def test_implementer_keeps_its_run_summary_after_the_report():
-    (caller,) = _workflow(IMPLEMENTER)["jobs"].values()
+    caller = _workflow(IMPLEMENTER)["jobs"]["implement"]
     assert caller["uses"] == f"./.github/workflows/{FACTORY_IMPLEMENTER.name}"
     steps = next(iter(_workflow(FACTORY_IMPLEMENTER)["jobs"].values()))["steps"]
     names = [step.get("name") for step in steps]

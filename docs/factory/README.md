@@ -202,8 +202,9 @@ You merge; agents never do (the merge guard blocks them). In agents, the
 `pr-review/verdict` among them
 ([runbook, setup step 6](../agents/pr-review-runbook.md#setup)); private
 targets have no ruleset, so merge only when every check is green. The merge
-closes the issue through the pull request's `Closes #<n>`. Add
-`do-not-merge` to veto any auto-merge on a pull request.
+closes the issue through the pull request's `Closes #<n>`; after the bot's
+auto-merge, in agents a [clean-up job](../agents/pr-review-auto-merge.md#after-a-bot-merge)
+closes it. Add `do-not-merge` to veto any auto-merge on a pull request.
 
 ### Handle a stopped or failed run
 

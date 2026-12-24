@@ -403,6 +403,7 @@ docs/adr/0037-ddd-writes-project-local-pattern-rules.md#decision
 docs/adr/0037-ddd-writes-project-local-pattern-rules.md#status
 docs/adr/0038-medium-auto-merge-tier.md
 docs/adr/0038-medium-auto-merge-tier.md#adr-0038-auto-merge-a-policy-free-medium-tier
+docs/adr/0038-medium-auto-merge-tier.md#amendment-2026-12-24-no-questions-for-a-human-1600
 docs/adr/0038-medium-auto-merge-tier.md#consequences
 docs/adr/0038-medium-auto-merge-tier.md#considered-options
 docs/adr/0038-medium-auto-merge-tier.md#context
@@ -491,6 +492,7 @@ docs/agents/factory-onboarding.md#start-slow
 docs/agents/factory-setup-wizard.md
 docs/agents/factory-setup-wizard.md#factory-setup-wizard
 docs/agents/implementer-queue.md
+docs/agents/implementer-queue.md#clean-up
 docs/agents/implementer-queue.md#implementer-claim
 docs/agents/implementer-queue.md#implementer-claim-and-queue
 docs/agents/implementer-queue.md#implementer-queue
@@ -507,6 +509,7 @@ docs/agents/pr-review-acceptance.md#live-scenarios
 docs/agents/pr-review-acceptance.md#offline-evidence
 docs/agents/pr-review-acceptance.md#pr-review-acceptance-record
 docs/agents/pr-review-auto-merge.md
+docs/agents/pr-review-auto-merge.md#after-a-bot-merge
 docs/agents/pr-review-auto-merge.md#gates
 docs/agents/pr-review-auto-merge.md#pr-review-auto-merge
 docs/agents/pr-review-comments.md

@@ -54,8 +54,8 @@ def test_the_model_prompt_includes_the_factory_criteria_in_a_foreign_repo(tmp_pa
         "## R",
         "## Shell scripts",
         "## Development best practices",
-        "## Bug fixing",
         "## Code comments",
         "# Test-Driven Development",
     ):
         assert heading in criteria
+    assert "## Bug fixing" not in criteria

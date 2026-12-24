@@ -104,7 +104,9 @@ implementer pull request, and links it from the original issue. An implementer
 run cannot write `.github/workflows/`, `.claude/` or
 `.pre-commit-config.yaml`, so its brief asks for that YAML in such a section.
 The called job filters on a merged pull request by the Claude GitHub App from
-an `agent/issue-` head. Model-free, no secret.
+an `agent/issue-` head. A bot merge does not start it
+([after a bot merge](pr-review-auto-merge.md#after-a-bot-merge)). Model-free, no
+secret.
 
 ```yaml
 name: hand-part-follow-up

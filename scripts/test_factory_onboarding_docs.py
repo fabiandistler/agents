@@ -244,8 +244,9 @@ def local_caller(name: str) -> dict:
 def test_template_matches_this_repositorys_caller(factory_file, caller_file):
     template, local = template_for(factory_file), local_caller(caller_file)
     assert template["name"] == local["name"]
-    (template_job,) = template["jobs"].values()
-    (local_job,) = local["jobs"].values()
+    ((job_id, template_job),) = template["jobs"].items()
+    # This repository's caller may hold a job of its own beside the call.
+    local_job = local["jobs"][job_id]
     assert template_job["permissions"] == local_job["permissions"]
     # The triage template drops `issue_comment` on purpose (see the runbook).
     assert set(template[True]) <= set(local[True])

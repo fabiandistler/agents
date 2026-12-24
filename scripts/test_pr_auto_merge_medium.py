@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import pr_comment
 import pr_plan
 import pytest
 from pr_context_testkit import file_edit, file_entry, make_context
@@ -35,11 +34,11 @@ def arms(plan: dict) -> bool:
 
 
 def signals(plan: dict) -> tuple[bool, bool, bool]:
-    """Whether the plan adds needs-review, asks the human-first questions, names the tier."""
+    """Whether the plan adds needs-review, collapses the bot's verdict, names the tier."""
     added = [label for action in actions_of(plan, "set_labels") for label in action["add"]]
     body = actions_of(plan, "upsert_comment")[0]["body"]
-    questions = pr_comment.HUMAN_QUESTIONS[0] in body
-    return "needs-review" in added, questions, "medium tier (ADR-0038)" in body
+    collapsed = "<details><summary>Bot verdict and findings" in body
+    return "needs-review" in added, collapsed, "medium tier (ADR-0038)" in body
 
 
 TIER_PULL_REQUESTS = [

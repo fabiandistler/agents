@@ -1,4 +1,4 @@
-"""Workflow run listings of ``factory_github_fake``, filtered as GitHub filters them.
+"""Run, artifact and activity listings of ``factory_github_fake``, filtered as GitHub does it.
 
 Split from ``factory_github_fake.py`` to keep that file under the 5000-token
 file budget that ``.pre-commit-config.yaml`` enforces; only the fake imports
@@ -21,3 +21,22 @@ def filter_runs(listed: list[dict], params: dict[str, object]) -> list[dict]:
         since = created[2:]
         listed = [run for run in listed if str(run.get("created_at", "")) >= since]
     return listed
+
+
+def filter_artifacts(listed: list[dict], params: dict[str, object]) -> list[dict]:
+    """The artifacts of one run that match the listing's query ``params``."""
+    return [
+        artifact
+        for artifact in listed
+        if "name" not in params or artifact["name"] == params["name"]
+    ]
+
+
+def filter_activity(listed: list[dict], params: dict[str, object]) -> list[dict]:
+    """The repository activity on the ``ref`` in ``params``, named with or without its prefix."""
+    return [
+        activity
+        for activity in listed
+        if params.get("ref")
+        in (None, activity.get("ref"), activity.get("ref", "")[len("refs/heads/") :])
+    ]

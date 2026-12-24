@@ -1,12 +1,14 @@
 # implementer-queue - this repository's caller of the factory's implementer
 # queue, .github/workflows/factory-implementer-queue.yml (#801): when capacity
 # may have freed up, dispatch implementer.yml for the next issue that waits
-# with `ready-for-agent`.
+# with `ready-for-agent`. Beside it, the clean-up job does what GitHub skips
+# after a bot merge, closing the linked issues and deleting the head branch, and
+# deletes the empty claim branches of closed issues (#1607).
 #
 # Triggers: an implementer run completed (its job not skipped); an issue
 # closed, which may be a blocker; a schedule, a slow fallback in case a
-# `workflow_run` chain stops or a closing starts no run (an issue a
-# GITHUB_TOKEN merge closes may not): GitHub starts it late or skips slots
+# `workflow_run` chain stops or a closing starts no run (the clean-up job's
+# does not, as it uses GITHUB_TOKEN): GitHub starts it late or skips slots
 # (observed 2026-11-15: 2 runs in about 12 slots, each 30 min or more late,
 # #864); a push to main that changes this file, so the caller's own merge or a
 # pin bump starts the queue once, not dry (#961); a manual run, dry by
@@ -31,11 +33,11 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Print the pick and dispatch nothing
+        description: Print the pick and the clean-up plan, and write nothing
         type: boolean
         default: true
 
-# No scope by default; the job below opts in to exactly what it needs.
+# No scope by default; each job below opts in to exactly what it needs.
 permissions: {}
 
 jobs:
@@ -56,3 +58,42 @@ jobs:
       workflow_file: implementer.yml
       fix_task_workflow: fix-task.yml
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+
+  clean-up:
+    # Here and not in the called workflow: only a branch of this repository holds
+    # a target's pin back, and every caller would have to widen its cap. Neither
+    # job needs the other, so a failed clean-up does not hold the queue back.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # A group of its own: GitHub keeps one waiting job per group, so in the
+    # starter's a waiting clean-up would replace a waiting starter.
+    concurrency:
+      group: implementer-queue-clean-up
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Clean up
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          args=(--repo "$REPO")
+          if [[ "$DRY_RUN" == "true" ]]; then
+            args+=(--dry-run)
+          fi
+          python3 scripts/factory_clean_up.py "${args[@]}"

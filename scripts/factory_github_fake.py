@@ -24,9 +24,9 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import unquote
 
-import _factory_github_actions
 import _factory_github_pulls
-from _factory_github_pulls import assign, in_state
+from _factory_github_actions import filter_activity, filter_artifacts, filter_runs
+from _factory_github_pulls import assign, combined_status, in_state, sorted_pulls
 from pr_github_client import GRAPHQL_PATH, FetchError, Response
 
 NOT_FOUND = (404, "Not Found")
@@ -136,15 +136,12 @@ class FakeGitHub:
             found = [run for runs in self.runs.values() for run in runs if run.get("id") == run_id]
             return _json(found[0]) if found else None
         if match := re.fullmatch(r"/actions/workflows/([^/]+)/runs", local):
-            return self._listing("workflow_runs", self._runs(match[1], params), params)
+            listed = filter_runs(self.runs.get(match[1], []), params)
+            return self._listing("workflow_runs", listed, params)
         if match := re.fullmatch(r"/actions/runs/(\d+)(?:/attempts/\d+)?/jobs", local):
             return self._listing("jobs", self.jobs.get(int(match[1]), []), params)
         if match := re.fullmatch(r"/actions/runs/(\d+)/artifacts", local):
-            listed = [
-                artifact
-                for artifact in self.artifacts.get(int(match[1]), [])
-                if "name" not in params or artifact["name"] == params["name"]
-            ]
+            listed = filter_artifacts(self.artifacts.get(int(match[1]), []), params)
             return _json({"total_count": len(listed), "artifacts": listed})
         if match := re.fullmatch(r"/check-runs/(\d+)/annotations", local):
             return self._array(self.annotations.get(int(match[1]), []), params)
@@ -157,18 +154,14 @@ class FakeGitHub:
                 repository["default_branch"] = self.default_branch
             return _json(repository)
         listings = {
+            "/branches": [{"name": n, "commit": {"sha": s}} for n, s in self.refs.items()],
             "/labels": list(self.labels.values()),
-            "/pulls": in_state(self.pulls.values(), params),
+            "/pulls": sorted_pulls(self.pulls.values(), params),
             "/issues": [
                 self._issue_payload(issue) for issue in in_state(self.issues.values(), params)
             ],
             "/commits": self.commits.get(str(params.get("path")), []),
-            "/activity": [
-                activity
-                for activity in self.activity
-                if params.get("ref")
-                in (None, activity.get("ref"), activity.get("ref", "")[len("refs/heads/") :])
-            ],
+            "/activity": filter_activity(self.activity, params),
         }
         if local in listings:
             return self._array(listings[local], params)
@@ -195,9 +188,7 @@ class FakeGitHub:
         if (match := re.fullmatch(r"/git/trees/(\w+)", local)) and match[1] in self.trees:
             return _json({"sha": match[1], "tree": self.trees[match[1]], "truncated": False})
         if match := re.fullmatch(r"/commits/(\w+)/status", local):
-            # The combined status holds the latest status of each context.
-            latest = {status["context"]: status for status in self.statuses.get(match[1], [])}
-            return _json({"sha": match[1], "statuses": list(latest.values())})
+            return _json(combined_status(match[1], self.statuses.get(match[1], [])))
         return None
 
     def post(self, path: str, payload: dict[str, object] | None = None) -> Response:
@@ -284,12 +275,12 @@ class FakeGitHub:
             return Response(status=200, body=self.graphql_body)
         variables = payload.get("variables")
         node_id = variables.get("pullRequestId") if isinstance(variables, dict) else None
-        if node_id not in (pull.get("node_id") for pull in self.pulls.values()):
+        pull = next((p for p in self.pulls.values() if p.get("node_id") == node_id), None)
+        if pull is None:
             # GitHub answers an unresolved node with HTTP 200 and an errors list.
             message = f"Could not resolve to a node with the global id of '{node_id}'"
             return _json({"data": None, "errors": [{"type": "NOT_FOUND", "message": message}]})
         self.mutations.append({"name": name, "variables": variables})
-        pull = next(pull for pull in self.pulls.values() if pull.get("node_id") == node_id)
         pull["auto_merge"] = _factory_github_pulls.auto_merge(name, variables, self.login)
         return _json({"data": {name: {"clientMutationId": None}}})
 
@@ -301,6 +292,10 @@ class FakeGitHub:
                 if comment["id"] == int(match[1]):
                     comment.update(payload or {})
                     return _json(comment)
+        if match := re.fullmatch(r"/issues/(\d+)", local):
+            issue = self._issue("PATCH", path, int(match[1]))
+            issue.update(payload or {})
+            return _json(self._issue_payload(issue))
         raise _error("PATCH", path, NOT_FOUND)
 
     def delete(self, path: str, payload: dict[str, object] | None = None) -> Response:
@@ -313,6 +308,10 @@ class FakeGitHub:
                 raise _error("DELETE", path, NOT_FOUND)
             issue["labels"].remove(name)
             return _json([])
+        if match := re.fullmatch(r"/git/refs/heads/(.+)", local):
+            if self.refs.pop(unquote(match[1]), None) is None:
+                raise _error("DELETE", path, (422, "Reference does not exist"))
+            return Response(status=204)
         raise _error("DELETE", path, NOT_FOUND)
 
     # --- State helpers --------------------------------------------------------
@@ -364,9 +363,6 @@ class FakeGitHub:
         reads = self.pull_reads.get(number, [{}])
         read = reads.pop(0) if len(reads) > 1 else reads[0]
         return _factory_github_pulls.payload(self.pulls[number], read, self.issues.get(number))
-
-    def _runs(self, workflow: str, params: dict[str, object]) -> list[dict]:
-        return _factory_github_actions.filter_runs(self.runs.get(workflow, []), params)
 
     @staticmethod
     def _page(items: list[dict], params: dict[str, object]) -> list[dict]:

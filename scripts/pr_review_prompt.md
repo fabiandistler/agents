@@ -85,6 +85,12 @@ END
   `| fix: none`. If you find nothing wrong, emit one `info` finding that says
   so.
 - `END` is a line of its own. Put no prose before `RISK:` or after `END`.
+- A finding that no file change can fix is `info`, never `warning` or
+  `blocker`: when to merge (a release cooldown, a date the body names), the
+  pull request body, a label or the draft state. A non-pass verdict hands the
+  warnings to an automated fix run that only edits files, so such a finding
+  spends its round without a change. Name the person who acts in the fix, for
+  example `| fix: the maintainer adds do-not-merge until 2026-12-17.`
 
 Keep findings concrete enough that the author can apply the fix without
 guessing.

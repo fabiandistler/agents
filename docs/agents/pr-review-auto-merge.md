@@ -35,8 +35,8 @@ unreadable list protects every skill), `plugins`, `catalogue`, `docs` or
 change. No size escalation applies (at most 300 changed lines and 20 files),
 and no file is removed, renamed or binary. Once the bot arms a tier pull
 request, it adds no `needs-review`, and the sticky comment says in one
-sentence that it auto-merges in the medium tier instead of asking the
-questions for a human (`pr_auto_merge.armed_in_medium_tier`).
+sentence that it auto-merges in the medium tier instead of collapsing the
+bot's verdict for a human (`pr_auto_merge.armed_in_medium_tier`).
 
 The required checks are not a gate in the script (decision A). The default
 ruleset requires the six checks of [setup step 6](pr-review-runbook.md#setup); native auto-merge
@@ -47,7 +47,8 @@ blocks native auto-merge.
 
 The write is GitHub's GraphQL `enablePullRequestAutoMerge` with merge method
 `MERGE` (a merge commit) and `expectedHeadOid` pinned to the assessed head.
-Branch deletion comes from the repository setting `delete_branch_on_merge`.
+It has no field for deleting the branch, and GitHub does not apply the
+repository setting `delete_branch_on_merge` [after a bot merge](#after-a-bot-merge).
 
 **Ownership.** The bot adds `auto-merge:bot` when it enables auto-merge. An
 active auto-merge without that label belongs to a human: the bot never takes
@@ -71,8 +72,36 @@ enabled": the run stays green, `needs-review` is added and the sticky comment
 says auto-merge could not be armed. The maintainer merges by hand. The bot
 never merges directly.
 
-**Bot merges start no workflows.** A merge done by auto-merge that
-`GITHUB_TOKEN` enabled triggers no `push` workflow on `main` (`ci.yml`,
-`maintenance-gate.yml`, `pages.yml`). Pages is built from `skills.json` and
-`site/`, which are never low risk, so the site is unaffected. CI on `main`
-runs again with the next human push.
+## After a bot merge
+
+GitHub records a merge done by auto-merge that `GITHUB_TOKEN` enabled as merged
+by `github-actions[bot]`. Three things that follow a person's merge do not
+happen then:
+
+- **No workflow starts.** The merge triggers no `push` workflow on `main`
+  (`ci.yml`, `maintenance-gate.yml`, `pages.yml`). Pages is built from
+  `skills.json` and `site/`, which are never low risk, so the site is
+  unaffected. CI on `main` runs again with the next human push. The closed pull
+  request starts none either: `hand-part-follow-up.yml` had 0 runs after six
+  bot merges (2026-12-24).
+- **The linked issue stays open**, in 7 of 7 cases by 2026-12-24.
+- **The head branch stays**, after all 20 bot merges from 2026-11-18 to
+  2026-12-24, although `delete_branch_on_merge` is on.
+
+In agents the [clean-up](implementer-queue.md#clean-up) job makes up for the
+last two (`scripts/factory_clean_up.py`, #1607). Each run looks at the bot
+merges of the last 14 days into the default branch:
+
+- It closes as completed every issue that GitHub would have closed for the pull
+  request's body, unless a person reopened the issue since the merge. The
+  closing starts no queue run, so an issue that waited for this one starts with
+  the next run.
+- It deletes the head branch while it still sits on the merged head; a branch
+  that moved on stays.
+
+The job keeps every branch that an open pull request comes from or goes to: a
+delete through the API closes that pull request, although GitHub's documentation
+says it moves to another base ([cli/cli#1168](https://github.com/cli/cli/issues/1168)).
+
+A repository that only calls the reusable review has no such job; there a
+person closes the issue and deletes the branch.

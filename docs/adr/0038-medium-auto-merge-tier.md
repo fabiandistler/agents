@@ -11,6 +11,10 @@ maintainer sets the repository variable to `medium`. Amended 2026-12-14 by
 the maintainer, deciding two open questions of #1443: a skill's scripts and
 its frontmatter stay out of the tier, and a tier pull request the bot arms
 asks no human.
+Amended 2026-12-24 (#1600): the questions for a human are gone; see the
+amendment at the end.
+Amended 2026-12-24 (#1607): a clean-up job finishes bot merges; see the last
+consequence.
 
 ## Context
 
@@ -82,3 +86,22 @@ scripts pattern and the frontmatter check from `pr_risk_skills`.
 - A tier pull request arms whether the path policy or the model's review set
   `medium`; only `high` keeps it out. Other repositories keep
   `PR_AUTO_MERGE=true`.
+- Amended 2026-12-24 (#1607): GitHub records a merge that the bot armed as
+  merged by `github-actions[bot]`, closes no linked issue (7 of 7 stayed open)
+  and deletes no head branch (none of 20 since 2026-11-18). In agents a
+  model-free job beside the implementer queue does both
+  ([after a bot merge](../agents/pr-review-auto-merge.md#after-a-bot-merge)).
+  Arming the merge with the maintainer's token was rejected: GitHub would then
+  do both itself, but the review workflow would hold a token that merges as the
+  maintainer.
+
+## Amendment 2026-12-24: no questions for a human (#1600)
+
+Decided by the maintainer: the four questions that the sticky comment of a
+medium or high pull request asked since #1220 are removed, under the sunset
+rule of #1197. By 2026-12-24 they stood under 208 pull requests, 196 of them
+merged, and no written objection traced back to them. Decision 4 above stays
+as written, read with that change: a medium pull request the tier does not
+arm keeps `needs-review` and its collapsed bot verdict (a heading that names
+only the risk, with verdict, summary and findings in a `<details>` block);
+a tier pull request the bot arms keeps neither.

@@ -3,7 +3,8 @@
 factory-implementer.yml runs in other repositories too, so caller inputs are
 validated before they reach a shell, the prompt or the model's arguments, the
 factory's scripts come from the workflow's own commit outside the target's
-workspace, and the guards load from there. implementer.yml stays a thin caller.
+workspace, and the guards load from there. implementer.yml stays a thin caller;
+test_implementer_pin_release_workflow.py covers the job it runs before the call.
 """
 
 import argparse
@@ -293,15 +294,15 @@ def test_the_check_command_and_the_guards_are_prepared_from_the_factory(tmp_path
 
 
 def test_caller_calls_the_local_factory_workflow_with_this_repositorys_inputs():
-    assert list(workflow(IMPLEMENTER)["jobs"]) == [implementer_setup.IMPLEMENT_JOB]
+    assert list(workflow(IMPLEMENTER)["jobs"]) == ["pin-release", implementer_setup.IMPLEMENT_JOB]
     # The Fix task reads the issue from the caller's run-name (ADR-0016).
     assert workflow(IMPLEMENTER)["run-name"] == implementer_run_name(
         "${{ github.event.issue.number || inputs.issue }}"
     )
     job = agent_job(IMPLEMENTER)
     assert job["uses"] == "./.github/workflows/factory-implementer.yml"
-    assert set(job) == {"permissions", "uses", "with", "secrets"}, (
-        "the caller stays thin: no if, concurrency or steps of its own"
+    assert set(job) == {"needs", "if", "permissions", "uses", "with", "secrets"}, (
+        "the caller stays thin: no concurrency or steps of its own"
     )
     assert job["with"] == {
         "issue": "${{ inputs.issue }}",

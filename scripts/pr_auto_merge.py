@@ -17,9 +17,9 @@ from factory_handoff import CONSOLIDATION_BRANCH_PREFIX
 from pr_diff import diff_sections
 from pr_labels import AUTO_MERGE_BOT, DO_NOT_MERGE
 
-# Branch deletion after the merge comes from the repository setting
-# `delete_branch_on_merge`: the enablePullRequestAutoMerge mutation has no
-# field for it.
+# The enablePullRequestAutoMerge mutation has no field for deleting the branch, and
+# GitHub skips the repository setting `delete_branch_on_merge` after such a merge
+# (docs/agents/pr-review-auto-merge.md, "After a bot merge").
 AUTO_MERGE_METHOD = "merge"
 
 
@@ -172,8 +172,8 @@ def _tier_file(
 def armed_in_medium_tier(risk: str, state: str) -> bool:
     """Whether the bot's auto-merge holds a medium pull request, which only the tier arms.
 
-    Such a pull request asks no human: no ``needs-review`` and no human-first
-    questions in the sticky comment (maintainer, 2026-12-14; ADR-0038).
+    Such a pull request asks no human: no ``needs-review`` and no collapsed
+    bot verdict in the sticky comment (maintainer, 2026-12-14; ADR-0038).
     """
     return risk == pr_risk.MEDIUM and state in BOT_STATES
 

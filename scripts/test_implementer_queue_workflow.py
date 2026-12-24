@@ -4,9 +4,10 @@ implementer-queue.yml calls the reusable factory-implementer-queue.yml. Its
 model-free `start-next` job runs scripts/implementer_queue.py; its model-free
 `report-failure` job dispatches the caller's Fix task after a failed queue run
 that the implementer's follow-up job dispatched with GITHUB_TOKEN, which starts
-no workflow_run (#909). The tests pin an empty top-level permission set,
-`actions: write` on those two jobs only, SHA-pinned actions, the agreed
-triggers, and dispatch targets that are the implementer and the Fix task.
+no workflow_run (#909). Beside that call, the caller's own `clean-up` job runs
+scripts/factory_clean_up.py (#1607). The tests pin an empty top-level
+permission set, each job's scopes, SHA-pinned actions, the agreed triggers, and
+dispatch targets that are the implementer and the Fix task.
 """
 
 from __future__ import annotations
@@ -26,8 +27,8 @@ from agent_run_workflow_testkit import (
     IMPLEMENTER,
     WORKFLOWS,
     agent_job,
+    checkouts,
     named_step,
-    single_job,
     step_with_id,
     workflow,
 )
@@ -39,6 +40,7 @@ QUEUE_WORKFLOWS = (QUEUE, FACTORY_QUEUE)
 FIX_TASK = WORKFLOWS / "fix-task.yml"
 
 STARTER = "start-next"
+CLEAN_UP = "clean-up"
 REPORT_FAILURE = "report-failure"
 
 STARTER_SCOPES = {
@@ -48,6 +50,10 @@ STARTER_SCOPES = {
     "issues": "read",
     "pull-requests": "read",
 }
+
+
+def caller_job(name: str) -> dict:
+    return workflow(QUEUE)["jobs"][name]
 
 
 def factory_job(name: str) -> dict:
@@ -64,8 +70,12 @@ def test_permissions_are_empty_by_default_and_each_job_asks_for_exactly_its_scop
     for path in QUEUE_WORKFLOWS:
         document = workflow(path)
         assert document["permissions"] == {}, f"{path.name}: top-level permissions must stay empty"
-    # The caller's cap; the report job's actions: write fits under it.
-    assert single_job(QUEUE)["permissions"] == STARTER_SCOPES
+    jobs = workflow(QUEUE)["jobs"]
+    assert {name: job["permissions"] for name, job in jobs.items()} == {
+        # The caller's cap; the report job's actions: write fits under it.
+        STARTER: STARTER_SCOPES,
+        CLEAN_UP: {"contents": "write", "issues": "write", "pull-requests": "read"},
+    }
     jobs = workflow(FACTORY_QUEUE)["jobs"]
     assert {name: job["permissions"] for name, job in jobs.items()} == {
         STARTER: STARTER_SCOPES,
@@ -116,7 +126,7 @@ def test_a_push_of_the_caller_starts_a_real_queue_run():
         "github.event.workflow_run.conclusion": "",
         "inputs.dry_run": "",
     }
-    job = single_job(QUEUE)
+    job = caller_job(STARTER)
     assert evaluate(job["if"], "||", push), "the start-next guard admits a push run"
     (dry_run,) = EXPRESSION.findall(job["with"]["dry_run"])
     assert not evaluate(dry_run, "&&", push)
@@ -125,16 +135,16 @@ def test_a_push_of_the_caller_starts_a_real_queue_run():
 
 
 def test_a_skipped_implementer_run_starts_no_queue_job():
-    guard = single_job(QUEUE)["if"]
+    guard = caller_job(STARTER)["if"]
     assert "github.event.workflow_run.conclusion != 'skipped'" in guard
 
 
 def test_the_queue_dispatches_the_implementer_which_accepts_a_dispatch():
-    assert single_job(QUEUE)["with"]["workflow_file"] == IMPLEMENTER.name
+    assert caller_job(STARTER)["with"]["workflow_file"] == IMPLEMENTER.name
     assert IMPLEMENTER.name == implementer_setup.IMPLEMENTER_WORKFLOW
     inputs = workflow(IMPLEMENTER)[True]["workflow_dispatch"]["inputs"]
     assert set(inputs) == {"issue"}, "the queue sends only inputs.issue"
-    assert single_job(IMPLEMENTER)["uses"] == f"./.github/workflows/{FACTORY_IMPLEMENTER.name}"
+    assert agent_job(IMPLEMENTER)["uses"] == f"./.github/workflows/{FACTORY_IMPLEMENTER.name}"
     guard = agent_job(FACTORY_IMPLEMENTER)["if"]
     assert "github.event_name == 'workflow_dispatch'" in guard, "a bot's dispatch must run"
     # The action admits the job token's dispatch only through allowed_bots:
@@ -152,6 +162,40 @@ def test_the_starter_passes_values_through_env_and_uses_the_job_token():
     assert step["env"]["GH_TOKEN"] == "${{ github.token }}"  # noqa: S105 -- an expression.
     assert "--job-name implement" in step["run"]
     assert "--workflow-file" in step["run"]
+
+
+# --- The clean-up beside the queue (#1607) -----------------------------------
+
+
+def test_the_clean_up_runs_with_the_starter_and_neither_waits_for_the_other():
+    starter, clean_up = caller_job(STARTER), caller_job(CLEAN_UP)
+    assert clean_up["if"] == starter["if"]
+    assert "needs" not in {*starter, *clean_up}, "a failed clean-up must not hold the queue back"
+    # In the starter's group a waiting clean-up would replace a waiting starter.
+    group = {"group": "implementer-queue-clean-up", "cancel-in-progress": False}
+    assert clean_up["concurrency"] == group
+
+
+@pytest.mark.parametrize(("dry_run", "flags"), [("true", ["--dry-run"]), ("false", [])])
+def test_the_clean_up_runs_this_checkouts_script_and_hands_dry_run_on(dry_run, flags):
+    (checkout,) = checkouts(caller_job(CLEAN_UP))
+    assert checkout["with"] == {"persist-credentials": False}
+    step = named_step(caller_job(CLEAN_UP), "Clean up")
+    assert step["env"] == {
+        "GITHUB_TOKEN": "${{ github.token }}",
+        "REPO": "${{ github.repository }}",
+        "DRY_RUN": caller_job(STARTER)["with"]["dry_run"],
+    }
+    # A shell function stands in for python3 and prints the arguments it gets.
+    print_arguments = 'python3() { printf "%s\\n" "$@"; }\n'
+    done = subprocess.run(  # noqa: S603 -- runs the workflow's own step.
+        ["bash", "-e", "-c", print_arguments + step["run"]],  # noqa: S607 -- bash from PATH.
+        env={"REPO": "owner/repo", "DRY_RUN": dry_run},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert done.stdout.split() == ["scripts/factory_clean_up.py", "--repo", "owner/repo", *flags]
 
 
 # --- The failure report (#909) ----------------------------------------------
@@ -346,7 +390,7 @@ def test_the_failure_report_dispatches_only_the_fix_task_with_this_run_id(tmp_pa
 
 
 def test_the_caller_names_its_fix_task_which_watches_every_other_queue_run():
-    caller = single_job(QUEUE)
+    caller = caller_job(STARTER)
     assert caller["with"]["fix_task_workflow"] == FIX_TASK.name
     assert caller["permissions"]["actions"] == "write", "the cap allows the report's dispatch"
     fix_task = workflow(FIX_TASK)[True]
