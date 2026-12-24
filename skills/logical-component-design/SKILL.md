@@ -14,12 +14,6 @@ build* and produces a first set of named components, then refines them. It is th
 generative front end to the analysis skills: it *creates* the decomposition;
 `members/coupling-cohesion/SKILL.md` (read via the `architecture` router) *measures* one that already exists.
 
-Detailed approaches, worked examples, the Going-Going-Gone case study, and a
-fill-in worksheet live in
-[references/component-identification.md](references/component-identification.md).
-Read it when you need the full examples or the worksheet; this file is the
-workflow.
-
 ## When to use
 
 Use for decomposing a new system or feature into components, including grouping user
@@ -111,7 +105,7 @@ Look at the architecture characteristics the system must support — scalability
 reliability, availability, elasticity, fault tolerance, agility — and ask whether
 any of them should reshape a component. A purely functional view might put all of
 some capability in one component, but differing characteristic needs can force a
-split: in the GGG auction, one `Bid Capture` component handled bids from both
+split: in an online auction, one `Bid Capture` component handled bids from both
 bidders and the auctioneer, but bidders need high scalability/elasticity
 (thousands of them) while the auctioneer needs high reliability/availability
 (one connection that must not drop) — so it splits into `Bid Capture` and
@@ -181,6 +175,7 @@ Components:
 
 *Cᴀ / Cᴇ is optional for designs with fewer than about 5 components.
 
+Temporal couplings: <X must run before Y, or none>
 Characteristics reviewed: <which -ilities drove any split>
 Next iteration / open questions: <unmet checks from above + what to revisit as requirements firm up>
 ```
