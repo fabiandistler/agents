@@ -198,7 +198,7 @@ family, removing stale ones.
 
 | Label | Meaning | Action |
 | --- | --- | --- |
-| `risk:low` | Only plain Markdown (`*.md`, no dot-directory in the path) under `docs/` outside `docs/agents/`, `docs/adr/` and `docs/factory/`, or under `maintenance/reports/`; `GLOSSARY.md`, `MAINTENANCE.md`. An agent instruction file name is never low. Also a small skill edit: see below | Auto-merge eligible when every gate holds |
+| `risk:low` | Only plain Markdown (`*.md`, no dot-directory in the path) under `docs/` outside `docs/agents/`, `docs/adr/` and `docs/factory/`, or under `maintenance/reports/` or `maintenance/runs/`; `GLOSSARY.md`, `MAINTENANCE.md`. An agent instruction file name is never low. Also a small skill edit: see below | Auto-merge eligible when every gate holds |
 | `risk:medium` | Skills (but a small skill edit), instructions, agent docs (`SKILL.md`, `AGENTS*.md`, `CLAUDE*.md` and `GEMINI.md` anywhere, `docs/agents/**`, `docs/factory/**`), `README.md`, ADRs, plugins, the `.claude/` mirror, tests, non-gate scripts | `needs-review`, except a pull request the bot arms in the [medium tier](pr-review-auto-merge.md) under `PR_AUTO_MERGE=medium` |
 | `risk:high` | Workflows, installer, gate, guard, hook and build scripts, the review pipeline itself, config and pins, binary files, unknown paths (including anything under `docs/` or `maintenance/reports/` that is not plain Markdown), forks, unreadable diffs | `needs-review`; never auto-merged |
 

@@ -48,8 +48,13 @@ TIER_PULL_REQUESTS = [
     ("plugins", [file_entry("plugins/engineering/agents/widget.md")]),
     ("catalogue", [file_entry("skills.json")]),
     (
-        "tests with docs and a report",
-        [TEST_FILE, file_entry("docs/guide.md"), file_entry("maintenance/reports/scan.md")],
+        "tests with docs, a report and its run record",
+        [
+            TEST_FILE,
+            file_entry("docs/guide.md"),
+            file_entry("maintenance/reports/scan.md"),
+            file_entry("maintenance/runs/scan.md"),
+        ],
     ),
     (
         "300 lines in 20 files",

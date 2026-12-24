@@ -124,6 +124,19 @@ def test_low_risk_pass_enables_native_auto_merge():
     assert plan["decision"]["auto_merge"] == "enabled"
 
 
+def test_a_maintenance_report_with_its_run_record_enables_auto_merge():
+    # The files of #1573, which waited for the maintainer because of its run record.
+    files = [
+        file_entry(f"maintenance/{kind}/2026-12-19-deps-audit.md", status="added", additions=lines)
+        for kind, lines in (("reports", 108), ("runs", 8))
+    ]
+    context = make_context(files=files, head_ref="maintenance/deps-audit-2026-12-19")
+    plan = pr_plan.plan_publish(context, make_assessment(), make_review(), auto_merge=True)
+
+    assert plan["decision"]["risk"] == "low"
+    assert plan["decision"]["auto_merge"] == "enabled"
+
+
 @pytest.mark.parametrize(
     "head_ref", ["agent/issue-1203", "agent/retro-2026-12-07", "agent/consolidation"]
 )
