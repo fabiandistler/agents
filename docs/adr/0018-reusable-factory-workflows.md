@@ -14,6 +14,7 @@ Amended 2026-12-06: open question 1 is settled (see the end).
 Amended 2026-12-07: the release workflow's row
 ([ADR-0034](0034-release-on-merge.md)), and open question 6 is settled
 (see the end).
+Amended 2026-12-24: open question 5 is settled (in its place).
 
 ## Context
 
@@ -251,11 +252,21 @@ Numbered as in #786's "Not verified" list.
    43209973289 listed `probe / probe` (read 2026-11-13). #788 adapted
    `implementer_claim.py`.
 5. **Whether Dependabot (`github-actions`) bumps
-   `uses: owner/repo/.github/workflows/<file>@<sha>` in callers.** Open,
-   settled by the first Dependabot run after a caller lands. Dependabot
-   update jobs on the private targets have never run
-   ([Dependabot on private repos](../wiki/problems/dependabot-private-repos.md),
-   2026-11-10, cause not verified), so pin bumps may stay manual there.
+   `uses: owner/repo/.github/workflows/<file>@<sha>` in callers.** Settled
+   2026-12-24: it proposes the newest commit of `main`. Under a 7-day
+   `cooldown` it never did, because `main` moves daily and that commit is
+   always too young. repo-maintenance#446 took the pins out of the cooldown,
+   and a minute after its merge repo-maintenance#448 bumped all twelve.
+   A pin counts as current while a branch here sits on its commit, even when
+   `main` has moved on (`head_commit_for_ref_sha` in
+   [Dependabot's source](https://github.com/dependabot/dependabot-core/blob/main/common/lib/dependabot/git_metadata_fetcher.rb)).
+   So the first runs in the private dotfiles and home found no update:
+   `agent/issue-1599`, a fresh claim, sat on the pinned commit. A
+   [session claim](../agents/implementer-queue.md#session-claim) therefore
+   starts from a commit that was never the head of `main`. An implementer run
+   that stops without a change still leaves its branch on one, so look for
+   that branch when a pin stands still. Also read in the source, but not seen
+   yet: a pin on a release commit follows the release tags from then on.
 6. **App installation and secrets of the targets.** Settled for dotfiles
    (2026-11-12: the probe's exchange succeeded and its model step ran on
    `CLAUDE_CODE_OAUTH_TOKEN`). Open for repo-maintenance, settled by its own

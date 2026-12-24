@@ -326,9 +326,9 @@ of a release PR ([0034](../adr/0034-release-on-merge.md)).
 Known weaknesses, as of 2026-12-07: a failed run leaves
 `ready-for-agent`, and the queue skips it, so nothing retries it, except
 one retry 5 hours after a usage-limit failure
-([0035](../adr/0035-implementer-retry-after-usage-limit.md)). Still open (ADR-0018): whether Dependabot bumps the callers' agents pins
-(question 5), and how an event policy targets a caller, which matters only
-if a target goes public (question 2).
+([0035](../adr/0035-implementer-retry-after-usage-limit.md)). Still open
+(ADR-0018, question 2): how an event policy targets a caller, which matters
+only if a target goes public.
 
 ## How to change a task safely
 

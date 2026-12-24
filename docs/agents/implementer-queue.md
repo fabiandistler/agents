@@ -134,7 +134,13 @@ implementer and other sessions leave it alone (#1456):
    issue exist; if one does, the issue is taken.
 2. Push the branch from the default branch:
    `git push origin origin/main:refs/heads/agent/issue-<n>`. The push fails if
-   the branch exists, so of two sessions only one claims.
+   the branch exists, so of two sessions only one claims. In agents push
+   `origin/main^2` instead, the head of the last merged pull request: a claim
+   can outlive its issue, because a cloud session cannot delete a branch (403
+   on 2026-12-24), and Dependabot does not bump a target's pin while a branch
+   here sits on its commit
+   ([ADR-0018](../adr/0018-reusable-factory-workflows.md#open-questions),
+   question 5).
 3. Comment on the issue, as the person the session works for, with a line that
    starts with `Claimed by session` followed by a link to the session.
 
@@ -148,11 +154,10 @@ A claim without commits and without a pull request is free 24 hours after its
 comment: the claim reclaims the branch, and the queue dispatches the issue if it
 still has `ready-for-agent`. To release a claim earlier, delete the branch.
 
-The comment, not the branch, dates the claim. An empty branch's head is the
-default branch's commit, so its date is when main last moved, not when the
-session claimed. The comment also tells a session's branch from one an
-implementer run left behind, which is still reclaimed at once when no claim
-comment is fresh. The rule does not know who made the branch: if a person
+The comment, not the branch, dates the claim. An empty branch's head is a
+commit of the default branch, so its date is not when the session claimed. The
+comment also tells a session's branch from one an implementer run left behind,
+which is still reclaimed at once when no claim comment is fresh. The rule does not know who made the branch: if a person
 releases a claim by deleting the branch and an implementer run then leaves the
 branch empty again within the 24 hours, the old comment holds it until it
 expires. Only a comment
