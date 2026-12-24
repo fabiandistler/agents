@@ -12,7 +12,6 @@ CODING_CRITERIA_SOURCES = (
     "instructions/40-r.md",
     "instructions/45-shell-scripts.md",
     "instructions/50-dev-practices.md",
-    "instructions/55-bug-fixing.md",
     "instructions/60-code-comments.md",
 )
 
