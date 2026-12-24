@@ -34,7 +34,6 @@ only and install as commands. In Claude Code they carry the
 - `/refactoring:improve-codebase`
 - `/refactoring:improve-skill`
 - `/workflow:oss-scouting`
-- `/workflow:poc-spec-loop`
 - `/workflow:release-pr`
 - `/workflow:repo-status`
 - `/workflow:review-decisions`

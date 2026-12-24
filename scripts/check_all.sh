@@ -15,7 +15,7 @@ MMDLINT="npx -y -p @sysid/mmdlint@0.1.1 -p mermaid@11.17.0 mmdlint"
 
 # Order matters: the catalogue and plugin checks read skills.json, so the
 # manifest check runs first.
-CHECKS=(manifest routers descriptions docs plugins instructions python-baseline project-claude
+CHECKS=(manifest routers descriptions docs plugins instructions project-claude
   vendor-lock instruction-unicode frontmatter evals vocab gh-graphql skill-refs reference-tocs
   dated-claims table-width skill-paths doc-links doc-urls line-cites secret-argv pr-context-seam protected-skills new-smells zizmor pytest prek compileall bats mermaid)
 
@@ -120,7 +120,6 @@ run_check() {
     docs) "$PY" scripts/check_docs.py ;;
     plugins) "$PY" scripts/check_plugins.py ;;
     instructions) "$PY" scripts/check_instructions.py ;;
-    python-baseline) "$PY" scripts/check_python_baseline.py ;;
     project-claude) "$PY" scripts/build_project_claude.py --check ;;
     # Offline: the files vendored from repo-maintenance still match their lock.
     vendor-lock) "$PY" scripts/vendor_repo_maintenance.py --check ;;

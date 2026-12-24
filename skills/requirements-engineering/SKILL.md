@@ -40,8 +40,6 @@ Do not use for:
   `natural-planning`).
 - Attacking a finished proposal, ADR or decision before it goes out (use
   `purple-team`).
-- Taking a greenfield PoC to production through a spec and a TDD loop:
-  suggest the user run the `poc-spec-loop` command.
 
 ## Vocabulary
 
