@@ -5,8 +5,8 @@ run without a network. ``FetchError`` is the one error every GitHub call
 raises; ``REPO_PATTERN`` is the OWNER/REPO shape every API path is built from.
 A GET that meets a 502, 503 or 504 or a dropped connection is retried
 (``RETRY_DELAYS_SECONDS``); a write is sent once. ``client_from_env`` builds
-the client from the GITHUB_TOKEN environment variable. ``get_json`` and
-``paginate`` decode the JSON a ``ReadClient`` returns.
+the client from the GITHUB_TOKEN environment variable. ``get_json``,
+``iter_items`` and ``paginate`` decode the JSON a ``ReadClient`` returns.
 ``send_operation`` sends one ``Operation`` through a ``WriteClient``; an error
 status arrives as ``FetchError`` from the client, and ``GraphQLRefused`` is
 raised for a refused mutation.
@@ -21,7 +21,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any, Protocol, TypeVar
 
@@ -243,9 +243,10 @@ def get_json(client: ReadClient, path: str, params: dict[str, object] | None = N
         raise FetchError(f"GitHub API returned invalid JSON for {path}") from error
 
 
-def paginate(client: ReadClient, path: str, params: dict[str, object] | None = None) -> list[dict]:
-    """GET every page of the list at ``path``; each item must be a JSON object."""
-    items: list[dict] = []
+def iter_items(
+    client: ReadClient, path: str, params: dict[str, object] | None = None
+) -> Iterator[dict]:
+    """The items of the list at ``path``; the next page is read only when needed."""
     page = 1
     while True:
         page_items = get_json(
@@ -256,10 +257,15 @@ def paginate(client: ReadClient, path: str, params: dict[str, object] | None = N
         for item in page_items:
             if not isinstance(item, dict):
                 raise FetchError(f"GitHub API returned a non-object item for {path}")
-            items.append(item)
+            yield item
         if len(page_items) < PER_PAGE:
-            return items
+            return
         page += 1
+
+
+def paginate(client: ReadClient, path: str, params: dict[str, object] | None = None) -> list[dict]:
+    """GET every page of the list at ``path``; each item must be a JSON object."""
+    return list(iter_items(client, path, params))
 
 
 # --- Writes ------------------------------------------------------------------

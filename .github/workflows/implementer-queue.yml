@@ -1,13 +1,14 @@
 # implementer-queue - this repository's caller of the factory's implementer
 # queue, .github/workflows/factory-implementer-queue.yml (#801): when capacity
 # may have freed up, dispatch implementer.yml for the next issue that waits
-# with `ready-for-agent`. Beside it, the clean-up job deletes the empty claim
-# branches of closed issues (#1607).
+# with `ready-for-agent`. Beside it, the clean-up job does what GitHub skips
+# after a bot merge, closing the linked issues and deleting the head branch, and
+# deletes the empty claim branches of closed issues (#1607).
 #
 # Triggers: an implementer run completed (its job not skipped); an issue
 # closed, which may be a blocker; a schedule, a slow fallback in case a
-# `workflow_run` chain stops or a closing starts no run (one made with
-# GITHUB_TOKEN does not): GitHub starts it late or skips slots
+# `workflow_run` chain stops or a closing starts no run (the clean-up job's
+# does not, as it uses GITHUB_TOKEN): GitHub starts it late or skips slots
 # (observed 2026-11-15: 2 runs in about 12 slots, each 30 min or more late,
 # #864); a push to main that changes this file, so the caller's own merge or a
 # pin bump starts the queue once, not dry (#961); a manual run, dry by
@@ -74,7 +75,8 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write
-      issues: read
+      issues: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -74,7 +74,7 @@ def test_permissions_are_empty_by_default_and_each_job_asks_for_exactly_its_scop
     assert {name: job["permissions"] for name, job in jobs.items()} == {
         # The caller's cap; the report job's actions: write fits under it.
         STARTER: STARTER_SCOPES,
-        CLEAN_UP: {"contents": "write", "issues": "read"},
+        CLEAN_UP: {"contents": "write", "issues": "write", "pull-requests": "read"},
     }
     jobs = workflow(FACTORY_QUEUE)["jobs"]
     assert {name: job["permissions"] for name, job in jobs.items()} == {

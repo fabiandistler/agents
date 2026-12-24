@@ -47,6 +47,21 @@ def in_state(items, params: dict[str, object]) -> list[dict]:
     return [item for item in items if state in ("all", item.get("state"))]
 
 
+def sorted_pulls(pulls, params: dict[str, object]) -> list[dict]:
+    listed = in_state(pulls, params)
+    if params.get("sort") == "updated":
+        # GitHub lists pull requests in this order oldest first unless asked for `desc`.
+        newest_first = params.get("direction") == "desc"
+        listed.sort(key=lambda pull: pull["updated_at"], reverse=newest_first)
+    return listed
+
+
+def combined_status(sha: str, statuses: list[dict]) -> dict:
+    # The combined status holds the latest status of each context.
+    latest = {status["context"]: status for status in statuses}
+    return {"sha": sha, "statuses": list(latest.values())}
+
+
 # The state GitHub gives a submitted review, by the event that submitted it.
 _REVIEW_STATES = {
     "COMMENT": "COMMENTED",

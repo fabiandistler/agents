@@ -112,8 +112,8 @@ def test_low_risk_pass_enables_native_auto_merge():
         "enable_auto_merge",
         "set_status",
     ]
-    # Merge commit, pinned to the reviewed head. Branch deletion comes from the
-    # repository setting delete_branch_on_merge, not from the plan.
+    # Merge commit, pinned to the reviewed head. The plan deletes no branch; what does is in
+    # docs/agents/pr-review-auto-merge.md, "After a bot merge".
     assert plan["actions"][-2] == {
         "kind": "enable_auto_merge",
         "pull_request_id": NODE_ID,

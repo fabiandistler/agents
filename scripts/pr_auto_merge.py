@@ -17,9 +17,9 @@ from factory_handoff import CONSOLIDATION_BRANCH_PREFIX
 from pr_diff import diff_sections
 from pr_labels import AUTO_MERGE_BOT, DO_NOT_MERGE
 
-# Branch deletion after the merge comes from the repository setting
-# `delete_branch_on_merge`: the enablePullRequestAutoMerge mutation has no
-# field for it.
+# The enablePullRequestAutoMerge mutation has no field for deleting the branch, and
+# GitHub skips the repository setting `delete_branch_on_merge` after such a merge
+# (docs/agents/pr-review-auto-merge.md, "After a bot merge").
 AUTO_MERGE_METHOD = "merge"
 
 

@@ -151,7 +151,7 @@ run it dispatched, the `follow-up` job's `implementer_follow_up.py` starts the
 queue and the Fix task (#863), because such a run starts no `workflow_run`. Nor
 does a queue run that job dispatched, so its `report-failure` job starts the Fix
 task the same way when its starter fails (#909). In agents the caller's
-`clean-up` job deletes empty claim branches of closed issues
+`clean-up` job finishes bot merges and deletes empty claims of closed issues
 (`factory_clean_up.py`, #1607). The diagram omits them and the release workflow.
 
 ## Dynamic view: claim to verdict

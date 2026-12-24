@@ -24,8 +24,8 @@ SCHEMA_VERSION = 1
 
 # GitHub has no REST endpoint for auto-merge; both writes are GraphQL mutations
 # to pr_github_client.GRAPHQL_PATH. The merge method is fixed to a merge commit.
-# Branch deletion after the merge comes from the repository setting
-# `delete_branch_on_merge`: the enable mutation has no field for it.
+# The enable mutation has no field for deleting the branch; who deletes it after the
+# merge: docs/agents/pr-review-auto-merge.md, "After a bot merge".
 MERGE_METHODS = {"merge": "MERGE"}
 ENABLE_AUTO_MERGE = """
 mutation(

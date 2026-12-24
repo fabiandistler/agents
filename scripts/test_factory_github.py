@@ -203,6 +203,13 @@ def test_a_pull_requests_labels_are_its_issues_labels():
     assert fake.get(f"/repos/{REPO}/pulls/5").json()["labels"] == [{"name": "review:pass"}]
 
 
+def test_a_single_ref_names_the_tip_of_its_branch():
+    # Unserved, it would be a 404, which a reader takes for a branch that does not exist.
+    fake = FakeGitHub(repo=REPO, refs={"main": "abc"})
+    ref = fake.get(f"/repos/{REPO}/git/ref/heads/main").json()
+    assert ref == {"ref": "refs/heads/main", "object": {"sha": "abc"}}
+
+
 def test_an_activity_without_a_ref_fails_no_other_read():
     fake = FakeGitHub(repo=REPO, activity=[{"after": "abc"}])
     assert fake.get(f"/repos/{REPO}/labels").json() == []

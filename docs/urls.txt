@@ -509,6 +509,7 @@ docs/agents/pr-review-acceptance.md#live-scenarios
 docs/agents/pr-review-acceptance.md#offline-evidence
 docs/agents/pr-review-acceptance.md#pr-review-acceptance-record
 docs/agents/pr-review-auto-merge.md
+docs/agents/pr-review-auto-merge.md#after-a-bot-merge
 docs/agents/pr-review-auto-merge.md#gates
 docs/agents/pr-review-auto-merge.md#pr-review-auto-merge
 docs/agents/pr-review-comments.md
