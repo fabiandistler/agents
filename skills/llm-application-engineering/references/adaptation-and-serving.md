@@ -26,6 +26,17 @@ Citations: Huyen = Chip Huyen, *AI Engineering* (O'Reilly, 2025).
   such claims trace to unsystematic prompting. (Huyen Ch. 7)
 - **Test feasibility with the strongest model you can afford, then work down the
   cost curve.** If the strongest model fails, weaker ones will too. (Huyen Ch. 4, 7)
+- **Split selection criteria into hard and soft before comparing candidates —
+  by your control over them, not by their name.** Hard: you cannot or will not
+  change it (license, data residency, privacy policy, provider control; latency
+  when you call someone else's API). Soft: your own work can move it (accuracy,
+  toxicity, factual consistency; latency when you host). Hard criteria filter
+  the candidate list and never enter a weighted score, where soft points can
+  outvote a knockout such as residency or compliance. (Huyen Ch. 4)
+- **Public benchmarks and leaderboards build the shortlist; your own eval
+  decides.** If no shortlisted candidate reaches the target, reopen the hard
+  filter (self-hosted open model → commercial API) instead of quietly lowering
+  the target. (Huyen Ch. 4)
 
 ## Finetuning
 
