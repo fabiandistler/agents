@@ -47,7 +47,7 @@ repos:
   # mypy needs additional_dependencies for project dependencies,
   # ty resolves them via uv from pyproject.toml.
   - repo: https://github.com/astral-sh/ty-pre-commit
-    rev: v1.3.0
+    rev: v1.5.0
     hooks:
       - id: ty
         # pytest is imported directly by the test modules, so ty must resolve
