@@ -45,5 +45,5 @@ Why (keep this list when trimming the rule; the non-obvious choices get undone w
 - `branch = true` shows untested error paths that happy-path code skips.
 - `pip-audit` finds known vulnerabilities in dependencies.
 - `exclude-newer = "7 days"` is a dependency cooldown: the resolver ignores uploads younger than a week, so a malicious release is usually yanked before it can land. It belongs in `pyproject.toml` because cloud sessions never read a user-level `uv.toml`. Relative durations need uv ≥ 0.9.17 (≥ 0.9.25 for the per-package `false` in `--exclude-newer-package`; check `uv --version` first). Leave the line out on an older uv, which fails to parse it. When a fix needs a package newer than that, opt that one package out: `uv lock --exclude-newer-package "<package>=false"`.
-- `ty` is the type checker. It is still beta. If it breaks on a library it does not yet support, fall back to `mypy` with `[tool.mypy] strict = true`.
+- `ty` is the type checker, stable since 1.0.0. If it breaks on a library it does not yet support, fall back to `mypy` with `[tool.mypy] strict = true`.
 <!-- python-project-baseline:end -->
