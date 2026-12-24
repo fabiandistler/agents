@@ -2,7 +2,7 @@
 
 Callers a target may add after the stages of the
 [factory onboarding](factory-onboarding.md): Retro, the PR issue-link check,
-the hand-applied follow-up, the review retry and the release. The onboarding check does not require them. Their
+the caller check, the hand-applied follow-up, the review retry and the release. The onboarding check does not require them. Their
 inputs are in [factory workflow inputs](factory-inputs.md).
 
 Consolidation and the task allowlist check are not among them: they run only
@@ -72,6 +72,28 @@ jobs:
       contents: read
       pull-requests: read
     uses: fabiandistler/agents/.github/workflows/factory-pr-issue-links.yml@<SHA> # agents main, <date>
+```
+
+## Caller check
+
+`.github/workflows/caller-check.yml` fails a pull request in which a caller
+does not fit the factory workflow it pins, with one line for each missing
+permission and each missing or undeclared input or secret. GitHub refuses the
+whole run of such a caller, and most callers do not start on the pull request
+that bumps their pin. Model-free, no secret. Do not make it a required check:
+a pull request without a workflow change never starts it and would wait for it.
+
+```yaml
+name: caller-check
+on:
+  pull_request:
+    paths: [".github/workflows/**"]
+permissions: {}
+jobs:
+  caller-check:
+    permissions:
+      contents: read
+    uses: fabiandistler/agents/.github/workflows/factory-caller-check.yml@<SHA> # agents main, <date>
 ```
 
 ## Hand-applied follow-up
