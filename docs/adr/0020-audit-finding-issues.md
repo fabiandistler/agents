@@ -18,6 +18,14 @@ latest such marker by the workflow bot, posted at or after the latest release
 event. The REST API keeps no body-edit time, and `updated_at` moves on every
 comment and label, so the marker stands in for it.
 
+Amended 2026-12-24 for #1606: the job that pins the text sits in this
+repository's caller, `implementer.yml` (`pin-release`), not in
+`factory-implementer.yml` as *Consequences* planned. Only this repository runs
+the skill audit. In the called workflow the job would need `issues: write` in
+every caller's cap, and the other repositories grant `issues: read`. Nobody
+had added the job when a person released the first three findings on
+2026-12-24 (#1579, #1580, #1582), so each run stopped with `no-contract`.
+
 ## Context
 
 The skill audit ([ADR-0014](0014-agent-runs-in-github-actions.md),
@@ -74,10 +82,10 @@ text by owners, members and collaborators as its contract
   pinned with it; nothing on GitHub tells the two apart.
 - Without the pin step no audit finding is a contract. The step must run on
   the label event, before the implementer or a later queue dispatch reads the
-  issue, with `issues: write` on the workflow's own token: a job in
-  `factory-implementer.yml` that the `implement` job needs. The implementer
-  cannot edit `.github/workflows/`, so a person adds it; callers in other
-  repositories get it only at a newer pinned SHA (ADR-0018).
+  issue, with `issues: write` on the workflow's own token: the job
+  `pin-release` in `implementer.yml`, which the `implement` job needs. When the
+  pin fails, the implementer does not start, and the red run gets a
+  `factory-failure` issue (ADR-0016).
 - A person with the triage role can add the label, but the permission check
   turns that release down, so the issue stops with `no-contract`.
 - Description findings wait for a person until the eval prompts
