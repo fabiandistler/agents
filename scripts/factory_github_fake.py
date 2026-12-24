@@ -179,6 +179,8 @@ class FakeGitHub:
             return _json(self._issue_payload(self._issue("GET", path, int(match[1]))))
         if match := re.fullmatch(r"/pulls/(\d+)", local):
             return _json(self._pull("GET", path, int(match[1])))
+        if (match := re.fullmatch(r"/git/ref/heads/(.+)", local)) and match[1] in self.refs:
+            return _json({"ref": f"refs/heads/{match[1]}", "object": {"sha": self.refs[match[1]]}})
         if (match := re.fullmatch(r"/branches/(.+)", local)) and match[1] in self.refs:
             return _json({"name": match[1], "commit": {"sha": self.refs[match[1]]}})
         if (match := re.fullmatch(r"/git/commits/(\w+)", local)) and match[1] in self.git_commits:
