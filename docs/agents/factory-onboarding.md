@@ -41,11 +41,12 @@ One file per factory workflow, in the target's `.github/workflows/`. Each
 starts with `permissions: {}`; the calling job grants the scopes from
 ADR-0018's table (the PR review with `statuses: write` as well), pins the
 reusable workflow to a full 40-hex commit SHA with the comment
-`# agents main, <date>`, and passes `CLAUDE_CODE_OAUTH_TOKEN` (for the triage
+`# agents main`, and passes `CLAUDE_CODE_OAUTH_TOKEN` (for the triage
 and the PR review also the optional `ANTHROPIC_API_KEY`) by name under
 `secrets:`, never with `secrets: inherit`. The comment has more than one word:
 zizmor's online `ref-version-mismatch` audit reads a one-word comment after a
-SHA as a version and flags it when no such tag is on that SHA. This
+SHA as a version and flags it when no such tag is on that SHA. It has no date:
+Dependabot keeps the comment. This
 repository's `triage-label.yml`, `issue-triage.yml`, `pr-review.yml`,
 `implementer.yml`, `implementer-queue.yml`, `rework.yml`, `fix-task.yml` and
 `conflict-merge.yml` are the model, with `./` replaced by the pinned path (the triage caller
@@ -65,7 +66,7 @@ jobs:
   label:
     permissions:
       issues: write
-    uses: fabiandistler/agents/.github/workflows/factory-triage-label.yml@<SHA> # agents main, <date>
+    uses: fabiandistler/agents/.github/workflows/factory-triage-label.yml@<SHA> # agents main
 ```
 
 `.github/workflows/issue-triage.yml`:
@@ -94,7 +95,7 @@ jobs:
       contents: read
       id-token: write
       issues: write
-    uses: fabiandistler/agents/.github/workflows/factory-issue-triage.yml@<SHA> # agents main, <date>
+    uses: fabiandistler/agents/.github/workflows/factory-issue-triage.yml@<SHA> # agents main
     with:
       issue: ${{ inputs.issue }}
       dry_run: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run }}
@@ -139,7 +140,7 @@ jobs:
       issues: write
       statuses: write
       id-token: write
-    uses: fabiandistler/agents/.github/workflows/factory-pr-review.yml@<SHA> # agents main, <date>
+    uses: fabiandistler/agents/.github/workflows/factory-pr-review.yml@<SHA> # agents main
     with:
       pr: ${{ inputs.pr || '' }}
       dry_run: ${{ inputs.dry_run != false }}
@@ -178,7 +179,7 @@ jobs:
       issues: read
       pull-requests: read
       id-token: write
-    uses: fabiandistler/agents/.github/workflows/factory-implementer.yml@<SHA> # agents main, <date>
+    uses: fabiandistler/agents/.github/workflows/factory-implementer.yml@<SHA> # agents main
     with:
       issue: ${{ inputs.issue }}
       check_command: scripts/check.sh
@@ -229,7 +230,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: fabiandistler/agents/.github/workflows/factory-implementer-queue.yml@<SHA> # agents main, <date>
+    uses: fabiandistler/agents/.github/workflows/factory-implementer-queue.yml@<SHA> # agents main
     with:
       fix_task_workflow: fix-task.yml
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
@@ -262,7 +263,7 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
-    uses: fabiandistler/agents/.github/workflows/factory-rework.yml@<SHA> # agents main, <date>
+    uses: fabiandistler/agents/.github/workflows/factory-rework.yml@<SHA> # agents main
     with:
       pr: ${{ inputs.pr }}
       check_command: scripts/check.sh
@@ -296,7 +297,7 @@ jobs:
       pull-requests: write
       issues: write
       id-token: write
-    uses: fabiandistler/agents/.github/workflows/factory-conflict-merge.yml@<SHA> # agents main, <date>
+    uses: fabiandistler/agents/.github/workflows/factory-conflict-merge.yml@<SHA> # agents main
     with:
       pr: ${{ inputs.pr }}
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
@@ -347,7 +348,7 @@ jobs:
       issues: write
       actions: read
       checks: read
-    uses: fabiandistler/agents/.github/workflows/factory-fix-task.yml@<SHA> # agents main, <date>
+    uses: fabiandistler/agents/.github/workflows/factory-fix-task.yml@<SHA> # agents main
     with:
       run_id: ${{ inputs.run_id }}
       dry_run: ${{ inputs.dry_run != false }}
@@ -369,10 +370,11 @@ queue run that the `follow-up` job dispatched reaches the Fix task (#909).
 
 All callers of a target pin the same commit of `fabiandistler/agents` `main`,
 and one pull request bumps them together. A bump takes effect once it is
-merged (default-branch rule). Whether Dependabot bumps reusable-workflow refs
-is open (ADR-0018, question 5): bump by hand. A bump raises a caller's
-cap in the same pull request, or GitHub refuses the run: `actions: write` past
-#863 and `issues: read`, `pull-requests: read` past #1475 for the implementer
+merged (default-branch rule). Dependabot opens it weekly if the pins skip the
+`cooldown` and form a group, as in repo-maintenance's `dependabot.yml`. A bump
+raises a caller's cap in the same pull request, or GitHub refuses the run:
+`actions: write` past #863 and `issues: read`, `pull-requests: read` past
+#1475 for the implementer
 ([template](#caller-templates)), past #1225 for the Rework
 ([ADR-0031](../adr/0031-rework-queue.md)), past #1442 for the triage
 ([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)); `id-token: write`

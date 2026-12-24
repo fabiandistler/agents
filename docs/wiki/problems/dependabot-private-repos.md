@@ -49,5 +49,10 @@ Read in the [2026-11-20 status sweep](../snapshots/2026-11-20-status.md).
   dotfiles [inferred from the weekly cadence of past runs]. Open: whether
   they bump the callers' `fabiandistler/agents/...@<sha>` pins, as asked in
   the closing comments of repo-maintenance#153 and dotfiles#61 [read].
+- 2026-12-24 (settles the open point above) [read]: it bumps them once they skip
+  the 7-day `cooldown`, because `main` moves daily and its newest commit is
+  always too young. repo-maintenance#448 moved all twelve pins, about a minute
+  after repo-maintenance#446 merged. That repository was public by then; no
+  private one has shown it yet.
 - 2026-11-20: escoRAG, def, rrefactor, gtd-cli and dnd-solo were outside the
   sweep; nothing newer than 2026-11-10 is recorded for them.

@@ -40,7 +40,7 @@ jobs:
       issues: write
       actions: read
       id-token: write
-    uses: fabiandistler/agents/.github/workflows/factory-retro.yml@<SHA> # agents main, <date>
+    uses: fabiandistler/agents/.github/workflows/factory-retro.yml@<SHA> # agents main
     with:
       check_command: scripts/check.sh
       editable_paths: |
@@ -71,7 +71,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: fabiandistler/agents/.github/workflows/factory-pr-issue-links.yml@<SHA> # agents main, <date>
+    uses: fabiandistler/agents/.github/workflows/factory-pr-issue-links.yml@<SHA> # agents main
 ```
 
 ## Caller check
@@ -93,7 +93,7 @@ jobs:
   caller-check:
     permissions:
       contents: read
-    uses: fabiandistler/agents/.github/workflows/factory-caller-check.yml@<SHA> # agents main, <date>
+    uses: fabiandistler/agents/.github/workflows/factory-caller-check.yml@<SHA> # agents main
 ```
 
 ## Hand-applied follow-up
@@ -117,7 +117,7 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: fabiandistler/agents/.github/workflows/factory-hand-part-follow-up.yml@<SHA> # agents main, <date>
+    uses: fabiandistler/agents/.github/workflows/factory-hand-part-follow-up.yml@<SHA> # agents main
 ```
 
 ## Review retry
@@ -161,7 +161,7 @@ jobs:
     permissions:
       actions: write
       pull-requests: write
-    uses: fabiandistler/agents/.github/workflows/factory-review-retry.yml@<SHA> # agents main, <date>
+    uses: fabiandistler/agents/.github/workflows/factory-review-retry.yml@<SHA> # agents main
     with:
       dry_run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
 ```
@@ -195,5 +195,5 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: fabiandistler/agents/.github/workflows/factory-release.yml@<SHA> # agents main, <date>
+    uses: fabiandistler/agents/.github/workflows/factory-release.yml@<SHA> # agents main
 ```

@@ -160,7 +160,7 @@ def template_blocks() -> list[str]:
 def test_runbook_templates_pin_and_pass_the_secret_by_name():
     for name in TEMPLATE_FILES:
         assert (
-            f"fabiandistler/agents/.github/workflows/{name}@<SHA> # agents main, <date>\n"
+            f"fabiandistler/agents/.github/workflows/{name}@<SHA> # agents main\n"
             in RUNBOOK + OPTIONAL_RUNBOOK
         )
     assert "secrets: inherit`" in RUNBOOK
