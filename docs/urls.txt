@@ -403,6 +403,7 @@ docs/adr/0037-ddd-writes-project-local-pattern-rules.md#decision
 docs/adr/0037-ddd-writes-project-local-pattern-rules.md#status
 docs/adr/0038-medium-auto-merge-tier.md
 docs/adr/0038-medium-auto-merge-tier.md#adr-0038-auto-merge-a-policy-free-medium-tier
+docs/adr/0038-medium-auto-merge-tier.md#amendment-2026-12-24-no-questions-for-a-human-1600
 docs/adr/0038-medium-auto-merge-tier.md#consequences
 docs/adr/0038-medium-auto-merge-tier.md#considered-options
 docs/adr/0038-medium-auto-merge-tier.md#context

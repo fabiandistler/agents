@@ -11,6 +11,8 @@ maintainer sets the repository variable to `medium`. Amended 2026-12-14 by
 the maintainer, deciding two open questions of #1443: a skill's scripts and
 its frontmatter stay out of the tier, and a tier pull request the bot arms
 asks no human.
+Amended 2026-12-24 (#1600): the questions for a human are gone; see the
+amendment at the end.
 
 ## Context
 
@@ -82,3 +84,14 @@ scripts pattern and the frontmatter check from `pr_risk_skills`.
 - A tier pull request arms whether the path policy or the model's review set
   `medium`; only `high` keeps it out. Other repositories keep
   `PR_AUTO_MERGE=true`.
+
+## Amendment 2026-12-24: no questions for a human (#1600)
+
+Decided by the maintainer: the four questions that the sticky comment of a
+medium or high pull request asked since #1220 are removed, under the sunset
+rule of #1197. By 2026-12-24 they stood under 208 pull requests, 196 of them
+merged, and no written objection traced back to them. Decision 4 above stays
+as written, read with that change: a medium pull request the tier does not
+arm keeps `needs-review` and its collapsed bot verdict (a heading that names
+only the risk, with verdict, summary and findings in a `<details>` block);
+a tier pull request the bot arms keeps neither.

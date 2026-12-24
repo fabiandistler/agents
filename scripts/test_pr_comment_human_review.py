@@ -1,9 +1,9 @@
 """Tests for the human-first layout of the sticky review comment (#1197).
 
-When a review ran at risk medium or high, the comment opens with questions for
-the human reviewer and collapses the bot's verdict, summary and findings; risk
-low is unchanged. A review that did not run has no findings to anchor on, so
-its comment asks no questions at any risk.
+When a review ran at risk medium or high, the heading names only the risk and
+the comment collapses the bot's verdict, summary and findings for the human
+reviewer; risk low is unchanged. A review that did not run has no verdict to
+collapse at any risk.
 """
 
 from __future__ import annotations
@@ -13,8 +13,6 @@ import pr_plan
 import pytest
 from pr_context_testkit import make_context
 from pr_publish_testkit import comment_action, make_assessment, make_review, omissions
-
-QUESTIONS_HEADING = "**Before you open the bot's findings**"
 
 
 def human_review_body(
@@ -44,15 +42,14 @@ def visible_part(body: str) -> str:
 
 
 @pytest.mark.parametrize("risk", ["medium", "high"])
-def test_human_review_comment_asks_the_four_questions_before_the_collapsed_verdict(risk):
+def test_human_review_comment_opens_the_collapsed_verdict_after_the_reviewed_commit(risk):
     body = human_review_body(risk)
 
-    assert f"{QUESTIONS_HEADING} (risk: {risk})" in body
-    for number in range(1, 5):
-        assert f"\n{number}. " in body
-    assert "Did existing tests get weaker" in body
-    assert body.index(QUESTIONS_HEADING) < body.index("<details>")
-    assert "<details><summary>Bot verdict and findings (1)</summary>" in body
+    assert (
+        "Reviewed commit `abc1234`.\n\n<details><summary>Bot verdict and findings (1)</summary>"
+        in body
+    )
+    assert "Before you open" not in body
 
 
 @pytest.mark.parametrize("risk", ["medium", "high"])
@@ -127,7 +124,7 @@ def test_human_review_comment_keeps_the_refused_auto_merge_notice_visible():
     ids=["unavailable", "skipped-draft"],
 )
 @pytest.mark.parametrize("risk", ["medium", "high"])
-def test_a_review_that_did_not_run_keeps_its_notice_and_asks_no_questions(
+def test_a_review_that_did_not_run_keeps_its_notice_and_collapses_nothing(
     risk, status, summary, draft, consequence
 ):
     review = make_review(status=status, risk=None, verdict=None, summary=summary, findings=[])
@@ -138,24 +135,17 @@ def test_a_review_that_did_not_run_keeps_its_notice_and_asks_no_questions(
     assert f"## Automated PR review: risk **{risk}**, review {status}\n" in body
     assert f"> {summary}" in body
     assert consequence in body
-    assert QUESTIONS_HEADING not in body
     assert "<details>" not in body
     low = human_review_body("low", review, context=context)
     assert body == low.replace("risk **low**", f"risk **{risk}**", 1)
 
 
-# A full human-first comment as main rendered it after #1220, pinned byte for byte.
+# A full human-review comment as main rendered it after #1600, pinned byte for byte.
 HIGH_RISK_LINES = (
     pr_comment.COMMENT_MARKER,
     "## Automated PR review: risk **high**",
     "",
     "Reviewed commit `abc1234`.",
-    "",
-    "**Before you open the bot's findings** (risk: high)",
-    "1. Does the diff do what the issue asked, and nothing more?",
-    "2. Does it break a constraint or boundary of the system that tests cannot see?",
-    "3. Is there complexity the issue did not ask for: extra validation, options, layers?",
-    "4. Did existing tests get weaker: deleted assertions, new skips, rewritten snapshots?",
     "",
     "<details><summary>Bot verdict and findings (1)</summary>",
     "",
@@ -179,7 +169,7 @@ HIGH_RISK_LINES = (
 )
 
 
-def test_a_review_that_ran_at_high_risk_renders_the_human_first_layout_byte_for_byte():
+def test_a_review_that_ran_at_high_risk_renders_the_collapsed_layout_byte_for_byte():
     body = human_review_body("high", make_review(risk="high", verdict="concerns"))
 
     assert body == "\n".join(HIGH_RISK_LINES)
@@ -241,5 +231,4 @@ def test_low_risk_comment_keeps_the_verdict_in_the_heading_and_nothing_collapsed
     ]
 
     assert "risk **low**, verdict **pass**" in body
-    assert QUESTIONS_HEADING not in body
     assert "<details>" not in body
