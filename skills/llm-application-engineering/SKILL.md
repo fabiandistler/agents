@@ -53,22 +53,33 @@ Before moving to a higher rung, ask: **what kind of failure is this?**
 - **Format failure** — the content is right but the shape is wrong → go to structured outputs.
 - **Behavior failure** — the model knew it, but responded wrongly anyway → go to finetuning.
 
-### The sample-size rule of thumb
+### Comparing two eval runs
 
-Size the error-analysis eval to detect each rung change. At 95% confidence,
-every 3× decrease in the score difference to detect needs roughly 10× more
-samples.
+Every rung-change decision rests on comparing two eval runs. Do it like this:
 
-| Difference to detect | Samples needed |
+1. **Compare like with like.** Two scores are comparable only if eval-set
+   version, rubric version and judge configuration (see "Pin judge
+   configuration" in `references/evaluation.md`) are identical. After changing
+   any of them, re-run the baseline on the new configuration — never compare
+   against a number from an older run.
+2. **Size the set before running.** Every 3× smaller difference needs roughly
+   10× more items:
+
+| Difference to detect | Paired items, ~50% power |
 |---|---|
 | 30% | ~10 |
 | 10% | ~100 |
 | 3% | ~1,000 |
 | 1% | ~10,000 |
 
-Estimate the expected effect size before climbing. If it is small (~1%),
-budget a much larger eval set or compare on a more variance-rich indirect
-metric (e.g. confidence calibration, latency) instead of end accuracy.
+The table holds only for a paired comparison (about 20% of items flipping
+between A and B) and finds a true effect of that size about half the time. For
+80% power budget ~2× more; for two unpaired aggregates ~2.5–4× more per arm. If
+the expected effect is ~1%, reframe the comparison around a more variance-rich
+indirect metric (confidence calibration, latency) instead of end accuracy.
+
+_Sources: Huyen, AI Engineering, Ch. 4; Miller, "Adding Error Bars to Evals",
+arXiv:2411.00640._
 
 ### Error analysis first
 
