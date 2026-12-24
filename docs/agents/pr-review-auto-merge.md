@@ -47,7 +47,8 @@ blocks native auto-merge.
 
 The write is GitHub's GraphQL `enablePullRequestAutoMerge` with merge method
 `MERGE` (a merge commit) and `expectedHeadOid` pinned to the assessed head.
-Branch deletion comes from the repository setting `delete_branch_on_merge`.
+It has no field for deleting the branch, and GitHub does not apply the
+repository setting `delete_branch_on_merge` [after a bot merge](#after-a-bot-merge).
 
 **Ownership.** The bot adds `auto-merge:bot` when it enables auto-merge. An
 active auto-merge without that label belongs to a human: the bot never takes
@@ -71,8 +72,33 @@ enabled": the run stays green, `needs-review` is added and the sticky comment
 says auto-merge could not be armed. The maintainer merges by hand. The bot
 never merges directly.
 
-**Bot merges start no workflows.** A merge done by auto-merge that
-`GITHUB_TOKEN` enabled triggers no `push` workflow on `main` (`ci.yml`,
-`maintenance-gate.yml`, `pages.yml`). Pages is built from `skills.json` and
-`site/`, which are never low risk, so the site is unaffected. CI on `main`
-runs again with the next human push.
+## After a bot merge
+
+GitHub records a merge done by auto-merge that `GITHUB_TOKEN` enabled as merged
+by `github-actions[bot]`. Three things that follow a person's merge do not
+happen then:
+
+- **No workflow starts.** The merge triggers no `push` workflow on `main`
+  (`ci.yml`, `maintenance-gate.yml`, `pages.yml`). Pages is built from
+  `skills.json` and `site/`, which are never low risk, so the site is
+  unaffected. CI on `main` runs again with the next human push. The closed pull
+  request starts none either: `hand-part-follow-up.yml` had 0 runs after six
+  bot merges (2026-12-24).
+- **The linked issue stays open**, in 7 of 7 cases by 2026-12-24.
+- **The head branch stays**, after all 20 bot merges from 2026-11-18 to
+  2026-12-24, although `delete_branch_on_merge` is on.
+
+In agents the [clean-up](implementer-queue.md#clean-up) job makes up for the
+last two (`scripts/factory_clean_up.py`, #1607). Each run looks at the bot
+merges of the last 14 days into the default branch:
+
+- It closes as completed every issue that the pull request's body closes, unless
+  a person reopened the issue since the merge. The closing starts no queue run,
+  so an issue that waited for this one starts with the next run.
+- It deletes the head branch while it still sits on the merged head; a branch
+  that moved on stays. An open pull request based on a deleted head branch
+  moves to the default branch
+  ([GitHub's documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/merging-a-pull-request)).
+
+A repository that only calls the reusable review has no such job; there a
+person closes the issue and deletes the branch.

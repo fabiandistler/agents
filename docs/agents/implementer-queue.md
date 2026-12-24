@@ -259,6 +259,8 @@ add the label.
 
 The `clean-up` job of `implementer-queue.yml` runs beside the starter, and
 neither waits for the other (#1607). Its script, `scripts/factory_clean_up.py`,
+closes the issues and deletes the head branches that the bot's merges leave
+([after a bot merge](pr-review-auto-merge.md#after-a-bot-merge)). It also
 deletes each branch `agent/issue-<n>` whose issue is closed and that has no
 commits of its own. A run that stops without a change leaves one behind, and so
 does a cloud session, which cannot delete a branch (403 on 2026-12-24). The
@@ -266,8 +268,8 @@ empty branch of an open issue stays: a session holds it, or the next run
 reclaims it. A branch with commits stays for a person.
 
 The job is in agents only: no branch elsewhere holds a pin back, and every
-caller would have to grant `contents: write`. By hand it is a dry run by
-default, which prints the branches it would delete. `report-failure` watches
+caller would have to grant it write scopes. By hand it is a dry run by default,
+which prints what it would close and delete. `report-failure` watches
 only the starter. So when the clean-up fails in a run that a workflow
 dispatched, the Fix task sees it only if it fails again in a run that starts
 `workflow_run`, such as the hourly one.

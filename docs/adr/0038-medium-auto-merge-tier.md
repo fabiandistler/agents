@@ -13,6 +13,8 @@ its frontmatter stay out of the tier, and a tier pull request the bot arms
 asks no human.
 Amended 2026-12-24 (#1600): the questions for a human are gone; see the
 amendment at the end.
+Amended 2026-12-24 (#1607): a clean-up job finishes bot merges; see the last
+consequence.
 
 ## Context
 
@@ -84,6 +86,14 @@ scripts pattern and the frontmatter check from `pr_risk_skills`.
 - A tier pull request arms whether the path policy or the model's review set
   `medium`; only `high` keeps it out. Other repositories keep
   `PR_AUTO_MERGE=true`.
+- Amended 2026-12-24 (#1607): GitHub records a merge that the bot armed as
+  merged by `github-actions[bot]`, closes no linked issue (7 of 7 stayed open)
+  and deletes no head branch (none of 20 since 2026-11-18). In agents a
+  model-free job beside the implementer queue does both
+  ([after a bot merge](../agents/pr-review-auto-merge.md#after-a-bot-merge)).
+  Arming the merge with the maintainer's token was rejected: GitHub would then
+  do both itself, but the review workflow would hold a token that merges as the
+  maintainer.
 
 ## Amendment 2026-12-24: no questions for a human (#1600)
 
