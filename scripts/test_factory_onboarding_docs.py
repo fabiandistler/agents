@@ -33,6 +33,7 @@ FACTORY_FILES = (
 OPTIONAL_FACTORY_FILES = (
     "factory-retro.yml",
     "factory-pr-issue-links.yml",
+    "factory-caller-check.yml",
     "factory-hand-part-follow-up.yml",
     "factory-review-retry.yml",
     "factory-release.yml",
@@ -237,6 +238,7 @@ def local_caller(name: str) -> dict:
         ("factory-conflict-merge.yml", "conflict-merge.yml"),
         ("factory-review-retry.yml", "review-retry.yml"),
         ("factory-release.yml", "release.yml"),
+        ("factory-caller-check.yml", "caller-check.yml"),
     ],
 )
 def test_template_matches_this_repositorys_caller(factory_file, caller_file):

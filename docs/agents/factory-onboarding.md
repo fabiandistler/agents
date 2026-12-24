@@ -305,14 +305,13 @@ jobs:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 ```
 
-`retro.yml`, `pr-issue-links.yml` and `hand-part-follow-up.yml` are optional
-last stages, with their own page: [Optional callers](factory-onboarding-optional.md).
+[Optional callers](factory-onboarding-optional.md) have their own page.
 Add `retro` to the Fix caller's `workflow_run` list below only when the target
 has it. [Consolidation](consolidation.md) and the task allowlist check run
 only in agents for now ([ADR-0030](../adr/0030-consolidation-task.md)), with
 no caller template, until four Consolidation pull requests in a row merge
 without the maintainer's own rework (spec #1201, story 38). Add
-`consolidation` to the list only after that rollout.
+`consolidation` to the list only then.
 
 `.github/workflows/fix-task.yml`. The `workflow_run` list names this
 repository's own caller workflows by their `name:`, never `fix-task` itself
@@ -377,7 +376,9 @@ cap in the same pull request, or GitHub refuses the run: `actions: write` past
 ([template](#caller-templates)), past #1225 for the Rework
 ([ADR-0031](../adr/0031-rework-queue.md)), past #1442 for the triage
 ([ADR-0039](../adr/0039-triage-sets-ready-for-agent.md)); `id-token: write`
-past ADR-0041 for the triage and the PR review.
+past ADR-0041 for the triage and the PR review. The
+[caller check](factory-onboarding-optional.md#caller-check) flags a missing one
+before the merge.
 
 ```bash
 gh api repos/fabiandistler/agents/commits/main --jq .sha

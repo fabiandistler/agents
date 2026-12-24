@@ -468,6 +468,7 @@ docs/agents/factory-inputs.md#workload-identity-federation
 docs/agents/factory-onboarding-before-you-start.md
 docs/agents/factory-onboarding-before-you-start.md#factory-onboarding-before-you-start
 docs/agents/factory-onboarding-optional.md
+docs/agents/factory-onboarding-optional.md#caller-check
 docs/agents/factory-onboarding-optional.md#hand-applied-follow-up
 docs/agents/factory-onboarding-optional.md#optional-callers
 docs/agents/factory-onboarding-optional.md#pr-issue-links

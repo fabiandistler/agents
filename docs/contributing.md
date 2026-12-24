@@ -165,7 +165,7 @@ scripts/check_all.sh --only docs,doc-links,doc-urls,plugins  # the fast loop for
 ```
 
 `--only` and `--skip` omit the other checks entirely; they are not reported as
-skipped. The PR-only gates, `pr-issue-links` and `maintenance-gate`, run as
+skipped. The PR-only gates, such as `pr-issue-links` and `maintenance-gate`, run as
 separate workflows, not checks inside `check_all.sh`.
 
 A check whose tool is not installed is reported as `MISSING` and the script

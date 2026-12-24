@@ -1,0 +1,56 @@
+# factory-caller-check - fails a pull request whose callers do not fit the
+# factory workflows they pin (scripts/check_factory_callers.py, ADR-0018).
+# Model-free, read-only. This repository's caller-check.yml calls it with `./`;
+# another repository calls it pinned to a full commit SHA and needs no secret.
+# The caller starts it on `pull_request`, so the checkout is the merge result,
+# read as data only; the script runs from this workflow's own commit.
+name: factory-caller-check
+
+on:
+  workflow_call:
+
+# No scope by default; the job below opts in to exactly what it needs. The
+# calling job's permissions cap these.
+permissions: {}
+
+jobs:
+  caller-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # The factory's scripts at the commit of this workflow file, fetched
+      # anonymously as in factory-fix-task.yml.
+      - name: Fetch the factory scripts
+        id: factory
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          FACTORY_REPOSITORY: ${{ job.workflow_repository }}
+          FACTORY_SHA: ${{ job.workflow_sha }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/factory"
+          git init --quiet "$dir"
+          git -C "$dir" fetch --quiet --depth 1 --no-tags \
+            "$SERVER_URL/$FACTORY_REPOSITORY" "$FACTORY_SHA"
+          git -C "$dir" checkout --quiet --detach FETCH_HEAD
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      # PyYAML at the version the factory's own checks pin, not a second one.
+      - name: Check the callers against the workflows they call
+        env:
+          FACTORY_DIR: ${{ steps.factory.outputs.dir }}
+        run: |
+          set -euo pipefail
+          pyyaml="$(grep '^pyyaml==' "$FACTORY_DIR/scripts/check_all.requirements.txt")"
+          pip install --quiet "$pyyaml"
+          python3 "$FACTORY_DIR/scripts/check_factory_callers.py"

@@ -66,6 +66,7 @@ callers:
 | Consolidation | `factory-consolidation.yml` | `workflow_dispatch`; `schedule` once the first run looks right | `contents: read`, `actions: read`, `pull-requests: write`, `issues: write`, `id-token: write` |
 | task allowlist | `factory-task-allowlist.yml` | `pull_request` | `contents: read` |
 | release | `factory-release.yml` | `push` to the default branch | `contents: write`, `actions: read` |
+| caller check | `factory-caller-check.yml` | `pull_request` | `contents: read` |
 
 The permissions are each task's minimum from #786. Amended 2026-11-14 (#846):
 the Rework and Fix rows were added when both tasks were extracted for the
@@ -101,6 +102,12 @@ release row was added. The release workflow is model-free and holds no
 secret: it runs on the job's `GITHUB_TOKEN`, so its callers pass none under
 `secrets:`, and its tag push and release start no other workflow. agents
 calls it first, with `./`; fmisc follows with a caller pinned by full SHA.
+
+Amended 2026-12-24: the caller check row was added. A caller that grants or
+passes the wrong set fails to start, and one that runs on `issues` or a
+schedule shows that only once its pin bump is merged. The check compares
+every caller with the workflow it pins and fails the bump instead. It is
+model-free, holds no secret and is optional for targets.
 
 - **Callers** pin the reusable workflow to a full commit SHA and pass
   `CLAUDE_CODE_OAUTH_TOKEN` by name under `secrets:`, not with

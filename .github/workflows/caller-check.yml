@@ -1,0 +1,17 @@
+# caller-check - this repository's caller of the factory's caller check,
+# .github/workflows/factory-caller-check.yml (ADR-0018). Not a required check:
+# most pull requests change no workflow and would wait for it forever.
+name: caller-check
+
+on:
+  pull_request:
+    paths: [".github/workflows/**"]
+
+permissions: {}
+
+jobs:
+  caller-check:
+    # This caps the called job's permissions, which asks for exactly this.
+    permissions:
+      contents: read
+    uses: ./.github/workflows/factory-caller-check.yml
