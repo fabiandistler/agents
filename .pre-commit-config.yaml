@@ -63,7 +63,7 @@ repos:
   # under prek and pre-commit. scop/shfmt id shfmt: prebuilt binary, no Go
   # or Docker needed.
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.11.0.1-1
+    rev: v0.12.0.1
     hooks:
       - id: shellcheck
         args: [-S, warning]
