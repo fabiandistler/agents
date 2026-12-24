@@ -60,7 +60,7 @@ what you may leave out.
 |---|---|---|
 | Decide whether to use this, then get it running | README (Reference) | [What/why, quick start, configuration, usage, contributing](references/readme.md) |
 | Call this service from the reader's code | HTTP API reference (Reference) | [Endpoints, auth, errors, pagination, limits, SDK examples](references/api-reference.md) |
-| Call this library's functions from the reader's code | Package reference (Reference) | [Functions, parameters, returns, index, examples, R browser examples](references/package-docs.md) |
+| Call this library's functions from the reader's code | Package reference (Reference) | [Functions, parameters, returns, index, examples](references/package-docs.md) |
 | Execute a known procedure under pressure | Runbook (How-to) | [Trigger, prerequisites, procedure, verification, rollback, escalation](references/runbook.md) |
 | Learn by doing, step by step | Tutorial (Tutorial) | Inline in step 4 |
 | Solve one specific task | How-to guide (How-to) | Inline in step 4 |
