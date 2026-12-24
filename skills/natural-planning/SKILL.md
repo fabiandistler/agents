@@ -9,7 +9,7 @@ metadata:
 
 # Natural Planning Model
 
-David Allen's *Getting Things Done* (GTD) uses five phases to clarify new, vague or stalled projects and identify concrete next actions. Apply the sequence as a flexible reasoning tool.
+Apply the five phases of David Allen's *Getting Things Done* (GTD) as a flexible reasoning tool.
 
 ## When to use
 
@@ -42,13 +42,13 @@ When a tier calls for brainstorming or organization, use the purpose to guide br
 
 **Plan only as much as it takes to get the project off your mind.**
 
-Use these tier proportions as a rule of thumb.
+The shares are a rule of thumb.
 
-| Tier | Share of projects | What's actually needed |
+| Tier | Choose when | What's actually needed |
 |------|---|---|
-| Light | ~80% | Just a clear outcome (phase 2) plus a next action (phase 5). |
-| Medium | ~15% | The above, plus some brainstorming — a sketch, informal notes. |
-| Full | ~5% | All five phases, deliberately and in writing. |
+| Light (~80%) | One owner, and the next step is obvious once the outcome is clear | Just a clear outcome (phase 2) plus a next action (phase 5). |
+| Medium (~15%) | The outcome is clear, the steps to it are not | The above, plus some brainstorming — a sketch, informal notes. |
+| Full (~5%) | No agreed definition of done, or several owners | All five phases, deliberately and in writing. |
 
 ## Workflow: walking a project through the model
 
