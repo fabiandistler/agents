@@ -91,16 +91,16 @@ Legacy Transaction Script code under migration (`R/legacy_billing/**`): fix bugs
 - `Applies to:` lists globs relative to the repo root, legacy paths included: every agent loads every block, so this line tells it which code the rules govern. The ADR link is repo-root-relative.
 - Copy Common plus the pattern's section from [`references/pattern-rules.md`](references/pattern-rules.md) verbatim; an Event-Sourced Domain Model also copies Domain Model. The outbox rule is in [Common](references/pattern-rules.md#common).
 - Copy the lines marked "(R)" only when the context is implemented in R: `.R` files or a `DESCRIPTION` at the context's package root. Ask only when its paths do not exist yet.
-- **Strangler Fig migration:** the target pattern's rules plus one line naming the legacy paths, e.g. "Legacy Transaction Script code under migration (`R/legacy_billing/**`): fix bugs in place, put new behaviour in the new model."
+- **Strangler Fig migration:** the target pattern's rules plus one line naming the legacy paths, like the last one in the template.
 
 Repo state:
 
 - No `AGENTS.md`: create it at the root, to be committed.
 - `AGENTS.md` git-ignored: stop and ask; never write rules that will not be committed.
-- `CLAUDE.md` without `@AGENTS.md`: add the import. If that `CLAUDE.md` is git-ignored, say the import is local-only and fresh clones rely on Claude Code reading `AGENTS.md` natively.
+- `CLAUDE.md` without `@AGENTS.md`: add the import. If that `CLAUDE.md` is git-ignored, say the import is local-only and fresh clones rely on Claude Code [reading `AGENTS.md` itself](https://code.claude.com/docs/en/memory).
 - Re-run for a context: replace only the text between its markers. Unbalanced markers: leave the file untouched and report.
 - Dropped context: remove its block only after the user confirms.
-- Size: warn when the root `AGENTS.md` would exceed about 24 KiB; Codex shares a 32 KiB budget across its instruction files and cuts off the rest.
+- Size: warn when the root `AGENTS.md` would exceed about 24 KiB; some agents cap the combined size of their instruction files and drop the rest (Codex: [32 KiB by default](https://developers.openai.com/codex/guides/agents-md)).
 
 ## Review workflow
 
