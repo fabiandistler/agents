@@ -4,11 +4,10 @@
 Run from the repo root (check_all.sh does):
     python3 scripts/check_new_smells.py
 
-The same detector as the Stop hook (`new_smells`): complexity, function length,
-parameter count and swallowed exceptions in the Python files this branch changed
-since it forked from the default branch, minus what `.habit-hooks/accepted-
-findings.json` accepts. Each finding is named by rule, file, line and function,
-never by file contents.
+`new_smells` detects complexity, function length, parameter count and swallowed
+exceptions in the Python files this branch changed since it forked from the
+default branch; `.habit-hooks/accepted-findings.json` lists the accepted ones.
+Each finding is named by rule, file, line and function, never by file contents.
 
 An accepted entry that no longer matches a finding fails too, so the file
 shrinks when the design is fixed. That comparison looks at the working tree,

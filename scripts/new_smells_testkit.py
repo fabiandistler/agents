@@ -1,4 +1,4 @@
-"""Throwaway git projects for the tests of new_smells.py and habit_on_stop.py."""
+"""Throwaway git projects for the tests of new_smells.py and check_new_smells.py."""
 
 from __future__ import annotations
 

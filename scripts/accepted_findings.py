@@ -1,10 +1,9 @@
 """The accepted-findings file: design smells the team decided to keep.
 
 A smell a spec mandates (a keyword-only builder with one parameter per field) is
-recorded in `.habit-hooks/accepted-findings.json` at the repo root, next to the
-habit-mapper config. Callers of `new_smells` read it, not `new_smells` itself,
-because accepting is a decision about reporting, not about detection. The file
-is optional:
+recorded in `.habit-hooks/accepted-findings.json` at the repo root. Callers of
+`new_smells` read it, not `new_smells` itself, because accepting is a decision
+about reporting, not about detection. The file is optional:
 
     {"accepted": [{"rule": "PLR0913", "file": "scripts/build.py",
                    "function": "Builder.build", "reason": "the spec mandates the builder"}]}
