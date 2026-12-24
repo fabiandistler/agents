@@ -26,7 +26,7 @@ from urllib.parse import unquote
 
 import _factory_github_pulls
 from _factory_github_actions import filter_activity, filter_artifacts, filter_runs
-from _factory_github_pulls import assign, combined_status, in_state
+from _factory_github_pulls import assign, combined_status, in_state, sorted_pulls
 from pr_github_client import GRAPHQL_PATH, FetchError, Response
 
 NOT_FOUND = (404, "Not Found")
@@ -156,7 +156,7 @@ class FakeGitHub:
         listings = {
             "/branches": [{"name": n, "commit": {"sha": s}} for n, s in self.refs.items()],
             "/labels": list(self.labels.values()),
-            "/pulls": in_state(self.pulls.values(), params),
+            "/pulls": sorted_pulls(self.pulls.values(), params),
             "/issues": [
                 self._issue_payload(issue) for issue in in_state(self.issues.values(), params)
             ],
@@ -292,6 +292,10 @@ class FakeGitHub:
                 if comment["id"] == int(match[1]):
                     comment.update(payload or {})
                     return _json(comment)
+        if match := re.fullmatch(r"/issues/(\d+)", local):
+            issue = self._issue("PATCH", path, int(match[1]))
+            issue.update(payload or {})
+            return _json(self._issue_payload(issue))
         raise _error("PATCH", path, NOT_FOUND)
 
     def delete(self, path: str, payload: dict[str, object] | None = None) -> Response:
@@ -305,7 +309,7 @@ class FakeGitHub:
             issue["labels"].remove(name)
             return _json([])
         if match := re.fullmatch(r"/git/refs/heads/(.+)", local):
-            if self.refs.pop(match[1], None) is None:
+            if self.refs.pop(unquote(match[1]), None) is None:
                 raise _error("DELETE", path, (422, "Reference does not exist"))
             return Response(status=204)
         raise _error("DELETE", path, NOT_FOUND)
