@@ -1,9 +1,9 @@
-"""The html-artifacts README links one self-contained example page per layout reference.
+"""The html-artifacts README links every example page and names the kind it shows.
 
-Issue #868: human readers get one browser-viewable HTML example per layout page
-under skills/html-artifacts/references/. matching-your-style.md is the shared
-look every example applies, not a layout, so it has no example. The examples
-are illustrations for people; SKILL.md must not point agents at them.
+Issue #868: human readers get browser-viewable HTML examples of what the skill
+produces. Each README row gives the kind of page its example shows, by the name
+SKILL.md uses under "Rules per kind of page". The examples are illustrations
+for people; SKILL.md must not point agents at them.
 """
 
 import re
@@ -16,12 +16,8 @@ import pytest
 
 SKILL_DIR = Path(__file__).resolve().parent.parent / "skills" / "html-artifacts"
 README = SKILL_DIR / "README.md"
-EXAMPLES = SKILL_DIR / "examples"
-STYLE_REFERENCE = "matching-your-style.md"
-LAYOUT_REFERENCES = sorted(
-    p.name for p in (SKILL_DIR / "references").glob("*.md") if p.name != STYLE_REFERENCE
-)
-EXAMPLE_PAGES = sorted(EXAMPLES.glob("*.html"))
+SKILL_MD = SKILL_DIR / "SKILL.md"
+EXAMPLE_PAGES = sorted((SKILL_DIR / "examples").glob("*.html"))
 
 
 class _PageScan(HTMLParser):
@@ -71,28 +67,36 @@ def _scan(page: Path) -> _PageScan:
     return scan
 
 
-def _readme_example_links() -> dict[str, str]:
-    """Map each example page the README table links to the reference on its row."""
+def _readme_example_kinds() -> dict[str, str]:
+    """Map each example page the README table links to the kind of page on its row."""
     rows = re.findall(
-        r"^\| \[[^\]]+\]\(examples/([^)]+\.html)\) \| \[[^\]]+\]\(references/([^)]+\.md)\) \|",
+        r"^\| \[[^\]]+\]\(examples/([^)]+\.html)\) \| ([^|]+) \|",
         README.read_text(encoding="utf-8"),
         flags=re.MULTILINE,
     )
     return dict(rows)
 
 
-def test_readme_pairs_every_layout_reference_with_one_existing_example():
-    links = _readme_example_links()
-    assert sorted(links.values()) == LAYOUT_REFERENCES
-    for example in links:
-        assert (EXAMPLES / example).is_file(), example
-    assert sorted(links) == [p.name for p in EXAMPLE_PAGES]
+def _skill_page_kinds() -> set[str]:
+    """The kinds of page SKILL.md has a line of rules for."""
+    _, _, after_heading = SKILL_MD.read_text(encoding="utf-8").partition(
+        "\n## Rules per kind of page\n"
+    )
+    rules, _, _ = after_heading.partition("\n## ")
+    return set(re.findall(r"^- \*\*([^*]+)\.\*\*", rules, flags=re.MULTILINE))
 
 
-def test_each_example_is_named_after_its_reference_and_cites_it():
-    for example, reference in _readme_example_links().items():
-        assert Path(example).stem == Path(reference).stem
-        assert f"references/{reference}" in (EXAMPLES / example).read_text(encoding="utf-8")
+def test_readme_pairs_every_example_with_a_kind_of_page_in_skill_md():
+    kinds = _readme_example_kinds()
+    assert sorted(kinds) == [p.name for p in EXAMPLE_PAGES]
+    assert set(kinds.values()) <= _skill_page_kinds()
+    assert len(set(kinds.values())) == len(kinds), "two examples name the same kind of page"
+
+
+@pytest.mark.parametrize("page", EXAMPLE_PAGES, ids=lambda p: p.name)
+def test_example_names_no_reference_page_that_is_gone(page: Path):
+    named = re.findall(r"references/[\w-]+\.md", page.read_text(encoding="utf-8"))
+    assert [reference for reference in named if not (SKILL_DIR / reference).is_file()] == []
 
 
 @pytest.mark.parametrize("page", EXAMPLE_PAGES, ids=lambda p: p.name)
@@ -119,11 +123,11 @@ def test_example_scripts_parse(page: Path, tmp_path: Path):
         assert result.returncode == 0, result.stderr
 
 
-def test_readme_says_examples_may_drift_from_the_references():
+def test_readme_says_examples_may_drift_from_the_skill():
     text = README.read_text(encoding="utf-8")
-    assert "not generated from the references" in text
-    assert "the reference wins" in text
+    assert "not generated from `SKILL.md`" in text
+    assert "`SKILL.md` wins" in text
 
 
 def test_skill_md_does_not_send_agents_to_the_examples():
-    assert "examples/" not in (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
+    assert "examples/" not in SKILL_MD.read_text(encoding="utf-8")
