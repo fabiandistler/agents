@@ -50,6 +50,11 @@ def closing_references(body: str, repo: str) -> set[str]:
     }
 
 
+def native_closing_references(body: str, repo: str) -> set[str]:
+    """The issues GitHub itself closes for a PR body: only the one right after each keyword."""
+    return {first for first, _ in _closing_declarations(markdown_prose(body), repo)}
+
+
 def part_of_references(body: str, repo: str) -> set[str]:
     """Every issue a PR body says it is part of, as lower-case ``owner/repo#n``."""
     return {

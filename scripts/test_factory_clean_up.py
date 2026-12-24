@@ -48,6 +48,12 @@ def bot_merge(merged_by: str = WORKFLOW_BOT_LOGIN, **changes: object) -> FakeGit
     return fake
 
 
+def open_pull(number: int, **sides: object) -> dict[str, object]:
+    """An open pull request from a branch of its own into main, except for the ``sides``."""
+    head = {"ref": "claude/next", "sha": MOVED}
+    return {"number": number, "state": "open", "head": head, "base": {"ref": "main"}, **sides}
+
+
 def run(fake: FakeGitHub, *options: str) -> None:
     assert factory_clean_up.main(["--repo", REPO, *options], fake, NOW) == pr_cli.EXIT_OK
 
@@ -90,9 +96,26 @@ def test_only_an_issue_reopened_after_the_merge_stays_open(event, age, state):
 def test_a_pull_request_that_the_body_closes_stays_open():
     fake = bot_merge(body="Closes #6")
     fake.add_issue(6)
-    fake.pulls[6] = {"number": 6, "state": "open"}
+    fake.pulls[6] = open_pull(6)
     run(fake)
     assert fake.issues[6]["state"] == "open"
+
+
+@pytest.mark.parametrize("body", ["Closes other/repo#7", "Closes #8 and #7 stays open"])
+def test_an_issue_that_github_would_not_close_stays_open(body):
+    fake = bot_merge(body=body)
+    run(fake)
+    assert fake.issues[7]["state"] == "open"
+
+
+@pytest.mark.parametrize("side", ["head", "base"])
+@pytest.mark.parametrize("branch", [MERGED, "agent/issue-7"])
+def test_a_branch_that_an_open_pull_request_uses_stays(branch, side):
+    # Its delete would close that pull request.
+    fake = bot_merge()
+    fake.pulls[8] = open_pull(8, **{side: {"ref": branch, "sha": fake.refs[branch]}})
+    run(fake)
+    assert set(fake.refs) == {"main", branch}
 
 
 def test_a_branch_that_moved_on_after_the_merge_stays():
@@ -117,8 +140,9 @@ def test_only_a_fresh_merge_that_left_something_costs_a_request_of_its_own():
     fake.pulls |= {number: {**old, "number": number} for number in range(100, 101 + PER_PAGE)}
     run(fake)
     asked = [request for request in fake.requests if "/pulls" in request]
-    # One page of more than one, and of the two fresh merges only the unfinished one.
-    assert asked == [f"GET /repos/{REPO}/pulls", f"GET /repos/{REPO}/pulls/5"]
+    # The open ones, then one page of more than one closed ones, and of the two fresh
+    # merges only the unfinished one.
+    assert asked == [f"GET /repos/{REPO}/pulls"] * 2 + [f"GET /repos/{REPO}/pulls/5"]
 
 
 def test_the_empty_claim_branch_of_a_closed_issue_goes():
@@ -152,7 +176,7 @@ def test_each_claim_asks_its_own_issue_for_the_state():
     # A listing of the open issues loses one between two pages when another closes.
     fake = claimed_repo(state="open")
     run(fake)
-    paths = ("", "/branches", "/issues", "/pulls", "/issues/9")
+    paths = ("", "/branches", "/pulls", "/issues", "/pulls", "/issues/9")
     assert fake.requests == [f"GET /repos/{REPO}{path}" for path in paths]
 
 

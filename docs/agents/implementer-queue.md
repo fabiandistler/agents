@@ -265,7 +265,8 @@ deletes each branch `agent/issue-<n>` whose issue is closed and that has no
 commits of its own. A run that stops without a change leaves one behind, and so
 does a cloud session, which cannot delete a branch (403 on 2026-12-24). The
 empty branch of an open issue stays: a session holds it, or the next run
-reclaims it. A branch with commits stays for a person.
+reclaims it. A branch with commits stays for a person, and one that an open pull
+request uses stays too.
 
 The job is in agents only: no branch elsewhere holds a pin back, and every
 caller would have to grant it write scopes. By hand it is a dry run by default,

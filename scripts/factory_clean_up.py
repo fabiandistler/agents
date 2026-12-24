@@ -5,7 +5,7 @@ GitHub records a merge through auto-merge that GITHUB_TOKEN armed as merged by
 `github-actions[bot]`, closes no linked issue and deletes no head branch. For
 such merges of the last 14 days this closes the issues the body closes and
 deletes the branch. An issue that was reopened since the merge stays open, and a
-branch that moved on stays.
+branch that moved on stays. So does every branch that an open pull request uses.
 
 A run or session that ends without a commit leaves its claim behind: the branch
 `agent/issue-<n>`, on a commit of the default branch. While it sits there,
@@ -27,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 import pr_cli
-from check_pr_issue_links import closing_references
+from check_pr_issue_links import native_closing_references
 from factory_github import default_branch
 from factory_handoff import WORKFLOW_BOT_LOGIN, agent_branch_issue
 from github_events import parse_timestamp
@@ -67,11 +67,24 @@ class Plan:
 def plan_clean_up(client: GitHubClient, repo: str, now: datetime) -> Plan:
     """What bot merges and ended claims left behind; reads only."""
     base = default_branch(client, repo)
-    listed = paginate(client, f"/repos/{repo}/branches")
-    branches = {branch["name"]: branch["commit"]["sha"] for branch in listed}
+    branches = _unused_branches(client, repo)
     issues, merged = _left_by_bot_merges(client, repo, base, branches, now - MERGE_WINDOW)
     claims = _ended_claims(client, repo, base, branches, issues)
     return Plan(sorted(issues), sorted(merged), claims)
+
+
+def _unused_branches(client: GitHubClient, repo: str) -> dict[str, str]:
+    """The head commit of each branch that no open pull request comes from or goes to.
+
+    A delete through the API closes a pull request that uses the branch, although GitHub's
+    documentation says it moves to another base (https://github.com/cli/cli/issues/1168).
+    """
+    branches = paginate(client, f"/repos/{repo}/branches")
+    open_pulls = paginate(client, f"/repos/{repo}/pulls", {"state": "open"})
+    used = {pull[side]["ref"] for pull in open_pulls for side in ("head", "base")}
+    return {
+        branch["name"]: branch["commit"]["sha"] for branch in branches if branch["name"] not in used
+    }
 
 
 def _left_by_bot_merges(
@@ -84,7 +97,7 @@ def _left_by_bot_merges(
     issues: set[int] = set()
     merged_branches: set[str] = set()
     for pull in _merges_since(client, repo, base, since):
-        head, closes = pull["head"], closing_references(pull["body"] or "", repo)
+        head, closes = pull["head"], native_closing_references(pull["body"] or "", repo)
         issues_left = {issue for issue in open_issues if f"{repo.lower()}#{issue}" in closes}
         branch_left = {head["ref"]} if branches.get(head["ref"]) == head["sha"] else set()
         # One request, and only for a merge that left something: the listing names no merger.

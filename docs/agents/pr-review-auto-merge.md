@@ -92,13 +92,16 @@ In agents the [clean-up](implementer-queue.md#clean-up) job makes up for the
 last two (`scripts/factory_clean_up.py`, #1607). Each run looks at the bot
 merges of the last 14 days into the default branch:
 
-- It closes as completed every issue that the pull request's body closes, unless
-  a person reopened the issue since the merge. The closing starts no queue run,
-  so an issue that waited for this one starts with the next run.
+- It closes as completed every issue that GitHub would have closed for the pull
+  request's body, unless a person reopened the issue since the merge. The
+  closing starts no queue run, so an issue that waited for this one starts with
+  the next run.
 - It deletes the head branch while it still sits on the merged head; a branch
-  that moved on stays. An open pull request based on a deleted head branch
-  moves to the default branch
-  ([GitHub's documentation](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/incorporating-changes-from-a-pull-request/merging-a-pull-request)).
+  that moved on stays.
+
+The job keeps every branch that an open pull request comes from or goes to: a
+delete through the API closes that pull request, although GitHub's documentation
+says it moves to another base ([cli/cli#1168](https://github.com/cli/cli/issues/1168)).
 
 A repository that only calls the reusable review has no such job; there a
 person closes the issue and deletes the branch.
