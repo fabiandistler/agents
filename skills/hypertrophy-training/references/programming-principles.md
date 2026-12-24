@@ -55,9 +55,9 @@ volume for experienced trainees:
 Working ranges: RPE 8–10, or 0–2 RIR (Reps in Reserve; RPE = 10 − RIR on the
 standard scale), producing a strong
 growth stimulus without excessive central-nervous-system fatigue. The
-practical implication is that moderate volume (12–15 sets) at high intensity
-(RPE 8–9) is often more effective for an experienced trainee than high volume
-at submaximal intensity.
+practical implication is that moderate volume (12–15 sets per muscle group per
+week) at high intensity (RPE 8–9) is often more effective for an experienced
+trainee than high volume at submaximal intensity.
 
 ## 3. Session distribution: the PUOS ceiling (~11 fractional sets/session)
 
@@ -152,7 +152,7 @@ Two periodization strategies apply this over time:
   not on expected hypertrophy.
 
 **Volume cycling** (expert heuristic) is a concrete undulating
-implementation: an accumulation phase (4–6 weeks) at 12–15 sets/muscle
+implementation: an accumulation phase (4–6 weeks) at 12–15 weekly sets/muscle
 group, an intensification phase (2–3 weeks) at 16–20 sets, then a 1-week
 deload at 6–8 sets. The "growth stagnates within about 3 months without
 variation" and "~20% volume increase between cycles is optimal" figures are

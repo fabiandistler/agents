@@ -17,7 +17,6 @@ why progress has stalled (a two-step plateau diagnosis). Also when the
 question is how to keep training while injury risk is elevated — an irritated
 joint, heavy sleep debt, high life stress, a return after a layoff — or how to
 work back to normal training after an injury and completed physical therapy.
-Draws on recent volume and failure meta-analyses and Israetel et al.; not aimed at beginners.
 
 > **Scope and safety note.** This is an educational summary of
 > strength-training research, not medical, physical-therapy, or
@@ -64,7 +63,7 @@ physical therapy and medical clearance. Read
 ## Realistic expectations
 
 For very experienced trainees (9+ years), realistic gains are modest:
-roughly **1–3 kg of muscle mass per year**. Independent estimates converge:
+roughly **1–3 kg of muscle mass per year**. Independent expert estimates converge:
 Alan Aragon (0.25–0.5% body weight/month), Lyle McDonald (~2–3 lb/year in
 year 4+), and Eric Helms (~2.3 kg/year as a conservative figure). These rates
 assume optimal training, adequate recovery, consistent nutrition in a slight
