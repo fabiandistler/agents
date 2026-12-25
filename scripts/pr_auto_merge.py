@@ -142,7 +142,7 @@ def _in_medium_tier(context: dict) -> bool:
     protected = pr_risk_skills.parse_protected_skills(context["protected_skills_file"])
     sections = diff_sections(context["diff"])
     return all(
-        not pr_risk._entry_escalations(entry)
+        not pr_risk.entry_escalations(entry)
         and _tier_file(entry, protected, context["base_files"], sections)
         for entry in entries
     )
@@ -169,7 +169,7 @@ def _tier_file(
         return False
     if pr_risk_skills.SKILL_SCRIPT.match(path):
         return False
-    return pr_risk_skills._frontmatter_blocker(entry, base_files, sections) is None
+    return pr_risk_skills.frontmatter_blocker(entry, base_files, sections) is None
 
 
 def _gates(context: dict, risk: str, review: dict, variable: object) -> str:

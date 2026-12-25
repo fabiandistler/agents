@@ -78,7 +78,7 @@ def small_skill_edits(
         blocker = (
             f"skill {skill} is protected"
             if skill in protected
-            else _frontmatter_blocker(entry, context["base_files"], sections)
+            else frontmatter_blocker(entry, context["base_files"], sections)
         )
         if blocker is None:
             low.add(entry["path"])
@@ -96,7 +96,7 @@ def _pull_request_blocker(context: dict, changed_lines: int) -> str | None:
     return None
 
 
-def _frontmatter_blocker(
+def frontmatter_blocker(
     entry: dict, base_files: dict[str, str], sections: dict[str, list[str] | None]
 ) -> str | None:
     """Why a candidate may change a SKILL.md frontmatter; None when it cannot."""

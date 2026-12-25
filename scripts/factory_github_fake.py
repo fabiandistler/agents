@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from urllib.parse import unquote
 
 import _factory_github_pulls
-from _factory_github_actions import filter_activity, filter_artifacts, filter_runs
+from _factory_github_actions import filter_activity, filter_artifacts, filter_runs, one_page
 from _factory_github_pulls import assign, combined_status, in_state, sorted_pulls
 from pr_github_client import GRAPHQL_PATH, FetchError, Response
 
@@ -364,15 +364,9 @@ class FakeGitHub:
         read = reads.pop(0) if len(reads) > 1 else reads[0]
         return _factory_github_pulls.payload(self.pulls[number], read, self.issues.get(number))
 
-    @staticmethod
-    def _page(items: list[dict], params: dict[str, object]) -> list[dict]:
-        per_page = int(str(params.get("per_page", 30)))  # GitHub's default page size
-        page = int(str(params.get("page", 1)))
-        return items[(page - 1) * per_page : page * per_page]
-
     def _listing(self, items_key: str, items: list[dict], params: dict[str, object]) -> Response:
         total_count = self.total_counts.get(items_key, len(items))
-        return _json({"total_count": total_count, items_key: self._page(items, params)})
+        return _json({"total_count": total_count, items_key: one_page(items, params)})
 
     def _array(self, items: list[dict], params: dict[str, object]) -> Response:
-        return _json(self._page(items, params))
+        return _json(one_page(items, params))

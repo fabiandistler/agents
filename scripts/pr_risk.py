@@ -312,7 +312,7 @@ def _size_escalations(entries: list[dict], changed_lines: int) -> list[Escalatio
     return escalations
 
 
-def _entry_escalations(entry: dict) -> list[Escalation]:
+def entry_escalations(entry: dict) -> list[Escalation]:
     """Deletion, rename and binary escalations of one changed file."""
     path = entry["path"]
     status = entry.get("status")
@@ -375,7 +375,7 @@ def classify_pull_request(context: dict) -> dict:
     escalations += [(note, LOW) for note in skill_notes]
     escalations += _size_escalations(entries, changed_lines)
     for entry in entries:
-        escalations += _entry_escalations(entry)
+        escalations += entry_escalations(entry)
     escalations += _metadata_escalations(context)
     for reason, floor in escalations:
         reasons.append(reason)
