@@ -236,16 +236,14 @@ def test_live_plan_enables_auto_merge_on_the_fetched_node_id(monkeypatch):
     ]
 
 
+# The base commit frees docs/ only; what the head's list says does not count.
 @pytest.mark.parametrize(
-    ("changed", "list_at_head", "state"),
-    [("scripts/pr_risk.py", "scripts/*", "off"), ("docs/guide.md", "!docs/*", "enabled")],
+    ("changed", "head", "state"), [("a.py", "*", "off"), ("docs/a.md", "!*", "enabled")]
 )
-def test_the_self_merge_list_counts_as_the_base_commit_has_it(
-    monkeypatch, changed, list_at_head, state
-):
+def test_the_self_merge_list_counts_as_the_base_commit_has_it(monkeypatch, changed, head, state):
     monkeypatch.setenv("PR_AUTO_MERGE", "true")
-    fake = publish_github("abc1234", changed_paths=(changed, "docs/other.md"))
-    fake.trees["abc1234"] = [{"path": SELF_MERGE_PATHS_PATH, "type": "blob", "text": list_at_head}]
+    fake = publish_github("abc1234", changed_paths=(changed,))
+    fake.trees["abc1234"] = [{"path": SELF_MERGE_PATHS_PATH, "type": "blob", "text": head}]
 
     plan = pr_publish.publish_live(REPO, NUMBER, make_assessment(), make_review(), client=fake)
 

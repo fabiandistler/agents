@@ -9,18 +9,15 @@ maintenance/runs/*
 README.md
 GLOSSARY.md
 MAINTENANCE.md
-
 # Tests, and what only tests load.
 scripts/test_*.py
 scripts/fixtures/*
 scripts/*_testkit.py
 test/*.bats
-
 # Skills. Protected ones, their scripts and any frontmatter wait by a rule in the code.
 skills/*
 plugins/*/skills/*
 skills.json
-
 # Decisions, and what agents load as their rules.
 !docs/adr/*
 !docs/agents/*
@@ -29,11 +26,9 @@ skills.json
 !*CLAUDE*.md
 !*GEMINI.md
 !*/.claude/*
-
 # What runs on users' machines, and the pinned Bats submodules.
 !skills/*/scripts/*
 !test/bats/*
-
 # The tests of the review, of the triage and of this list: they pin the merge rules.
 !scripts/pr_*
 !scripts/test_pr_*

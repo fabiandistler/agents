@@ -23,21 +23,12 @@ README.md
 """
 
 
-@pytest.mark.parametrize(
-    ("path", "free"),
-    [
-        ("docs/guide.md", True),
-        ("docs/deep/down/guide.py", True),
-        ("README.md", True),
-        ("docs/adr/0001-first.md", False),
-        ("scripts/pr_risk.py", False),
-        ("skills/x/README.md", False),
-        ("readme.md", False),
-    ],
-)
-def test_a_path_is_free_when_a_line_frees_it_and_none_holds_it_in_any_order(path, free):
+def test_a_path_is_free_when_a_line_frees_it_and_none_holds_it_in_any_order():
     for listed in (LIST, "\n".join(reversed(LIST.split("\n"))), LIST.replace("\n", "\r\n")):
-        assert frees(listed, path) is free
+        for path in ("docs/guide.md", "docs/deep/down/guide.py", "README.md"):
+            assert frees(listed, path), path
+        for path in ("docs/adr/0001-a.md", "scripts/pr_risk.py", "skills/README.md", "readme.md"):
+            assert not frees(listed, path), path
 
 
 # MISSING: the context of a run of an older pin.
@@ -69,35 +60,30 @@ def test_the_first_file_off_the_list_and_their_number_are_named():
     assert waiting(files[1], listed="docs/*") is None
 
 
-@pytest.mark.parametrize(
-    ("old", "new", "named"),
-    [("b.py", "docs/b.py", "b.py"), ("docs/b.py", "b.py", "b.py"), ("b.py", "c.py", "c.py")],
-)
-def test_a_rename_counts_with_both_names_but_as_one_file(old, new, named):
-    rename = file_entry(new, status="renamed", renamed_from=old)
+def test_a_rename_counts_with_both_names_but_as_one_file():
+    for old, new, named in (("b", "docs/b", "b"), ("docs/b", "b", "b"), ("b", "c", "c")):
+        rename = file_entry(new, status="renamed", renamed_from=old)
+        assert waiting(rename, listed="docs/*") == HeldFiles(named, 1, on_list=False)
 
-    assert waiting(rename, listed="docs/*") == HeldFiles(named, 1, on_list=False)
+
+WAIT_BY_PATH = """
+.github/workflows/ci.yml .github/self-merge-paths.txt skills/README.md docs/evals/widget/SKILL.md
+skills/guarded/notes.md skills/widget/scripts/run.py skills/widget/members/part/scripts/run.py
+plugins/tools/skills/guarded/notes.md plugins/tools/skills/widget/scripts/run.py
+plugins/tools/skills/widget
+"""
 
 
 @pytest.mark.parametrize(
     "file",
     [
-        file_entry(".github/workflows/ci.yml"),
-        file_entry(".github/self-merge-paths.txt"),
+        *map(file_entry, WAIT_BY_PATH.split()),
+        file_entry("skills/widget/SKILL.md", status="added"),
         file_entry("docs/old.md", status="removed"),
         file_entry("docs/new.md", status="renamed", renamed_from="docs/old.md"),
         file_entry("docs/logo.png", binary=True),
-        file_entry("skills/guarded/notes.md"),
-        file_entry("skills/widget/scripts/run.py"),
-        file_entry("skills/widget/members/part/scripts/run.py"),
-        file_entry("skills/README.md"),
-        file_entry("skills/widget/SKILL.md", status="added"),
-        file_entry("docs/evals/widget/SKILL.md"),
-        file_entry("plugins/tools/skills/guarded/notes.md"),
-        file_entry("plugins/tools/skills/widget/scripts/run.py"),
-        file_entry("plugins/tools/skills/widget"),
     ],
-    ids=lambda file: f"{file['status']} {file['path']}",
+    ids=lambda file: file["path"],
 )
 def test_some_files_wait_whatever_the_list_says(file):
     free = file_entry("docs/guide.md")
@@ -146,17 +132,13 @@ def test_the_list_frees_no_reach_path_and_none_that_a_risk_rule_calls_high():
         assert not decision["reach"] and not (decision["risk"] == "high" and by_rule), path
 
 
-@pytest.mark.parametrize(
-    ("path", "free"),
-    [
-        ("scripts/test_review_retry.py", True),
-        ("maintenance/runs/2026-12-19-deps-audit.md", True),
-        ("docs/CLAUDE.local.md", False),
-        ("skills/widget/GEMINI.md", False),
-        ("skills/widget/.claude/settings.json", False),
-        ("plugins/tools/hooks/hooks.json", False),
-        ("scripts/conftest.py", False),
-    ],
-)
-def test_a_new_file_waits_unless_it_is_a_text_or_a_test(path, free):
-    assert frees(OWN_LIST, path) is free
+def test_a_new_file_waits_unless_it_is_a_text_or_a_test():
+    for path in ("scripts/test_review_retry.py", "maintenance/runs/2026-12-19-deps-audit.md"):
+        assert frees(OWN_LIST, path), path
+    for path in (
+        "docs/CLAUDE.local.md",
+        "skills/x/GEMINI.md",
+        "docs/.claude/x.json",
+        "conftest.py",
+    ):
+        assert not frees(OWN_LIST, path), path

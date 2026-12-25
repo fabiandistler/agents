@@ -16,7 +16,7 @@ from typing import Any
 import pr_github
 import pr_github_client
 from implementer_contract import release_marker
-from pr_context import PROTECTED_SKILLS_PATH, SELF_MERGE_PATHS_PATH
+from pr_context import PROTECTED_SKILLS_PATH
 
 REPO = "fabiandistler/agents"
 NUMBER = 42
@@ -25,10 +25,7 @@ FILES_PATH = f"{PR_PATH}/files"
 COMMENTS_PATH = f"/repos/{REPO}/issues/{NUMBER}/comments"
 REVIEWS_PATH = f"{PR_PATH}/reviews"
 CONTENTS_PREFIX = f"/repos/{REPO}/contents/"
-# The policy lists that the fetcher reads raw at the base commit.
-POLICY_LIST_CONTENTS = tuple(
-    f"{CONTENTS_PREFIX}{path}" for path in (PROTECTED_SKILLS_PATH, SELF_MERGE_PATHS_PATH)
-)
+PROTECTED_SKILLS_CONTENTS = f"{CONTENTS_PREFIX}{PROTECTED_SKILLS_PATH}"
 TREE_PATH = f"/repos/{REPO}/git/trees/base-sha"
 ISSUES_PREFIX = f"/repos/{REPO}/issues/"
 COLLABORATORS_PREFIX = f"/repos/{REPO}/collaborators/"
@@ -85,7 +82,7 @@ class FakeBaseCommit:
     """The base commit as the REST API serves it: its recursive tree and file contents.
 
     A ``contents`` value is the payload, or a ``Response`` to serve as is, such
-    as a raw policy list (``text_response``).
+    as a policy list that is read raw (``text_response``).
     """
 
     tree: object = field(
@@ -190,11 +187,11 @@ class FakeClient:
         ]
 
     def contents_calls(self) -> list[Call]:
-        """The base-file content requests; a policy list is not one."""
+        """The base-file content requests; a policy list, read raw, is not one."""
         return [
             call
             for call in self.calls
-            if call.path.startswith(CONTENTS_PREFIX) and call.path not in POLICY_LIST_CONTENTS
+            if call.path.startswith(CONTENTS_PREFIX) and call.accept is None
         ]
 
 
