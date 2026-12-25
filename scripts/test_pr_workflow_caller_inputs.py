@@ -173,8 +173,7 @@ def test_standards_path_reaches_the_review_cli(
     run = run_step(step, runner, {"STANDARDS_PATH": standards}, bin_dir)
 
     assert run.returncode == 0, run.stderr
-    [argv] = calls_of(calls)
-    assert argv == [
+    assert calls_of(calls)[0] == [
         f"{runner['temp']}/factory/scripts/pr_review.py",
         "--context",
         "context.json",
@@ -182,6 +181,27 @@ def test_standards_path_reaches_the_review_cli(
         BASE_TREE,
         *expected,
     ]
+
+
+@pytest.mark.parametrize(("card_exit", "kept"), [(0, "card"), (1, PLAN_MARKER), (124, PLAN_MARKER)])
+def test_a_review_without_a_card_stays_as_it_is(
+    workflow: dict[Any, Any], runner: dict[str, Path], card_exit: int, kept: str
+) -> None:
+    bin_dir, _ = stub_python(runner["root"])
+    card_run = bin_dir / "timeout"
+    card_run.write_text(f'#!/bin/sh\necho "$@" > card-call\necho card\nexit {card_exit}\n')
+    card_run.chmod(0o755)
+
+    run = run_step(review_step(workflow), runner, {"STANDARDS_PATH": ""}, bin_dir)
+
+    assert run.returncode == 0, run.stderr
+    assert (runner["work"] / "review.json").read_text(encoding="utf-8") == f"{kept}\n"
+    warned = re.findall(r"::warning::No reading card \(exit (\d+),", run.stdout)
+    assert warned == [str(card_exit)] * (card_exit != 0)
+    assert (runner["work"] / "card-call").read_text(encoding="utf-8") == (
+        f"240 python3 {runner['temp']}/factory/scripts/pr_card.py --context context.json"
+        f" --review review.json --workspace {BASE_TREE}\n"
+    )
 
 
 def setup_step(workflow: dict[Any, Any]) -> dict[str, Any]:

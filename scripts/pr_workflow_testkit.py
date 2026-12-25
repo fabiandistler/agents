@@ -39,6 +39,7 @@ PIPELINE_CLIS = {
     "pr_github.py",
     "pr_risk.py",
     "pr_review.py",
+    "pr_card.py",
     "pr_publish.py",
     "pr_publish_step.py",
     "pr_skip.py",

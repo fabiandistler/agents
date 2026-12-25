@@ -18,8 +18,8 @@
 # and runs scripts/pr_*.py from there, so they match the pinned file. Only
 # review checks out the caller, and the base tree the model reads (ADR-0023).
 #
-# Contexts: `github` and `vars` are the caller's. Only this repository sets
-# vars.PR_AUTO_MERGE, so other callers never plan auto-merge (ADR-0011, 0018).
+# Contexts: `github` and `vars` are the caller's, so each repository sets its
+# own vars.PR_AUTO_MERGE and model variables (ADR-0011, 0018).
 name: factory-pr-review
 
 on:
@@ -343,6 +343,13 @@ jobs:
           fi
           python3 "$RUNNER_TEMP/factory/scripts/pr_review.py" --context context.json \
             --workspace pr-review-base "${standards[@]}" > review.json
+          # ADR-0043. Without a card the review stays as it is.
+          if timeout 240 python3 "$RUNNER_TEMP/factory/scripts/pr_card.py" --context context.json \
+            --review review.json --workspace pr-review-base > with-card.json; then
+            mv with-card.json review.json
+          else
+            echo "::warning::No reading card (exit $?, 124 is the time limit); see this step's log."
+          fi
 
       - name: Upload the review
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -420,8 +427,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number || inputs.pr }}
           WRITE: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run == false }}
-          # Auto-merge is planned only when the caller's repository variable is
-          # exactly `true`; only this repository sets it.
+          # ADR-0038: `true` arms low risk, `medium` also the medium tier.
           PR_AUTO_MERGE: ${{ vars.PR_AUTO_MERGE }}
           PR_SKIP_HEAD_PREFIXES: ${{ inputs.skip_head_prefixes }}
           QUIET_LOGS: ${{ inputs.quiet_logs }}
