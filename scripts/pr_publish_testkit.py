@@ -17,6 +17,7 @@ import factory_github_fake
 import pr_actions
 import pr_comment
 from factory_handoff import WORKFLOW_BOT_LOGIN
+from pr_context import SELF_MERGE_PATHS_PATH
 from pr_context_testkit import make_context
 
 SCRIPT = Path(__file__).resolve().parent / "pr_publish.py"
@@ -166,7 +167,9 @@ def publish_github(
         {"filename": path, "status": "modified", "additions": 1, "deletions": 0, "patch": "@@"}
         for path in changed_paths
     ]
-    fake.trees[pull["base"]["sha"]] = []
+    # The base commit frees docs/, as in make_context.
+    free_docs = {"path": SELF_MERGE_PATHS_PATH, "type": "blob", "text": "docs/*\n"}
+    fake.trees[pull["base"]["sha"]] = [free_docs]
     fake.activity = [
         {"after": sha, "ref": "refs/heads/fix/x", "timestamp": HEAD_PUSHED_AT}
         for sha in dict.fromkeys(reversed(head_shas))

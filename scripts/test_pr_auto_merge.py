@@ -25,9 +25,10 @@ from pr_publish_testkit import (
 
 AUTO_MERGE_BLOCKERS = [
     ("variable off", {"auto_merge": False}, {}, {}),
-    ("risk medium", {}, {"files": [file_entry("skills/x/SKILL.md")]}, {}),
-    ("risk high", {}, {"files": [file_entry(".github/workflows/ci.yml")]}, {}),
-    ("review raises the risk", {}, {}, {"risk": "high"}),
+    ("file off the list", {}, {"files": [file_entry("docs/a.md"), file_entry("b.py")]}, {}),
+    ("file held by a rule", {}, {"files": [file_entry("docs/old.md", status="removed")]}, {}),
+    ("no list", {}, {"self_merge_paths_file": None}, {}),
+    ("no changed file", {}, {"files": []}, {}),
     ("verdict concerns", {}, {}, {"verdict": "concerns"}),
     ("verdict block", {}, {}, {"verdict": "block"}),
     ("partial review", {}, {}, {"partial": True}),
@@ -107,7 +108,7 @@ def auto_merge_actions(plan: dict) -> list[dict]:
     return [action for action in plan["actions"] if action["kind"] in kinds]
 
 
-def test_low_risk_pass_enables_native_auto_merge():
+def test_a_free_pull_request_with_a_pass_enables_native_auto_merge():
     plan = pr_plan.plan_publish(make_context(), make_assessment(), make_review(), auto_merge=True)
 
     assert [action["kind"] for action in plan["actions"]] == [
@@ -128,16 +129,13 @@ def test_low_risk_pass_enables_native_auto_merge():
     assert plan["decision"]["auto_merge"] == "enabled"
 
 
-def test_a_maintenance_report_with_its_run_record_enables_auto_merge():
-    # The files of #1573, which waited for the maintainer because of its run record.
-    files = [
-        file_entry(f"maintenance/{kind}/2026-12-19-deps-audit.md", status="added", additions=lines)
-        for kind, lines in (("reports", 108), ("runs", 8))
-    ]
-    context = make_context(files=files, head_ref="maintenance/deps-audit-2026-12-19")
-    plan = pr_plan.plan_publish(context, make_assessment(), make_review(), auto_merge=True)
+@pytest.mark.parametrize(("lines", "review_risk"), [(1001, "low"), (1, "high")])
+def test_the_risk_label_does_not_decide_the_merge(lines, review_risk):
+    context = make_context(files=[file_entry("docs/guide.md", additions=lines)])
+    review = make_review(risk=review_risk)
+    plan = pr_plan.plan_publish(context, make_assessment(), review, auto_merge=True)
 
-    assert plan["decision"]["risk"] == "low"
+    assert plan["decision"]["risk"] == "high"
     assert plan["decision"]["auto_merge"] == "enabled"
 
 
@@ -152,17 +150,25 @@ def test_other_agent_branches_still_enable_auto_merge(head_ref):
     assert plan["decision"]["auto_merge"] == "enabled"
 
 
-def test_auto_merge_variable_must_be_exactly_true():
-    for value in ("TRUE", "True", "1", "yes", "", None):
+def test_only_true_and_medium_switch_auto_merge_on():
+    def state(value: bool | str | None) -> str:
         plan = pr_plan.plan_publish(
             make_context(), make_assessment(), make_review(), auto_merge=value
         )
-        assert actions_of(plan, "enable_auto_merge") == [], value
+        return plan["decision"]["auto_merge"]
 
-    enabled = pr_plan.plan_publish(
-        make_context(), make_assessment(), make_review(), auto_merge="true"
-    )
-    assert len(actions_of(enabled, "enable_auto_merge")) == 1
+    for value in ("TRUE", "Medium", " medium", "medium,true", "false", "1", "high", "", None):
+        assert state(value) == "off", value
+    for value in (True, "true", "medium"):
+        assert state(value) == "enabled", value
+
+
+@pytest.mark.parametrize("switch", [False, "true"])
+def test_the_comment_names_the_file_that_waits_only_while_the_switch_is_on(switch):
+    context = make_context(files=[file_entry("b.py")])
+    plan = pr_plan.plan_publish(context, make_assessment(), make_review(), auto_merge=switch)
+
+    assert ("`b.py` steht nicht auf der Liste" in comment_action(plan)["body"]) == bool(switch)
 
 
 def test_an_active_bot_auto_merge_is_kept_without_writes_while_the_gates_hold():

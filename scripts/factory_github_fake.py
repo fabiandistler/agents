@@ -10,8 +10,7 @@ auto-merge GraphQL mutations,
 writes change the state, and an error raises ``FetchError`` with the status
 and the message that ``GitHubClient`` builds from GitHub's error body. A path
 it does not serve is a 404, as GitHub answers one. ``failures`` makes one call
-fail as GitHub can, for example with a 502, without a state that causes it;
-``graphql_body`` does the same for a GraphQL answer with HTTP 200.
+fail as GitHub can, for example with a 502, without a state that causes it.
 ``total_counts`` maps an Actions listing's items key, such as ``"jobs"``, to
 the ``total_count`` it reports in place of its length, as GitHub did in issue
 #905.
@@ -55,7 +54,8 @@ class FakeGitHub:
     the pull request in turn (the last repeats): GitHub computes ``mergeable``
     only on a single read, and may need several. ``refs`` maps a branch to its
     tip; ``git_commits`` maps a commit's sha to its git commit object, and
-    ``trees`` to the entries of its tree. ``activity`` is the repository
+    ``trees`` to the entries of its tree, one with a ``text`` served by a raw
+    contents read. ``activity`` is the repository
     activity, newest first, each with the ``ref`` it was pushed to. A single
     read with a diff media type answers with the diff of ``pull_files``.
     ``statuses`` maps a commit's sha to the statuses posted on it, in order.
@@ -113,6 +113,7 @@ class FakeGitHub:
             self._get_diff(local, accept)
             or self._get_actions(local, params)
             or self._get_compare(local)
+            or self._get_contents(local, params)
             or self._get_repository(path, local, params)
         )
         if found is None:
@@ -129,6 +130,12 @@ class FakeGitHub:
     def _get_compare(self, local: str) -> Response | None:
         match = re.fullmatch(r"/compare/(.+)", local)
         return _json(self.compares[match[1]]) if match and match[1] in self.compares else None
+
+    def _get_contents(self, local: str, params: dict[str, object]) -> Response | None:
+        for entry in self.trees.get(str(params.get("ref")), []):
+            if "text" in entry and local == f"/contents/{entry['path']}":
+                return Response(status=200, body=entry["text"].encode("utf-8"))
+        return None
 
     def _get_actions(self, local: str, params: dict[str, object]) -> Response | None:
         if match := re.fullmatch(r"/actions/runs/(\d+)", local):

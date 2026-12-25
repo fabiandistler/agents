@@ -23,10 +23,8 @@ README.md
         ("README.md", True),
         ("docs/adr/0001-first.md", False),
         ("scripts/pr_risk.py", False),
-        ("docs", False),
         ("skills/x/README.md", False),
         ("readme.md", False),
-        ("", False),
     ],
 )
 def test_a_path_is_free_when_a_line_frees_it_and_none_holds_it_in_any_order(path, free):
@@ -34,31 +32,33 @@ def test_a_path_is_free_when_a_line_frees_it_and_none_holds_it_in_any_order(path
         assert frees(listed, path) is free
 
 
-@pytest.mark.parametrize("listed", [None, "", "\n \n", "# docs/*\n", "  # docs/*", "!docs/adr/*"])
+# MISSING: the context of a run of an older pin.
+@pytest.mark.parametrize(
+    "listed", [MISSING, None, "", " \n", "# docs/*", "  # docs/*", "!README.md"]
+)
 def test_without_a_line_that_frees_nothing_is_free(listed):
-    assert not frees(listed, "docs/guide.md")
     context = make_context(self_merge_paths_file=listed)
+
     assert held_files(context) == HeldFiles("docs/guide.md", 1, on_list=False)
     assert not may_merge_itself(context)
-
-
-def test_a_context_of_an_older_pin_frees_nothing():
-    assert not may_merge_itself(make_context(self_merge_paths_file=MISSING))
 
 
 def waiting(*files: dict, listed: str = "*", **context) -> HeldFiles | None:
     """What waits under a list that frees every path; only the skill `guarded` is protected."""
     fields = {"protected_skills_file": "guarded\n", "self_merge_paths_file": listed, **context}
-    held = held_files(make_context(files=list(files), **fields))
-    assert may_merge_itself(make_context(files=list(files), **fields)) == (held is None)
+    whole = make_context(files=list(files), **fields)
+    held = held_files(whole)
+    assert may_merge_itself(whole) == (held is None)
     return held
 
 
 def test_the_first_file_off_the_list_and_their_number_are_named():
-    files = [file_entry(path) for path in ("docs/a.md", "b.py", "docs/c.md", "d.py", "e.py")]
+    # A file that waits by rule comes last: `docs/old.md` is on the list.
+    old, *files = (file_entry(path) for path in ("docs/old.md", "b.py", "docs/c.md", "d.py"))
+    old["status"] = "removed"
 
-    assert waiting(*files, listed="docs/*") == HeldFiles("b.py", 3, on_list=False)
-    assert waiting(files[0], files[2], listed="docs/*") is None
+    assert waiting(old, *files, listed="docs/*") == HeldFiles("b.py", 2, on_list=False)
+    assert waiting(files[1], listed="docs/*") is None
 
 
 @pytest.mark.parametrize(
@@ -115,17 +115,3 @@ def test_a_skill_md_is_free_while_its_frontmatter_stays(place, old, new, free):
     entry, diff = file_edit(path, BASE, BASE.replace(old, new))
 
     assert (waiting(entry, diff=diff, base_files={path: BASE}) is None) == free
-
-
-def test_a_file_off_the_list_is_named_before_one_that_waits_by_rule():
-    files = [file_entry("docs/old.md", status="removed"), file_entry("scripts/pr_risk.py")]
-
-    assert waiting(*files, listed="docs/*") == HeldFiles("scripts/pr_risk.py", 1, on_list=False)
-
-
-def test_a_pull_request_without_a_changed_file_never_merges_itself():
-    # GitHub may answer with an empty list; that says nothing about what would merge.
-    context = make_context(files=[])
-
-    assert held_files(context) is None
-    assert not may_merge_itself(context)

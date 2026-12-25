@@ -20,9 +20,11 @@ from factory_handoff import (
     is_conflict_merge_branch,
     read_markers,
 )
-from pr_auto_merge import ARMED_STATES
+from pr_auto_merge import ARMED_STATES, AutoMergeOutcome
 from pr_card_record import PARTIAL_REASON, THROUGH
 from pr_labels import DO_NOT_MERGE, NEEDS_REVIEW, RERUN
+from pr_review_sanitize import code_path
+from self_merge_paths import HeldFiles, held_files
 
 NOBODY = "nobody"  # a draft
 AGENT = "agent"  # a factory run works on it next
@@ -45,9 +47,10 @@ class Turn:
     line: str
 
 
-def turn_of(context: dict, review: dict, auto_merge_state: str) -> Turn:
+def turn_of(context: dict, review: dict, auto_merge_state: str, self_merge_on: bool) -> Turn:
     """Whose turn it is, given what ``pr_auto_merge`` decided; the first that applies.
 
+    ``self_merge_on`` says whether this repository lets pull requests merge themselves.
     ``context`` and ``review`` are as ``pr_plan`` validated them. Publish marks a review
     ``dispatched`` if a `workflow_dispatch` run made it: no Rework follows such a run (ADR-0029).
     """
@@ -61,9 +64,34 @@ def turn_of(context: dict, review: dict, auto_merge_state: str) -> Turn:
         return Turn(READ, " ".join(["**Du bist dran.**", *reasons]))
     if auto_merge_state in ARMED_STATES:
         return Turn(MERGES, "**Nichts zu tun.** Mergt sich selbst, sobald die Checks grün sind.")
+    return Turn(CLICK, _click_line(context, auto_merge_state, self_merge_on))
+
+
+def _click_line(context: dict, auto_merge_state: str, self_merge_on: bool) -> str:
+    """Nothing to read, and the first reason why it does not merge itself."""
     if DO_NOT_MERGE in context["labels"]:
-        return Turn(CLICK, f"**Nichts zu lesen.** Das Label `{DO_NOT_MERGE}` hält den Merge auf.")
-    return Turn(CLICK, "**Nichts zu lesen, dein Klick genügt.**")
+        return f"**Nichts zu lesen.** Das Label `{DO_NOT_MERGE}` hält den Merge auf."
+    line = "**Nichts zu lesen, dein Klick genügt.**"
+    if auto_merge_state == AutoMergeOutcome.REFUSED:
+        return (
+            f"{line} GitHub nimmt den Selbst-Merge nicht an: "
+            "Die Checks sind schon fertig, oder einer ist rot."
+        )
+    # Where nothing merges itself, no pull request needs a note about it.
+    held = held_files(context) if self_merge_on else None
+    return line if held is None else f"{line} {_why_held(held)}"
+
+
+def _why_held(held: HeldFiles) -> str:
+    files, more = code_path(held.first), held.count - 1
+    if more:
+        files += f" und {more} weitere {'Datei' if more == 1 else 'Dateien'}"
+    if held.on_list:
+        return (
+            f"{files} {'brauchen' if more else 'braucht'} immer deinen Klick: gelöscht, umbenannt, "
+            "binär, unter `.github/` oder ein geschützter Teil eines Skills."
+        )
+    return f"{files} {'stehen' if more else 'steht'} nicht auf der Liste für den Selbst-Merge."
 
 
 def _next_factory_run(context: dict, review: dict) -> str | None:

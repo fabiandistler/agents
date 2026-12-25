@@ -1,13 +1,10 @@
-"""Which changed files may reach the default branch without the maintainer's click (ADR-0044).
+"""Which changed files may be merged without the maintainer's click (ADR-0044).
 
-A repository names them in ``.github/self-merge-paths.txt``, which ``pr_github.py`` reads at the
-base commit, so a pull request cannot free itself. Each line is one ``fnmatch`` pattern for the
-whole path, in which ``*`` also matches ``/``; ``!`` in front holds what it matches, and ``#`` at
-the start or after a space begins a comment. A file is free when a line frees it and none holds
-it, in any order. So a new path waits, and without a list every file does.
-
-Some files wait whatever the list says (``_waits_by_rule``). What the maintainer reads is another
-question, which the lane of the reading card answers (``pr_turn.py``).
+A repository lists them in ``.github/self-merge-paths.txt``, read at the base commit, so a pull
+request cannot free itself. A line is one ``fnmatch`` pattern for the whole path (``*`` also
+matches ``/``); ``!`` in front holds what it matches; ``#`` at the start or after a space begins
+a comment. A file is free when a line frees it and none holds it, in any order. So a new path
+waits, and without a list every file does. Some wait whatever the list says (``_waits_by_rule``).
 """
 
 from __future__ import annotations
@@ -54,23 +51,14 @@ def may_merge_itself(context: dict) -> bool:
 
 
 def held_files(context: dict) -> HeldFiles | None:
-    """The changed files that are not free; None when there is none.
-
-    Those off the list come first. Only without any are those counted that a rule holds.
-    """
-    files = context["files"]
-    off_list = [_name_off_list(entry, context.get("self_merge_paths_file")) for entry in files]
-    held = [name for name in off_list if name is not None]
-    if held:
-        return HeldFiles(held[0], len(held), on_list=False)
+    """The changed files off the list; without any, those that a rule holds; else None."""
+    files, listed = context["files"], context.get("self_merge_paths_file")
+    off_list = [name for entry in files if (name := _name_off_list(entry, listed))]
     protected = pr_risk_skills.parse_protected_skills(context["protected_skills_file"])
-    sections = diff_sections(context["diff"])
-    held = [
-        entry["path"]
-        for entry in files
-        if _waits_by_rule(entry, protected, context["base_files"], sections)
-    ]
-    return HeldFiles(held[0], len(held), on_list=True) if held else None
+    base, sections = context["base_files"], diff_sections(context["diff"])
+    by_rule = [e["path"] for e in files if _waits_by_rule(e, protected, base, sections)]
+    held = off_list or by_rule
+    return HeldFiles(held[0], len(held), on_list=not off_list) if held else None
 
 
 def _name_off_list(entry: dict, listed: str | None) -> str | None:

@@ -227,16 +227,13 @@ def test_malformed_base_tree_fails_safe(tree):
 
 # --- The policy lists: protected skills (ADR-0025), self-merge paths (ADR-0044) ---
 
-POLICY_LISTS = pytest.mark.parametrize(
-    ("field", "path"),
-    [
-        ("protected_skills_file", pr_context.PROTECTED_SKILLS_PATH),
-        ("self_merge_paths_file", pr_context.SELF_MERGE_PATHS_PATH),
-    ],
-)
+POLICY_LISTS = {
+    "protected_skills_file": pr_context.PROTECTED_SKILLS_PATH,
+    "self_merge_paths_file": pr_context.SELF_MERGE_PATHS_PATH,
+}
 
 
-@POLICY_LISTS
+@pytest.mark.parametrize(("field", "path"), POLICY_LISTS.items())
 def test_a_policy_list_is_read_raw_at_the_base_commit(field, path):
     client = FakeClient(base=FakeBaseCommit(contents={path: text_response("tldr\n")}))
 
@@ -257,7 +254,7 @@ def test_a_policy_list_is_read_raw_at_the_base_commit(field, path):
     ],
     ids=["missing", "server-error", "not-utf8"],
 )
-@POLICY_LISTS
+@pytest.mark.parametrize(("field", "path"), POLICY_LISTS.items())
 def test_an_unreadable_policy_list_is_null_and_never_fails_the_fetch(field, path, served, error):
     contents = {} if served is None else {path: served}
     errors = {} if error is None else {CONTENTS_PREFIX + path: error}
