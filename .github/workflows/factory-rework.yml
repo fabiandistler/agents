@@ -11,9 +11,10 @@
 #
 # gate is model-free, writes with the caller's GITHUB_TOKEN, reads the review
 # run's artifacts by run id, re-checks the live pull request and its issue
-# (scripts/rework_policy.py), then posts the round marker, hands off, or stops
-# without a write. rework runs only after `proceed`; a gate stopped by another
-# working rework queues the review, and next, after every gate, starts the
+# (scripts/rework_policy.py), then posts the round marker, hands off, or stops,
+# with `needs-review` when only the issue shows why. rework runs only after
+# `proceed`; a gate stopped by another working rework queues the review. next,
+# after every gate, sets `needs-review` if the round pushed nothing and starts the
 # oldest once none works (ADR-0031). As in factory-implementer.yml, rework
 # holds the App token (no github_token): a GITHUB_TOKEN push starts no checks.
 # rework_gate.py's capacity check matches `<caller job> / gate` and `/ rework`.

@@ -3,8 +3,9 @@
 When the automated review of a pull request from an agent branch (`agent/<name>`)
 ends with a non-pass verdict, the Rework task lets one model run fix exactly
 the findings it was handed. ``decide`` says whether a review may start such a
-run, must hand the pull request to a person, or stops without a write. Only
-`agent/issue-<n>` has an issue, which the gate then checks.
+run, must hand the pull request to a person, or stops. A stop on the issue,
+which only `agent/issue-<n>` has, carries ``needs_person``: the gate then asks
+for a person. Any other stop writes nothing.
 
 The counter lives on the pull request: before the model starts, the gate posts
 one round marker naming the round and the reviewed head. Only markers by the
