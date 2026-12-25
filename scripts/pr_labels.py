@@ -40,8 +40,8 @@ PERSON_LABELS = {
 # publish run.
 LABELS = {
     f"{RISK_PREFIX}low": ("0e8a16", "Low risk: documentation, reports or a small skill edit"),
-    f"{RISK_PREFIX}medium": ("fbca04", "Medium risk: needs a human review"),
-    f"{RISK_PREFIX}high": ("b60205", "High risk: never auto-merged"),
+    f"{RISK_PREFIX}medium": ("fbca04", "Medium risk: skills, instructions, tests, over 300 lines"),
+    f"{RISK_PREFIX}high": ("b60205", "High risk: a guarded or unknown path, or huge"),
     f"{VERDICT_PREFIX}pass": ("0e8a16", "Review verdict: pass"),
     f"{VERDICT_PREFIX}concerns": ("fbca04", "Review verdict: concerns"),
     f"{VERDICT_PREFIX}block": ("b60205", "Review verdict: block"),

@@ -34,7 +34,7 @@ governs; the replacement ADR or current record is named).
 | [0022](0022-improve-skill-command.md) | Accepted (2026-11-26) | `improve-skill` refactors one skill against slop signals owned by the skill; a rule inventory checks the rewrite by default, a `skill-creator` behavior diff on request. |
 | [0023](0023-pr-review-reads-the-base-tree.md) | Accepted (2026-11-26) | The PR review model reads a checkout of the base commit with Read, Grep and Glob, to find unchanged files that still state a changed rule. Partly supersedes 0012. |
 | [0024](0024-review-rework-retro-on-opus.md) | Accepted (2026-12-05) | The PR review, Rework and Retro default to `opus`, the implementer's model; triage and skill audit stay on `sonnet`. Partly supersedes 0012, 0015 and 0017. |
-| [0025](0025-small-skill-edits-low-risk.md) | Accepted (2026-12-05) | A pull request of at most 20 lines that changes only low-set files and the Markdown of skills outside `.github/protected-skills.txt`, with no `SKILL.md` frontmatter change, is low risk. Partly supersedes 0011. |
+| [0025](0025-small-skill-edits-low-risk.md) | Accepted (2026-12-05) | A pull request of at most 20 lines that changes only low-set files and the Markdown of skills outside `.github/protected-skills.txt`, with no `SKILL.md` frontmatter change, is low risk. Partly supersedes 0011. Since 0044 the risk decides no merge. |
 | [0026](0026-rework-serves-all-agent-branches.md) | Accepted (2026-12-05); capacity stop superseded (2026-12-06) by [0031](0031-rework-queue.md) | Rework serves every same-repository `agent/<name>` pull request; only `agent/issue-<n>` reads an issue. Partly supersedes 0015. |
 | [0027](0027-review-rerun-label.md) | Accepted (2026-12-05) | A person adding `review:rerun` re-runs the PR review of the current head as a push would; `publish` takes the label off. A rerun of a reworked head starts no second Rework round. |
 | [0028](0028-triage-ready-for-human-only-when-binding.md) | Accepted (2026-12-05); rejected option superseded (2026-12-14) by [0039](0039-triage-sets-ready-for-agent.md) | Triage recommends `ready-for-human` only for access, manual testing, another repository or a step the implementer may not take; an expensive open decision is `needs-info`, a reversible one `ready-for-agent`. Partly supersedes 0021. |
@@ -77,8 +77,9 @@ governs; the replacement ADR or current record is named).
 - **0011 ↔ 0038:** 0038 supersedes 0011's rejected option "auto-merge for
   medium risk" for a policy-free tier, only while `PR_AUTO_MERGE` is
   `medium`. `true` stays low-only; the rest of 0011 stands.
-- **0011, 0038 ↔ 0044:** 0044 replaces their risk limits with a list of paths
-  and the reading card's lane. The other gates of 0011 stand.
+- **0011, 0025, 0038 ↔ 0044:** 0044 replaces their risk limits with a list of
+  paths and the reading card's lane. The other gates of 0011 stand, and so does
+  0025's rule for the risk label.
 - **0025 ↔ 0030:** 0030 excludes Consolidation pull requests
   (`agent/consolidation-*`) from auto-merge, whatever their risk. The rest of
   0025 stands.
