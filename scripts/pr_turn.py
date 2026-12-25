@@ -68,13 +68,16 @@ def turn_of(context: dict, review: dict, auto_merge_state: str, self_merge_on: b
 
 
 def _click_line(context: dict, auto_merge_state: str, self_merge_on: bool) -> str:
-    """Nothing to read, and the first reason why it does not merge itself."""
+    """Nothing to read, and the first reason why it does not merge itself, once GitHub knows."""
     if DO_NOT_MERGE in context["labels"]:
         return f"**Nichts zu lesen.** Das Label `{DO_NOT_MERGE}` hält den Merge auf."
     line = "**Nichts zu lesen, dein Klick genügt.**"
     if auto_merge_state == AutoMergeOutcome.REFUSED:
         why = "GitHub nimmt den Selbst-Merge nicht an: Die Checks sind fertig, oder einer ist rot."
         return f"{line} {why}"
+    base, default = context["base_ref"], context["default_branch"]
+    if base != default:
+        return f"{line} Der Klick mergt ihn nach `{base}`, nicht nach `{default}`."
     # Where nothing merges itself, no pull request needs a note about it.
     held = held_files(context) if self_merge_on else []
     if not held:

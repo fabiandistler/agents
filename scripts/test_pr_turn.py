@@ -208,6 +208,12 @@ def test_the_click_names_the_files_that_wait_only_while_the_switch_is_on(paths, 
     assert turn(files=files, self_merge_on=False) == Turn(CLICK, ONE_CLICK)
 
 
+def test_the_click_names_the_branch_it_merges_into_unless_it_is_the_default_one():
+    line = f"{ONE_CLICK} Der Klick mergt ihn nach `agent/lower`, nicht nach `main`."
+    for files in ([file_entry("docs/a.md")], [file_entry("a.py")]):
+        assert turn(files=files, base_ref="agent/lower") == Turn(CLICK, line)
+
+
 def test_the_click_does_not_go_past_do_not_merge():
     line = "**Nichts zu lesen.** Das Label `do-not-merge` hält den Merge auf."
     for state in ("off", "refused"):
