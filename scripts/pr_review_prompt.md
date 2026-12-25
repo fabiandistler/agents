@@ -71,7 +71,7 @@ Answer with exactly this block and nothing else:
 
 ```
 RISK: low
-VERDICT: pass
+VERDICT: concerns
 SUMMARY: One paragraph, which may span lines until the findings block.
 FINDINGS:
 - path/to/file.py:12 [warning] What is wrong. | fix: What to change.
@@ -80,7 +80,8 @@ END
 
 - `RISK:` is your suggestion, one of `low`, `medium`, `high`. The deterministic
   policy has the final say and can only raise it.
-- `VERDICT:` is one of `pass`, `concerns`, `block`.
+- `VERDICT:` is one of `pass`, `concerns`, `block`. With a `warning` it is at
+  least `concerns`, with a `blocker` it is `block`.
 - `SUMMARY:` is one paragraph for the maintainer.
 - `FINDINGS:` is a bullet list. Use `-` or `*`. If you find nothing wrong, write
   `FINDINGS: none` and no list; never add an entry that says that something is

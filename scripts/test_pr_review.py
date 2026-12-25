@@ -303,7 +303,7 @@ def test_valid_response_parses_into_the_artifact() -> None:
         "head_sha": "abc123",
         "status": "ok",
         "risk": "medium",
-        "verdict": "concerns",
+        "verdict": "block",
         "summary": (
             "The documentation change is useful but one heading no longer matches "
             "the file it describes."

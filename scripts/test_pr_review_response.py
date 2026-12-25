@@ -83,6 +83,26 @@ def test_a_passing_answer_that_says_none_has_no_findings(findings: str) -> None:
     assert read == ["medium", "pass", "Reads well.", [], None]
 
 
+@pytest.mark.parametrize(
+    ("said", "severity", "verdict"),
+    [
+        ("pass", "info", "pass"),
+        ("pass", "warning", "concerns"),
+        ("pass", "blocker", "block"),
+        ("concerns", "blocker", "block"),
+        # The model can hold more against a change than one finding says.
+        ("concerns", "info", "concerns"),
+        ("block", "warning", "block"),
+    ],
+)
+def test_a_fault_raises_the_verdict_and_nothing_lowers_it(said, severity, verdict) -> None:
+    response = (
+        f"RISK: low\nVERDICT: {said}\nSUMMARY: Fine.\n"
+        f"FINDINGS:\n- docs/x.md:1 [info] Wording\n- docs/x.md:2 [{severity}] Off\nEND\n"
+    )
+    assert pr_review_response.parse_response(response, CONTEXT)["verdict"] == verdict
+
+
 @pytest.mark.parametrize("none", ["FINDINGS: none", "FINDINGS:\nnone", "FINDINGS:\n- none"])
 def test_an_answer_that_says_none_and_lists_a_finding_is_read_by_the_finding(none: str) -> None:
     listed = "- src/a.py:3 [warning] Off by one."

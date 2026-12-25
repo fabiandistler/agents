@@ -28,8 +28,8 @@ PR_STATES = ("open", "closed")
 DIFF_STATUSES = ("complete", "truncated", "unavailable")
 DELTA_STATUSES = ("complete", "truncated")
 LINKED_ISSUE_STATUSES = ("ok", "unavailable", "outside_author")
-# The review verdicts and finding severities, which a previous review in the
-# context carries too.
+# The review verdicts and finding severities, mildest first, which a previous
+# review in the context carries too.
 VERDICTS = ("pass", "concerns", "block")
 SEVERITIES = ("info", "warning", "blocker")
 # GitHub reports three more file statuses than the fetcher keeps; it folds them

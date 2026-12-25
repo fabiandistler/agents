@@ -234,6 +234,9 @@ def parse_response(text: str, context: dict, coverage: InputCoverage = COMPLETE_
     previous = context.get("previous_review")
     if previous is not None and "changed_lines" in previous:
         verdict = _rereview_verdict(findings, previous)
+    else:
+        # Rework only acts on a non-pass verdict, and models write `pass` beside a warning.
+        verdict = max(verdict, _verdict_of(findings), key=VERDICTS.index)
     return build_artifact(
         context,
         "ok",
@@ -258,6 +261,11 @@ def _rereview_verdict(findings: list[dict], previous: dict) -> str:
             and (finding["path"], finding["line"]) not in earlier_locations
         ):
             finding["severity"] = "info"
+    return _verdict_of(findings)
+
+
+def _verdict_of(findings: list[dict]) -> str:
+    """The mildest verdict these findings allow."""
     severities = {finding["severity"] for finding in findings}
     if "blocker" in severities:
         return "block"

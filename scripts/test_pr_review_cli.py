@@ -113,7 +113,7 @@ def test_cli_parses_a_canned_response(tmp_path: Path) -> None:
     assert run.returncode == 0, run.stderr
     artifact = json.loads(run.stdout)
     assert artifact["status"] == "ok"
-    assert artifact["verdict"] == "concerns"
+    assert artifact["verdict"] == "block"
 
 
 def test_cli_missing_token_prints_unavailable_and_exits_0(tmp_path: Path) -> None:

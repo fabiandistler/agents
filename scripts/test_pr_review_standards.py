@@ -329,7 +329,7 @@ def test_a_canned_response_with_standards_still_parses(tmp_path: Path) -> None:
         str(response),
     )
     assert run.returncode == 0, run.stderr
-    assert json.loads(run.stdout)["verdict"] == "concerns"
+    assert json.loads(run.stdout)["verdict"] == "block"
 
 
 def test_help_documents_the_flag_its_cap_and_its_failure() -> None:

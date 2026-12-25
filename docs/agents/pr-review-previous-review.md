@@ -56,5 +56,6 @@ jobs and the security model are in the [runbook](pr-review-runbook.md).
   to the sorted intersection of changed head lines from the two GitHub patches.
   It is computed before cutting the delta for display. If a necessary patch
   is missing or incomplete, or either response reaches GitHub's file limit,
-  the map is absent and the parser follows the model verdict. A malformed model
-  response still produces concerns at high risk.
+  the map is absent and the parser treats the answer like a first review: it
+  keeps the model verdict, raised to concerns for a warning and to block for a
+  blocker. A malformed model response still produces concerns at high risk.
