@@ -23,6 +23,8 @@ _HIDDEN_ATTR = re.compile(
     re.IGNORECASE,
 )
 _HIDDEN_OPEN = re.compile(r"<(?P<tag>[A-Za-z][A-Za-z0-9]*)\b(?P<attrs>[^>]*)>", re.IGNORECASE)
+# Where Markdown can start a tag, a comment, a declaration or a processing instruction.
+_HTML_START = re.compile(r"<(?=[A-Za-z/!?])")
 # An HTML entity renders as an @ too.
 _AT_SIGN = re.compile(r"@|&(?:#0*64|#x0*40|commat);", re.IGNORECASE)
 _FILE_SECTION = re.compile(r"(?m)^(?=diff --git )")
@@ -67,6 +69,15 @@ def _is_rendered_markdown(file_header: str) -> bool:
 def neutralize_html_comments(text: str) -> str:
     """Make HTML comment delimiters visible and inert: hyphens become U+2212."""
     return text.replace("<!--", "<!\u2212\u2212").replace("-->", "\u2212\u2212>")
+
+
+def neutralize_html(text: str) -> str:
+    """Make the HTML in a model's own text visible and inert: the < that starts it becomes U+2039.
+
+    ``sanitize_text`` would remove markup that the text only quotes. It also cleans the comment
+    when the next review reads it back, so a zero-width space after the ``<`` is not enough.
+    """
+    return _HTML_START.sub("\u2039", text.translate(_ZERO_WIDTH))
 
 
 def break_mentions(text: str) -> str:

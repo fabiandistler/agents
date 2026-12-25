@@ -68,6 +68,20 @@ def make_review(**overrides: object) -> dict:
     return review
 
 
+# What the card model answers: a reading card with one fault and one place.
+CARD = """{
+ "before_now": "Vorher blieb der Fehler liegen → Jetzt geht er an den Agenten.",
+ "faults": [{"path": "docs/guide.md", "line": 12, "kind": "d", "text_only": false,
+             "when": "leere Liste", "wrong": "das Review bricht ab"}],
+ "places": [{"path": "docs/guide.md", "start": 10, "end": 10, "question": "Soll das so?"}],
+ "live_only": "", "lane": "Lesen", "lane_reason": "Merge-Regel: ein Fehler hält den Merge auf."
+}"""
+
+
+def make_card(**overrides: object) -> dict:
+    return {**json.loads(CARD), **overrides}
+
+
 def omissions(**overrides: object) -> dict:
     """An omissions record of a review, complete unless overridden."""
     record = {

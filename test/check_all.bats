@@ -386,6 +386,7 @@ make_unicode_checkout() {
   printf 'interface:\n  display_name: Demo\n' >"$bare_checkout/skills/demo/agents/openai.yaml"
   printf 'Step one%s.\n' "$1" >"$bare_checkout/skills/demo/references/steps.md"
   printf 'Review%s the diff.\n' "$1" >"$bare_checkout/scripts/pr_review_prompt.md"
+  printf 'Read%s the diff.\n' "$1" >"$bare_checkout/scripts/pr_card_prompt.md"
   printf 'Triage the issue.\n' >"$bare_checkout/scripts/issue_triage_prompt.md"
   printf '# Maintenance\n' >"$bare_checkout/MAINTENANCE.md"
   git -C "$bare_checkout" init -q
@@ -401,6 +402,7 @@ make_unicode_checkout() {
   assert_line --partial 'FAIL instruction-unicode'
   assert_output --partial 'skills/demo/references/steps.md'
   assert_output --partial 'scripts/pr_review_prompt.md'
+  assert_output --partial 'scripts/pr_card_prompt.md'
   refute_output --partial 'issue_triage_prompt.md'
 }
 

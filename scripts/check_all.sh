@@ -134,7 +134,7 @@ run_check() {
       local f
       while IFS= read -r f; do include+=(--include "$f"); done < <(
         git ls-files 'skills/*/references/*' 'skills/*/agents/*' \
-          scripts/pr_review_prompt.md scripts/issue_triage_prompt.md MAINTENANCE.md
+          scripts/pr_{review,card}_prompt.md scripts/issue_triage_prompt.md MAINTENANCE.md
       )
       "$PY" scripts/maintenance-instruction-unicode.py "${include[@]}"
       ;;
