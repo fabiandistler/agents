@@ -147,24 +147,27 @@ def _read_artifact(path: Path) -> dict:
     return payload
 
 
+def _live_pull(client: ReadClient, repo: str, number: int) -> dict:
+    """The pull request and its comments as they are now."""
+    pull = get_json(client, f"/repos/{repo}/pulls/{number}")
+    if not isinstance(pull, dict):
+        raise FetchError(f"GitHub API returned a malformed pull request for /repos/{repo}/pulls")
+    entries = paginate(client, f"/repos/{repo}/issues/{number}/comments")
+    return {"pull": pull, "comments": [comment_entry(entry) for entry in entries]}
+
+
 def _gate_inputs(client: ReadClient, repo: str, run_id: int, review: dict) -> dict:
     """The live facts ``rework_policy.decide`` reads besides the artifacts."""
     run = get_json(client, f"/repos/{repo}/actions/runs/{run_id}")
     number = review.get("number")
     if not isinstance(run, dict) or not isinstance(number, int) or isinstance(number, bool):
         raise FetchError(f"the run or the review of /repos/{repo}/actions/runs is malformed")
-    pull = get_json(client, f"/repos/{repo}/pulls/{number}")
-    if not isinstance(pull, dict):
-        raise FetchError(f"GitHub API returned a malformed pull request for /repos/{repo}/pulls")
-    issue_number = rework_policy.linked_issue(pull, repo)
+    live = _live_pull(client, repo, number)
+    issue_number = rework_policy.linked_issue(live["pull"], repo)
     issue = None
     if issue_number is not None:
         issue = get_json(client, f"/repos/{repo}/issues/{issue_number}")
-    comments = [
-        comment_entry(entry)
-        for entry in paginate(client, f"/repos/{repo}/issues/{number}/comments")
-    ]
-    return {"run": run, "pull": pull, "issue": issue, "comments": comments}
+    return {"run": run, "issue": issue, **live}
 
 
 def decide_rework(
