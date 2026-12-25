@@ -262,11 +262,26 @@ def test_a_status_refusal_leaves_the_pull_request_to_a_human(monkeypatch, refusa
 
     assert payload["ok"] is True, "decision D: the run stays green"
     assert payload["follow_up"]["plan"]["decision"]["auto_merge"] == "refused"
-    assert "needs-review" in fake.issues[NUMBER]["labels"]
-    assert "auto-merge:bot" not in fake.issues[NUMBER]["labels"]
+    assert not {"needs-review", "auto-merge:bot"} & set(fake.issues[NUMBER]["labels"])
     [comment] = fake.comments[NUMBER]
+    assert "dein Klick genügt" in comment["body"]
     assert "Auto-merge could not be armed" in comment["body"]
     assert fake.writes().count("POST /graphql") == 1, "the refused enable is never retried"
+
+
+@pytest.mark.parametrize("event", ["pull_request", "workflow_dispatch"])
+def test_only_a_review_that_rework_follows_promises_an_agent(monkeypatch, event):
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+    fake = publish_github("abc1234", "abc1234")
+    for read in fake.pull_reads[NUMBER]:
+        read["head"]["ref"] = "agent/x"
+    review = make_review(verdict="concerns", findings=[{"severity": "warning", "message": "F."}])
+
+    pr_publish.publish_live(REPO, NUMBER, make_assessment(), review, write=True, client=fake)
+
+    promised = "Der Agent bessert 1 Fehler nach" in fake.comments[NUMBER][0]["body"]
+    assert promised == (event == "pull_request")
+    assert ("needs-review" in fake.issues[NUMBER]["labels"]) != promised
 
 
 def test_any_other_graphql_refusal_still_fails_the_run(monkeypatch):

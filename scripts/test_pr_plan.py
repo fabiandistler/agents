@@ -7,6 +7,8 @@ performs a network call.
 
 from __future__ import annotations
 
+import itertools
+
 import pr_plan
 import pytest
 from pr_context_testkit import MISSING, file_entry, make_context
@@ -18,6 +20,7 @@ from pr_publish_testkit import (
     comment_action,
     label_action,
     make_assessment,
+    make_card,
     make_review,
 )
 
@@ -295,13 +298,48 @@ def test_self_authored_pull_request_is_assigned_and_needs_review():
     assert "needs-review" in label_action(plan)["add"]
 
 
-def test_self_authored_low_risk_pull_request_still_carries_needs_review():
-    context = make_context(author=MAINTAINER)
+def test_label_headline_reviewer_request_and_arming_never_disagree():
+    reviews = ({}, {"verdict": "concerns"}, {"card": None}, {"card": make_card()})
+    facts = {
+        "head_ref": ("agent/x", "fix/x", "agent/consolidation-1"),
+        "labels": ([], ["do-not-merge"], ["auto-merge:bot", "needs-review"]),
+        "draft": (False, True),
+        "mergeable": (True, False, None),
+        "auto_merge_active": (False, True),
+    }
+    seen = set()
+    for review, *values in itertools.product(reviews, *facts.values()):
+        context = make_context(**dict(zip(facts, values, strict=True)))
+        review = make_review(**review)
+        plan = pr_plan.plan_publish(context, make_assessment(), review, auto_merge=True)
+        labels = set(context["labels"])
+        for change in actions_of(plan, "set_labels"):
+            labels = labels - set(change["remove"]) | set(change["add"])
+        headline = comment_action(plan)["body"].splitlines()[2].split("**")[1:2]
+        asked = bool(actions_of(plan, "request_reviewer"))
+        armed = plan["decision"]["auto_merge"] in ("enabled", "kept")
+        seen.add((*headline, "needs-review" in labels, asked, armed))
 
-    plan = pr_plan.plan_publish(context, make_assessment(), make_review())
+    assert seen == {
+        (False, False, False),  # a draft
+        ("Noch nichts zu tun.", False, False, False),
+        ("Du bist dran.", True, True, False),
+        ("Nichts zu tun.", False, False, True),
+        ("Nichts zu tun.", False, False, False),  # the maintainer armed it himself
+        ("Nichts zu lesen, dein Klick genügt.", False, True, False),
+        ("Nichts zu lesen.", False, True, False),  # do-not-merge
+    }
 
-    assert actions_of(plan, "assign") == [{"kind": "assign", "login": MAINTAINER}]
-    assert "needs-review" in label_action(plan)["add"]
+
+@pytest.mark.parametrize(
+    "review",
+    [{"card": "LEAK"}, {"card": make_card(lane="LEAK")}, {"status": "skipped", "verdict": None}],
+)
+def test_a_malformed_card_stops_the_plan_without_showing_its_text(review):
+    review = make_review(**{"card": make_card(), **review})
+    with pytest.raises(pr_plan.ArtifactError, match="card|lane") as raised:
+        pr_plan.plan_publish(make_context(), make_assessment(), review)
+    assert "LEAK" not in str(raised.value)
 
 
 def test_foreign_pull_request_requests_the_maintainer_as_reviewer():

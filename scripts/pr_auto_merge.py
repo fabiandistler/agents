@@ -14,6 +14,7 @@ import re
 import pr_risk
 import pr_risk_skills
 from factory_handoff import CONSOLIDATION_BRANCH_PREFIX
+from pr_card_record import THROUGH
 from pr_diff import diff_sections
 from pr_labels import AUTO_MERGE_BOT, DO_NOT_MERGE
 
@@ -171,15 +172,6 @@ def _tier_file(
     return pr_risk_skills._frontmatter_blocker(entry, base_files, sections) is None
 
 
-def armed_in_medium_tier(risk: str, state: str) -> bool:
-    """Whether the bot's auto-merge holds a medium pull request, which only the tier arms.
-
-    Such a pull request asks no human: no ``needs-review`` and no collapsed
-    bot verdict in the sticky comment (maintainer, 2026-12-14; ADR-0038).
-    """
-    return risk == pr_risk.MEDIUM and state in BOT_STATES
-
-
 def _gates(context: dict, risk: str, review: dict, variable: object) -> str:
     """Return whether every auto-merge gate holds: hold, unknown or fail.
 
@@ -191,6 +183,9 @@ def _gates(context: dict, risk: str, review: dict, variable: object) -> str:
     if not _risk_allowed(context, risk, variable):
         return GATES_FAIL
     if review["status"] != "ok" or review["verdict"] != "pass":
+        return GATES_FAIL
+    card = review.get("card")
+    if card is None or card["lane"] != THROUGH:
         return GATES_FAIL
     if review.get("partial") is not False:
         return GATES_FAIL

@@ -33,12 +33,10 @@ def arms(plan: dict) -> bool:
     return len(actions_of(plan, "enable_auto_merge")) == 1
 
 
-def signals(plan: dict) -> tuple[bool, bool, bool]:
-    """Whether the plan adds needs-review, collapses the bot's verdict, names the tier."""
+def signals(plan: dict) -> tuple[bool, bool]:
+    """Whether the plan adds needs-review, and whether it asks for the maintainer's click."""
     added = [label for action in actions_of(plan, "set_labels") for label in action["add"]]
-    body = actions_of(plan, "upsert_comment")[0]["body"]
-    collapsed = "<details><summary>Bot verdict and findings" in body
-    return "needs-review" in added, collapsed, "medium tier (ADR-0038)" in body
+    return "needs-review" in added, bool(actions_of(plan, "request_reviewer"))
 
 
 TIER_PULL_REQUESTS = [
@@ -184,7 +182,7 @@ def test_a_tier_pull_request_the_bot_arms_asks_no_human(author):
     plan = publish(tier_context(author=author, labels=["needs-review"]))
 
     assert arms(plan)
-    assert signals(plan) == (False, False, True)
+    assert signals(plan) == (False, False)
     assert "needs-review" in actions_of(plan, "set_labels")[0]["remove"]
 
 
@@ -212,13 +210,13 @@ def test_a_medium_pull_request_the_tier_does_not_arm_asks_a_human_as_before(
     plan = plan_with(auto_merge)
 
     assert not arms(plan)
-    assert signals(plan) == (True, True, False)
+    assert signals(plan) == (False, True)
     if not refused:
         assert plan == plan_with(False)
 
 
-def test_a_low_pull_request_armed_under_medium_keeps_its_signals():
+def test_a_low_pull_request_armed_under_medium_asks_no_human():
     plan = publish(make_context(author=MAINTAINER))
 
     assert arms(plan)
-    assert signals(plan) == (True, False, False)
+    assert signals(plan) == (False, False)

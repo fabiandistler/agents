@@ -31,6 +31,11 @@ AUTO_MERGE_ENV = "PR_AUTO_MERGE"
 PROVIDER_LIMIT_PREFIX = "REVIEW UNAVAILABLE: provider limit"
 
 
+def _dispatched() -> bool:
+    """Whether a `workflow_dispatch` run made the review, as the retry sweep does (ADR-0029)."""
+    return os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+
+
 def publish_live(
     repo: str,
     number: int,
@@ -65,6 +70,7 @@ def publish_live(
         auto_merge=os.environ.get(AUTO_MERGE_ENV),
         status_url=status_url,
         skip_prefixes=pr_skip.prefixes_from_env(),
+        dispatched=_dispatched(),
     )
     if not write or plan["status"] == "aborted":
         return plan
@@ -77,6 +83,7 @@ def publish_live(
         auto_merge=os.environ.get(AUTO_MERGE_ENV),
         status_url=status_url,
         skip_prefixes=pr_skip.prefixes_from_env(),
+        dispatched=_dispatched(),
     )
     if plan["status"] == "aborted":
         return plan
@@ -97,6 +104,7 @@ def publish_live(
         auto_merge_refused=True,
         status_url=status_url,
         skip_prefixes=pr_skip.prefixes_from_env(),
+        dispatched=_dispatched(),
     )
     if follow_up["status"] == "aborted":
         return {**applied, "follow_up": {"plan": follow_up, "results": []}}
@@ -334,6 +342,7 @@ def main(argv: list[str] | None = None, client=None) -> int:
                 auto_merge=os.environ.get(AUTO_MERGE_ENV),
                 status_url=options["status_url"],
                 skip_prefixes=pr_skip.prefixes_from_env(),
+                dispatched=_dispatched(),
             )
     except (pr_cli.InputError, pr_plan.ArtifactError, pr_apply.PlanError) as error:
         print(f"pr_publish.py: {error}", file=sys.stderr)

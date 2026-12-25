@@ -111,8 +111,7 @@ def _rework_line(context: dict, review: dict) -> str:
 def _rework_obstacle(context: dict, review: dict, dispatched: bool) -> str | None:
     """Why no Rework run takes the findings, as the end of a German sentence; None if one does.
 
-    The rules of ``rework_policy.decide`` as far as publish can see them. Where only the gate
-    sees that a person is needed, it sets the label itself (``Decision.needs_person``).
+    The rules of ``rework_policy.decide`` as far as publish can see them.
     """
     comments, head_sha = context["comments"], context["head_sha"]
     rounds = rework_policy.round_heads(comments)
