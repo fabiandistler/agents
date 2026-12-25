@@ -10,7 +10,7 @@
 # scripts/test_hook_uv_pin.py).
 prek==0.6.1
 pytest==9.2.0
-pyyaml==6.0.4
-ruff==0.17.7
-uv==0.13.10
+pyyaml==6.0.5
+ruff==0.17.8
+uv==0.14.0
 zizmor==1.33.1

@@ -68,7 +68,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install uv
-        run: pip install uv==0.13.10
+        run: pip install "$(grep '^uv==' scripts/check_all.requirements.txt)"
 
       - name: Skill-script tests on Python 3.9
         run: uv run --python 3.9 --no-project --with pytest==8.4.2 python -m pytest -q skills/*/scripts

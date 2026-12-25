@@ -1,11 +1,13 @@
 """The ruff default-rule claims in the Python baseline and the pre-commit
-comment name the ruff version pinned in `.pre-commit-config.yaml` and agree on
-the rule count, so a ruff bump cannot leave them describing an older default.
+comment name the ruff version pinned in `.pre-commit-config.yaml`, agree on the
+rule count and hold for the ruff on PATH, so a ruff bump cannot leave them
+describing an older default.
 """
 
 from __future__ import annotations
 
 import re
+import subprocess
 
 import tomllib
 from python_baseline import CANONICAL, REPO_ROOT, baseline_block, baseline_toml
@@ -35,10 +37,35 @@ def test_pre_commit_comment_matches_baseline_claim() -> None:
     assert pre_commit_claims == [baseline_claim]
 
 
-def test_baseline_dtz_claim_lists_only_remaining_default_rules() -> None:
+def default_rules() -> set[str]:
+    """The codes of the rules that the ruff on PATH enables without a configuration."""
+    settings = subprocess.run(  # noqa: S603 -- fixed argv, no shell.
+        ["ruff", "check", "--isolated", "--show-settings", __file__],  # noqa: S607 -- the installed ruff.
+        capture_output=True,
+        check=True,
+        encoding="utf-8",
+    ).stdout
+    enabled = settings.split("linter.rules.enabled = [", 1)[1].split("\n]", 1)[0]
+    return set(re.findall(r"\(([A-Z]+\d+)\),$", enabled, re.MULTILINE))
+
+
+def test_baseline_claims_hold_for_the_default_rules_of_ruff() -> None:
     block = baseline_block(CANONICAL)
-    assert "covers all of `UP` and `B`" in block
+    default = default_rules()
+    ((_version, count),) = BASELINE_CLAIM.findall(block)
+    assert int(count) == len(default)
+
+    assert "but not `B904` (`raise` without `from`) or `B905`" in block
+    assert not {"B904", "B905"} & default
+
     assert "only `DTZ002`–`DTZ004`" in block
+    assert {code for code in default if code.startswith("DTZ")} == {"DTZ002", "DTZ003", "DTZ004"}
+
+    # The bandit rules, then the design rules.
+    assert "The default has only 3 of them" in block
+    assert len([code for code in default if re.fullmatch(r"S\d+", code)]) == 3
+    assert "Ruff's default set has none of them" in block
+    assert not {"C901", "PLR0913", "PLR0915"} & default
 
 
 def test_baseline_selects_dtz_explicitly() -> None:
