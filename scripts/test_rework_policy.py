@@ -95,10 +95,12 @@ STOP_CASES = {
 }
 
 
-@pytest.mark.parametrize("overrides", STOP_CASES.values(), ids=STOP_CASES.keys())
-def test_each_gate_condition_stops(overrides):
+@pytest.mark.parametrize(("name", "overrides"), STOP_CASES.items(), ids=STOP_CASES.keys())
+def test_each_gate_condition_stops(name, overrides):
     decision = rework_policy.decide(**facts(**overrides))
     assert decision.action == rework_policy.STOP
+    # Only the gate reads the issue; publish took the pull request for an agent's turn.
+    assert decision.needs_person == name.startswith(("issue ", "linked number"))
     assert decision.round is None and decision.issue is None
     assert decision.reason
 

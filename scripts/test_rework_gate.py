@@ -104,11 +104,11 @@ GATE_STOPS = {key: value for key, value in STOP_CASES.items() if value.get("issu
 
 
 @pytest.mark.parametrize("overrides", GATE_STOPS.values(), ids=GATE_STOPS.keys())
-def test_each_stop_writes_nothing(tmp_path, overrides):
+def test_each_stop_writes_nothing_but_the_label_for_a_person(tmp_path, overrides):
     fake, review_payload, context_payload = _fake_for(overrides)
     decision = gate(fake, tmp_path, review_payload, context_payload=context_payload)
     assert decision.action == rework_policy.STOP
-    assert fake.writes() == []
+    assert fake.writes() == [f"POST /repos/{REPO}/issues/{PR}/labels"] * decision.needs_person
     assert not (tmp_path / "rework" / "findings.json").exists()
 
 

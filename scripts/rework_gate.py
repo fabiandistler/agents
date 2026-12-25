@@ -11,9 +11,11 @@ pull request, its linked issue and its comments, and applies
 also checks that no other rework run is working, then writes the findings file
 the model job receives and posts the round marker; if another run is working,
 it stops and queues the review (ADR-0031). On `handoff` it swaps the issue, if
-any (ADR-0026), to `ready-for-human`, then comments on the pull request. Any
-other stop writes nothing, and neither does a run without `--write`. `next`
-starts the oldest queued review once no other rework run is working.
+any (ADR-0026), to `ready-for-human`, then comments on the pull request. A stop
+on the issue sets `needs-review`. Any other stop writes nothing, and neither
+does a run without `--write`. `next` sets `needs-review` on its run's own pull
+request if the round pushed nothing, then starts the oldest queued review once
+no other rework run is working.
 `receive` runs in the model job: it checks the gate job's outputs again
 before the job checks out the branch they name.
 
@@ -44,6 +46,7 @@ from pr_github_client import (
     get_json,
     paginate,
 )
+from pr_labels import NEEDS_REVIEW
 
 # The capacity check lists the runs of the caller, REWORK_WORKFLOW; the jobs live
 # in the called factory-rework.yml and match by their composed names, `rework / gate`.
@@ -64,11 +67,11 @@ EXIT_USAGE = 2
 HELP_EPILOG = """\
 stdout: locate {"run_id", "action", "reason"};
   decide {"action", "reason", "pull_request", "issue", "branch", "round"};
-  next {"action", "pull_request"}; receive {"pr", "round", "branch", "about"}.
+  next {"action", "pull_request", "needs_review"}; receive {"pr", "round", "branch", "about"}.
 locate actions: read, stop (the run uploaded no pr-context).
 decide actions: proceed (with --write: findings file written, marker posted),
   handoff (with --write: ready-for-human on any issue, then the comment), stop (with
-  --write: a queue comment only if another rework run works).
+  --write: a queue comment only if another rework run works, needs-review on an issue stop).
 next actions: start (with --write: queue comment edited, caller dispatched), busy, empty.
 Without --write decide and next plan only and write nothing, not even the findings file.
 A missing --review file is a stop: pr-review uploads none when it skips the review.
@@ -195,6 +198,8 @@ def decide_rework(
             f"/repos/{repo}/issues/{pr}/comments",
             {"body": rework_policy.handoff_comment(decision.head_sha or "")},
         )
+    if decision.needs_person and write:
+        _ask_a_person(client, repo, review["number"])
     if decision.action != rework_policy.PROCEED:
         return decision
     working = runs_working_ahead(client, repo, own_run_id, REWORK_WORKFLOW, (GATE_JOB, REWORK_JOB))
@@ -251,6 +256,10 @@ def _queued_review(client: ReadClient, repo: str, pull: dict) -> tuple[int, int,
     if entry is not None and not isinstance(entry["id"], int):
         raise FetchError(f"GitHub API returned a malformed comment for {path}")
     return None if entry is None else (entry["id"], number, head_sha)
+
+
+def _ask_a_person(client: GitHubClient, repo: str, pr: int) -> None:
+    client.post(f"/repos/{repo}/issues/{pr}/labels", {"labels": [NEEDS_REVIEW]})
 
 
 def start_next(client: GitHubClient, repo: str, own_run_id: int, ref: str, *, write: bool) -> dict:
@@ -343,6 +352,9 @@ def _parser() -> argparse.ArgumentParser:
     decide.add_argument("--findings", required=True, type=Path, help="findings file to write")
     decide.add_argument("--write", action="store_true", help="make the writes (default: plan)")
     start = commands.add_parser("next", help="dispatch the oldest queued review")
+    start.add_argument(
+        "--pr", type=positive_int_argument, help="the pull request this run reworked"
+    )
     start.add_argument("--ref", required=True, help="the branch to dispatch the caller on")
     start.add_argument("--write", action="store_true", help="make the writes (default: plan)")
     receive = commands.add_parser("receive", help="check the gate's outputs in the model job")
@@ -380,7 +392,17 @@ def main(argv: list[str] | None = None) -> int:
         elif not own_run_id.isdecimal():
             raise FetchError("GITHUB_RUN_ID is not a positive integer")
         elif args.command == "next":
-            fields = start_next(client, args.repo, int(own_run_id), args.ref, write=args.write)
+            unfixed = False
+            try:
+                # First: the run it starts may post the next round's marker.
+                if args.pr:
+                    live = _live_pull(client, args.repo, args.pr)
+                    unfixed = rework_policy.left_unfixed(**live)
+                if unfixed and args.write:
+                    _ask_a_person(client, args.repo, args.pr)
+            finally:
+                fields = start_next(client, args.repo, int(own_run_id), args.ref, write=args.write)
+            fields["needs_review"] = unfixed
         else:
             if not args.review.exists():
                 # pr-review skips its review job for a draft or a fork and then

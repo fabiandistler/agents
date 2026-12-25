@@ -152,9 +152,11 @@ decides from the review run's artifacts and the live pull request:
 | Two round markers and a new non-pass verdict | `handoff` | Comments once per head on the pull request, replaces `ready-for-agent` with `ready-for-human` on the issue, if any; no model runs | A person, on the pull request |
 | The model job's checks stay red after two rounds | (model job) | Pushes nothing, comments, replaces `ready-for-agent` with `ready-for-human` on the issue, if any | A person, on the pull request |
 | The model job declines every finding | (model job) | Pushes nothing, comments every finding as declined with its reason | A person, on the pull request |
+| A round ended without a push, also by a failure, and the open pull request still stands on its head | (`next` job) | Sets `needs-review` | A person, on the pull request |
+| The issue already has `ready-for-human`, could not be read or is a pull request | `stop` | Sets `needs-review` | A person, on the pull request |
 | As `proceed`, but another rework run is working | `stop` | Posts `<!-- rework-queued head:<sha> -->` once per head ([ADR-0031](../adr/0031-rework-queue.md)) | The `next` job of a later rework run, once none works: it dispatches the run |
 | A review run that uploaded no `pr-context` (its `release` job alone ran, after `human:released`) | `stop` (`locate`: review run uploaded no context) | Downloads and writes nothing | Nobody |
-| Anything else: a pass or unavailable review, no findings, a draft, `do-not-merge`, a head that moved, a marker for this head (also on a `review:rerun` of it), an issue with `ready-for-human`, a head outside `agent/` or in a fork, an `agent/issue-<n>` body that does not close its issue | `stop` | Writes nothing | Nobody; a manual run (Actions → rework → Run workflow) retries |
+| Anything else: a pass or unavailable review, no findings, a draft, `do-not-merge`, a head that moved, a marker for this head (also on a `review:rerun` of it), a head outside `agent/` or in a fork, an `agent/issue-<n>` body that does not close its issue | `stop` | Writes nothing | Nobody; a manual run (Actions → rework → Run workflow) retries |
 
 Only markers by `github-actions[bot]` count, so a quoted marker neither spends
 nor resets a round. Setup: the secrets of the implementer; the optional

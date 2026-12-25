@@ -7,7 +7,10 @@ Accepted (2026-12-06) by the maintainer. Supersedes in part
 later round) and [ADR-0026](0026-rework-serves-all-agent-branches.md) (a
 manual run retries). One working rework run, the round cap, every other gate
 decision and [ADR-0029](0029-review-retry-after-usage-limit.md)'s "a retried
-review starts no Rework" stand.
+review starts no Rework" stand. Amended 2026-12-25: before it
+looks at the queue, `next` sets `needs-review` on its run's own pull request if
+the round pushed nothing, and the gate does so on a stop that only the issue
+shows. Without it nobody learned that no agent was coming.
 
 ## Context
 
