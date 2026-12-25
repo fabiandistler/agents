@@ -40,9 +40,9 @@ set it. Where one click is left, the comment's first line says why.
 
 ## Consequences
 
-- Of the 357 pull requests merged in the month before, 72 touch only free files;
-  20 merged themselves. The lane lowers the 72: of 21 random pull requests in
-  three repositories 14 were `Durch`, and 5 of those were free.
+- Of the 357 pull requests merged in the month before, 59 touch only paths that
+  are free; 20 merged themselves. The lane lowers the 59: of 21 random pull
+  requests in three repositories 14 were `Durch`, and 5 of those were free.
 - Test code then runs unread: in CI beside the job's token, and in the pre-push
   hook on the maintainer's machine.
 - A card misses faults: with the review it named 34 of 47 known ones.
