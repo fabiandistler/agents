@@ -241,7 +241,7 @@ def parse_response(text: str, context: dict, coverage: InputCoverage = COMPLETE_
         verdict = _rereview_verdict(findings, previous)
     else:
         # Rework only acts on a non-pass verdict, and models write `pass` beside a warning.
-        verdict = max(verdict, _verdict_of(findings), key=VERDICTS.index)
+        verdict = stricter_verdict(verdict, findings)
     return build_artifact(
         context,
         "ok",
@@ -267,6 +267,11 @@ def _rereview_verdict(findings: list[dict], previous: dict) -> str:
         ):
             finding["severity"] = "info"
     return _verdict_of(findings)
+
+
+def stricter_verdict(verdict: str, findings: list[dict]) -> str:
+    """The stricter one of ``verdict`` and what these findings allow."""
+    return max(verdict, _verdict_of(findings), key=VERDICTS.index)
 
 
 def _verdict_of(findings: list[dict]) -> str:
