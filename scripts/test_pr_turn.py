@@ -6,6 +6,7 @@ import conflict_merge_policy
 import pytest
 import rework_policy
 import rework_testkit
+from factory_handoff import REVIEW_RETRY, format_marker
 from pr_card_record import PARTIAL_REASON
 from pr_context_testkit import make_context
 from pr_publish_testkit import make_card, make_review
@@ -20,6 +21,15 @@ ROUND_HERE = comment(marker(1, HEAD))
 NO_CARD = {"card": None}
 UNAVAILABLE = {"status": "unavailable", "verdict": None, "findings": [], **NO_CARD}
 FORK = {**UNAVAILABLE, "status": "skipped"}
+LIMITED = {
+    **UNAVAILABLE,
+    "provider_status": 429,
+    "provider_limit": {"kind": "5-hour", "resets_at": "2026-12-25T21:00Z"},
+}
+UNREAD_RESET = {**LIMITED, "provider_limit": {"kind": "weekly", "resets_at": None}}
+OVERLOADED = {**LIMITED, "provider_status": 529}
+RERUN_HERE = comment(format_marker(REVIEW_RETRY, head=HEAD))
+RERUN_BEFORE = comment(format_marker(REVIEW_RETRY, head=OTHER_HEAD))
 CONSOLIDATION = {"head_ref": "agent/consolidation-2026-12-21"}
 CHANGES = {"changes_requested": True, "inline_review_on_head": False}
 HANDED_OFF = comment(conflict_merge_policy.handoff_comment(HEAD, OTHER_HEAD, "unsure", "https://x"))
@@ -123,6 +133,24 @@ def test_faults_that_no_agent_takes_are_the_maintainers(why, context):
     ):
         line = f"**Du bist dran.** {open_faults}, und {why}."
         assert turn(review=review, **{**AGENT_BRANCH, **context}) == Turn(READ, line)
+
+
+@pytest.mark.parametrize("comments", [[], [RERUN_BEFORE]])
+def test_a_review_that_waits_for_the_usage_limit_calls_nobody(comments):
+    line = (
+        "**Noch nichts zu tun.** Das Nutzungslimit ist erreicht. "
+        "Danach startet das Review von selbst neu."
+    )
+    for branch in ("agent/x", "claude/x"):
+        assert turn("off", LIMITED, head_ref=branch, comments=comments) == Turn(AGENT, line)
+
+
+@pytest.mark.parametrize(
+    ("review", "comments"), [(LIMITED, [RERUN_HERE]), (UNREAD_RESET, []), (OVERLOADED, [])]
+)
+def test_a_review_that_nothing_starts_again_is_the_maintainers(review, comments):
+    line = "**Du bist dran.** Das Review ist ausgefallen; das Label `review:rerun` startet es neu."
+    assert turn("off", review, comments=comments) == Turn(READ, line)
 
 
 def test_after_a_review_that_the_retry_sweep_started_no_agent_comes():

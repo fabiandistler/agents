@@ -11,8 +11,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import conflict_merge_policy
+import pr_review_limit
 import rework_policy
-from factory_handoff import CONSOLIDATION_BRANCH_PREFIX, is_agent_branch, is_conflict_merge_branch
+from factory_handoff import (
+    CONSOLIDATION_BRANCH_PREFIX,
+    REVIEW_RETRY,
+    is_agent_branch,
+    is_conflict_merge_branch,
+    read_markers,
+)
 from pr_auto_merge import ARMED_STATES
 from pr_card_record import PARTIAL_REASON, THROUGH
 from pr_labels import DO_NOT_MERGE, NEEDS_REVIEW, RERUN
@@ -42,26 +49,10 @@ def turn_of(context: dict, review: dict, auto_merge_state: str) -> Turn:
     """
     if context["draft"]:
         return Turn(NOBODY, "")
-    flagged = review["status"] == "ok" and review["verdict"] in rework_policy.REWORK_VERDICTS
-    obstacle = _rework_obstacle(context, review) if flagged else None
-    if flagged and obstacle is None:
-        return Turn(AGENT, _rework_line(context, review))
-    conflict = f"Konflikt mit `{context['base_ref']}`" if context["mergeable"] is False else None
-    if conflict and _conflict_merge_serves(context):
-        return Turn(AGENT, f"**Noch nichts zu tun.** {conflict}, den löst zuerst ein Agent.")
-    reasons = _missing_view(context, review)
-    if obstacle:
-        reasons.append(f"{_open_faults(review)}, und {obstacle}.")
-    if context["reviews"]["changes_requested"]:
-        reasons.append("Ein Reviewer verlangt Änderungen.")
-    if context["head_ref"].startswith(CONSOLIDATION_BRANCH_PREFIX):
-        reasons.append("Dieser PR kürzt Regeln (Konsolidierung), das prüfst immer du.")
-    if conflict:
-        reasons.append(f"{conflict}, den hier kein Agent löst.")
-    card = review.get("card")
-    if card is not None and card["lane"] != THROUGH:
-        # Last, so an odd backtick in the model's text cannot swallow a fixed sentence.
-        reasons.append(card["lane_reason"])
+    next_run = _next_factory_run(context, review)
+    if next_run:
+        return Turn(AGENT, f"**Noch nichts zu tun.** {next_run}")
+    reasons = _reasons_to_read(context, review)
     if reasons:
         return Turn(READ, " ".join(["**Du bist dran.**", *reasons]))
     if auto_merge_state in ARMED_STATES:
@@ -69,6 +60,52 @@ def turn_of(context: dict, review: dict, auto_merge_state: str) -> Turn:
     if DO_NOT_MERGE in context["labels"]:
         return Turn(CLICK, f"**Nichts zu lesen.** Das Label `{DO_NOT_MERGE}` hält den Merge auf.")
     return Turn(CLICK, "**Nichts zu lesen, dein Klick genügt.**")
+
+
+def _next_factory_run(context: dict, review: dict) -> str | None:
+    """What a factory run does here next, as German sentences; None if none comes."""
+    if _review_starts_again(context, review):
+        return "Das Nutzungslimit ist erreicht. Danach startet das Review von selbst neu."
+    if _flagged(review) and _rework_obstacle(context, review) is None:
+        return _rework_line(context, review)
+    if context["mergeable"] is False and _conflict_merge_serves(context):
+        return f"{_conflict(context)}, den löst zuerst ein Agent."
+    return None
+
+
+def _reasons_to_read(context: dict, review: dict) -> list[str]:
+    """Every reason why the maintainer has to look, each a German sentence."""
+    reasons = _missing_view(context, review)
+    if _flagged(review):
+        reasons.append(f"{_open_faults(review)}, und {_rework_obstacle(context, review)}.")
+    if context["reviews"]["changes_requested"]:
+        reasons.append("Ein Reviewer verlangt Änderungen.")
+    if context["head_ref"].startswith(CONSOLIDATION_BRANCH_PREFIX):
+        reasons.append("Dieser PR kürzt Regeln (Konsolidierung), das prüfst immer du.")
+    if context["mergeable"] is False:
+        reasons.append(f"{_conflict(context)}, den hier kein Agent löst.")
+    card = review.get("card")
+    if card is not None and card["lane"] != THROUGH:
+        # Last, so an odd backtick in the model's text cannot swallow a fixed sentence.
+        reasons.append(card["lane_reason"])
+    return reasons
+
+
+def _flagged(review: dict) -> bool:
+    return review["status"] == "ok" and review["verdict"] in rework_policy.REWORK_VERDICTS
+
+
+def _conflict(context: dict) -> str:
+    return f"Konflikt mit `{context['base_ref']}`"
+
+
+def _review_starts_again(context: dict, review: dict) -> bool:
+    """Whether the review-retry sweep runs this review again, once per head (ADR-0029)."""
+    head_sha = context["head_sha"]
+    retried = read_markers(REVIEW_RETRY, context["comments"])
+    return pr_review_limit.reruns_by_itself(review, head_sha) and not any(
+        marker["head"] == head_sha for read in retried for marker in read.markers
+    )
 
 
 def _missing_view(context: dict, review: dict) -> list[str]:
@@ -102,7 +139,7 @@ def _rework_line(context: dict, review: dict) -> str:
     count = _fault_count(review)
     round_number = len(rework_policy.round_heads(context["comments"])) + 1
     return (
-        f"**Noch nichts zu tun.** Der Agent bessert {f'{count} Fehler ' if count else ''}nach "
+        f"Der Agent bessert {f'{count} Fehler ' if count else ''}nach "
         f"(Runde {round_number} von {rework_policy.MAX_REWORK_ROUNDS}). "
         f"Schafft er es nicht, hängt danach `{NEEDS_REVIEW}` am PR."
     )

@@ -181,7 +181,7 @@ path, job, step and the normalized reason.
 | Only a closed bot issue carries the marker | A new issue that names the closed one | The maintainer, on that issue (`ready-for-human`) |
 | A failed implementer run whose `run-name` names an issue labelled `factory-failure` | One comment on that issue, nothing new | The maintainer revises the brief or takes it over |
 | The run was cancelled or succeeded, or its workflow is not watched (`ci.yml`, the Fix task itself) | Nothing | Nobody |
-| A `pr-review` run whose only failed job is `publish`, red only from its exit 8 after a provider limit (HTTP 429 or 529, `fail_on_unavailable: true`) | Nothing | The maintainer, on the pull request: it carries `review:unavailable` and `needs-review`; re-run the review after the limit resets |
+| A `pr-review` run whose only failed job is `publish`, red only from its exit 8 after a provider limit (HTTP 429 or 529, `fail_on_unavailable: true`) | Nothing | The review-retry sweep re-runs it once after a usage limit ([ADR-0029](../adr/0029-review-retry-after-usage-limit.md)). Where it cannot, the pull request carries `needs-review`: add `review:rerun` after the reset |
 
 A fix attempt is a person posting an agent brief on the issue and adding
 `ready-for-agent`; the Fix task never sets it. A manual run (Actions →
@@ -225,7 +225,7 @@ the risk reasons say why (`small-skill-edit: not applied, ...`).
 | --- | --- | --- |
 | `review:pass` | The model returned a parseable `pass` verdict without a warning or blocker | Auto-merge eligible with `risk:low` (or the medium tier), a complete review and a reading card in lane `Durch` |
 | `review:concerns`, `review:block` | Findings to read in the inline review and the sticky comment | Rework takes them on an agent branch; else `needs-review`, and you read the findings first. On a reach path `pr-review/verdict` stays red until `human:released` ([review gate](pr-review-verdict-status.md#review-gate)) |
-| `review:unavailable` | Missing key, provider error or timeout | `needs-review`; no auto-merge until a review succeeds |
+| `review:unavailable` | Missing key, provider error, timeout or usage limit | `needs-review`, unless the review-retry sweep runs it again; no auto-merge until a review succeeds |
 
 A draft or fork pull request has no verdict label: its review is skipped.
 
