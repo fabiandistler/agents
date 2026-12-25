@@ -157,7 +157,8 @@ def build_request(context: dict, factory: FactorySource | None = None) -> dict:
 # --- Answer ------------------------------------------------------------------
 
 
-def _json_object(text: str) -> dict:
+def json_object_in(text: str) -> dict:
+    """The object from the first ``{`` to the last ``}`` of a model's answer."""
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < start:
         raise AnswerError("the answer holds no JSON object")
@@ -202,7 +203,7 @@ def _evidence(value: object) -> list[dict]:
 
 def parse_answer(text: str) -> dict:
     """The validated triage fields of ``text``; ``AnswerError`` when it is off-format."""
-    raw = _json_object(text)
+    raw = json_object_in(text)
     category, state = raw.get("category"), raw.get("state")
     if category not in CATEGORIES:
         raise AnswerError(f"'category' is not one of {CATEGORIES}")
