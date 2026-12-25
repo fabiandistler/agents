@@ -18,7 +18,8 @@ def test_default_context_passes_the_check() -> None:
 
 
 def test_default_context_has_every_field_but_the_optional_ones() -> None:
-    assert set(make_context()) == set(pr_context.FIELDS) - pr_context.OPTIONAL_FIELDS
+    left_out = pr_context.OPTIONAL_FIELDS - {"self_merge_paths_file"}
+    assert set(make_context()) == set(pr_context.FIELDS) - left_out
 
 
 def test_override_replaces_a_field() -> None:

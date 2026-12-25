@@ -10,7 +10,6 @@ import pr_github_client
 import pytest
 from pr_github_fake import (
     CONTENTS_PREFIX,
-    PROTECTED_SKILLS_CONTENTS,
     TREE_PATH,
     FakeBaseCommit,
     FakeClient,
@@ -226,32 +225,41 @@ def test_malformed_base_tree_fails_safe(tree):
         fetch(FakeClient(base=FakeBaseCommit(tree=tree)))
 
 
-# --- The protected-skills list (ADR-0025) -------------------------------------
+# --- The policy lists: protected skills (ADR-0025), self-merge paths (ADR-0044) ---
 
-LIST_PATH = pr_context.PROTECTED_SKILLS_PATH
+POLICY_LISTS = pytest.mark.parametrize(
+    ("field", "path"),
+    [
+        ("protected_skills_file", pr_context.PROTECTED_SKILLS_PATH),
+        ("self_merge_paths_file", pr_context.SELF_MERGE_PATHS_PATH),
+    ],
+)
 
 
-def test_protected_skills_list_is_read_raw_at_the_base_commit():
-    client = FakeClient(base=FakeBaseCommit(contents={LIST_PATH: text_response("tldr\n")}))
+@POLICY_LISTS
+def test_a_policy_list_is_read_raw_at_the_base_commit(field, path):
+    client = FakeClient(base=FakeBaseCommit(contents={path: text_response("tldr\n")}))
 
     context = fetch(client)
 
-    assert context["protected_skills_file"] == "tldr\n"
-    (call,) = [call for call in client.calls if call.path == PROTECTED_SKILLS_CONTENTS]
+    assert context[field] == "tldr\n"
+    (call,) = [call for call in client.calls if call.path == CONTENTS_PREFIX + path]
     assert call.params == {"ref": "base-sha"}
     assert call.accept == "application/vnd.github.raw+json"
 
 
 @pytest.mark.parametrize(
-    ("served", "errors"),
+    ("served", "error"),
     [
-        ({}, {}),
-        ({}, {PROTECTED_SKILLS_CONTENTS: pr_github_client.FetchError("boom", status=500)}),
-        ({LIST_PATH: pr_github_client.Response(status=200, body=b"\xff\xfe")}, {}),
+        (None, None),
+        (None, pr_github_client.FetchError("boom", status=500)),
+        (pr_github_client.Response(status=200, body=b"\xff\xfe"), None),
     ],
     ids=["missing", "server-error", "not-utf8"],
 )
-def test_an_unreadable_protected_skills_list_is_null_and_never_fails_the_fetch(served, errors):
-    client = FakeClient(base=FakeBaseCommit(contents=served), errors=errors)
+@POLICY_LISTS
+def test_an_unreadable_policy_list_is_null_and_never_fails_the_fetch(field, path, served, error):
+    contents = {} if served is None else {path: served}
+    errors = {} if error is None else {CONTENTS_PREFIX + path: error}
 
-    assert fetch(client)["protected_skills_file"] is None
+    assert fetch(FakeClient(base=FakeBaseCommit(contents=contents), errors=errors))[field] is None

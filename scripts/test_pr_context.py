@@ -52,6 +52,7 @@ def _client() -> FakeClient:
             contents={
                 "docs/guide.md": contents_response("old\n"),
                 pr_context.PROTECTED_SKILLS_PATH: text_response("tldr\n"),
+                pr_context.SELF_MERGE_PATHS_PATH: text_response("docs/*\n"),
             },
         ),
         issues={7: IssueThread(issue=api_issue(7))},
@@ -103,6 +104,7 @@ def _valid(**overrides: object) -> dict:
         "comments": [{"id": 1, "body": "hi", "author": "a", "author_association": "OWNER"}],
         "reviews": {"changes_requested": False, "inline_review_on_head": False},
         "protected_skills_file": "tldr\n",
+        "self_merge_paths_file": "docs/*\n",
         "human_released": False,
         "linked_issues": [{"number": 7, "status": "ok", "title": "t", "body": "b", "brief": ""}],
     }
@@ -160,6 +162,7 @@ def _build_arguments() -> dict:
     context = _valid()
     del context["schema_version"]
     del context["linked_issues"]
+    del context["self_merge_paths_file"]
     return context
 
 
@@ -210,9 +213,11 @@ def test_each_missing_field_is_one_finding_naming_it(field):
     assert [finding.path for finding in findings] == [(field,)]
 
 
-def test_missing_linked_issues_is_not_a_finding():
+@pytest.mark.parametrize("field", ["linked_issues", "self_merge_paths_file"])
+def test_a_missing_optional_field_is_not_a_finding(field):
+    # A run of an older pin wrote no self-merge list; its readers go on.
     context = _valid()
-    del context["linked_issues"]
+    del context[field]
 
     assert pr_context.check_context(context) == []
 
@@ -244,6 +249,7 @@ MISTYPED = {
     "comments": None,
     "reviews": [],
     "protected_skills_file": 1,
+    "self_merge_paths_file": 1,
     "linked_issues": {},
 }
 
