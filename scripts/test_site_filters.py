@@ -65,9 +65,20 @@ class DumpDomRetryTests(unittest.TestCase):
         page_requested = threading.Event()
         page_requested.set()
         with tempfile.TemporaryDirectory() as directory:
-            stub = [sys.executable, "-c", "import time\ntime.sleep(30)"]
+            launches = Path(directory) / "launches"
+            # Every launch records itself, then hangs like Chrome after loading the page.
+            stub = [
+                sys.executable,
+                "-c",
+                (
+                    f"import pathlib, time\nm = pathlib.Path({str(launches)!r})\n"
+                    "with m.open('a') as f:\n    f.write('launch\\n')\ntime.sleep(30)"
+                ),
+            ]
             with self.assertRaises(subprocess.TimeoutExpired):
                 dump_dom(stub, "unused", Path(directory), page_requested, timeout=1)
+            launch_count = len(launches.read_text().splitlines())
+        self.assertEqual(launch_count, 1)
 
 
 def dump_dom(browser, url, directory, page_requested, timeout=30):
