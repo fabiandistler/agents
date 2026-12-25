@@ -4,10 +4,10 @@ An issue that an agent could build still waited for you to open a Claude Code
 session, watch it and check its pull request. The software factory removes
 the wait: you write the issue and add one label, GitHub Actions runs the
 agents on the Claude subscription, an automated review reads the pull request,
-and you merge. Nothing merges without you, apart from one gated low-risk
-exception for docs and small edits to unprotected skills
+and you merge. Nothing merges without you, apart from one gated exception
+for files on your [self-merge list](../agents/pr-review-auto-merge.md#self-merge-list)
 ([ADR-0011](../adr/0011-pr-review-merge-exception.md),
-[ADR-0025](../adr/0025-small-skill-edits-low-risk.md)).
+[ADR-0044](../adr/0044-self-merge-by-lane.md)).
 
 This page is for the maintainer who works with the factory day to day. It
 assumes you know GitHub and Claude Code. How the parts fit together, for
@@ -156,8 +156,8 @@ On the pull request:
 
 - **Labels.** One `risk:*` from the changed paths (the model can only raise
   it): `risk:low` is documentation or a small edit to an unprotected skill
-  (`.github/protected-skills.txt`). Only it and, under `PR_AUTO_MERGE=medium`, the
-  [medium tier](../agents/pr-review-auto-merge.md) auto-merge. One `review:*` holds the
+  (`.github/protected-skills.txt`). The risk decides no merge, the
+  [self-merge list](../agents/pr-review-auto-merge.md#self-merge-list) does. One `review:*` holds the
   review's verdict; `needs-review` means you read, and the sticky comment opens with why.
 - **Findings.** Publish anchors findings to added or context lines on the
   assessed head in one `COMMENT` review. The sticky comment keeps the verdict,

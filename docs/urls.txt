@@ -67,6 +67,7 @@ GLOSSARY.md#router
 GLOSSARY.md#rule-inventory
 GLOSSARY.md#run
 GLOSSARY.md#seam
+GLOSSARY.md#self-merge-list
 GLOSSARY.md#skill
 GLOSSARY.md#skill-design-and-rewrites
 GLOSSARY.md#skills-and-distribution
@@ -445,6 +446,13 @@ docs/adr/0043-reading-card.md#consequences
 docs/adr/0043-reading-card.md#context
 docs/adr/0043-reading-card.md#decision
 docs/adr/0043-reading-card.md#status
+docs/adr/0044-self-merge-by-lane.md
+docs/adr/0044-self-merge-by-lane.md#adr-0044-a-list-of-paths-and-the-cards-lane-decide-what-merges-itself
+docs/adr/0044-self-merge-by-lane.md#consequences
+docs/adr/0044-self-merge-by-lane.md#considered-options
+docs/adr/0044-self-merge-by-lane.md#context
+docs/adr/0044-self-merge-by-lane.md#decision
+docs/adr/0044-self-merge-by-lane.md#status
 docs/adr/README.md
 docs/adr/README.md#architecture-decision-records
 docs/adr/README.md#supersession
@@ -519,6 +527,7 @@ docs/agents/pr-review-auto-merge.md
 docs/agents/pr-review-auto-merge.md#after-a-bot-merge
 docs/agents/pr-review-auto-merge.md#gates
 docs/agents/pr-review-auto-merge.md#pr-review-auto-merge
+docs/agents/pr-review-auto-merge.md#self-merge-list
 docs/agents/pr-review-comments.md
 docs/agents/pr-review-comments.md#pr-review-comments
 docs/agents/pr-review-event-policy.md
@@ -717,6 +726,7 @@ docs/glossary/factory.md#review-gate
 docs/glossary/factory.md#review-round
 docs/glossary/factory.md#rework
 docs/glossary/factory.md#run
+docs/glossary/factory.md#self-merge-list
 docs/glossary/factory.md#task
 docs/glossary/factory.md#triage-recommendation
 docs/glossary/instructions.md

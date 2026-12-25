@@ -200,9 +200,9 @@ family, removing stale ones.
 
 | Label | Meaning | Action |
 | --- | --- | --- |
-| `risk:low` | Only plain Markdown (`*.md`, no dot-directory in the path) under `docs/` outside `docs/agents/`, `docs/adr/` and `docs/factory/`, or under `maintenance/reports/` or `maintenance/runs/`; `GLOSSARY.md`, `MAINTENANCE.md`. An agent instruction file name is never low. Also a small skill edit: see below | Auto-merge eligible when every gate holds |
-| `risk:medium` | Skills (but a small skill edit), instructions, agent docs (`SKILL.md`, `AGENTS*.md`, `CLAUDE*.md` and `GEMINI.md` anywhere, `docs/agents/**`, `docs/factory/**`), `README.md`, ADRs, plugins, the `.claude/` mirror, tests, non-gate scripts | Auto-merge eligible only in the [medium tier](pr-review-auto-merge.md) under `PR_AUTO_MERGE=medium` |
-| `risk:high` | Workflows, installer, gate, guard, hook and build scripts, the review pipeline itself, config and pins, binary files, unknown paths (including anything under `docs/` or `maintenance/reports/` that is not plain Markdown), forks, unreadable diffs | Never auto-merged |
+| `risk:low` | Only plain Markdown (`*.md`, no dot-directory in the path) under `docs/` outside `docs/agents/`, `docs/adr/` and `docs/factory/`, or under `maintenance/reports/` or `maintenance/runs/`; `GLOSSARY.md`, `MAINTENANCE.md`. An agent instruction file name is never low. Also a small skill edit: see below | None: the [self-merge list](pr-review-auto-merge.md#self-merge-list) decides what may auto-merge, not the risk |
+| `risk:medium` | Skills (but a small skill edit), instructions, agent docs (`SKILL.md`, `AGENTS*.md`, `CLAUDE*.md` and `GEMINI.md` anywhere, `docs/agents/**`, `docs/factory/**`), `README.md`, ADRs, plugins, the `.claude/` mirror, tests, non-gate scripts | None, as for `risk:low` |
+| `risk:high` | Workflows, installer, gate, guard, hook and build scripts, the review pipeline itself, config and pins, binary files, unknown paths (including anything under `docs/` or `maintenance/reports/` that is not plain Markdown), forks, unreadable diffs | None, as for `risk:low` |
 
 Thresholds raise the path risk: more than 300 changed lines or 20 files makes
 it at least medium, more than 1000 lines or 50 files high. Any deletion or
@@ -223,7 +223,7 @@ the risk reasons say why (`small-skill-edit: not applied, ...`).
 
 | Label | Meaning | Action |
 | --- | --- | --- |
-| `review:pass` | The model returned a parseable `pass` verdict without a warning or blocker | Auto-merge eligible with `risk:low` (or the medium tier), a complete review and a reading card in lane `Durch` |
+| `review:pass` | The model returned a parseable `pass` verdict without a warning or blocker | Auto-merge eligible with a complete review, a reading card in lane `Durch` and only [free files](pr-review-auto-merge.md#self-merge-list) |
 | `review:concerns`, `review:block` | Findings to read in the inline review and the sticky comment | Rework takes them on an agent branch; else `needs-review`, and you read the findings first. On a reach path `pr-review/verdict` stays red until `human:released` ([review gate](pr-review-verdict-status.md#review-gate)) |
 | `review:unavailable` | Missing key, provider error, timeout or usage limit | `needs-review`, unless the review-retry sweep runs it again; no auto-merge until a review succeeds |
 
