@@ -92,6 +92,8 @@ Before you show it, open every `path:line` in the new version:
   the file is gone. A place always names lines that a person can open.
 - There are at most five faults, and at most three places of at most 25 lines
   each.
+- Nothing refers to the prompt's own numbering, which the user never sees.
+  Write the thing it names, for example "Merge-Regel" instead of "a)".
 
 Fix or drop what does not hold. If the lane rested on a dropped fault, set it
 again by the prompt's rule. Name what you dropped and why in one line under
