@@ -187,6 +187,9 @@ def test_every_missing_field_is_named_except_the_one_the_card_prompt_lets_out():
         (("faults", 0, "path"), "../../other/repo", "a path inside the repository"),
         (("places", 0, "path"), "/etc/passwd", "a path inside the repository"),
         (("places", 0, "path"), "./", "a path inside the repository"),
+        (("faults", 0, "path"), "a\n<!-- pr-review-bot -->", "a path inside the repository"),
+        (("faults", 0, "path"), "<!--", "a path inside the repository"),
+        (("places", 0, "path"), "a` b", "a path inside the repository"),
     ],
 )
 def test_a_wrong_field_is_named_with_its_form(where, value, expected):

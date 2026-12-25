@@ -30,7 +30,13 @@ _Form = tuple[str, Callable[[object], bool]]
 _TEXT: _Form = ("a non-empty string", is_nonempty_string)
 _PATH: _Form = (
     "a path inside the repository",
-    lambda value: isinstance(value, str) and value.split("/")[0] not in ("", ".", ".."),
+    # The comment shows it as it is, in backticks: no line break, no HTML comment, no backtick.
+    lambda value: (
+        isinstance(value, str)
+        and value.isprintable()
+        and not set("<`") & set(value)
+        and value.split("/")[0] not in ("", ".", "..")
+    ),
 )
 _LINE: _Form = ("a positive integer", lambda value: is_line_count(value) and value > 0)
 _CARD: dict[str, _Form] = {
