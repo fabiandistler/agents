@@ -697,10 +697,12 @@ docs/glossary/factory.md#handoff-protocol
 docs/glossary/factory.md#harness
 docs/glossary/factory.md#implementer-claim
 docs/glossary/factory.md#implementer-intake
+docs/glossary/factory.md#lane
 docs/glossary/factory.md#loop-runner
 docs/glossary/factory.md#medium-tier
 docs/glossary/factory.md#pr-context
 docs/glossary/factory.md#reach-path
+docs/glossary/factory.md#reading-card
 docs/glossary/factory.md#retro
 docs/glossary/factory.md#review-criteria
 docs/glossary/factory.md#review-decision

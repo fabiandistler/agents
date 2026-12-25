@@ -89,7 +89,7 @@ Rule inventory, Behavior diff, Axis, Seam, Recut.
 The automated tasks that triage, implement, review and maintain this repository,
 and what keeps them in bounds. See [factory.md](docs/glossary/factory.md):
 Forge, Loop runner, Handoff protocol, Triage recommendation, Review decision,
-Decision category, Checkpoint pause, Review round, PR context, Task, Run,
-Rework, Fix task, Conflict merge, Retro, Consolidation, Consolidation candidate,
-Implementer claim, Implementer intake, Agent brief, Reach path, Review gate,
-Medium tier, Brake, Review criteria, Harness.
+Decision category, Checkpoint pause, Review round, Reading card, Lane, PR
+context, Task, Run, Rework, Fix task, Conflict merge, Retro, Consolidation,
+Consolidation candidate, Implementer claim, Implementer intake, Agent brief,
+Reach path, Review gate, Medium tier, Brake, Review criteria, Harness.
