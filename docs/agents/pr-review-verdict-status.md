@@ -57,7 +57,7 @@ maintainer adds `human:released`. Factory and interactive pull requests are
 gated alike.
 
 - **Reach paths** are one list, `REACH_PATHS` in `scripts/pr_risk.py`:
-  `.github/workflows/`, `scripts/pr_review_prompt.md`, `scripts/pr_risk.py`,
+  `.github/workflows/`, `scripts/pr_review_prompt.md`, `scripts/pr_card_prompt.md`, `scripts/pr_risk.py`,
   `install.sh`, `scripts/install/`, `instructions/`, the guard plugins
   `merge-guard` and `secret-guard`, their scripts and their opencode adapters
   (`scripts/opencode/pr-merge-guard.js`, `secret-read-guard.js`), and

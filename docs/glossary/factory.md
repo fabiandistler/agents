@@ -241,7 +241,7 @@ Not the triage bot's draft brief, which a person must post.
 ## Reach path
 
 A path whose change reaches every installed agent or steers the factory:
-workflows, the review prompt and risk policy, the installer, instructions,
+workflows, the review's prompts and risk policy, the installer, instructions,
 the guards and `scripts/check_*`. `REACH_PATHS` in `scripts/pr_risk.py` is
 the list ([ADR-0032](../adr/0032-reach-concerns-human-release.md)).
 
