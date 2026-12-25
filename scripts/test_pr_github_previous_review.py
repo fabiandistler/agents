@@ -41,7 +41,7 @@ def sticky_body(head_sha: str = OLD, risk: str = "low", **review: object) -> str
     plan = pr_plan.plan_publish(
         make_context(head_sha=head_sha),
         make_assessment(head_sha=head_sha, risk=risk),
-        make_review(**fields),
+        make_review(risk=risk, **fields),
     )
     return next(a["body"] for a in plan["actions"] if a["kind"] == "upsert_comment")
 
