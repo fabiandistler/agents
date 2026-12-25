@@ -23,6 +23,8 @@ _HIDDEN_ATTR = re.compile(
     re.IGNORECASE,
 )
 _HIDDEN_OPEN = re.compile(r"<(?P<tag>[A-Za-z][A-Za-z0-9]*)\b(?P<attrs>[^>]*)>", re.IGNORECASE)
+# An HTML entity renders as an @ too.
+_AT_SIGN = re.compile(r"@|&(?:#0*64|#x0*40|commat);", re.IGNORECASE)
 _FILE_SECTION = re.compile(r"(?m)^(?=diff --git )")
 _BASE64 = re.compile(r"(?<![A-Za-z0-9+/=])[A-Za-z0-9+/]{200,}={0,2}(?![A-Za-z0-9+/=])")
 
@@ -69,7 +71,7 @@ def neutralize_html_comments(text: str) -> str:
 
 def break_mentions(text: str) -> str:
     """Text with every @ broken by a zero-width space, so it mentions nobody."""
-    return text.replace("@", "@\u200b")
+    return _AT_SIGN.sub("@\u200b", text)
 
 
 def sanitize_diff(diff: str) -> tuple[str, bool]:
