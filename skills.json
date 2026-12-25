@@ -147,6 +147,15 @@
       "version": "1.0"
     },
     {
+      "name": "lesekarte",
+      "summary": "Writes a German reading card (Lesekarte) for a code change: what the system does differently, faults for the agent, at most three places a person must read, and a lane.",
+      "category": "workflow",
+      "path": "skills/lesekarte/SKILL.md",
+      "environments": [
+        "coding"
+      ]
+    },
+    {
       "name": "llm-application-engineering",
       "summary": "Engineers LLM applications and agents: diagnoses bad output, designs evals, guardrails and architecture, and sets up production monitoring.",
       "category": "ai-ml",

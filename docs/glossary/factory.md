@@ -94,6 +94,23 @@ its own protocol. After a checkpoint pause and new commits by the author, the
 next round classifies the new head from scratch and links the previous
 round's protocol; earlier answers are not carried over.
 
+## Reading card
+
+The short German card (`Lesekarte`) that the lesekarte skill writes for one
+state of a change: what the system does differently afterwards, the faults for
+the agent, at most three places a person should read, and a [lane](#lane). A
+new head commit needs a new card.
+
+Not a review: what the card does not mention is unchecked. Not a card of the
+review-decisions skill either, which holds one review decision.
+
+## Lane
+
+What a reading card says comes first: `Zurück` (the agent fixes the faults),
+`Lesen` (a person reads the named places) or `Durch` (neither has to).
+
+Not a review verdict and not a risk label: a lane approves nothing.
+
 ## PR context
 
 The JSON record one fetch of a pull request produces: its identity, files,

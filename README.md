@@ -165,6 +165,7 @@ still listed here.
 
 | Skill | When to use |
 |---|---|
+| `skills/lesekarte/` | Before reading an agent's or a colleague's change: a short German reading card with what the system does differently afterwards, the faults for the agent, at most three places a person should read, and a lane (`Zurück`, `Lesen`, `Durch`) — written by a fresh context, every line number checked; no approval and no full review. |
 | `skills/natural-planning/` | When a project feels stuck, vague, or overwhelming, or a to-do isn't yet a concrete physical next action. |
 | `skills/oss-scouting/` | Scouting one third-party open-source repo for issues worth a small contribution — policy gate, repro, root-cause analysis, fix diff, and a submit checklist, written locally for the user to submit themselves. |
 | `skills/pypet-snippets/` | Curating pypet command snippets — creating, finding, editing, running and aliasing them on request, proposing candidates from shell history when asked, and offering once to save a command that has run 3+ times in the session. |
