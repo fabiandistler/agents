@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import pr_github
 import pr_plan
+import pr_review
 import pytest
 from pr_context import check_context
 from pr_context_testkit import make_context
@@ -19,7 +20,9 @@ from pr_publish_testkit import (
     make_review,
     publish_github,
 )
+from pr_review_previous import DELTA_LABEL
 from pr_review_response import parse_response
+from pr_review_testkit import user_payload
 
 OLD = "a" * 40
 NEW = "b" * 40
@@ -92,6 +95,35 @@ def test_a_re_review_carries_the_previous_verdict_findings_and_the_pr_files_delt
         "delta_status": "complete",
         "changed_lines": {"docs/guide.md": [12]},
     }
+
+
+@pytest.mark.parametrize("risk", ["low", "medium"], ids=["plain", "human-first"])
+def test_a_re_review_after_a_review_without_findings_is_told_it_passed(risk):
+    context = fetch(github(sticky_body(risk=risk, verdict="pass", findings=[])))
+
+    request, _ = pr_review.build_request(context)
+
+    assert f"Verdict: pass\nFindings:\n{DELTA_LABEL}\ndiff --git " in user_payload(request)
+
+
+@pytest.mark.parametrize(
+    ("sticky", "delta"),
+    [
+        (None, None),
+        (sticky_body(), None),
+        (sticky_body(), compare(files=[delta_file("docs/guide.md", None)])),
+    ],
+    ids=["first-review", "re-review", "incomplete-delta"],
+)
+def test_an_answer_that_says_none_is_published_as_a_pass_without_an_inline_review(sticky, delta):
+    context = fetch(github(sticky, delta=delta))
+    answer = "RISK: low\nVERDICT: pass\nSUMMARY: Reads well.\nFINDINGS: none\nEND"
+
+    review = parse_response(answer, context)
+    plan = pr_plan.plan_publish(context, make_assessment(head_sha=NEW), review)
+
+    assert plan["decision"]["verdict"] == "pass"
+    assert "post_inline_review" not in [action["kind"] for action in plan["actions"]]
 
 
 def test_the_inline_findings_block_of_pr_1540_is_read_too():

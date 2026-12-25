@@ -7,6 +7,9 @@ and `risk: high` with the raw text retained. The artifact shape is shared
 with ``pr_review.py``, which builds the skipped and unavailable artifacts.
 ``InputCoverage`` is the part of that shape that says what the model was not
 shown; the request builder fills it and the sticky comment names it.
+
+One answer without findings counts: `none` as all its findings block holds,
+beside `VERDICT: pass`, parses to an empty list.
 """
 
 from __future__ import annotations
@@ -32,10 +35,14 @@ _TRAILING_PUNCTUATION = ".,;:"
 
 _LEAD = r"[ \t*_#>\-]*"
 _VALUE_START = r"[ \t*_`\"']*"
+_VALUE_END = r"[ \t*_`\"'.,;:]*"
 _RISK_RE = re.compile(rf"(?im)^{_LEAD}RISK[ \t]*:{_VALUE_START}([A-Za-z]+)")
 _VERDICT_RE = re.compile(rf"(?im)^{_LEAD}VERDICT[ \t]*:{_VALUE_START}([A-Za-z]+)")
 _SUMMARY_RE = re.compile(rf"(?im)^{_LEAD}SUMMARY[ \t]*:[ \t]*(.*)$")
-_FINDINGS_RE = re.compile(rf"(?im)^{_LEAD}FINDINGS[ \t]*:[ \t]*$")
+# The only value on the FINDINGS line itself is `none`; a list starts below it.
+_FINDINGS_RE = re.compile(
+    rf"(?im)^{_LEAD}FINDINGS[ \t]*:(?P<value>[ \t]*|{_VALUE_START}none{_VALUE_END})$"
+)
 _END_RE = re.compile(r"(?im)^[ \t]*END[ \t]*$")
 _BULLET_RE = re.compile(r"^[ \t]*[-*][ \t]+(?P<body>.+)$")
 _FINDING_RE = re.compile(
@@ -141,6 +148,11 @@ def _parse_findings(block: str) -> list[dict]:
     return findings
 
 
+def _says_none(block: str) -> bool:
+    """Whether `none`, with or without a bullet, is all the findings block holds."""
+    return block.strip("- \t\n" + _WRAPPER_CHARS + _TRAILING_PUNCTUATION).lower() == "none"
+
+
 def build_artifact(
     context: dict,
     status: str,
@@ -191,10 +203,14 @@ def parse_response(text: str, context: dict, coverage: InputCoverage = COMPLETE_
         )
 
     findings: list[dict] = []
+    found_nothing = False
     if findings_match is not None:
         end = _END_RE.search(normalized, findings_match.end())
         stop = end.start() if end is not None else len(normalized)
-        findings = _parse_findings(normalized[findings_match.end() : stop])
+        block = normalized[findings_match.start("value") : stop]
+        findings = _parse_findings(block)
+        # `none` beside another verdict, or a finding anywhere in the answer, contradicts itself.
+        found_nothing = verdict == "pass" and _says_none(block) and not _parse_findings(normalized)
 
     # An unknown severity is not guessed: the whole response counts as unparseable.
     severities_known = all(finding["severity"] in SEVERITIES for finding in findings)
@@ -202,7 +218,7 @@ def parse_response(text: str, context: dict, coverage: InputCoverage = COMPLETE_
         risk not in RISK_ORDER
         or verdict not in VERDICTS
         or not summary
-        or not findings
+        or not (findings or found_nothing)
         or not severities_known
     ):
         return build_artifact(

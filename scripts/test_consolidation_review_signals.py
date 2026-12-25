@@ -97,7 +97,8 @@ def test_review_findings_before_the_watermark_or_not_by_the_bot_are_ignored(tmp_
 
 def test_a_passing_review_without_findings_is_no_signal(tmp_path):
     root = write_tree(tmp_path, CLEAN)
-    body = f"{format_marker(REVIEW_STICKY)}\n## Automated PR review: verdict **pass**\n"
+    clean = pr_plan.plan_publish(make_context(), make_assessment(), make_review(findings=[]))
+    body = comment_action(clean)["body"]
     pull = reviewed_pull(5, 3, verdict="review:pass")
     client = FakeRepo(
         closed_pulls=[pull], comments={5: [comment(body, WORKFLOW_BOT_LOGIN)]}
