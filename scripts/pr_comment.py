@@ -4,10 +4,10 @@ One comment per pull request carries the risk, the verdict, the summary, the
 risk reasons and any findings without a diff location. A collapsed copy of
 inline findings also serves Consolidation. At risk medium or high a human reviews before
 merge, so the comment of a review that ran names only the risk in its heading
-and collapses the bot's verdict, summary and findings (#1197, #1600). A medium
-pull request the bot armed in the medium tier merges without one, so its
-comment says that in one sentence instead (ADR-0038); status notices, risk
-reasons and the footer stay visible. A review that did not run has no verdict
+and collapses the bot's verdict, summary and findings (#1197, #1600). A reading
+card opens the comment instead (``pr_card_comment``) and collapses them at any
+risk. The line below the heading says whose turn it is (``pr_turn``). Status
+notices, risk reasons and the footer stay visible. A review that did not run has no verdict
 to collapse at any risk.
 It is found again through the handoff protocol reader (``factory_handoff``),
 which counts its marker only in a comment by the workflow bot, and updated in
@@ -19,9 +19,11 @@ from __future__ import annotations
 import re
 
 import pr_auto_merge
+import pr_card_comment
 import pr_review_limit
 from factory_handoff import REVIEW_STICKY, format_marker, read_markers
 from pr_review_response import SEVERITIES, name_paths
+from pr_turn import AGENT, Turn
 
 COMMENT_MARKER = format_marker(REVIEW_STICKY)
 
@@ -104,10 +106,6 @@ def _status_consequence(context: dict, status: str) -> str:
 
 
 HUMAN_REVIEW_RISKS = ("medium", "high")
-
-MEDIUM_TIER_NOTICE = (
-    "> This pull request auto-merges in the medium tier (ADR-0038) once the required checks pass."
-)
 
 
 def _summary_lines(review: dict, summary: str) -> list[str]:
@@ -201,16 +199,23 @@ def _input_notices(review: dict, auto_merge_state: str) -> list[str]:
 
 
 def _render_comment(
-    context: dict, risk: str, policy: dict, review: dict, auto_merge_state: str
+    context: dict, policy: dict, review: dict, auto_merge_state: str, turn: Turn
 ) -> str:
+    risk = policy["effective_risk"]
     status = review["status"]
+    card = review.get("card")
     summary = _single_line(review.get("summary"))
-    tier_armed = pr_auto_merge.armed_in_medium_tier(risk, auto_merge_state)
     # Without a successful review there is no verdict to collapse.
-    # A pull request the bot armed in the medium tier asks no human.
-    collapse_bot_view = status == "ok" and risk in HUMAN_REVIEW_RISKS and not tier_armed
-    lines = [COMMENT_MARKER, _heading(risk, review, collapse_bot_view)]
+    collapse_bot_view = status == "ok" and (card is not None or risk in HUMAN_REVIEW_RISKS)
+    heading = f"{pr_card_comment.HEADING}{card['lane']}" if card is not None else None
+    lines = [COMMENT_MARKER, heading or _heading(risk, review, collapse_bot_view)]
+    lines += [turn.line] if turn.line else []
     lines += ["", f"Reviewed commit `{context['head_sha'][:7]}`."]
+    if card is not None:
+        if turn.whose == AGENT:
+            # The code changes first; the next review asks again what is left to read.
+            card = {**card, "places": [], "live_only": ""}
+        lines += pr_card_comment.card_lines(card, context["repo"], context["head_sha"])
 
     if status in ("unavailable", "skipped"):
         lines += _status_lines(context, review, status, summary)
@@ -220,8 +225,6 @@ def _render_comment(
         lines += _collapsed_bot_view_lines(review, summary)
 
     lines += _input_notices(review, auto_merge_state)
-    if tier_armed:
-        lines += ["", MEDIUM_TIER_NOTICE]
 
     lines += ["", "**Risk reasons**", ""]
     lines += [f"- {_single_line(reason)}" for reason in policy["reasons"]]
@@ -252,14 +255,17 @@ def _sticky_comment(context: dict) -> dict | None:
 
 def comment_action(
     context: dict,
-    risk: str,
     policy: dict,
     review: dict,
     auto_merge_state: str,
+    turn: Turn,
     fallback_review: dict | None = None,
 ) -> dict | None:
-    """Plan the sticky comment and its alternate body for a rejected inline review."""
-    body = _render_comment(context, risk, policy, review, auto_merge_state)
+    """Plan the sticky comment and its alternate body for a rejected inline review.
+
+    ``policy`` is the path policy with the ``effective_risk`` after the review.
+    """
+    body = _render_comment(context, policy, review, auto_merge_state, turn)
     existing = _sticky_comment(context)
     unchanged = existing is not None and existing.get("body") == body
     if unchanged and fallback_review is None:
@@ -271,9 +277,8 @@ def comment_action(
         "body": body,
     }
     if fallback_review is not None:
-        fallback_body = _render_comment(
-            context, risk, policy, {**fallback_review, "inline_failed": True}, auto_merge_state
-        )
+        listed = {**fallback_review, "inline_failed": True}
+        fallback_body = _render_comment(context, policy, listed, auto_merge_state, turn)
         action["fallback_body"] = fallback_body
         action["unchanged"] = unchanged
         action["fallback_unchanged"] = (

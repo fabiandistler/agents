@@ -33,6 +33,7 @@ from factory_handoff import (
     WORKFLOW_BOT_LOGIN,
     read_markers,
 )
+from pr_card_comment import without_card
 from pr_comment import is_sticky_comment
 from pr_github import author_login, comment_entry
 from pr_github_client import FetchError, ReadClient, paginate
@@ -215,9 +216,9 @@ def review_findings(client: ReadClient, view: GateView) -> list[Signal]:
     for pull, merged in _merged_since(view):
         flagged = bool(label_names(pull) & FINDING_VERDICTS)
         for item in view.comments(client, pull_number(pull)):
-            body = item_body(item)
             if not is_sticky_comment(comment_entry(item)):
                 continue
+            body = without_card(item_body(item))
             if not (flagged or "**Findings**" in body):
                 continue
             files = attribute(_RISK_REASONS.sub("", body), view.candidates, (REVIEW_PROMPT,))

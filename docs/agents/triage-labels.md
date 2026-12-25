@@ -181,7 +181,7 @@ path, job, step and the normalized reason.
 | Only a closed bot issue carries the marker | A new issue that names the closed one | The maintainer, on that issue (`ready-for-human`) |
 | A failed implementer run whose `run-name` names an issue labelled `factory-failure` | One comment on that issue, nothing new | The maintainer revises the brief or takes it over |
 | The run was cancelled or succeeded, or its workflow is not watched (`ci.yml`, the Fix task itself) | Nothing | Nobody |
-| A `pr-review` run whose only failed job is `publish`, red only from its exit 8 after a provider limit (HTTP 429 or 529, `fail_on_unavailable: true`) | Nothing | The maintainer, on the pull request: it carries `review:unavailable` and `needs-review`; re-run the review after the limit resets |
+| A `pr-review` run whose only failed job is `publish`, red only from its exit 8 after a provider limit (HTTP 429 or 529, `fail_on_unavailable: true`) | Nothing | The review-retry sweep re-runs it once after a usage limit ([ADR-0029](../adr/0029-review-retry-after-usage-limit.md)). Where it cannot, the pull request carries `needs-review`: add `review:rerun` after the reset |
 
 A fix attempt is a person posting an agent brief on the issue and adding
 `ready-for-agent`; the Fix task never sets it. A manual run (Actions →
@@ -201,8 +201,8 @@ family, removing stale ones.
 | Label | Meaning | Action |
 | --- | --- | --- |
 | `risk:low` | Only plain Markdown (`*.md`, no dot-directory in the path) under `docs/` outside `docs/agents/`, `docs/adr/` and `docs/factory/`, or under `maintenance/reports/` or `maintenance/runs/`; `GLOSSARY.md`, `MAINTENANCE.md`. An agent instruction file name is never low. Also a small skill edit: see below | Auto-merge eligible when every gate holds |
-| `risk:medium` | Skills (but a small skill edit), instructions, agent docs (`SKILL.md`, `AGENTS*.md`, `CLAUDE*.md` and `GEMINI.md` anywhere, `docs/agents/**`, `docs/factory/**`), `README.md`, ADRs, plugins, the `.claude/` mirror, tests, non-gate scripts | `needs-review`, except a pull request the bot arms in the [medium tier](pr-review-auto-merge.md) under `PR_AUTO_MERGE=medium` |
-| `risk:high` | Workflows, installer, gate, guard, hook and build scripts, the review pipeline itself, config and pins, binary files, unknown paths (including anything under `docs/` or `maintenance/reports/` that is not plain Markdown), forks, unreadable diffs | `needs-review`; never auto-merged |
+| `risk:medium` | Skills (but a small skill edit), instructions, agent docs (`SKILL.md`, `AGENTS*.md`, `CLAUDE*.md` and `GEMINI.md` anywhere, `docs/agents/**`, `docs/factory/**`), `README.md`, ADRs, plugins, the `.claude/` mirror, tests, non-gate scripts | Auto-merge eligible only in the [medium tier](pr-review-auto-merge.md) under `PR_AUTO_MERGE=medium` |
+| `risk:high` | Workflows, installer, gate, guard, hook and build scripts, the review pipeline itself, config and pins, binary files, unknown paths (including anything under `docs/` or `maintenance/reports/` that is not plain Markdown), forks, unreadable diffs | Never auto-merged |
 
 Thresholds raise the path risk: more than 300 changed lines or 20 files makes
 it at least medium, more than 1000 lines or 50 files high. Any deletion or
@@ -223,9 +223,9 @@ the risk reasons say why (`small-skill-edit: not applied, ...`).
 
 | Label | Meaning | Action |
 | --- | --- | --- |
-| `review:pass` | The model returned a parseable `pass` verdict without a warning or blocker | Auto-merge eligible with `risk:low` (or the medium tier) and a complete review |
-| `review:concerns`, `review:block` | Findings to read in the inline review and the sticky comment | `needs-review`; read the findings first. On a reach path `pr-review/verdict` stays red until `human:released` ([review gate](pr-review-verdict-status.md#review-gate)) |
-| `review:unavailable` | Missing key, provider error or timeout | `needs-review`; no auto-merge until a review succeeds |
+| `review:pass` | The model returned a parseable `pass` verdict without a warning or blocker | Auto-merge eligible with `risk:low` (or the medium tier), a complete review and a reading card in lane `Durch` |
+| `review:concerns`, `review:block` | Findings to read in the inline review and the sticky comment | Rework takes them on an agent branch; else `needs-review`, and you read the findings first. On a reach path `pr-review/verdict` stays red until `human:released` ([review gate](pr-review-verdict-status.md#review-gate)) |
+| `review:unavailable` | Missing key, provider error, timeout or usage limit | `needs-review`, unless the review-retry sweep runs it again; no auto-merge until a review succeeds |
 
 A draft or fork pull request has no verdict label: its review is skipped.
 
@@ -240,7 +240,7 @@ either and the old label stays; the merge signal is the head-bound
 
 | Label | Set by | Meaning |
 | --- | --- | --- |
-| `needs-review` | `publish` | The maintainer should look: medium or high risk, a non-pass or unavailable verdict, a self-authored pull request, or auto-merge refused because the pull request was already mergeable or had a failing check. Never on a pull request the bot armed in the medium tier |
+| `needs-review` | `publish`; an agent run that gives up | The maintainer's turn to read. The sticky comment's first line says why (`scripts/pr_turn.py`, [ADR-0043](../adr/0043-reading-card.md)): a missing or partial review, no card, lane `Lesen` or `Zurück`, findings or a conflict that no agent takes, changes requested, or a Consolidation branch. Not on a draft, while an agent works on it, or when only the merge is left |
 | `do-not-merge` | the maintainer | Hard veto: disables any auto-merge, including a human's, and blocks enabling it |
 | `auto-merge:bot` | `publish` | Marks an auto-merge the bot enabled; only that one may it disable later. Never add or remove it by hand |
 | `human:released` | the maintainer; a push takes it off | Releases a `concerns` or `block` verdict on a reach path for the current head ([review gate](pr-review-verdict-status.md#review-gate)); adding it re-evaluates `pr-review/verdict` at once, without a new review; a label set by a bot, the App or anyone else releases nothing. Created once, in a target at [onboarding](factory-onboarding.md#manual-steps-in-order); `publish` never creates it |

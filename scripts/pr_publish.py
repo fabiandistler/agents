@@ -31,6 +31,12 @@ AUTO_MERGE_ENV = "PR_AUTO_MERGE"
 PROVIDER_LIMIT_PREFIX = "REVIEW UNAVAILABLE: provider limit"
 
 
+def _marked_review(review: object) -> dict:
+    """The checked review, marked ``dispatched`` if a `workflow_dispatch` run made it (ADR-0029)."""
+    dispatched = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+    return {**pr_plan.validate_review(review), "dispatched": dispatched}
+
+
 def publish_live(
     repo: str,
     number: int,
@@ -54,7 +60,7 @@ def publish_live(
     links to.
     """
     assessment = pr_plan.validate_assessment(assessment)
-    review = pr_plan.validate_review(review)
+    review = _marked_review(review)
     token = _token(write, client)
 
     context = pr_github.fetch_context(repo, number, token=token, client=client)

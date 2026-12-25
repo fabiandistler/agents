@@ -65,6 +65,9 @@ def make_review(**overrides: object) -> dict:
         "raw": None,
     }
     review.update(overrides)
+    if review["status"] == "ok":
+        # A finished review has a card; this one finds nothing wrong and nothing to read.
+        review.setdefault("card", make_card(lane="Durch", faults=[], places=[]))
     return review
 
 

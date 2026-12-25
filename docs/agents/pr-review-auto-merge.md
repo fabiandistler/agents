@@ -15,7 +15,8 @@ data:
 - the repository variable `PR_AUTO_MERGE` is exactly `true` or `medium`;
 - the effective risk is `low`, or, with `medium`, it is `medium` and the pull
   request is in the medium tier below;
-- the review is complete (`ok`, not partial) with verdict `pass`;
+- the review is complete (`ok`, not partial) with verdict `pass`, and its
+  [reading card](../adr/0043-reading-card.md) is in lane `Durch`;
 - the pull request comes from this repository, is not a draft, targets the
   default branch and GitHub reports it mergeable;
 - the head SHA is unchanged since the assessment;
@@ -33,10 +34,7 @@ unreadable list protects every skill), `plugins`, `catalogue`, `docs` or
 `maintenance-reports`. As for a small skill edit, no file lies under a skill's
 `scripts/` (`pr_risk_skills.SKILL_SCRIPT`) and no `SKILL.md` frontmatter may
 change. No size escalation applies (at most 300 changed lines and 20 files),
-and no file is removed, renamed or binary. Once the bot arms a tier pull
-request, it adds no `needs-review`, and the sticky comment says in one
-sentence that it auto-merges in the medium tier instead of collapsing the
-bot's verdict for a human (`pr_auto_merge.armed_in_medium_tier`).
+and no file is removed, renamed or binary.
 
 The required checks are not a gate in the script (decision A). The default
 ruleset requires the six checks of [setup step 6](pr-review-runbook.md#setup); native auto-merge
@@ -68,7 +66,7 @@ enables nor disables.
 **Already mergeable (decision D).** GitHub refuses to arm auto-merge on a pull
 request whose checks are already done, and on one with a failing check
 (amendment of 2026-12-09 in ADR-0011). `publish` treats either refusal as "not
-enabled": the run stays green, `needs-review` is added and the sticky comment
+enabled": the run stays green, the maintainer is asked and the sticky comment
 says auto-merge could not be armed. The maintainer merges by hand. The bot
 never merges directly.
 

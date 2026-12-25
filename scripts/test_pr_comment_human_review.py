@@ -1,4 +1,4 @@
-"""Tests for the human-first layout of the sticky review comment (#1197).
+"""Tests for the human-first layout of a sticky review comment without a card (#1197).
 
 When a review ran at risk medium or high, the heading names only the risk and
 the comment collapses the bot's verdict, summary and findings for the human
@@ -8,11 +8,18 @@ collapse at any risk.
 
 from __future__ import annotations
 
+from functools import partial
+
 import pr_comment
 import pr_plan
+import pr_publish_testkit
 import pytest
 from pr_context_testkit import make_context
-from pr_publish_testkit import comment_action, make_assessment, make_review, omissions
+from pr_publish_testkit import comment_action, make_assessment, omissions
+from pr_turn import READ, Turn
+
+make_review = partial(pr_publish_testkit.make_review, card=None)
+TURN_LINE = "**Du bist dran.** Es gibt keine Lesekarte."
 
 
 def human_review_body(
@@ -26,7 +33,10 @@ def human_review_body(
     review = review or make_review(risk=risk, verdict="concerns")
     policy = {"risk": policy_risk or risk, "reasons": ["scripts: scripts/a.py"]}
     context = context or make_context()
-    action = pr_comment.comment_action(context, risk, policy, review, auto_merge_state)
+    policy = {**policy, "effective_risk": risk}
+    action = pr_comment.comment_action(
+        context, policy, review, auto_merge_state, Turn(READ, TURN_LINE)
+    )
     assert action is not None, "a fresh pull request always gets a comment action"
     return action["body"]
 
@@ -144,6 +154,7 @@ def test_a_review_that_did_not_run_keeps_its_notice_and_collapses_nothing(
 HIGH_RISK_LINES = (
     pr_comment.COMMENT_MARKER,
     "## Automated PR review: risk **high**",
+    TURN_LINE,
     "",
     "Reviewed commit `abc1234`.",
     "",
@@ -179,6 +190,7 @@ def test_a_review_that_ran_at_high_risk_renders_the_collapsed_layout_byte_for_by
 LOW_RISK_LINES = (
     pr_comment.COMMENT_MARKER,
     "## Automated PR review: risk **low**, verdict **pass**",
+    TURN_LINE,
     "",
     "Reviewed commit `abc1234`.",
     "",

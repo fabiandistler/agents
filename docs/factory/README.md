@@ -156,11 +156,9 @@ On the pull request:
 
 - **Labels.** One `risk:*` from the changed paths (the model can only raise
   it): `risk:low` is documentation or a small edit to an unprotected skill
-  (`.github/protected-skills.txt`); `risk:medium` and `risk:high` get
-  `needs-review`, except a medium pull request that the bot arms in the
-  [medium tier](../agents/pr-review-auto-merge.md) under
-  `PR_AUTO_MERGE=medium`; no other auto-merges. One `review:*` holds the
-  review's verdict; `needs-review` means you should look.
+  (`.github/protected-skills.txt`). Only it and, under `PR_AUTO_MERGE=medium`, the
+  [medium tier](../agents/pr-review-auto-merge.md) auto-merge. One `review:*` holds the
+  review's verdict; `needs-review` means you read, and the sticky comment opens with why.
 - **Findings.** Publish anchors findings to added or context lines on the
   assessed head in one `COMMENT` review. The sticky comment keeps the verdict,
   summary, findings without an inline location and a collapsed copy for

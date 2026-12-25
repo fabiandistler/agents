@@ -7,6 +7,7 @@ a job that reads the card from the artifact can parse it here again.
 
 from __future__ import annotations
 
+import posixpath
 from collections.abc import Callable
 
 from pr_context import Finding, is_line_count, is_nonempty_string
@@ -16,6 +17,8 @@ from pr_review_sanitize import break_mentions, neutralize_html
 LANES = ("Zurück", "Lesen", "Durch")
 BACK, READ, THROUGH = LANES
 KINDS = ("a", "b", "c", "d", "e")
+# The reason of a card that saw only part of the diff; ``pr_turn`` does not say it twice.
+PARTIAL_REASON = "Die Karte kennt nur einen Teil des Diffs."
 MAX_PLACE_LINES = 25
 # The most characters a card keeps of each text.
 TEXT_LIMITS = {"before_now": 400, "wrong": 450} | dict.fromkeys(
@@ -25,6 +28,16 @@ TEXT_LIMITS = {"before_now": 400, "wrong": 450} | dict.fromkeys(
 # What a field must hold, in words and as a test of its value.
 _Form = tuple[str, Callable[[object], bool]]
 _TEXT: _Form = ("a non-empty string", is_nonempty_string)
+_PATH: _Form = (
+    "a path inside the repository",
+    # The comment shows it as it is, in backticks: no line break, no HTML comment, no backtick.
+    lambda value: (
+        isinstance(value, str)
+        and value.isprintable()
+        and not set("<`") & set(value)
+        and value.split("/")[0] not in ("", ".", "..")
+    ),
+)
 _LINE: _Form = ("a positive integer", lambda value: is_line_count(value) and value > 0)
 _CARD: dict[str, _Form] = {
     "before_now": _TEXT,
@@ -33,14 +46,14 @@ _CARD: dict[str, _Form] = {
     "lane_reason": _TEXT,
 }
 _FAULT: dict[str, _Form] = {
-    "path": _TEXT,
+    "path": _PATH,
     "line": _LINE,
     "kind": (f"one of {', '.join(KINDS)}", lambda value: value in KINDS),
     "text_only": ("a boolean", lambda value: isinstance(value, bool)),
     "when": _TEXT,
     "wrong": _TEXT,
 }
-_PLACE: dict[str, _Form] = {"path": _TEXT, "start": _LINE, "end": _LINE, "question": _TEXT}
+_PLACE: dict[str, _Form] = {"path": _PATH, "start": _LINE, "end": _LINE, "question": _TEXT}
 # Each list of a card: how many entries it keeps, and their fields.
 _LISTS = {"faults": (5, _FAULT), "places": (3, _PLACE)}
 
@@ -82,6 +95,9 @@ def _parse_fields(
     for name, value in fields.items():
         if name in TEXT_LIMITS and isinstance(value, str):
             fields[name] = _visible_line(value, name)
+        elif name == "path" and isinstance(value, str):
+            # Links and the list of changed files know a path without ./, // and /../ only.
+            fields[name] = posixpath.normpath(value)
     return fields, [
         Finding((*at, name), expected)
         for name, (expected, accepts) in forms.items()

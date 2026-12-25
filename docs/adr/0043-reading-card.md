@@ -33,6 +33,15 @@ A card that saw only part of the diff, or says `Durch` and still asks a
 question, is put in lane `Lesen` with a fixed reason; `Zurück` stays. Too many
 faults or places and too long a place are cut; a wrong field drops the card.
 
+The sticky comment opens with the card's lane and a line that says whose turn
+it is: a factory run comes first (an agent works on the change, or the review
+waits for the usage limit), the maintainer reads, one click is left, or it merges
+itself. While an agent works, the card's questions stay out. `scripts/pr_turn.py` decides this once, for the line,
+`needs-review` and the reviewer request; risk and author no longer count.
+Auto-merge needs a card in lane `Durch`. A refused arming asks for the click, no
+longer with `needs-review` ([ADR-0011](0011-pr-review-merge-exception.md),
+decision D).
+
 ## Alternatives considered
 
 - **A longer review.** Rejected: every extra step runs on the more expensive
@@ -46,5 +55,7 @@ faults or places and too long a place are cut; a wrong field drops the card.
 - More verdicts are `concerns`: more Rework rounds, and more heads held by the
   review gate ([ADR-0032](0032-reach-concerns-human-release.md)).
 - Rework serves only `agent/` branches; elsewhere a person acts on the faults.
+- Publish does not read the linked issue. Where a person already has it, the
+  comment still promises an agent, and Rework's gate sets `needs-review`.
 - Drafts and forks get no card. A card that fails, takes over 240 seconds or
   has a wrong field is dropped with a warning on the run. Nothing retries it.
