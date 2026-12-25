@@ -10,7 +10,6 @@ waits, and without a list every file does. Some wait whatever the list says (``_
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 from fnmatch import fnmatchcase
 
 import pr_risk
@@ -22,15 +21,6 @@ _COMMENT = re.compile(r"(?:^|\s)#.*")
 # A plugin ships a skill below this prefix; the rules for the skill count there too.
 _PLUGIN = re.compile(r"^plugins/[^/]+/(?=skills/)")
 _SKILL_DIRECTORY = re.compile(rf"^skills/({pr_risk_skills.SKILL_NAME.pattern})/")
-
-
-@dataclass(frozen=True)
-class HeldFiles:
-    """The changed files that wait for a click, for one reason: the first path and how many."""
-
-    first: str
-    count: int
-    on_list: bool  # whether the list frees them, and only a rule in the code holds them
 
 
 def patterns(listed: str | None) -> list[str]:
@@ -47,24 +37,19 @@ def frees(listed: str | None, path: str) -> bool:
 
 def may_merge_itself(context: dict) -> bool:
     """Whether every changed file is free; an empty file list says nothing, so it is not."""
-    return bool(context["files"]) and held_files(context) is None
+    return bool(context["files"]) and not held_files(context)
 
 
-def held_files(context: dict) -> HeldFiles | None:
-    """The changed files off the list; without any, those that a rule holds; else None."""
-    files, listed = context["files"], context.get("self_merge_paths_file")
-    off_list = [name for entry in files if (name := _name_off_list(entry, listed))]
+def held_files(context: dict) -> list[str]:
+    """The changed files that are not free; a renamed one never is, so its new name is enough."""
+    listed = context.get("self_merge_paths_file")
     protected = pr_risk_skills.parse_protected_skills(context["protected_skills_file"])
     base, sections = context["base_files"], diff_sections(context["diff"])
-    by_rule = [e["path"] for e in files if _waits_by_rule(e, protected, base, sections)]
-    held = off_list or by_rule
-    return HeldFiles(held[0], len(held), on_list=not off_list) if held else None
-
-
-def _name_off_list(entry: dict, listed: str | None) -> str | None:
-    """The name of a changed file that the list does not free; a rename counts with both."""
-    names = (entry["path"], entry["renamed_from"])
-    return next((name for name in names if name is not None and not frees(listed, name)), None)
+    return [
+        entry["path"]
+        for entry in context["files"]
+        if not frees(listed, entry["path"]) or _waits_by_rule(entry, protected, base, sections)
+    ]
 
 
 def _waits_by_rule(

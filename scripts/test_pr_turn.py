@@ -178,11 +178,8 @@ def test_an_armed_pull_request_merges_itself(state):
 
 
 ONE_CLICK = "**Nichts zu lesen, dein Klick genügt.**"
-REFUSAL = (
-    "GitHub nimmt den Selbst-Merge nicht an: Die Checks sind schon fertig, oder einer ist rot."
-)
-OFF_LIST = "nicht auf der Liste für den Selbst-Merge."
-BY_RULE = "gelöscht, umbenannt, binär, unter `.github/` oder ein geschützter Teil eines Skills."
+REFUSAL = "GitHub nimmt den Selbst-Merge nicht an: Die Checks sind fertig, oder einer ist rot."
+NOT_FREE = "nicht für den Selbst-Merge freigegeben."
 
 
 @pytest.mark.parametrize("state", ["off", "disabled"])
@@ -196,22 +193,16 @@ def test_the_click_says_that_github_refused_to_arm():
 
 
 @pytest.mark.parametrize(
-    ("status", "paths", "why"),
+    ("paths", "why"),
     [
-        ("added", ["scripts/pr_risk.py"], f"`scripts/pr_risk.py` steht {OFF_LIST}"),
-        ("added", ["a.py", "docs/b.md", "c.py"], f"`a.py` und 1 weitere Datei stehen {OFF_LIST}"),
-        ("added", ["a.py", "b", "c", "d"], f"`a.py` und 3 weitere Dateien stehen {OFF_LIST}"),
-        ("added", ["a`b\n@x.py"], f"`a'b @x.py` steht {OFF_LIST}"),
-        ("removed", ["docs/a"], f"`docs/a` braucht immer deinen Klick: {BY_RULE}"),
-        (
-            "removed",
-            ["docs/a", "docs/b", "docs/c"],
-            f"`docs/a` und 2 weitere Dateien brauchen immer deinen Klick: {BY_RULE}",
-        ),
+        (["scripts/pr_risk.py"], f"`scripts/pr_risk.py` ist {NOT_FREE}"),
+        (["a.py", "docs/b.md", "c.py"], f"`a.py` und 1 weitere Datei sind {NOT_FREE}"),
+        (["a.py", "b", "c", "d"], f"`a.py` und 3 weitere Dateien sind {NOT_FREE}"),
+        (["a`b\n@x.py"], f"`a'b @x.py` ist {NOT_FREE}"),
     ],
 )
-def test_the_click_names_the_files_that_wait_only_while_the_switch_is_on(status, paths, why):
-    files = [file_entry(path, status=status) for path in paths]
+def test_the_click_names_the_files_that_wait_only_while_the_switch_is_on(paths, why):
+    files = [file_entry(path) for path in paths]
     assert turn(files=files) == Turn(CLICK, f"{ONE_CLICK} {why}")
     assert turn(files=files, self_merge_on=False) == Turn(CLICK, ONE_CLICK)
 

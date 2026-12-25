@@ -168,7 +168,7 @@ def test_the_comment_names_the_file_that_waits_only_while_the_switch_is_on(switc
     context = make_context(files=[file_entry("b.py")])
     plan = pr_plan.plan_publish(context, make_assessment(), make_review(), auto_merge=switch)
 
-    assert ("`b.py` steht nicht auf der Liste" in comment_action(plan)["body"]) == bool(switch)
+    assert ("`b.py` ist nicht für den" in comment_action(plan)["body"]) == bool(switch)
 
 
 def test_an_active_bot_auto_merge_is_kept_without_writes_while_the_gates_hold():

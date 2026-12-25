@@ -10,7 +10,7 @@ from new_smells_testkit import git
 from pr_context import SELF_MERGE_PATHS_PATH
 from pr_context_testkit import MISSING, file_edit, file_entry, make_context
 from pr_risk import classify_pull_request
-from self_merge_paths import HOLD, HeldFiles, frees, held_files, may_merge_itself, patterns
+from self_merge_paths import HOLD, frees, held_files, may_merge_itself, patterns
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -38,32 +38,24 @@ def test_a_path_is_free_when_a_line_frees_it_and_none_holds_it_in_any_order():
 def test_without_a_line_that_frees_nothing_is_free(listed):
     context = make_context(self_merge_paths_file=listed)
 
-    assert held_files(context) == HeldFiles("docs/guide.md", 1, on_list=False)
+    assert held_files(context) == ["docs/guide.md"]
     assert not may_merge_itself(context)
 
 
-def waiting(*files: dict, listed: str = "*", **context) -> HeldFiles | None:
+def waiting(*files: dict, listed: str = "*", **context) -> list[str]:
     """What waits under a list that frees every path; only the skill `guarded` is protected."""
     fields = {"protected_skills_file": "guarded\n", "self_merge_paths_file": listed, **context}
     whole = make_context(files=list(files), **fields)
     held = held_files(whole)
-    assert may_merge_itself(whole) == (held is None)
+    assert may_merge_itself(whole) == (not held)
     return held
 
 
-def test_the_first_file_off_the_list_and_their_number_are_named():
-    # A file that waits by rule comes last: `docs/old.md` is on the list.
-    old, *files = (file_entry(path) for path in ("docs/old.md", "b.py", "docs/c.md", "d.py"))
-    old["status"] = "removed"
+def test_every_file_off_the_list_waits():
+    files = [file_entry(path) for path in ("docs/a.md", "b.py", "docs/c.md", "d.py")]
 
-    assert waiting(old, *files, listed="docs/*") == HeldFiles("b.py", 2, on_list=False)
-    assert waiting(files[1], listed="docs/*") is None
-
-
-def test_a_rename_counts_with_both_names_but_as_one_file():
-    for old, new, named in (("b", "docs/b", "b"), ("docs/b", "b", "b"), ("b", "c", "c")):
-        rename = file_entry(new, status="renamed", renamed_from=old)
-        assert waiting(rename, listed="docs/*") == HeldFiles(named, 1, on_list=False)
+    assert waiting(*files, listed="docs/*") == ["b.py", "d.py"]
+    assert waiting(files[0], listed="docs/*") == []
 
 
 WAIT_BY_PATH = """
@@ -81,22 +73,21 @@ plugins/tools/skills/widget
         file_entry("skills/widget/SKILL.md", status="added"),
         file_entry("docs/old.md", status="removed"),
         file_entry("docs/new.md", status="renamed", renamed_from="docs/old.md"),
+        file_entry("docs/new.py", status="renamed", renamed_from="new.py"),
         file_entry("docs/logo.png", binary=True),
     ],
     ids=lambda file: file["path"],
 )
 def test_some_files_wait_whatever_the_list_says(file):
-    free = file_entry("docs/guide.md")
-
-    assert waiting(free, file, file) == HeldFiles(file["path"], 2, on_list=True)
+    assert waiting(file_entry("docs/guide.md"), file) == [file["path"]]
 
 
 @pytest.mark.parametrize("place", ["skills/widget", "plugins/tools/skills/widget"])
 def test_a_skill_text_is_free_while_the_protected_list_is_readable(place):
     text = file_entry(f"{place}/references/notes.md", status="added", additions=2000)
 
-    assert waiting(text) is None
-    assert waiting(text, protected_skills_file=None) == HeldFiles(text["path"], 1, on_list=True)
+    assert waiting(text) == []
+    assert waiting(text, protected_skills_file=None) == [text["path"]]
 
 
 BASE = "---\nname: widget\ndescription: Does it.\n---\n\nBody.\n"
@@ -108,7 +99,7 @@ def test_a_skill_md_is_free_while_its_frontmatter_stays(place, old, new, free):
     path = f"{place}/SKILL.md"
     entry, diff = file_edit(path, BASE, BASE.replace(old, new))
 
-    assert (waiting(entry, diff=diff, base_files={path: BASE}) is None) == free
+    assert (waiting(entry, diff=diff, base_files={path: BASE}) == []) == free
 
 
 # --- This repository's own list -----------------------------------------------

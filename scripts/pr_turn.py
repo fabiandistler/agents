@@ -24,7 +24,7 @@ from pr_auto_merge import ARMED_STATES, AutoMergeOutcome
 from pr_card_record import PARTIAL_REASON, THROUGH
 from pr_labels import DO_NOT_MERGE, NEEDS_REVIEW, RERUN
 from pr_review_sanitize import code_path
-from self_merge_paths import HeldFiles, held_files
+from self_merge_paths import held_files
 
 NOBODY = "nobody"  # a draft
 AGENT = "agent"  # a factory run works on it next
@@ -73,25 +73,15 @@ def _click_line(context: dict, auto_merge_state: str, self_merge_on: bool) -> st
         return f"**Nichts zu lesen.** Das Label `{DO_NOT_MERGE}` hält den Merge auf."
     line = "**Nichts zu lesen, dein Klick genügt.**"
     if auto_merge_state == AutoMergeOutcome.REFUSED:
-        return (
-            f"{line} GitHub nimmt den Selbst-Merge nicht an: "
-            "Die Checks sind schon fertig, oder einer ist rot."
-        )
+        why = "GitHub nimmt den Selbst-Merge nicht an: Die Checks sind fertig, oder einer ist rot."
+        return f"{line} {why}"
     # Where nothing merges itself, no pull request needs a note about it.
-    held = held_files(context) if self_merge_on else None
-    return line if held is None else f"{line} {_why_held(held)}"
-
-
-def _why_held(held: HeldFiles) -> str:
-    files, more = code_path(held.first), held.count - 1
-    if more:
-        files += f" und {more} weitere {'Datei' if more == 1 else 'Dateien'}"
-    if held.on_list:
-        return (
-            f"{files} {'brauchen' if more else 'braucht'} immer deinen Klick: gelöscht, umbenannt, "
-            "binär, unter `.github/` oder ein geschützter Teil eines Skills."
-        )
-    return f"{files} {'stehen' if more else 'steht'} nicht auf der Liste für den Selbst-Merge."
+    held = held_files(context) if self_merge_on else []
+    if not held:
+        return line
+    rest = len(held) - 1
+    more = f" und {rest} weitere {'Datei' if rest == 1 else 'Dateien'} sind" if rest else " ist"
+    return f"{line} {code_path(held[0])}{more} nicht für den Selbst-Merge freigegeben."
 
 
 def _next_factory_run(context: dict, review: dict) -> str | None:
