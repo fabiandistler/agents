@@ -25,6 +25,8 @@ skills.json
 !*CLAUDE*.md
 !*GEMINI.md
 !*/.claude/*
+# Whether Codex may start a skill by itself: what the frontmatter says for Claude Code.
+!*/agents/openai.yaml
 # What runs on users' machines, and the pinned Bats submodules.
 !skills/*/scripts/*
 !test/bats/*
