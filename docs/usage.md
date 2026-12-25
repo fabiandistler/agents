@@ -100,10 +100,9 @@ Claude Code, `./install.sh --merge-guard` for Codex CLI and opencode. This repo'
 `.claude/settings.json` carries the same hook for cloud sessions. Details and limits:
 [docs/install-optional-components.md](install-optional-components.md#pr-merge-guard---merge-guard).
 
-One exception, which each repository switches on itself: the model-free `publish` job of
-the PR review may enable GitHub's native auto-merge on a gated pull
-request of files listed in `.github/self-merge-paths.txt`
-([ADR-0044](adr/0044-self-merge-by-lane.md)), and GitHub merges once the
+One exception, which each repository switches on itself: the PR review's model-free
+`publish` job may enable GitHub's native auto-merge on a gated pull request of files in
+`.github/self-merge-paths.txt` ([ADR-0044](adr/0044-self-merge-by-lane.md)). GitHub merges once the
 required checks pass. The bot never merges
 directly, and the merge guard still stops any agent session from doing what
 that job does. Why: [ADR-0011](adr/0011-pr-review-merge-exception.md). The

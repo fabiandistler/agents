@@ -76,7 +76,6 @@ plugins/tools/skills/widget
         file_entry("docs/new.py", status="renamed", renamed_from="new.py"),
         file_entry("docs/logo.png", binary=True),
     ],
-    ids=lambda file: file["path"],
 )
 def test_some_files_wait_whatever_the_list_says(file):
     assert waiting(file_entry("docs/guide.md"), file) == [file["path"]]
