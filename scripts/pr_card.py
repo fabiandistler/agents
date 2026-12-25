@@ -17,7 +17,7 @@ from pathlib import Path
 import pr_cli
 from factory_prompt import read_criteria
 from issue_triage_answer import AnswerError, json_object_in
-from pr_card_record import BACK, READ, THROUGH, parse_card
+from pr_card_record import BACK, PARTIAL_REASON, READ, THROUGH, parse_card
 from pr_context import Finding
 from pr_diff import number_head_lines
 from pr_review import build_request
@@ -26,7 +26,6 @@ from pr_review_response import InputCoverage, stricter_verdict
 
 CARD_MODEL = "sonnet"
 CARD_PROMPT_SOURCE = "skills/lesekarte/references/karte.md"
-PARTIAL_REASON = "Die Karte kennt nur einen Teil des Diffs."
 QUESTION_REASON = "Die Karte hat noch eine Frage an dich."
 EXIT_NO_CARD = 1  # not the failed write that code 1 means in pr_cli
 EPILOG = """\

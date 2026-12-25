@@ -29,6 +29,8 @@ GATES_FAIL = "fail"
 
 # The auto-merge states a plan reports; the bot's label belongs to the first two.
 BOT_STATES = ("enabled", "kept")
+# The states in which the pull request merges by itself; `human` armed it without the bot.
+ARMED_STATES = (*BOT_STATES, "human")
 
 # The variable value that also arms the medium tier; `true` arms low only.
 MEDIUM_TIER_VARIABLE = "medium"

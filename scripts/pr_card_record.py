@@ -17,6 +17,8 @@ from pr_review_sanitize import break_mentions, neutralize_html
 LANES = ("Zurück", "Lesen", "Durch")
 BACK, READ, THROUGH = LANES
 KINDS = ("a", "b", "c", "d", "e")
+# The reason of a card that saw only part of the diff; ``pr_turn`` does not say it twice.
+PARTIAL_REASON = "Die Karte kennt nur einen Teil des Diffs."
 MAX_PLACE_LINES = 25
 # The most characters a card keeps of each text.
 TEXT_LIMITS = {"before_now": 400, "wrong": 450} | dict.fromkeys(
