@@ -33,9 +33,21 @@ choices instead, one open design decision at a time, suggest the user run the
 
 Work from the repository root. Run `git fetch origin` first, in every case:
 without it, commits pushed since the last fetch are silently missing. If it
-fails, go on with the local state. Some clones follow only the default branch:
-where `origin/<branch>` is missing, run `git fetch origin <branch>` and use the
-commit that `git rev-parse FETCH_HEAD` then prints.
+fails, go on with the local state.
+
+A branch, named as the change or as the base, means its pushed state
+`origin/<branch>`, with two exceptions:
+
+- `origin/<branch>` is missing: some clones follow only the default branch, so
+  run `git fetch origin <branch>` and use the commit that
+  `git rev-parse FETCH_HEAD` then prints. If the remote has no such branch,
+  take the local one.
+- The local branch has commits that were never pushed: take the local one.
+  `git log --cherry-pick --right-only origin/<branch>...<branch>` lists them;
+  after a force-push it can also list commits that were replaced, and those do
+  not count.
+
+Then compare:
 
 - **Nothing named:** the current branch against its merge base with the
   default branch, uncommitted changes included:
@@ -48,13 +60,10 @@ commit that `git rev-parse FETCH_HEAD` then prints.
   Untracked files belong to the change but are not in the diff: each one is
   new as a whole. If the clone has no `origin/HEAD`, name the default branch,
   such as `origin/main`.
-- **A base ref:** the same with that ref instead of `origin/HEAD`; a branch as
-  `origin/<branch>`, because the local one can be old.
+- **A base ref:** the same with that ref instead of `origin/HEAD`.
 - **Another branch:** `git diff --no-ext-diff origin/HEAD...origin/<branch>`.
-  Take the local `<branch>` only if `git log origin/<branch>..<branch>` lists
-  commits that were never pushed, not just ones that a force-push replaced. The
-  branch that is checked out counts as nothing named; this command would leave
-  out its uncommitted changes.
+  The branch that is checked out counts as nothing named; this command would
+  leave out its uncommitted changes.
 - **A pull request:** read its text, linked issue, target branch and head
   commit. Use the GitHub MCP tools if the session has them; otherwise
   `gh api repos/<owner>/<repo>/pulls/<n>`. Fetch the head (on GitHub
