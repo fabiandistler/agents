@@ -22,7 +22,7 @@ PROMPT = Path(__file__).resolve().parent / "pr_review_prompt.md"
 
 VALID_RESPONSE = """\
 RISK: medium
-VERDICT: concerns
+VERDICT: block
 SUMMARY: The documentation change is useful but one heading no
 longer matches the file it describes.
 

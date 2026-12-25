@@ -7,6 +7,9 @@ and `risk: high` with the raw text retained. The artifact shape is shared
 with ``pr_review.py``, which builds the skipped and unavailable artifacts.
 ``InputCoverage`` is the part of that shape that says what the model was not
 shown; the request builder fills it and the sticky comment names it.
+
+One answer without findings counts: `none` as its last word, beside
+`VERDICT: pass`, parses to an empty list.
 """
 
 from __future__ import annotations
@@ -32,10 +35,14 @@ _TRAILING_PUNCTUATION = ".,;:"
 
 _LEAD = r"[ \t*_#>\-]*"
 _VALUE_START = r"[ \t*_`\"']*"
+_VALUE_END = r"[ \t*_`\"'.,;:]*"
 _RISK_RE = re.compile(rf"(?im)^{_LEAD}RISK[ \t]*:{_VALUE_START}([A-Za-z]+)")
 _VERDICT_RE = re.compile(rf"(?im)^{_LEAD}VERDICT[ \t]*:{_VALUE_START}([A-Za-z]+)")
 _SUMMARY_RE = re.compile(rf"(?im)^{_LEAD}SUMMARY[ \t]*:[ \t]*(.*)$")
-_FINDINGS_RE = re.compile(rf"(?im)^{_LEAD}FINDINGS[ \t]*:[ \t]*$")
+# The only value on the FINDINGS line itself is `none`; a list starts below it.
+_FINDINGS_RE = re.compile(
+    rf"(?im)^{_LEAD}FINDINGS[ \t]*:(?P<value>[ \t]*|{_VALUE_START}none{_VALUE_END})$"
+)
 _END_RE = re.compile(r"(?im)^[ \t]*END[ \t]*$")
 _BULLET_RE = re.compile(r"^[ \t]*[-*][ \t]+(?P<body>.+)$")
 _FINDING_RE = re.compile(
@@ -141,6 +148,13 @@ def _parse_findings(block: str) -> list[dict]:
     return findings
 
 
+def _says_none(rest: str) -> bool:
+    """Whether `none`, with or without a bullet, and `END` are all ``rest`` holds."""
+    decoration = "- \t" + _WRAPPER_CHARS + _TRAILING_PUNCTUATION
+    words = [line.strip(decoration).lower() for line in rest.splitlines()]
+    return [word for word in words if word] in (["none"], ["none", "end"])
+
+
 def build_artifact(
     context: dict,
     status: str,
@@ -191,10 +205,17 @@ def parse_response(text: str, context: dict, coverage: InputCoverage = COMPLETE_
         )
 
     findings: list[dict] = []
+    found_nothing = False
     if findings_match is not None:
         end = _END_RE.search(normalized, findings_match.end())
         stop = end.start() if end is not None else len(normalized)
-        findings = _parse_findings(normalized[findings_match.end() : stop])
+        findings = _parse_findings(normalized[findings_match.start("value") : stop])
+        # `none` beside another verdict, or with more text, may hide a fault the parser cannot read.
+        found_nothing = (
+            verdict == "pass"
+            and _says_none(normalized[findings_match.start("value") :])
+            and not _parse_findings(normalized[: findings_match.start()])
+        )
 
     # An unknown severity is not guessed: the whole response counts as unparseable.
     severities_known = all(finding["severity"] in SEVERITIES for finding in findings)
@@ -202,7 +223,7 @@ def parse_response(text: str, context: dict, coverage: InputCoverage = COMPLETE_
         risk not in RISK_ORDER
         or verdict not in VERDICTS
         or not summary
-        or not findings
+        or not (findings or found_nothing)
         or not severities_known
     ):
         return build_artifact(
@@ -218,6 +239,9 @@ def parse_response(text: str, context: dict, coverage: InputCoverage = COMPLETE_
     previous = context.get("previous_review")
     if previous is not None and "changed_lines" in previous:
         verdict = _rereview_verdict(findings, previous)
+    else:
+        # Rework only acts on a non-pass verdict, and models write `pass` beside a warning.
+        verdict = max(verdict, _verdict_of(findings), key=VERDICTS.index)
     return build_artifact(
         context,
         "ok",
@@ -242,6 +266,11 @@ def _rereview_verdict(findings: list[dict], previous: dict) -> str:
             and (finding["path"], finding["line"]) not in earlier_locations
         ):
             finding["severity"] = "info"
+    return _verdict_of(findings)
+
+
+def _verdict_of(findings: list[dict]) -> str:
+    """The mildest verdict these findings allow."""
     severities = {finding["severity"] for finding in findings}
     if "blocker" in severities:
         return "block"

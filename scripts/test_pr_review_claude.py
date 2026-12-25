@@ -36,7 +36,7 @@ def test_the_review_runs_claude_without_tools_and_parses_the_result(fake_claude)
     artifact = pr_review.review(make_context(), token=FAKE_TOKEN)
     call = fake_claude()
     assert artifact["status"] == "ok"
-    assert artifact["verdict"] == "concerns"
+    assert artifact["verdict"] == "block"
     argv = call["argv"]
     assert "--print" in argv
     assert option_value(argv, "--tools") == "", "the untrusted payload must reach no tool"

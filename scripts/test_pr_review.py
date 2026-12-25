@@ -33,6 +33,7 @@ def test_system_prompt_states_the_review_contract() -> None:
     for header in ("RISK:", "VERDICT:", "SUMMARY:", "FINDINGS:", "END"):
         assert header in prompt
     assert "fix:" in prompt
+    assert "write `FINDINGS: none` and no list" in " ".join(prompt.split())
 
 
 def test_system_prompt_names_no_kind_of_repository() -> None:
@@ -103,6 +104,7 @@ def test_the_harness_maps_surface_neutral_criteria_to_its_output_format() -> Non
     harness = " ".join(PROMPT.read_text(encoding="utf-8").split())
     assert "a finding the criteria call blocking is a `blocker`" in harness
     assert "one they call a should-fix is a `warning`" in harness
+    assert "Where the criteria do not rate a finding, its consequence does." in harness
     assert "without the Read, Grep and Glob tools, skip those criteria" in harness
 
 
@@ -301,7 +303,7 @@ def test_valid_response_parses_into_the_artifact() -> None:
         "head_sha": "abc123",
         "status": "ok",
         "risk": "medium",
-        "verdict": "concerns",
+        "verdict": "block",
         "summary": (
             "The documentation change is useful but one heading no longer matches "
             "the file it describes."

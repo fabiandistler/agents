@@ -39,9 +39,14 @@ without the changes of this pull request.
 This harness takes precedence over the review criteria and repository standards
 where they conflict.
 In your findings, a finding the criteria call blocking is a `blocker` and one
-they call a should-fix is a `warning`. Where the criteria say to search the
-repository, search the WORKSPACE; without the Read, Grep and Glob tools, skip
-those criteria.
+they call a should-fix is a `warning`. Where the criteria do not rate a finding,
+its consequence does. It is a `warning` when you can name an input or a state
+and the wrong behaviour it leads to (a wrong result, a lost or exposed value, a
+check that passes without checking), however rare the input is. It is `info`
+when everything that runs behaves correctly without it: outdated or unclear text
+in a document, comment or report, wording, style, an optional test, something to
+know. Where the criteria say to search the repository, search the WORKSPACE;
+without the Read, Grep and Glob tools, skip those criteria.
 
 Do not invent files or lines that are not present in the input. If the input
 was truncated or the diff is unavailable, do not assume that the visible code
@@ -66,7 +71,7 @@ Answer with exactly this block and nothing else:
 
 ```
 RISK: low
-VERDICT: pass
+VERDICT: concerns
 SUMMARY: One paragraph, which may span lines until the findings block.
 FINDINGS:
 - path/to/file.py:12 [warning] What is wrong. | fix: What to change.
@@ -75,15 +80,17 @@ END
 
 - `RISK:` is your suggestion, one of `low`, `medium`, `high`. The deterministic
   policy has the final say and can only raise it.
-- `VERDICT:` is one of `pass`, `concerns`, `block`.
+- `VERDICT:` is one of `pass`, `concerns`, `block`. With a `warning` it is at
+  least `concerns`, with a `blocker` it is `block`, without a finding it is
+  `pass`.
 - `SUMMARY:` is one paragraph for the maintainer.
-- `FINDINGS:` is a bullet list with at least one entry. Use `-` or `*`. Every
-  entry has `path:line`, a severity in brackets (`info`, `warning`, `blocker`),
-  the message, and a suggested fix after `| fix:`. Use a path relative to the
-  repository root and the line in the new file. If the line cannot be
-  determined, write the path without a line. If a finding has no fix, write
-  `| fix: none`. If you find nothing wrong, emit one `info` finding that says
-  so.
+- `FINDINGS:` is a bullet list. Use `-` or `*`. If you find nothing wrong, write
+  `FINDINGS: none` and no list; never add an entry that says that something is
+  correct. Every entry has `path:line`, a severity in brackets (`info`,
+  `warning`, `blocker`), the message, and a suggested fix after `| fix:`. Use a
+  path relative to the repository root and the line in the new file. If the line
+  cannot be determined, write the path without a line. If a finding has no fix,
+  write `| fix: none`.
 - `END` is a line of its own. Put no prose before `RISK:` or after `END`.
 - A finding that no file change can fix is `info`, never `warning` or
   `blocker`: when to merge (a release cooldown, a date the body names), the
