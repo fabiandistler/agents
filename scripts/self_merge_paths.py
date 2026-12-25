@@ -16,8 +16,8 @@ from pr_diff import diff_sections
 
 HOLD = "!"
 _COMMENT = re.compile(r"(?:^|\s)#.*")
-# A plugin ships a skill below this prefix; the rules for the skill count there too.
-_PLUGIN = re.compile(r"^plugins/[^/]+/(?=skills/)")
+# A plugin ships a skill below this prefix, at any depth; the rules for the skill count there too.
+_PLUGIN = re.compile(r"^plugins/.+?/(?=skills/)", re.DOTALL)
 _SKILL_DIRECTORY = re.compile(rf"^skills/({pr_risk_skills.SKILL_NAME.pattern})/")
 
 

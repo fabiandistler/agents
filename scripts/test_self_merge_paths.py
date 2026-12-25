@@ -62,7 +62,7 @@ WAIT_BY_PATH = """
 .github/workflows/ci.yml .github/self-merge-paths.txt skills/README.md docs/evals/widget/SKILL.md
 skills/guarded/notes.md skills/widget/scripts/run.py skills/widget/members/part/scripts/run.py
 plugins/tools/skills/guarded/notes.md plugins/tools/skills/widget/scripts/run.py
-plugins/tools/skills/widget
+plugins/tools/skills/widget plugins/tools/hooks/skills/run.py plugins/a/b/skills/c/scripts/run.py
 """
 
 
@@ -73,7 +73,7 @@ plugins/tools/skills/widget
         file_entry("skills/widget/SKILL.md", status="added"),
         file_entry("docs/old.md", status="removed"),
         file_entry("docs/new.md", status="renamed", renamed_from="docs/old.md"),
-        file_entry("docs/new.py", status="renamed", renamed_from="new.py"),
+        file_entry("plugins/line\nbreak/skills/widget/scripts/run.py"),
         file_entry("docs/logo.png", binary=True),
     ],
 )
