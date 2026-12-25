@@ -54,6 +54,25 @@ def head_lines(section: list[str]) -> set[int]:
     }
 
 
+def number_head_lines(diff: str) -> str:
+    """The diff with its head line number in front of every added and unchanged line."""
+    numbered: list[str] = []
+    head_line: int | None = None  # None outside a hunk
+    for line in diff.split("\n"):
+        # A line of a hunk starts with its kind, so neither header can be one.
+        if header := HUNK_HEADER.match(line):
+            head_line = int(header[3])
+        elif line.startswith(DIFF_FILE_HEADER):
+            head_line = None
+        elif head_line is not None and line.startswith("-"):
+            line = f"{'':5} {line}"
+        elif head_line is not None and line.startswith(("+", " ")):
+            line = f"{head_line:5} {line}"
+            head_line += 1
+        numbered.append(line)
+    return "\n".join(numbered)
+
+
 def changed_head_lines(patch: object, additions: object, deletions: object) -> set[int] | None:
     """Head lines for additions and deletions, or None for an incomplete patch."""
     if type(additions) is not int or type(deletions) is not int:
