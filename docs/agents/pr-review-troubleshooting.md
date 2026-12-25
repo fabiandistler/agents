@@ -21,8 +21,9 @@ model text). The `publish` step summary, **PR review decision**, shows the
 risk, review status, verdict, auto-merge state, the `pr-review/verdict` state
 and the labels the run added and removed; the full plan JSON follows it.
 
-Every `scripts/pr_*.py` command line shares one exit-code table
-(`scripts/pr_cli.py`); a code means the same failure in every script:
+Every `scripts/pr_*.py` command line but `pr_card.py`, whose code 1 means no
+reading card, shares one exit-code table (`scripts/pr_cli.py`); a code means
+the same failure in every script:
 
 | Code | Failure | Returned by |
 | --- | --- | --- |
@@ -35,8 +36,8 @@ Every `scripts/pr_*.py` command line shares one exit-code table
 | 7 | `--write` outside GitHub Actions | `pr_publish.py`, `pr_apply.py` |
 | 8 | review unavailable (failed model call, such as a provider's HTTP 429), only with `--fail-on-unavailable`; exits after publishing `review:unavailable`, on purpose | `pr_publish.py` |
 
-The jobs run `pr_github.py` and `pr_risk.py` (assess), `pr_review.py`
-(review) and `pr_publish.py` (hold, release, and publish through
+The jobs run `pr_github.py` and `pr_risk.py` (assess), `pr_review.py` and
+`pr_card.py` (review) and `pr_publish.py` (hold, release, and publish through
 `pr_publish_step.py`, which exits with its code). A provider failure is never a
 red run unless the caller sets `fail_on_unavailable` (code 8 above):
 `pr_review.py` exits 0 and the pull request shows `review:unavailable`.
@@ -49,6 +50,7 @@ red run unless the caller sets `fail_on_unavailable` (code 8 above):
 | Labels missing after a green run | The run planned no change or aborted. Read the step summary: `aborted: head_sha_changed` means a push superseded the run (wait for the newer run); `pull_request_closed` needs no action. |
 | `publish` or `hold` red with HTTP 403 | A write scope was refused. Check *Settings → Actions → General*: the policy must allow the jobs' `contents`, `pull-requests` and `issues` write scopes, and `statuses` for `publish`. Auto-merge writes also need **Allow auto-merge** on. The model token grants none of these. |
 | `review:unavailable` on every pull request | Missing or expired `CLAUDE_CODE_OAUTH_TOKEN` ([token renewal](pr-review-runbook.md#token-renewal)), a `PR_REVIEW_MODEL` the CLI does not know (such as an old OpenCode Zen ID), a failed CLI install, a reached subscription limit or an outage. The review artifact's summary says whether the provider is not configured or the call failed. A failed call leaves one line in the `Review the diff` step log, `pr_review.py: the claude CLI …`, with the CLI's own reason (for example `api_error_status=401` for an expired token). With `ANTHROPIC_API_KEY` set, a failed key call (a revoked key, used-up credits) first logs `pr_review_claude: the API key call failed …`; the token call after it decides the status ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)). The `Install Claude Code` step log shows install failures. Fix the cause, then follow the [manual re-run](pr-review-runbook.md#manual-re-run). Never paste the token into an issue or log. |
+| Warning *No reading card* on a green run | The review is published without the card and its findings; nothing is broken. The `Review the diff` step log names the cause in one line, `pr_card.py: no card: …`; exit 124 means it took over 240 seconds. Nothing retries it: to get a card for this head, add `review:rerun` ([ADR-0043](../adr/0043-reading-card.md)). |
 | Stale decision: labels or auto-merge from an older head | Each push runs `hold`, which disables the bot's auto-merge at once, and a fresh assessment. If the newest run was cancelled or failed, dispatch with `"dry_run": "false"` for that pull request. |
 | Conflicting labels, such as `risk:low` and `risk:high` together | Someone added a label by hand. The next successful `publish` keeps one label per family and removes the rest. Do not edit labels to override the policy; change `scripts/pr_risk.py` in a reviewed pull request instead. |
 | Auto-merge not armed; comment says it could not be armed | GitHub refused to arm auto-merge because the pull request was already mergeable with its checks done, or had a failing check (decision D). The run stays green and adds `needs-review`. Fix a failing check, then merge by hand if you agree. |

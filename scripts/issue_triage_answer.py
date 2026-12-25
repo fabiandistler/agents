@@ -31,7 +31,7 @@ from factory_handoff import (
 )
 from factory_prompt import read_criteria
 from issue_triage_policy import CATEGORIES, COMMENT_MARKER, RECOMMENDABLE_STATES, target_state
-from pr_review_sanitize import sanitize_text
+from pr_review_sanitize import break_mentions, sanitize_text
 
 SCHEMA_VERSION = 1
 DEFAULT_MODEL = "sonnet"
@@ -72,7 +72,6 @@ TRIAGE_CRITERIA_SOURCES = (
 )
 FACTORY_PROMPT_MARKER = "\n<!-- factory source -->\n"
 ANSWER_FORMAT_HEADING = "## Answer format\n"
-_MENTION = re.compile(r"@(?=[A-Za-z0-9])")
 
 
 class AnswerError(ValueError):
@@ -158,7 +157,8 @@ def build_request(context: dict, factory: FactorySource | None = None) -> dict:
 # --- Answer ------------------------------------------------------------------
 
 
-def _json_object(text: str) -> dict:
+def json_object_in(text: str) -> dict:
+    """The object from the first ``{`` to the last ``}`` of a model's answer."""
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end < start:
         raise AnswerError("the answer holds no JSON object")
@@ -203,7 +203,7 @@ def _evidence(value: object) -> list[dict]:
 
 def parse_answer(text: str) -> dict:
     """The validated triage fields of ``text``; ``AnswerError`` when it is off-format."""
-    raw = _json_object(text)
+    raw = json_object_in(text)
     category, state = raw.get("category"), raw.get("state")
     if category not in CATEGORIES:
         raise AnswerError(f"'category' is not one of {CATEGORIES}")
@@ -269,7 +269,7 @@ def artifact(
 
 def _safe(text: str, limit: int) -> str:
     """Model text as it may appear in a comment: no hidden markup, no mentions, capped."""
-    cleaned = _MENTION.sub("@\u200b", sanitize_text(text)).strip()
+    cleaned = break_mentions(sanitize_text(text)).strip()
     return cleaned if len(cleaned) <= limit else cleaned[:limit] + " [truncated]"
 
 

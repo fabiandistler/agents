@@ -1,8 +1,8 @@
 """The command-line conventions every pr_* script of the review pipeline shares.
 
 The exit-code table: one code per failure class, the same number in every
-script, so a caller can branch on the code without knowing which script
-failed; each script's ``--help`` ends with ``exit_help`` for its codes. The
+script but ``pr_card.py``, so a caller can branch on the code without knowing which
+script failed; each script's ``--help`` ends with ``exit_help`` for its codes. The
 flag parser, the --pr/--repo check, the argparse types, and the JSON readers
 and writers keep the scripts' argument and file handling identical.
 """

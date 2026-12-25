@@ -51,7 +51,8 @@ jobs and the security model are in the [runbook](pr-review-runbook.md).
   A warning also keeps its severity if it matches an earlier warning or blocker
   on the same path by line number or by message, ignoring case and whitespace. Blockers always keep their severity. The runner
   derives the verdict from the resulting findings: block for a blocker,
-  concerns for a warning, and pass otherwise.
+  concerns for a warning, and pass otherwise. The faults of the reading card
+  join after this step, so it never lowers one ([ADR-0043](../adr/0043-reading-card.md)).
 - **Line evidence.** The optional `previous_review.changed_lines` maps paths
   to the sorted intersection of changed head lines from the two GitHub patches.
   It is computed before cutting the delta for display. If a necessary patch

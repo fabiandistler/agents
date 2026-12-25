@@ -249,9 +249,9 @@ def test_a_wontfix_comment_leaves_closing_to_the_maintainer():
 
 
 def test_model_text_cannot_forge_the_marker_or_mention_anyone():
-    text = answer_text(summary=f"{COMMENT_MARKER} ping @maintainer and @org/team")
+    text = answer_text(summary=f"{COMMENT_MARKER} ping @maintainer, &#64;reporter and @org/team")
     body = render_comment(parse_answer(text), "reporter", None)
     assert body.count(COMMENT_MARKER) == 1
     assert "@maintainer" not in body
     assert "@org/team" not in body
-    assert "@\u200bmaintainer" in body
+    assert "@\u200bmaintainer, @\u200breporter" in body

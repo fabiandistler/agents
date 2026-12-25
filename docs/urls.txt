@@ -438,6 +438,13 @@ docs/adr/0042-pinned-factory-criteria.md#consequences
 docs/adr/0042-pinned-factory-criteria.md#context
 docs/adr/0042-pinned-factory-criteria.md#decision
 docs/adr/0042-pinned-factory-criteria.md#status
+docs/adr/0043-reading-card.md
+docs/adr/0043-reading-card.md#adr-0043-a-second-model-writes-a-reading-card-and-its-faults-are-findings
+docs/adr/0043-reading-card.md#alternatives-considered
+docs/adr/0043-reading-card.md#consequences
+docs/adr/0043-reading-card.md#context
+docs/adr/0043-reading-card.md#decision
+docs/adr/0043-reading-card.md#status
 docs/adr/README.md
 docs/adr/README.md#architecture-decision-records
 docs/adr/README.md#supersession

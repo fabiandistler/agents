@@ -96,8 +96,9 @@ round's protocol; earlier answers are not carried over.
 
 ## Reading card
 
-The short German card (`Lesekarte`) that the lesekarte skill writes for one
-state of a change: what the system does differently afterwards, the faults for
+The short German card (`Lesekarte`) that the lesekarte skill, or a second model
+in the PR review, writes for one state of a change:
+what the system does differently afterwards, the faults for
 the agent, at most three places a person should read, and a [lane](#lane). A
 new head commit needs a new card.
 
