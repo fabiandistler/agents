@@ -66,21 +66,25 @@ never merges directly.
 without a click. A line is one `fnmatch` pattern for the whole path, in which `*`
 also matches `/`; `!` holds what it matches; `#` begins a comment. A file is free
 when a line frees it and none holds it, in any order. So a new path waits, and
-without the list every file does.
+without the list every file does. Let a line name a kind of file, such as
+`docs/*.md`, not a whole folder: a script or a symbolic link below it would be
+free too.
 
 Whatever the list says, a file waits when it lies under `.github/`, is removed,
 renamed or binary, or belongs to a skill, also below `plugins/<name>/`, that
 `.github/protected-skills.txt` names (without that file: to any skill). So do a
 skill's `scripts/` and a `SKILL.md` whose frontmatter changes.
 
-To switch it on in another repository, keep this order: without the required
-check, GitHub merges before the review has spoken.
+To switch it on in another repository, keep this order. An older pin still goes
+by the risk label, and GitHub waits for nothing but the required checks.
 
 1. Commit a `.github/self-merge-paths.txt` with that repository's own paths.
-2. Require the status `pr-review/verdict`. A private repository on GitHub Free
-   [cannot](../factory/cross-repo.md), so stop there.
-3. Allow auto-merge in the repository settings.
-4. Set the variable `PR_AUTO_MERGE` to `true`.
+2. Raise the pin of its review workflow to a commit that reads the list.
+3. Require the status `pr-review/verdict` and the repository's own checks. A
+   private repository on GitHub Free [cannot](../factory/cross-repo.md), so stop
+   there.
+4. Allow auto-merge in the repository settings.
+5. Set the variable `PR_AUTO_MERGE` to `true`.
 
 ## After a bot merge
 

@@ -1,21 +1,24 @@
 # What may merge here without the maintainer's click: one fnmatch pattern for the whole path per
 # line, `!` holds, in any order (docs/agents/pr-review-auto-merge.md, "Self-merge list").
+# A line names a kind of file, never a whole folder: a new script below it would be free too.
 
 # Texts that decide nothing.
-docs/*
-maintenance/reports/*
-maintenance/runs/*
+docs/*.md
+docs/urls.txt
+maintenance/reports/*.md
+maintenance/runs/*.md
 README.md
 GLOSSARY.md
 MAINTENANCE.md
 # Tests, and what only tests load.
 scripts/test_*.py
-scripts/fixtures/*
 scripts/*_testkit.py
+scripts/fixtures/*.md
+scripts/fixtures/*.txt
 test/*.bats
 # Skills. Protected ones, their scripts and any frontmatter wait by a rule in the code.
-skills/*
-plugins/*/skills/*
+skills/*.md
+skills/*/evals.json
 skills.json
 # Decisions, and what agents load as their rules.
 !docs/adr/*
@@ -25,11 +28,6 @@ skills.json
 !*CLAUDE*.md
 !*GEMINI.md
 !*/.claude/*
-# Whether Codex may start a skill by itself: what the frontmatter says for Claude Code.
-!*/agents/openai.yaml
-# What runs on users' machines, and the pinned Bats submodules.
-!skills/*/scripts/*
-!test/bats/*
 # The tests of the review, of the triage and of this list: they pin the merge rules.
 !scripts/pr_*
 !scripts/test_pr_*

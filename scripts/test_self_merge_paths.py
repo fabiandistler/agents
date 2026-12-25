@@ -122,13 +122,28 @@ def test_the_list_frees_no_reach_path_and_none_that_a_risk_rule_calls_high():
         assert not decision["reach"] and not (decision["risk"] == "high" and by_rule), path
 
 
+def test_a_line_frees_a_kind_of_file_never_a_whole_folder():
+    # Below a folder a new script would be free, and a symbolic link: the review sees its path,
+    # not that it is one.
+    assert [line for line in patterns(OWN_LIST) if line[0] != HOLD and line.endswith("*")] == []
+
+
 def test_a_new_file_waits_unless_it_is_a_text_or_a_test():
     for path in ("scripts/test_review_retry.py", "maintenance/runs/2026-12-19-deps-audit.md"):
         assert frees(OWN_LIST, path), path
     for path in (
         "docs/CLAUDE.local.md",
         "skills/x/GEMINI.md",
-        "docs/.claude/x.json",
+        "docs/.claude/commands/x.md",
         "conftest.py",
+        "docs/evals/shared/gh-stub.sh",
+        "scripts/fixtures/stub.py",
+        "skills/x/scripts",
+        "skills/x/run.py",
+        "skills/x/.mcp.json",
+        "skills/x/hooks/hooks.json",
+        "skills/x/agents/openai.yaml",
+        "plugins/workflow/skills/x",
+        "plugins/workflow/agents/skills/x/helper.md",
     ):
         assert not frees(OWN_LIST, path), path
