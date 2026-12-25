@@ -55,5 +55,7 @@ decision D).
 - More verdicts are `concerns`: more Rework rounds, and more heads held by the
   review gate ([ADR-0032](0032-reach-concerns-human-release.md)).
 - Rework serves only `agent/` branches; elsewhere a person acts on the faults.
+- Publish does not read the linked issue. Where a person already has it, the
+  comment still promises an agent, and Rework's gate sets `needs-review`.
 - Drafts and forks get no card. A card that fails, takes over 240 seconds or
   has a wrong field is dropped with a warning on the run. Nothing retries it.

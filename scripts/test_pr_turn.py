@@ -71,7 +71,10 @@ def test_an_agent_takes_the_faults_on_its_branch(review, comments, work):
 
 @pytest.mark.parametrize("branch", ["agent/x", "maintenance/x", "claude/x"])
 def test_an_agent_resolves_the_conflict_of_a_bot_branch_first(branch):
-    line = "**Noch nichts zu tun.** Konflikt mit `main`, den löst zuerst ein Agent."
+    line = (
+        "**Noch nichts zu tun.** Konflikt mit `main`, den löst zuerst ein Agent. "
+        "Schafft er es nicht, hängt danach `needs-review` am PR."
+    )
     for review in ({}, UNAVAILABLE, {"card": make_card()}):
         assert turn("off", review, mergeable=False, head_ref=branch) == Turn(AGENT, line)
 

@@ -33,6 +33,10 @@ CLICK = "click"  # nothing to read, but the merge waits for the maintainer
 FAULT_SEVERITIES = ("warning", "blocker")
 
 
+# ``rework_gate.py next`` and ``conflict_merge_handoff.py`` keep this promise.
+IF_IT_FAILS = f"Schafft er es nicht, hängt danach `{NEEDS_REVIEW}` am PR."
+
+
 @dataclass(frozen=True)
 class Turn:
     """Whose turn it is, and the line for the comment; a draft has none."""
@@ -69,7 +73,7 @@ def _next_factory_run(context: dict, review: dict) -> str | None:
     if _flagged(review) and _rework_obstacle(context, review) is None:
         return _rework_line(context, review)
     if context["mergeable"] is False and _conflict_merge_serves(context):
-        return f"{_conflict(context)}, den löst zuerst ein Agent."
+        return f"{_conflict(context)}, den löst zuerst ein Agent. {IF_IT_FAILS}"
     return None
 
 
@@ -140,8 +144,7 @@ def _rework_line(context: dict, review: dict) -> str:
     round_number = len(rework_policy.round_heads(context["comments"])) + 1
     return (
         f"Der Agent bessert {f'{count} Fehler ' if count else ''}nach "
-        f"(Runde {round_number} von {rework_policy.MAX_REWORK_ROUNDS}). "
-        f"Schafft er es nicht, hängt danach `{NEEDS_REVIEW}` am PR."
+        f"(Runde {round_number} von {rework_policy.MAX_REWORK_ROUNDS}). {IF_IT_FAILS}"
     )
 
 
