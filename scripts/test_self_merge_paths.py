@@ -101,6 +101,31 @@ def test_a_skill_md_is_free_while_its_frontmatter_stays(place, old, new, free):
     assert (waiting(entry, diff=diff, base_files={path: BASE}) == []) == free
 
 
+@pytest.mark.parametrize(
+    "header", ["new file mode 120000\nindex 0000000..1de5659", "index 1de5659..3a1c2b4 120000"]
+)
+def test_a_symbolic_link_holds_the_whole_pull_request(header):
+    names = "--- a/docs/a.md\n+++ b/docs/a.md"
+    link = f"diff --git a/docs/a.md b/docs/a.md\n{header}\n{names}\n@@ -1 +1 @@\n-b.md\n+c.md\n"
+    files = [file_entry("docs/a.md"), file_entry("docs/other.md")]
+
+    assert waiting(*files, diff=link) == ["docs/a.md", "docs/other.md"]
+    assert waiting(*files, diff=link.replace("120000", "100644")) == []
+
+
+@pytest.mark.parametrize("command", ["Now: !`git status`", "```!"])
+def test_a_command_that_a_skill_runs_while_it_loads_holds_it(command):
+    without, with_it = "Old.\n", f"Old.\n{command}\n"
+    for path in ("skills/widget/notes.md", "plugins/tools/skills/widget/notes.md"):
+        entry, diff = file_edit(path, without, with_it)
+        assert waiting(entry, diff=diff) == [path]
+        entry, diff = file_edit(path, with_it, without)
+        assert waiting(entry, diff=diff) == []
+
+    entry, diff = file_edit("docs/a.md", without, with_it)
+    assert waiting(entry, diff=diff) == []
+
+
 # --- This repository's own list -----------------------------------------------
 
 OWN_LIST = (REPO_ROOT / SELF_MERGE_PATHS_PATH).read_text(encoding="utf-8")
@@ -123,8 +148,7 @@ def test_the_list_frees_no_reach_path_and_none_that_a_risk_rule_calls_high():
 
 
 def test_a_line_frees_a_kind_of_file_never_a_whole_folder():
-    # Below a folder a new script would be free, and a symbolic link: the review sees its path,
-    # not that it is one.
+    # Below a free folder a new script would be free too.
     assert [line for line in patterns(OWN_LIST) if line[0] != HOLD and line.endswith("*")] == []
 
 

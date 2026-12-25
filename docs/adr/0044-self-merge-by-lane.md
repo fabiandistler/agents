@@ -22,10 +22,11 @@ a complete `pass`, the reading card ([ADR-0043](0043-reading-card.md)) is in lan
 - A line of `.github/self-merge-paths.txt` frees it and no `!` line holds it.
   The list is read at the base commit, so no pull request frees itself, and each
   repository has its own. A line names a kind of file, such as `docs/*.md`: a new
-  script or symbolic link below a free folder would merge unread.
+  script below a free folder would merge unread.
 - No rule in `scripts/self_merge_paths.py` holds it. Whatever a list says,
   `.github/`, a removed, renamed or binary file, a protected skill, a skill's
-  scripts and its frontmatter wait.
+  scripts and its frontmatter wait. So does a pull request with a symbolic link,
+  or with a new command that Claude Code runs while it loads a skill.
 
 The risk tiers and their size limits go. The card does their work: it is `Lesen`
 for a change that the maintainer must read, and for a diff that the model saw
@@ -43,9 +44,9 @@ set it. Where one click is left, the comment's first line says why.
 ## Consequences
 
 - From 2026-11-24 to 2026-12-24 14 pull requests merged themselves and the
-  maintainer merged 357. Of these 53 touch only paths that are free. The lane
-  lowers that: of 21 random ones in three repositories 14 were `Durch`, and 4 of
-  those were free.
+  maintainer merged 357. Of those 357, 53 touch only paths that are free. The
+  lane lowers that: of 21 random ones in three repositories 14 were `Durch`, and
+  4 of the 14 were free.
 - Test code then runs unread: in CI beside the job's token, and in the pre-push
   hook on the maintainer's machine.
 - A card misses faults: with the review it named 34 of 47 known ones.

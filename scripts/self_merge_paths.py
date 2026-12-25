@@ -2,7 +2,8 @@
 
 A repository lists them in ``.github/self-merge-paths.txt``, read at the base commit, so a pull
 request cannot free itself. A line is one ``fnmatch`` pattern for the whole path, or with ``!``
-one that holds, in any order. Some files wait whatever the list says (``_waits_by_rule``).
+one that holds, in any order. Some files wait whatever the list says (``_waits_by_rule``,
+``_waits_as_a_whole``).
 """
 
 from __future__ import annotations
@@ -19,6 +20,10 @@ _COMMENT = re.compile(r"(?:^|\s)#.*")
 # A plugin ships a skill below this prefix, at any depth; the rules for the skill count there too.
 _PLUGIN = re.compile(r"^plugins/.+?/(?=skills/)", re.DOTALL)
 _SKILL_DIRECTORY = re.compile(rf"^skills/({pr_risk_skills.SKILL_NAME.pattern})/")
+# A line of a file starts with its kind in a diff, so this mode can only stand in a header.
+_SYMBOLIC_LINK = re.compile(r"^(?:new file mode|index \S+) 120000$", re.MULTILINE)
+# Claude Code runs both forms in a skill's text while it loads the skill.
+_NEW_COMMAND = re.compile(r"^\+.*(?:!`|```!)", re.MULTILINE)
 
 
 def patterns(listed: str | None) -> list[str]:
@@ -43,11 +48,22 @@ def held_files(context: dict) -> list[str]:
     listed = context.get("self_merge_paths_file")
     protected = pr_risk_skills.parse_protected_skills(context["protected_skills_file"])
     base, sections = context["base_files"], diff_sections(context["diff"])
+    all_wait = _waits_as_a_whole(context)
     return [
         entry["path"]
         for entry in context["files"]
-        if not frees(listed, entry["path"]) or _waits_by_rule(entry, protected, base, sections)
+        if all_wait
+        or not frees(listed, entry["path"])
+        or _waits_by_rule(entry, protected, base, sections)
     ]
+
+
+def _waits_as_a_whole(context: dict) -> bool:
+    """Whether the diff holds what no path shows: a symbolic link, or a new command in a skill."""
+    paths = (_PLUGIN.sub("", entry["path"]) for entry in context["files"])
+    if any(path.startswith("skills/") for path in paths) and _NEW_COMMAND.search(context["diff"]):
+        return True
+    return _SYMBOLIC_LINK.search(context["diff"]) is not None
 
 
 def _waits_by_rule(

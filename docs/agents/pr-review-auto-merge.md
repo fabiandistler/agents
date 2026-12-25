@@ -67,13 +67,15 @@ without a click. A line is one `fnmatch` pattern for the whole path, in which `*
 also matches `/`; `!` holds what it matches; `#` begins a comment. A file is free
 when a line frees it and none holds it, in any order. So a new path waits, and
 without the list every file does. Let a line name a kind of file, such as
-`docs/*.md`, not a whole folder: a script or a symbolic link below it would be
-free too.
+`docs/*.md`, not a whole folder: a new script below it would be free too.
 
 Whatever the list says, a file waits when it lies under `.github/`, is removed,
 renamed or binary, or belongs to a skill, also below `plugins/<name>/`, that
 `.github/protected-skills.txt` names (without that file: to any skill). So do a
-skill's `scripts/` and a `SKILL.md` whose frontmatter changes.
+skill's `scripts/` and a `SKILL.md` whose frontmatter changes. The whole pull
+request waits when it adds or changes a symbolic link, and when it touches a
+skill and adds a command that Claude Code runs while it loads the skill
+(`` !`command` `` or a block that starts with `` ```! ``).
 
 To switch it on in another repository, keep this order. An older pin still goes
 by the risk label, and GitHub waits for nothing but the required checks.
