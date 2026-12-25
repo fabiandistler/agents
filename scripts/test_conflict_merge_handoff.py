@@ -172,21 +172,36 @@ def _unpushed(outcomes: Path) -> None:
 
 
 @pytest.mark.parametrize("break_it", [_missing, _malformed, _foreign, _unpushed])
-def test_a_leg_without_a_valid_outcome_is_an_error_never_a_handoff(tmp_path, break_it):
+def test_a_leg_without_a_valid_outcome_is_an_error_that_asks_for_a_person(tmp_path, break_it):
     github = repository({5: _pull(5, "claude/a"), 6: _pull(6, "claude/b")})
     _store(tmp_path, 5, cmp.UNSURE)
     break_it(tmp_path)
+    assert _run(github, [_fix(6, "claude/b")], tmp_path, write=False)["errors"]
+    assert github.writes() == []
     report = _run(github, [_fix(5, "claude/a"), _fix(6, "claude/b")], tmp_path)
     # The other leg still hands off; the broken one names its cause.
     assert [entry["number"] for entry in report["handoffs"]] == [5]
     ((error),) = report["errors"]
     assert error["number"] == 6 and error["reason"]
-    assert all("/issues/6/" not in path for path in github.writes())
+    # No hand-off marker: the next main commit gives the pull request another try.
+    assert [path for path in github.writes() if "/issues/6" in path] == [
+        f"POST /repos/{REPO}/issues/6/labels"
+    ]
+
+
+def test_a_label_that_fails_holds_up_no_hand_off(tmp_path):
+    github = repository({5: _pull(5, "claude/a"), 6: _pull(6, "claude/b")})
+    github.failures[f"POST /repos/{REPO}/issues/6/labels"] = FetchError("boom", status=502)
+    _store(tmp_path, 5, cmp.UNSURE)
+    with pytest.raises(FetchError):
+        _run(github, [_fix(6, "claude/b"), _fix(5, "claude/a")], tmp_path)
+    assert f"POST /repos/{REPO}/issues/5/comments" in github.writes()
 
 
 def test_the_cli_exits_1_when_a_leg_has_no_valid_outcome(tmp_path, monkeypatch, assert_exit_cause):
     monkeypatch.setenv("GITHUB_TOKEN", "t")
-    monkeypatch.setattr(handoff, "GitHubClient", lambda token: repository())
+    github = repository({6: _pull(6, "claude/b")})
+    monkeypatch.setattr(handoff, "GitHubClient", lambda token: github)
     fixes = json.dumps([_fix(6, "claude/b")])
     code = handoff.main(
         [
@@ -314,4 +329,4 @@ def test_two_records_for_one_pull_request_are_an_error_never_a_handoff(tmp_path)
     assert report["handoffs"] == []
     ((error),) = report["errors"]
     assert error["number"] == 5 and "2 outcome.json files" in error["reason"]
-    assert github.writes() == []
+    assert github.writes() == [f"POST /repos/{REPO}/issues/5/labels"]
