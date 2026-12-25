@@ -36,9 +36,12 @@ def review_comment(cards: list, footer: str) -> dict:
 
 
 def line_comment(draft: list[str], path: str, line: int) -> str:
-    """Drop a leading `path:line` that repeats the anchor; its `(topic)` becomes a bold heading."""
+    """Drop a leading `path:line` that repeats the anchor; its `(topic)` becomes a bold heading.
+
+    A range that starts at the anchor line (`path:line-end`) repeats it too.
+    """
     repeated = re.match(
-        rf"(`?){re.escape(path)}:{line}(?!\d)(?:\s*\(([^()]*)\))?\1"
+        rf"(`?){re.escape(path)}:{line}(?:-\d+)?(?!\d)(?:\s*\(([^()]*)\))?\1"
         rf"(?:\s*\(([^()]*)\))?\s*:?\s*(.*)$",
         draft[0],
     )

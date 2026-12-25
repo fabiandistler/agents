@@ -124,9 +124,30 @@ def test_comment_json_drops_a_repeated_anchor_without_topic(tmp_path):
     ]
 
 
+def test_comment_json_drops_a_repeated_anchor_written_as_a_range(tmp_path):
+    path = anchored(
+        tmp_path,
+        [
+            ("src/app.py", 4, "src/app.py:4-9: Timeout fehlt"),
+            ("src/app.py", 4, "`src/app.py:4-9`: Timeout fehlt"),
+            ("src/app.py", 4, "src/app.py:4-9 (timeout): Timeout fehlt"),
+        ],
+    )
+
+    proc = run("comment", str(path), "--json")
+
+    assert proc.returncode == 0, proc.stderr
+    assert [entry["body"] for entry in json.loads(proc.stdout)["comments"]] == [
+        "Timeout fehlt",
+        "Timeout fehlt",
+        "**timeout**\n\nTimeout fehlt",
+    ]
+
+
 def test_comment_json_keeps_a_draft_that_does_not_open_with_its_anchor(tmp_path):
     drafts = [
         ("src/app.py", 4, "src/app.py:40 (other line): rename the flag."),
+        ("src/app.py", 4, "src/app.py:40-49: rename the flag."),
         ("src/app.py", 5, "Rename the flag; see src/app.py:5."),
         ("src/app.py", 6, "`src/app.py:6`"),
     ]
