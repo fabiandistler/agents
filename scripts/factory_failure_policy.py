@@ -47,6 +47,7 @@ from factory_handoff import (
 from pr_cli import EXIT_REVIEW_UNAVAILABLE
 from pr_comment import fenced_block
 from pr_publish import PROVIDER_LIMIT_PREFIX
+from pr_review_sanitize import break_mentions
 
 LABEL = "factory-failure"
 LABEL_COLOR = "b60205"
@@ -187,19 +188,14 @@ def skip_reason(run: dict) -> str | None:
     return None
 
 
-def _neutral(text: str) -> str:
-    """Text with every @ broken by a zero-width space, so it mentions nobody."""
-    return text.replace("@", "@\u200b")
-
-
 def _comment(run: dict, failure: dict, record: str, date: str) -> str:
     return "\n".join(
         [
             record,
             (
                 f"Failed again: [run {run['id']}, attempt {run['attempt']}]({run['url']})"
-                f" on {date}, job `{_neutral(failure['job'])}`,"
-                f" step `{_neutral(failure['step'])}`."
+                f" on {date}, job `{break_mentions(failure['job'])}`,"
+                f" step `{break_mentions(failure['step'])}`."
             ),
         ]
     )
@@ -215,12 +211,12 @@ def _issue(run: dict, failure: dict, sig: dict, record: str, closed: dict | None
         ),
         "",
         f"- Workflow: `{sig['workflow']}`",
-        f"- Job: `{_neutral(failure['job'])}`",
-        f"- Step: `{_neutral(failure['step'])}`",
+        f"- Job: `{break_mentions(failure['job'])}`",
+        f"- Step: `{break_mentions(failure['step'])}`",
         "",
         "Normalized reason:",
         "",
-        *fenced_block(_neutral(sig["reason"])),
+        *fenced_block(break_mentions(sig["reason"])),
     ]
     if closed is not None:
         lines += ["", f"The same failure was filed before in #{closed['number']}, now closed."]
@@ -232,7 +228,7 @@ def _issue(run: dict, failure: dict, sig: dict, record: str, closed: dict | None
     title = f"{run['name']}: {failure['job']}/{failure['step']} failed"
     return {
         "kind": "create_issue",
-        "title": _neutral(title),
+        "title": break_mentions(title),
         "body": "\n".join(lines),
         "labels": list(ISSUE_LABELS),
     }

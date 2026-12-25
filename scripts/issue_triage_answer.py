@@ -31,7 +31,7 @@ from factory_handoff import (
 )
 from factory_prompt import read_criteria
 from issue_triage_policy import CATEGORIES, COMMENT_MARKER, RECOMMENDABLE_STATES, target_state
-from pr_review_sanitize import sanitize_text
+from pr_review_sanitize import break_mentions, sanitize_text
 
 SCHEMA_VERSION = 1
 DEFAULT_MODEL = "sonnet"
@@ -72,7 +72,6 @@ TRIAGE_CRITERIA_SOURCES = (
 )
 FACTORY_PROMPT_MARKER = "\n<!-- factory source -->\n"
 ANSWER_FORMAT_HEADING = "## Answer format\n"
-_MENTION = re.compile(r"@(?=[A-Za-z0-9])")
 
 
 class AnswerError(ValueError):
@@ -269,7 +268,7 @@ def artifact(
 
 def _safe(text: str, limit: int) -> str:
     """Model text as it may appear in a comment: no hidden markup, no mentions, capped."""
-    cleaned = _MENTION.sub("@\u200b", sanitize_text(text)).strip()
+    cleaned = break_mentions(sanitize_text(text)).strip()
     return cleaned if len(cleaned) <= limit else cleaned[:limit] + " [truncated]"
 
 

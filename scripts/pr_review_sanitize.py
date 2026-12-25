@@ -67,6 +67,11 @@ def neutralize_html_comments(text: str) -> str:
     return text.replace("<!--", "<!\u2212\u2212").replace("-->", "\u2212\u2212>")
 
 
+def break_mentions(text: str) -> str:
+    """Text with every @ broken by a zero-width space, so it mentions nobody."""
+    return text.replace("@", "@\u200b")
+
+
 def sanitize_diff(diff: str) -> tuple[str, bool]:
     """Sanitize a unified diff file by file; report whether anything was removed.
 
