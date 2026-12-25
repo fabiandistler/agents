@@ -391,9 +391,6 @@ def classify_pull_request(context: dict) -> dict:
         # An unreadable file list hides what it touches, so it counts as reach.
         "reach": bool(reach_paths) or bool(findings) or not entries,
         "reach_paths": reach_paths,
-        "auto_merge_eligible": (
-            risk == LOW and context.get("fork") is False and context.get("draft") is False
-        ),
         "counts": {
             "files": len(entries),
             "additions": additions,

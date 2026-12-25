@@ -164,11 +164,10 @@ def classify(context: dict) -> dict:
     return pr_risk.classify_pull_request(context)
 
 
-def test_a_small_skill_edit_is_low_and_auto_merge_eligible():
+def test_a_small_skill_edit_is_low():
     decision = classify(skill_context())
 
     assert decision["risk"] == "low"
-    assert decision["auto_merge_eligible"] is True
     assert decision["reasons"] == [f"small-skill-edit: {PATH}"]
 
 
@@ -195,7 +194,6 @@ def test_a_protected_skill_stays_medium_and_says_why():
     decision = classify(skill_context("skills/tldr/SKILL.md"))
 
     assert decision["risk"] == "medium"
-    assert decision["auto_merge_eligible"] is False
     assert f"{NOT_APPLIED}skill tldr is protected" in decision["reasons"]
 
 
@@ -256,7 +254,6 @@ def test_a_page_renamed_out_of_a_protected_skill_stays_medium():
     decision = classify(make_context(files=[entry], protected_skills_file=PROTECTED))
 
     assert decision["risk"] == "medium"
-    assert decision["auto_merge_eligible"] is False
     assert f"rename: {old} -> {new}" in decision["reasons"]
 
 

@@ -37,7 +37,6 @@ def make_assessment(**overrides: object) -> dict:
         "head_sha": "abc1234",
         "risk": "low",
         "reasons": ["docs: docs/guide.md"],
-        "auto_merge_eligible": True,
         "counts": {"files": 1, "additions": 1, "deletions": 0, "changed_lines": 1},
     }
     assessment.update(overrides)

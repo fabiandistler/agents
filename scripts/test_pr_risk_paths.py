@@ -183,7 +183,6 @@ def test_every_path_class_maps_to_its_documented_risk(path, risk, rule):
 
     assert decision["risk"] == risk
     assert decision["reasons"] == [f"{rule}: {path}", *PATH_NOTES.get(path, [])]
-    assert decision["auto_merge_eligible"] is (risk == "low")
 
 
 def test_path_classes_do_not_depend_on_file_order():
@@ -199,11 +198,10 @@ def test_path_classes_do_not_depend_on_file_order():
     assert set(forward["reasons"]) == set(backward["reasons"])
 
 
-def test_a_release_pr_names_both_release_files_and_is_never_auto_merged():
+def test_a_release_pr_names_both_release_files():
     decision = pr_risk.classify_pull_request(
         make_context(files=[file_entry("VERSION"), file_entry("CHANGELOG.md")])
     )
 
     assert decision["risk"] == "high"
     assert decision["reasons"] == ["release: VERSION", "changelog: CHANGELOG.md"]
-    assert decision["auto_merge_eligible"] is False

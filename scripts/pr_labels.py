@@ -39,7 +39,7 @@ PERSON_LABELS = {
 # idempotent, so a fresh repository needs no manual setup before the first
 # publish run.
 LABELS = {
-    f"{RISK_PREFIX}low": ("0e8a16", "Low risk: documentation or reports, auto-merge eligible"),
+    f"{RISK_PREFIX}low": ("0e8a16", "Low risk: documentation, reports or a small skill edit"),
     f"{RISK_PREFIX}medium": ("fbca04", "Medium risk: needs a human review"),
     f"{RISK_PREFIX}high": ("b60205", "High risk: never auto-merged"),
     f"{VERDICT_PREFIX}pass": ("0e8a16", "Review verdict: pass"),
