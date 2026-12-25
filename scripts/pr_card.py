@@ -34,7 +34,7 @@ examples:
   python3 scripts/pr_card.py --context context.json --review review.json --workspace base
   python3 scripts/pr_card.py --context c.json --review r.json --workspace . > joined.json
 
-exit: 0 success | 1 no card: the call failed or its answer is no card | 2 usage"""
+exit: 0 success | 1 no card: the call failed or its answer is no card | 2 usage | 3 bad input"""
 
 
 def _system_prompt() -> str:
@@ -65,7 +65,7 @@ def card_in(answer: str, context: dict, coverage: InputCoverage, workspace: Path
         Finding(("card", name, index, "path"), "a changed file or a file of the base tree")
         for name in ("faults", "places")
         for index, entry in enumerate(card[name])
-        if entry["path"] not in changed and not _is_file_in(workspace, entry["path"])
+        if entry["path"] not in changed and not os.path.isfile(f"{workspace}/{entry['path']}")
     ]
     if findings:
         raise AnswerError("; ".join(str(finding) for finding in findings))
@@ -74,10 +74,6 @@ def card_in(answer: str, context: dict, coverage: InputCoverage, workspace: Path
     if card["lane"] == THROUGH and card["places"]:
         return {**card, "lane": READ, "lane_reason": QUESTION_REASON}
     return card
-
-
-def _is_file_in(tree: Path, path: str) -> bool:
-    return ".." not in path.split("/") and os.path.isfile(f"{tree}/{path}")
 
 
 def join_card(review: dict, card: dict) -> dict:
@@ -123,8 +119,12 @@ def _parse_arguments(argv: list[str] | None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     arguments = _parse_arguments(argv)
-    context = pr_cli.read_json_object(arguments.context, "--context")
-    review = pr_cli.read_json_object(arguments.review, "--review")
+    try:
+        context = pr_cli.read_json_object(arguments.context, "--context")
+        review = pr_cli.read_json_object(arguments.review, "--review")
+    except pr_cli.InputError as error:
+        print(f"pr_card.py: {error}", file=sys.stderr)
+        return pr_cli.EXIT_BAD_INPUT
     if review.get("status") == "ok":
         try:
             review = _review_with_card(context, review, arguments.workspace)

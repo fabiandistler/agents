@@ -115,8 +115,10 @@ def test_a_card_that_cannot_vouch_for_the_merge_is_in_lane_lesen(partial, lane, 
             CARD.replace(CHANGED, "docs/none.md"),
             f"{NO_FILE}; {NO_FILE.replace('faults', 'places')}",
         ),
-        (CARD.replace(CHANGED, "../" * 40 + __file__, 1), NO_FILE),
-        (CARD.replace(CHANGED, __file__, 1), NO_FILE),
+        (
+            CARD.replace(CHANGED, __file__, 1),
+            "card.faults[0].path: expected a path inside the repository",
+        ),
         ("", "the claude CLI returned an empty answer"),
     ],
 )
@@ -149,6 +151,12 @@ def test_a_missing_workspace_is_a_usage_error(assert_exit_cause):
     assert_exit_cause(stopped.value.code, 2)
 
 
+def test_an_unreadable_input_file_is_no_missing_card(tmp_path, assert_exit_cause):
+    code = pr_card.main([f"--context={tmp_path}/none", "--review=b", f"--workspace={tmp_path}"])
+    _, stderr = assert_exit_cause(code, 3)
+    assert stderr.startswith("pr_card.py: cannot read --context")
+
+
 def test_every_missing_field_is_named_except_the_one_the_card_prompt_lets_out():
     prompt = Path(pr_card.__file__).with_name("pr_card_prompt.md").read_text(encoding="utf-8")
     asked = json.loads(prompt[prompt.index("{") : prompt.rindex("}") + 1])
@@ -176,6 +184,9 @@ def test_every_missing_field_is_named_except_the_one_the_card_prompt_lets_out():
         (("faults", 0, "text_only"), "false", "a boolean"),
         (("places", 0, "end"), 9, "a line not before start"),
         (("places", 0, "question"), "\u200b \n", "a non-empty string"),
+        (("faults", 0, "path"), "../../other/repo", "a path inside the repository"),
+        (("places", 0, "path"), "/etc/passwd", "a path inside the repository"),
+        (("places", 0, "path"), "./", "a path inside the repository"),
     ],
 )
 def test_a_wrong_field_is_named_with_its_form(where, value, expected):
@@ -185,6 +196,12 @@ def test_a_wrong_field_is_named_with_its_form(where, value, expected):
     entry[where[-1]] = value
     [finding] = parse_card(card)[1]
     assert (finding.path, finding.expected) == (("card", *where), expected)
+
+
+def test_a_path_is_written_as_the_repository_writes_it():
+    parsed, findings = parse_card(json.loads(CARD.replace(CHANGED, "./docs//x/../guide.md")))
+    assert not findings
+    assert [parsed[name][0]["path"] for name in ("faults", "places")] == [CHANGED, CHANGED]
 
 
 def test_too_many_entries_and_too_long_places_are_cut():
