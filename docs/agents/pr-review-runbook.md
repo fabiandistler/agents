@@ -49,7 +49,7 @@ the `pull_request_target` trigger runs only with the event policy of
 | `hold` | write: contents, pull-requests, issues; no model token | On a push, disables the bot's auto-merge; when `do-not-merge` is added, disables any auto-merge. Never enables. |
 | `release` | read: contents, pull-requests, issues; write: statuses; no model token | When a person adds `human:released`, sets [`pr-review/verdict`](pr-review-verdict-status.md#review-gate) on the head from its gated status; no review. Never a label or auto-merge. |
 | `assess` | read: contents, pull-requests, issues | `pr_github.py` fetches the context over REST; `pr_risk.py` classifies it. |
-| `review` | `contents: read`, `id-token: write`; `CLAUDE_CODE_OAUTH_TOKEN`, optional `ANTHROPIC_API_KEY` | Installs a pinned Claude Code CLI; `pr_review.py` sanitizes and caps the input, runs `claude -p` in a base checkout, parses the verdict. |
+| `review` | `contents: read`, `id-token: write`; `CLAUDE_CODE_OAUTH_TOKEN`, optional `ANTHROPIC_API_KEY` | Installs a pinned Claude Code CLI; `pr_review.py` sanitizes and caps the input, runs `claude -p` in a base checkout, parses the verdict. `pr_card.py` adds the [reading card](../adr/0043-reading-card.md). |
 | `publish` | write: contents, pull-requests, issues, statuses; no model token | `pr_publish.py` (run by `pr_publish_step.py` with the caller's switches) re-fetches, plans and, through `pr_apply.py`, writes, then sets [`pr-review/verdict`](pr-review-verdict-status.md). |
 
 - **Base code only.** `pull_request_target` runs the workflow file and scripts
@@ -94,7 +94,8 @@ the `pull_request_target` trigger runs only with the event policy of
 
 The risk rules are `PATH_RULES` in `scripts/pr_risk.py`. The review uses the
 harness in `scripts/pr_review_prompt.md` and the pinned
-`REVIEW_CRITERIA_SOURCES` in `scripts/pr_review_standards.py`.
+`REVIEW_CRITERIA_SOURCES` in `scripts/pr_review_standards.py`; the reading card uses
+`scripts/pr_card_prompt.md` around the prompt of the `lesekarte` skill.
 
 ## Auto-merge
 
@@ -221,7 +222,7 @@ gh api --method POST \
 JSON
 ```
 
-Or *Actions → pr-review → Run workflow*. A dry run calls the model once,
+Or *Actions → pr-review → Run workflow*. A dry run calls both models,
 re-fetches the pull request, re-checks the head SHA and the policy on that
 fresh data and plans exactly what a write run would, then writes nothing.
 `hold` does not run on a dispatch. Check:
@@ -258,7 +259,8 @@ every pull request.
    needed; unset it to return to the default.
 3. Dispatch a dry run and check that the review is not `unavailable`.
 
-Changing `DEFAULT_MODEL` itself is a `scripts/pr_*` change, so its pull request
+Changing `DEFAULT_MODEL` itself, or the reading card's `CARD_MODEL` in
+`scripts/pr_card.py`, is a `scripts/pr_*` change, so its pull request
 is high risk and needs a human review.
 
 ### CLI update
@@ -277,7 +279,8 @@ pin loses its exact version. First rerun the ADR-0013 sandbox check.
 
 ## Quota and cost
 
-- One review job makes one `claude -p` call of up to 40 turns, 600 seconds.
+- One review job makes two `claude -p` calls of up to 40 turns: the review, 600
+  seconds, and the reading card, 240 seconds and about 40 % on top.
   Other label events, drafts and forks make none. The input is capped:
 
   | Cap | Limit | Effect |

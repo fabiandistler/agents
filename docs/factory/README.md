@@ -168,7 +168,8 @@ On the pull request:
   goes red and the merge signals still go out. A manual dry run prints the inline plan when quiet
   logs are off. Rework reads the review artifact. Earlier inline threads and
   replies do not feed a new round. A re-run on the same head posts no second
-  inline review; its sticky comment still carries every finding.
+  inline review; its sticky comment still carries every finding. `Lesekarte:`
+  marks a fault from the [reading card](../adr/0043-reading-card.md).
 - **`pr-review/verdict`.** Green once the review of this head is published,
   whatever the verdict, except at the review gate below. `error` means the
   review was unavailable; `pending` means a draft

@@ -174,7 +174,7 @@ sequenceDiagram
     I->>GH: 10. checks green: push, open ready-for-review PR
     GH->>R: 11. pull_request_target (hold on a push)
     R->>R: 12. assess: context, path risk (artifacts)
-    R->>R: 13. review: claude -p, read-only base tree (artifact)
+    R->>R: 13. review, reading card: claude -p, read-only base tree (artifact)
     R->>GH: 14. publish: fetch, plan, fetch again, re-plan
     R->>GH: 15. labels, inline review, sticky comment, reviewer, auto-merge, verdict status last
 ```
@@ -195,7 +195,8 @@ unless a person posted a session claim in the last 24 hours
 (`held-by-session`); one with commits goes to a person (`needs-human`). The
 model builds, runs the caller's `check_command` and opens a ready-for-review
 pull request. `assess` fetches context and classifies risk. `review` asks the
-model, with access to the base checkout (ADR-0023). `publish` refetches and
+model, with access to the base checkout (ADR-0023), then a second one for the
+reading card (ADR-0043). `publish` refetches and
 aborts on a moved head or closed PR. Otherwise it writes labels, inline
 findings, the sticky verdict, reviewer and auto-merge changes, then sets
 `pr-review/verdict` (`pr_plan.plan_publish`). A failed write turns the job red
@@ -312,6 +313,7 @@ model-free Fix task that never starts a fix ([0016](../adr/0016-fix-task.md));
 Retro on a daily clock ([0017](../adr/0017-retro-task.md));
 reusable workflows over copies ([0018](../adr/0018-reusable-factory-workflows.md));
 the review reading a base checkout ([0023](../adr/0023-pr-review-reads-the-base-tree.md));
+a reading card's faults as findings ([0043](../adr/0043-reading-card.md));
 Rework for every `agent/` branch ([0026](../adr/0026-rework-serves-all-agent-branches.md))
 and a queue behind its lock ([0031](../adr/0031-rework-queue.md)); a person's
 `review:rerun` ([0027](../adr/0027-review-rerun-label.md)); a retry after the
