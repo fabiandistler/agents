@@ -226,10 +226,6 @@ re-fetches the pull request, re-checks the head SHA and the policy on that
 fresh data and plans exactly what a write run would, then writes nothing.
 `hold` does not run on a dispatch. Check:
 
-- a dry run has its own concurrency group (`pr-review-<n>-dry-run`), so it
-  no longer cancels a review run of the same pull request, nor is cancelled
-  by one; a second dry run of the same pull request cancels the first. A
-  write dispatch (`"dry_run": "false"`) still shares the review run's group;
 - `assess`, `review` and `publish` are green;
 - the run summary under **PR review decision** shows the risk, the verdict,
   the auto-merge state and the planned labels;

@@ -134,9 +134,7 @@ PR; only its `push` job holds the App token (ADR-0040);
 `factory-task-allowlist.yml` on every pull request, which fails an
 `agent/retro-*` or `agent/consolidation-*` diff outside its editable paths,
 and a Consolidation diff over more than one instruction file or skill
-(in agents it fetches the checker at the pull request's base commit, not at
-`job.workflow_sha`, so the pull request cannot edit its own judge; while
-that base has no checker yet, the check passes with a notice);
+([in agents by the base commit's checker](cross-repo.md));
 **`release.yml`** calls the model-free `factory-release.yml` on each push to
 the default branch, whose `release_publish.py` from the `release-pr` skill
 tags and releases a release PR's merge (ADR-0034; Fix does not watch it);
