@@ -308,17 +308,18 @@ def test_label_headline_reviewer_request_and_arming_never_disagree():
         "auto_merge_active": (False, True),
     }
     seen = set()
-    for review, *values in itertools.product(reviews, *facts.values()):
-        context = make_context(**dict(zip(facts, values, strict=True)))
-        review = make_review(**review)
-        plan = pr_plan.plan_publish(context, make_assessment(), review, auto_merge=True)
-        labels = set(context["labels"])
-        for change in actions_of(plan, "set_labels"):
-            labels = labels - set(change["remove"]) | set(change["add"])
-        headline = comment_action(plan)["body"].splitlines()[2].split("**")[1:2]
-        asked = bool(actions_of(plan, "request_reviewer"))
-        armed = plan["decision"]["auto_merge"] in ("enabled", "kept")
-        seen.add((*headline, "needs-review" in labels, asked, armed))
+    for fields in reviews:
+        for values in itertools.product(*facts.values()):
+            context = make_context(**dict(zip(facts, values, strict=True)))
+            review = make_review(**fields)
+            plan = pr_plan.plan_publish(context, make_assessment(), review, auto_merge=True)
+            labels = set(context["labels"])
+            for change in actions_of(plan, "set_labels"):
+                labels = labels - set(change["remove"]) | set(change["add"])
+            headline = comment_action(plan)["body"].splitlines()[2].split("**")[1:2]
+            asked = bool(actions_of(plan, "request_reviewer"))
+            armed = plan["decision"]["auto_merge"] in ("enabled", "kept")
+            seen.add((*headline, "needs-review" in labels, asked, armed))
 
     assert seen == {
         (False, False, False),  # a draft

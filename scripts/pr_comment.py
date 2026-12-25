@@ -198,8 +198,9 @@ def _input_notices(review: dict, auto_merge_state: str) -> list[str]:
 
 
 def _render_comment(
-    context: dict, risk: str, policy: dict, review: dict, auto_merge_state: str, turn_line: str
+    context: dict, policy: dict, review: dict, auto_merge_state: str, turn_line: str
 ) -> str:
+    risk = policy["effective_risk"]
     status = review["status"]
     card = review.get("card")
     summary = _single_line(review.get("summary"))
@@ -250,15 +251,17 @@ def _sticky_comment(context: dict) -> dict | None:
 
 def comment_action(
     context: dict,
-    risk: str,
     policy: dict,
     review: dict,
     auto_merge_state: str,
     turn_line: str,
     fallback_review: dict | None = None,
 ) -> dict | None:
-    """Plan the sticky comment and its alternate body for a rejected inline review."""
-    body = _render_comment(context, risk, policy, review, auto_merge_state, turn_line)
+    """Plan the sticky comment and its alternate body for a rejected inline review.
+
+    ``policy`` is the path policy with the ``effective_risk`` after the review.
+    """
+    body = _render_comment(context, policy, review, auto_merge_state, turn_line)
     existing = _sticky_comment(context)
     unchanged = existing is not None and existing.get("body") == body
     if unchanged and fallback_review is None:
@@ -271,7 +274,7 @@ def comment_action(
     }
     if fallback_review is not None:
         listed = {**fallback_review, "inline_failed": True}
-        fallback_body = _render_comment(context, risk, policy, listed, auto_merge_state, turn_line)
+        fallback_body = _render_comment(context, policy, listed, auto_merge_state, turn_line)
         action["fallback_body"] = fallback_body
         action["unchanged"] = unchanged
         action["fallback_unchanged"] = (

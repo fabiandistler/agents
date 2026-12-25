@@ -32,7 +32,8 @@ def human_review_body(
     review = review or make_review(risk=risk, verdict="concerns")
     policy = {"risk": policy_risk or risk, "reasons": ["scripts: scripts/a.py"]}
     context = context or make_context()
-    action = pr_comment.comment_action(context, risk, policy, review, auto_merge_state, TURN_LINE)
+    policy = {**policy, "effective_risk": risk}
+    action = pr_comment.comment_action(context, policy, review, auto_merge_state, TURN_LINE)
     assert action is not None, "a fresh pull request always gets a comment action"
     return action["body"]
 

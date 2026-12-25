@@ -34,16 +34,16 @@ class Turn:
     line: str
 
 
-def turn_of(context: dict, review: dict, auto_merge_state: str, dispatched: bool = False) -> Turn:
+def turn_of(context: dict, review: dict, auto_merge_state: str) -> Turn:
     """Whose turn it is, given what ``pr_auto_merge`` decided; the first that applies.
 
-    ``context`` and ``review`` are as ``pr_plan`` validated them. ``dispatched`` says that a
-    `workflow_dispatch` run reviewed the head: no Rework follows such a run (ADR-0029).
+    ``context`` and ``review`` are as ``pr_plan`` validated them. Publish marks a review
+    ``dispatched`` if a `workflow_dispatch` run made it: no Rework follows such a run (ADR-0029).
     """
     if context["draft"]:
         return Turn(NOBODY, "")
     flagged = review["status"] == "ok" and review["verdict"] in rework_policy.REWORK_VERDICTS
-    obstacle = _rework_obstacle(context, review, dispatched) if flagged else None
+    obstacle = _rework_obstacle(context, review) if flagged else None
     if flagged and obstacle is None:
         return Turn(AGENT, _rework_line(context, review))
     conflict = f"Konflikt mit `{context['base_ref']}`" if context["mergeable"] is False else None
@@ -108,7 +108,7 @@ def _rework_line(context: dict, review: dict) -> str:
     )
 
 
-def _rework_obstacle(context: dict, review: dict, dispatched: bool) -> str | None:
+def _rework_obstacle(context: dict, review: dict) -> str | None:
     """Why no Rework run takes the findings, as the end of a German sentence; None if one does.
 
     The rules of ``rework_policy.decide`` as far as publish can see them.
@@ -131,7 +131,7 @@ def _rework_obstacle(context: dict, review: dict, dispatched: bool) -> str | Non
     issue = rework_policy.agent_issue(pull)
     if issue and not rework_policy.linked_issue(pull, context["repo"]):
         return f"der Agent hilft erst, wenn im PR-Text `Closes #{issue}` steht"
-    if dispatched:
+    if review.get("dispatched"):
         return f"nach einem nachgeholten Review startet erst das Label `{RERUN}` den Agenten"
     return None
 

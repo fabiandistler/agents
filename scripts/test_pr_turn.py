@@ -32,12 +32,11 @@ def flagged(*severities: str, verdict: str = "concerns") -> dict:
 UNSEEN = {**flagged("warning"), **NO_CARD, "partial": True}
 
 
-def turn(state: str = "off", review: dict | None = None, dispatched: bool = False, **context):
+def turn(state: str = "off", review: dict | None = None, **context):
     return turn_of(
         make_context(head_sha=HEAD, **context),
         make_review(**(review or {})),
         state,
-        dispatched,
     )
 
 
@@ -102,7 +101,6 @@ def test_the_maintainer_reads_and_the_line_says_why(why, context, review):
 
 
 NO_AGENT_HERE = "auf diesem Branch bessert kein Agent von allein nach"
-RETRIED = "nach einem nachgeholten Review startet erst das Label `review:rerun` den Agenten"
 UNLINKED = {"head_ref": "agent/issue-12", "body": "Closes #13"}
 
 
@@ -115,7 +113,6 @@ UNLINKED = {"head_ref": "agent/issue-12", "body": "Closes #13"}
         ("der Agent hatte für diesen Commit schon seine Runde", {"comments": [ROUND_HERE]}),
         ("`do-not-merge` hält den Agenten auf", {"labels": ["do-not-merge"]}),
         ("der Agent hilft erst, wenn im PR-Text `Closes #12` steht", UNLINKED),
-        (RETRIED, {"dispatched": True}),
     ],
 )
 def test_faults_that_no_agent_takes_are_the_maintainers(why, context):
@@ -126,6 +123,15 @@ def test_faults_that_no_agent_takes_are_the_maintainers(why, context):
     ):
         line = f"**Du bist dran.** {open_faults}, und {why}."
         assert turn(review=review, **{**AGENT_BRANCH, **context}) == Turn(READ, line)
+
+
+def test_after_a_review_that_the_retry_sweep_started_no_agent_comes():
+    line = (
+        "**Du bist dran.** 1 Fehler ist offen, und nach einem nachgeholten Review startet erst "
+        "das Label `review:rerun` den Agenten."
+    )
+    review = {**flagged("warning"), "dispatched": True}
+    assert turn(review=review, **AGENT_BRANCH) == Turn(READ, line)
 
 
 def test_concerns_without_a_finding_are_the_maintainers():
@@ -177,11 +183,7 @@ def test_the_line_promises_an_agent_exactly_when_reworks_gate_proceeds(overrides
         labels=[label["name"] for label in pull["labels"]],
         comments=facts["comments"],
     )
-    promised = turn_of(
-        context,
-        make_review(**facts["review"]),
-        "off",
-        facts["run"]["event"] != rework_policy.REVIEW_EVENT,
-    )
+    dispatched = facts["run"]["event"] != rework_policy.REVIEW_EVENT
+    promised = turn_of(context, make_review(**facts["review"], dispatched=dispatched), "off")
     proceeds = rework_policy.decide(**facts).action == rework_policy.PROCEED
     assert (promised.whose == AGENT) == proceeds

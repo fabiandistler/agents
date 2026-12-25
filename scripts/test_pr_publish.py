@@ -269,7 +269,7 @@ def test_a_status_refusal_leaves_the_pull_request_to_a_human(monkeypatch, refusa
     assert fake.writes().count("POST /graphql") == 1, "the refused enable is never retried"
 
 
-@pytest.mark.parametrize("event", ["pull_request", "workflow_dispatch"])
+@pytest.mark.parametrize("event", ["pull_request_target", "workflow_dispatch"])
 def test_only_a_review_that_rework_follows_promises_an_agent(monkeypatch, event):
     monkeypatch.setenv("GITHUB_EVENT_NAME", event)
     fake = publish_github("abc1234", "abc1234")
@@ -280,7 +280,7 @@ def test_only_a_review_that_rework_follows_promises_an_agent(monkeypatch, event)
     pr_publish.publish_live(REPO, NUMBER, make_assessment(), review, write=True, client=fake)
 
     promised = "Der Agent bessert 1 Fehler nach" in fake.comments[NUMBER][0]["body"]
-    assert promised == (event == "pull_request")
+    assert promised == (event == "pull_request_target")
     assert ("needs-review" in fake.issues[NUMBER]["labels"]) != promised
 
 

@@ -294,7 +294,6 @@ def plan_publish(
     auto_merge_refused: bool = False,
     status_url: str | None = None,
     skip_prefixes: tuple[str, ...] = (),
-    dispatched: bool = False,
 ) -> dict:
     """Return the planned actions for one pull request; never writes.
 
@@ -310,7 +309,6 @@ def plan_publish(
     ``head_skipped``: another process reviews it (``pr_skip.py``).
     A context whose ``human_released`` is true carries the maintainer's
     release (``pr_release.py``); it turns a gated verdict status green.
-    ``dispatched`` marks a review by a `workflow_dispatch` run (``pr_turn.turn_of``).
     """
     context = _validate_context_identity(context)
     assessment = validate_assessment(assessment)
@@ -336,7 +334,7 @@ def plan_publish(
     auto_merge_state, auto_merge_action = pr_auto_merge.plan_auto_merge(
         context, risk, review, auto_merge, auto_merge_refused
     )
-    turn = pr_turn.turn_of(context, review, auto_merge_state, dispatched)
+    turn = pr_turn.turn_of(context, review, auto_merge_state)
     add, remove = _plan_labels(context, risk, review, auto_merge_state, turn)
 
     actions: list[dict] = []
@@ -354,8 +352,7 @@ def plan_publish(
     sticky_review = {**review, "findings": unplaced, "inline_findings": placed}
     comment = pr_comment.comment_action(
         context,
-        risk,
-        policy,
+        {**policy, "effective_risk": risk},
         sticky_review,
         auto_merge_state,
         turn.line,
