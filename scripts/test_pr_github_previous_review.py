@@ -241,7 +241,7 @@ def test_an_earlier_info_cannot_exempt_a_warning_on_an_unchanged_line():
 
 
 @pytest.mark.parametrize("with_sticky", [False, True], ids=["first-review", "incomplete-delta"])
-def test_without_verified_changed_lines_the_review_keeps_the_model_verdict(with_sticky):
+def test_without_verified_changed_lines_a_warning_still_reaches_publish_as_concerns(with_sticky):
     fake = github(
         sticky_body() if with_sticky else None,
         delta=compare(files=[delta_file("docs/guide.md", "@@ -10,2 +10,2 @@\n-old\n+new")]),
@@ -249,7 +249,9 @@ def test_without_verified_changed_lines_the_review_keeps_the_model_verdict(with_
     context = fetch(fake)
     assert "changed_lines" not in context.get("previous_review", {})
     review = evaluate(context, "docs/guide.md:10", "warning", "New defect.")
-    assert (review["findings"][0]["severity"], review["verdict"]) == ("warning", "concerns")
+    assert review["findings"][0]["severity"] == "warning"
+    plan = pr_plan.plan_publish(context, make_assessment(head_sha=NEW), review)
+    assert plan["decision"]["verdict"] == "concerns"
 
 
 def test_a_file_list_at_the_github_cap_cannot_prove_a_line_is_unchanged(monkeypatch):
@@ -263,8 +265,9 @@ def test_a_malformed_response_keeps_the_existing_failure_verdict():
 
 
 def evaluate(context, location, severity, message):
+    """The review of an answer that says `pass` whatever it found."""
     return parse_response(
-        f"RISK: low\nVERDICT: concerns\nSUMMARY: Re-reviewed.\n"
+        f"RISK: low\nVERDICT: pass\nSUMMARY: Re-reviewed.\n"
         f"FINDINGS:\n- {location} [{severity}] {message} | fix: none\nEND",
         context,
     )

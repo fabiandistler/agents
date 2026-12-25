@@ -130,13 +130,15 @@ LOW_QUALITY_RESPONSES = [
         "RISK: low\nVERDICT: pass\nSUMMARY: Fine.\n"
         "FINDINGS:\n- docs/x.md:1 [minor] ok | fix: none\nEND\n"
     ),
-    # `none` counts only beside `pass`, alone in its block, with no finding anywhere.
+    # `none` counts only beside `pass`, as the last word of the answer, with no finding before it.
     "RISK: low\nVERDICT: concerns\nSUMMARY: Fine.\nFINDINGS: none\nEND\n",
     "RISK: low\nVERDICT: block\nSUMMARY: Fine.\nFINDINGS:\n- none\nEND\n",
     "RISK: low\nVERDICT: pass\nSUMMARY: Fine.\nFINDINGS: none of them blocks\nEND\n",
     "RISK: low\nVERDICT: pass\nSUMMARY: Fine.\nFINDINGS: none\n- docs/x.md:1 (blocker) Off\nEND\n",
     "RISK: low\nVERDICT: pass\nSUMMARY: Fine.\n- docs/x.md:1 [blocker] Off\nFINDINGS: none\nEND\n",
     "RISK: low\nVERDICT: pass\nSUMMARY: Fine.\nFINDINGS: none\nEND\n- docs/x.md:1 [blocker] Off\n",
+    "RISK: low\nVERDICT: pass\nSUMMARY: Fine.\nFINDINGS: none\nEND\n1. docs/x.md:1 [blocker] Off\n",
+    "RISK: low\nVERDICT: pass\nSUMMARY: Fine.\nFINDINGS: none\nEND\nThe token is logged.\n",
 ]
 
 

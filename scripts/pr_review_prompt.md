@@ -81,7 +81,8 @@ END
 - `RISK:` is your suggestion, one of `low`, `medium`, `high`. The deterministic
   policy has the final say and can only raise it.
 - `VERDICT:` is one of `pass`, `concerns`, `block`. With a `warning` it is at
-  least `concerns`, with a `blocker` it is `block`.
+  least `concerns`, with a `blocker` it is `block`, without a finding it is
+  `pass`.
 - `SUMMARY:` is one paragraph for the maintainer.
 - `FINDINGS:` is a bullet list. Use `-` or `*`. If you find nothing wrong, write
   `FINDINGS: none` and no list; never add an entry that says that something is

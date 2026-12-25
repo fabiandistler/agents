@@ -160,7 +160,7 @@ On the pull request:
   `needs-review`, except a medium pull request that the bot arms in the
   [medium tier](../agents/pr-review-auto-merge.md) under
   `PR_AUTO_MERGE=medium`; no other auto-merges. One `review:*` holds the
-  model's verdict; `needs-review` means you should look.
+  review's verdict; `needs-review` means you should look.
 - **Findings.** Publish anchors findings to added or context lines on the
   assessed head in one `COMMENT` review. The sticky comment keeps the verdict,
   summary, findings without an inline location and a collapsed copy for
