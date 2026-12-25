@@ -80,9 +80,9 @@ the `pull_request_target` trigger runs only with the event policy of
 - **One sticky comment.** It is found by the hidden marker
   `<!-- pr-review-bot -->` and the bot author; a human comment quoting the
   marker is never edited. An unchanged body is not rewritten.
-- **Reviewer.** `fabiandistler` is requested as reviewer. When the maintainer
+- **Reviewer.** `fabiandistler` is asked when it is their turn. When the maintainer
   authored the pull request, GitHub refuses a self-review request, so
-  `publish` assigns them and adds `needs-review`. A draft gets neither the
+  `publish` assigns them. A draft gets neither the
   request nor the assignment; the `ready_for_review` run asks for them.
 - **Concurrency.** One group per pull request; a new push cancels the run for
   the old head. Each label event has its own group, so neither a
@@ -101,7 +101,7 @@ harness in `scripts/pr_review_prompt.md` and the pinned
 
 `publish` enables GitHub's native auto-merge only when every gate holds on
 the re-fetched data: `PR_AUTO_MERGE` is `true` (risk `low`) or `medium` (also
-the medium tier), the review is a complete `pass`, the head is unchanged and
+the medium tier), the review is a complete `pass`, its card says `Durch`, the head is unchanged and
 mergeable, and the head branch is not `agent/consolidation-*`. The bot owns
 only the auto-merge it labelled `auto-merge:bot`, disables it on a push or a
 worse verdict, and never merges directly. Gates, tier, ownership,
@@ -185,7 +185,7 @@ the file there, and `pull_request_target` reads it from there.
 **Test pull requests must still have checks running.** A docs pull request
 whose CI finishes before `publish` runs is already mergeable, so GitHub
 refuses to arm auto-merge as "clean" ([decision D](pr-review-auto-merge.md#gates)): the run
-stays green but adds `needs-review` and nothing merges. To see an armed
+stays green, nothing merges and the comment asks for a click. To see an armed
 auto-merge, open the test pull request (or push to it) and let `publish` run
 while `checks`, `bats`, `mermaid` and `secrets` are still in progress.
 
