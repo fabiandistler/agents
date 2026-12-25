@@ -145,6 +145,20 @@ def test_a_failed_queue_dispatch_keeps_the_label_and_only_warns(tmp_path, monkey
     assert "hourly run" in captured.err
 
 
+@pytest.mark.parametrize("fail_dispatch", [False, True], ids=["dispatched", "dispatch-failed"])
+def test_the_comment_promises_no_dispatch_it_posts_before(tmp_path, monkeypatch, fail_dispatch):
+    # The comment is posted before the queue dispatch (#1615), so it must hold either way.
+    client = CapClient(fail_dispatch=fail_dispatch)
+    assert publish(tmp_path, monkeypatch, client) == pr_cli.EXIT_OK
+    body = client.writes[0][2]["body"]
+    assert (
+        "The bot set `ready-for-agent` under this repository's daily cap of 3:"
+        " the implementer queue picks up the issue, at the latest with its next hourly run."
+        " Removing the label stops it."
+    ) in body
+    assert "started" not in body
+
+
 def test_a_dry_run_dispatches_nothing(tmp_path, monkeypatch, capsys):
     client = CapClient()
     assert publish(tmp_path, monkeypatch, client, write=False) == pr_cli.EXIT_OK

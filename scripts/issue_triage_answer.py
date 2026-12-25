@@ -296,7 +296,8 @@ def _next_step(recommended: str, gate: dict | None) -> str:
     if gate is not None and target_state(recommended, gate) == recommended:
         return (
             f"The bot set `{recommended}` under this repository's daily cap of {gate['cap']}:"
-            " the bot started the implementer queue, which picks up the issue."
+            # Posted before the queue dispatch, so it must hold if the dispatch fails (#1615).
+            " the implementer queue picks up the issue, at the latest with its next hourly run."
             " Removing the label stops it."
         )
     if gate is not None:
