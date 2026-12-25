@@ -23,6 +23,7 @@ import pr_card_comment
 import pr_review_limit
 from factory_handoff import REVIEW_STICKY, format_marker, read_markers
 from pr_review_response import SEVERITIES, name_paths
+from pr_turn import AGENT, Turn
 
 COMMENT_MARKER = format_marker(REVIEW_STICKY)
 
@@ -198,7 +199,7 @@ def _input_notices(review: dict, auto_merge_state: str) -> list[str]:
 
 
 def _render_comment(
-    context: dict, policy: dict, review: dict, auto_merge_state: str, turn_line: str
+    context: dict, policy: dict, review: dict, auto_merge_state: str, turn: Turn
 ) -> str:
     risk = policy["effective_risk"]
     status = review["status"]
@@ -208,9 +209,12 @@ def _render_comment(
     collapse_bot_view = status == "ok" and (card is not None or risk in HUMAN_REVIEW_RISKS)
     heading = f"{pr_card_comment.HEADING}{card['lane']}" if card is not None else None
     lines = [COMMENT_MARKER, heading or _heading(risk, review, collapse_bot_view)]
-    lines += [turn_line] if turn_line else []
+    lines += [turn.line] if turn.line else []
     lines += ["", f"Reviewed commit `{context['head_sha'][:7]}`."]
     if card is not None:
+        if turn.whose == AGENT:
+            # The code changes first; the next review asks again what is left to read.
+            card = {**card, "places": [], "live_only": ""}
         lines += pr_card_comment.card_lines(card, context["repo"], context["head_sha"])
 
     if status in ("unavailable", "skipped"):
@@ -254,14 +258,14 @@ def comment_action(
     policy: dict,
     review: dict,
     auto_merge_state: str,
-    turn_line: str,
+    turn: Turn,
     fallback_review: dict | None = None,
 ) -> dict | None:
     """Plan the sticky comment and its alternate body for a rejected inline review.
 
     ``policy`` is the path policy with the ``effective_risk`` after the review.
     """
-    body = _render_comment(context, policy, review, auto_merge_state, turn_line)
+    body = _render_comment(context, policy, review, auto_merge_state, turn)
     existing = _sticky_comment(context)
     unchanged = existing is not None and existing.get("body") == body
     if unchanged and fallback_review is None:
@@ -274,7 +278,7 @@ def comment_action(
     }
     if fallback_review is not None:
         listed = {**fallback_review, "inline_failed": True}
-        fallback_body = _render_comment(context, policy, listed, auto_merge_state, turn_line)
+        fallback_body = _render_comment(context, policy, listed, auto_merge_state, turn)
         action["fallback_body"] = fallback_body
         action["unchanged"] = unchanged
         action["fallback_unchanged"] = (

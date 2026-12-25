@@ -58,3 +58,18 @@ def test_a_part_without_content_is_left_out():
 
     assert "**Deine Stellen**" not in body
     assert "**Erst live prüfbar:**" not in body
+
+
+def test_while_an_agent_works_the_questions_wait_for_the_next_review():
+    fault = {"path": "a.py", "line": 1, "severity": "warning", "message": "m", "suggestion": ""}
+    card = make_card(places=PLACES, live_only="Der erste echte Lauf.")
+    review = make_review(head_sha=HEAD, verdict="concerns", findings=[fault], card=card)
+    context = make_context(head_sha=HEAD, head_ref="agent/x")
+
+    plan = pr_plan.plan_publish(context, make_assessment(head_sha=HEAD), review)
+
+    body = comment_action(plan)["body"]
+    assert "**Noch nichts zu tun.** Der Agent bessert 1 Fehler nach" in body
+    assert "**Vorher → Jetzt:**" in body
+    assert "**Deine Stellen**" not in body
+    assert "**Erst live prüfbar:**" not in body

@@ -355,7 +355,7 @@ def plan_publish(
         {**policy, "effective_risk": risk},
         sticky_review,
         auto_merge_state,
-        turn.line,
+        turn,
         fallback_review=review if post_inline else None,
     )
     if comment is not None:

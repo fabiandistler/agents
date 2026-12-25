@@ -16,6 +16,7 @@ import pr_publish_testkit
 import pytest
 from pr_context_testkit import make_context
 from pr_publish_testkit import comment_action, make_assessment, omissions
+from pr_turn import READ, Turn
 
 make_review = partial(pr_publish_testkit.make_review, card=None)
 TURN_LINE = "**Du bist dran.** Es gibt keine Lesekarte."
@@ -33,7 +34,9 @@ def human_review_body(
     policy = {"risk": policy_risk or risk, "reasons": ["scripts: scripts/a.py"]}
     context = context or make_context()
     policy = {**policy, "effective_risk": risk}
-    action = pr_comment.comment_action(context, policy, review, auto_merge_state, TURN_LINE)
+    action = pr_comment.comment_action(
+        context, policy, review, auto_merge_state, Turn(READ, TURN_LINE)
+    )
     assert action is not None, "a fresh pull request always gets a comment action"
     return action["body"]
 
