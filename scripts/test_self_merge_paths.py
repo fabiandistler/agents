@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+from fnmatch import fnmatchcase
+from pathlib import Path
+
 import pytest
+from new_smells_testkit import git
+from pr_context import SELF_MERGE_PATHS_PATH
 from pr_context_testkit import MISSING, file_edit, file_entry, make_context
-from self_merge_paths import HeldFiles, frees, held_files, may_merge_itself
+from pr_risk import classify_pull_request
+from self_merge_paths import HOLD, HeldFiles, frees, held_files, may_merge_itself, patterns
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 LIST = """
 # Texts, but no decision
@@ -115,3 +123,40 @@ def test_a_skill_md_is_free_while_its_frontmatter_stays(place, old, new, free):
     entry, diff = file_edit(path, BASE, BASE.replace(old, new))
 
     assert (waiting(entry, diff=diff, base_files={path: BASE}) is None) == free
+
+
+# --- This repository's own list -----------------------------------------------
+
+OWN_LIST = (REPO_ROOT / SELF_MERGE_PATHS_PATH).read_text(encoding="utf-8")
+TRACKED = git(REPO_ROOT, "ls-files", "-z").split("\0")[:-1]
+
+
+def test_every_line_of_the_list_still_matches_a_tracked_file():
+    # A line that starts with `*` holds a kind of file that may come, such as CLAUDE.md.
+    named = [line.removeprefix(HOLD) for line in patterns(OWN_LIST)]
+    paths = [name for name in named if not name.startswith("*")]
+    assert [p for p in paths if not any(fnmatchcase(path, p) for path in TRACKED)] == []
+
+
+def test_the_list_frees_no_reach_path_and_none_that_a_risk_rule_calls_high():
+    for path in (path for path in TRACKED if frees(OWN_LIST, path)):
+        decision = classify_pull_request(make_context(files=[file_entry(path)]))
+        # `unknown` is no rule: pr_risk does not know the path, and the list names it.
+        by_rule = not decision["reasons"][0].startswith("unknown: ")
+        assert not decision["reach"] and not (decision["risk"] == "high" and by_rule), path
+
+
+@pytest.mark.parametrize(
+    ("path", "free"),
+    [
+        ("scripts/test_review_retry.py", True),
+        ("maintenance/runs/2026-12-19-deps-audit.md", True),
+        ("docs/CLAUDE.local.md", False),
+        ("skills/widget/GEMINI.md", False),
+        ("skills/widget/.claude/settings.json", False),
+        ("plugins/tools/hooks/hooks.json", False),
+        ("scripts/conftest.py", False),
+    ],
+)
+def test_a_new_file_waits_unless_it_is_a_text_or_a_test(path, free):
+    assert frees(OWN_LIST, path) is free
