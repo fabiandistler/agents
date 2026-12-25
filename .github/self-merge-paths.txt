@@ -1,6 +1,5 @@
-# What a pull request may change and still merge itself, without the maintainer's click
-# (docs/adr/0044-self-merge-by-lane.md). One fnmatch pattern for the whole path per line, in which
-# `*` also matches `/`; `!` holds. The order does not matter, and what no line frees waits.
+# What may merge here without the maintainer's click: one fnmatch pattern for the whole path per
+# line, `!` holds, in any order (docs/agents/pr-review-auto-merge.md, "Self-merge list").
 
 # Texts that decide nothing.
 docs/*

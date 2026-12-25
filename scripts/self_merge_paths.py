@@ -1,10 +1,8 @@
 """Which changed files may be merged without the maintainer's click (ADR-0044).
 
 A repository lists them in ``.github/self-merge-paths.txt``, read at the base commit, so a pull
-request cannot free itself. A line is one ``fnmatch`` pattern for the whole path (``*`` also
-matches ``/``); ``!`` in front holds what it matches; ``#`` at the start or after a space begins
-a comment. A file is free when a line frees it and none holds it, in any order. So a new path
-waits, and without a list every file does. Some wait whatever the list says (``_waits_by_rule``).
+request cannot free itself. A line is one ``fnmatch`` pattern for the whole path, or with ``!``
+one that holds, in any order. Some files wait whatever the list says (``_waits_by_rule``).
 """
 
 from __future__ import annotations
@@ -30,7 +28,7 @@ def patterns(listed: str | None) -> list[str]:
 
 
 def frees(listed: str | None, path: str) -> bool:
-    """Whether the list ``listed`` frees ``path``."""
+    """Whether a line of the list matches ``path`` and none with ``!`` does."""
     hits = [line for line in patterns(listed) if fnmatchcase(path, line.removeprefix(HOLD).strip())]
     return bool(hits) and not any(line.startswith(HOLD) for line in hits)
 

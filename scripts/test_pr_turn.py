@@ -42,7 +42,8 @@ def flagged(*severities: str, verdict: str = "concerns") -> dict:
 UNSEEN = {**flagged("warning"), **NO_CARD, "partial": True}
 
 
-def turn(state: str = "off", review: dict | None = None, self_merge_on: bool = True, **context):
+def turn(state: str = "off", review: dict | None = None, **context):
+    self_merge_on = context.pop("self_merge_on", True)
     return turn_of(
         make_context(head_sha=HEAD, **context),
         make_review(**(review or {})),

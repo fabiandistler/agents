@@ -54,8 +54,7 @@ BASE_PATH_LIMIT = 5000
 # into ``protected_skills_file``. A repository without the file protects every
 # skill.
 PROTECTED_SKILLS_PATH = ".github/protected-skills.txt"
-# What a pull request may change and still merge itself (ADR-0044), read the
-# same way into ``self_merge_paths_file``. Without the file nothing may.
+# Read the same way: what may merge without the maintainer's click (ADR-0044).
 SELF_MERGE_PATHS_PATH = ".github/self-merge-paths.txt"
 
 

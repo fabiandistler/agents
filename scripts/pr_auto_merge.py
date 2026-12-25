@@ -31,8 +31,7 @@ BOT_STATES = ("enabled", "kept")
 # The states in which the pull request merges by itself; `human` armed it without the bot.
 ARMED_STATES = (*BOT_STATES, "human")
 
-# The values of the repository variable that switch auto-merge on. They mean the same: `medium`
-# named a wider tier (ADR-0038), and repositories still set it.
+# Both switch auto-merge on: `medium` named a wider tier (ADR-0038), and is still set somewhere.
 SWITCHED_ON = ("true", "medium")
 
 

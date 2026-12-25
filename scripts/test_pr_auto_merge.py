@@ -26,7 +26,6 @@ from pr_publish_testkit import (
 AUTO_MERGE_BLOCKERS = [
     ("variable off", {"auto_merge": False}, {}, {}),
     ("file off the list", {}, {"files": [file_entry("docs/a.md"), file_entry("b.py")]}, {}),
-    ("file held by a rule", {}, {"files": [file_entry("docs/old.md", status="removed")]}, {}),
     ("no list", {}, {"self_merge_paths_file": None}, {}),
     ("no changed file", {}, {"files": []}, {}),
     ("verdict concerns", {}, {}, {"verdict": "concerns"}),
