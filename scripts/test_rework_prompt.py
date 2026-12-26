@@ -51,3 +51,14 @@ def test_prompt_ends_with_the_summary_also_when_every_finding_is_declined():
         "Then write the summary and end.",
     ):
         assert rule in last_step, rule
+
+
+def test_the_answer_is_posted_before_the_push_that_starts_the_next_review():
+    # That review fetches the comments seconds after the push. An answer posted
+    # later races the fetch, and a review that misses it repeats the finding.
+    prompt = _prompt()
+    step = prompt[prompt.index("6. On green:") : prompt.index("7. If no finding needs a change")]
+    answer_at = step.index("post exactly one comment")
+    push_at = step.index("`git push origin HEAD:")
+    assert answer_at < push_at
+    assert "If the push is refused, edit the comment" in step[push_at:]

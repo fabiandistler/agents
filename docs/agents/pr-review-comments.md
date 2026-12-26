@@ -19,6 +19,8 @@ The jobs and the security model are in the [runbook](pr-review-runbook.md).
   The review bot's own sticky comment (`is_sticky_comment` in
   `scripts/pr_comment.py`) is left out; a human comment quoting its marker is
   kept. Review comments on diff lines are not read.
+- **In time.** Rework posts its answer before it pushes, because the push starts
+  the review that reads it.
 - **In the payload.** A `PULL REQUEST COMMENTS (...)` section after the linked
   issues, oldest first, each comment between `=== comment by <login> ===` and
   `=== end comment ===`. Each is sanitized like the pull request text and
