@@ -173,7 +173,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # One rework per pull request at a time; a later one waits instead of
-    # cancelling a run between its push and its comment.
+    # cancelling a run between its comment and its push.
     concurrency:
       group: rework-${{ needs.gate.outputs.pr }}
       cancel-in-progress: false
