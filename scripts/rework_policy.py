@@ -60,6 +60,7 @@ class Decision:
     round: int | None = None
     head_sha: str | None = None
     branch: str | None = None
+    needs_person: bool = False  # a stop that publish could not foresee, so nobody was asked
 
 
 def _stop(reason: str) -> Decision:
@@ -199,16 +200,18 @@ def decide(
     reason = _run_stop(run) or _review_stop(review, context, run) or _pull_stop(pull, repo)
     if reason:
         return _stop(reason)
+    if handed_off(comments, review["head_sha"]):
+        return _stop("the pull request was already handed to a person for this head")
     issue_number = linked_issue(pull, repo)
     if issue_number is not None:
         if not isinstance(issue, dict) or issue.get("number") != issue_number:
-            return _stop("the linked issue could not be read")
+            return Decision(STOP, "the linked issue could not be read", needs_person=True)
         if "pull_request" in issue:
-            return _stop("the linked number is a pull request")
+            return Decision(STOP, "the linked number is a pull request", needs_person=True)
         if READY_FOR_HUMAN in _labels(issue):
-            return _stop("the linked issue already waits for a person")
+            return Decision(STOP, "the linked issue already waits for a person", needs_person=True)
     head_sha = review["head_sha"]
-    found = {"issue": issue_number, "head_sha": head_sha, "branch": pull["head"]["ref"]}
+    found: dict = {"issue": issue_number, "head_sha": head_sha, "branch": pull["head"]["ref"]}
     if _field(pull, "head").get("sha") != head_sha:
         return _stop("the pull request moved past the reviewed head")
     rounds = round_heads(comments)
@@ -217,11 +220,15 @@ def decide(
             "a rework round already ran for this head; "
             "only a review of a new commit can start another"
         )
-    if handed_off(comments, head_sha):
-        return _stop("the pull request was already handed to a person for this head")
     if len(rounds) >= MAX_REWORK_ROUNDS:
         return Decision(HANDOFF, "the rework rounds are used up", **found)
     return Decision(PROCEED, "the review has findings to rework", round=len(rounds) + 1, **found)
+
+
+def left_unfixed(pull: dict, comments: object) -> bool:
+    """Whether the open pull request still stands on the head its last round started from."""
+    reviewable = pull.get("state") == "open" and not pull.get("draft")
+    return reviewable and round_heads(comments)[-1:] == [_field(pull, "head").get("sha")]
 
 
 def round_marker(round_number: int, head_sha: str) -> str:

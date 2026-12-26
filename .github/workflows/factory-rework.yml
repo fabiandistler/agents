@@ -333,7 +333,8 @@ jobs:
     if: always() && needs.gate.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    # actions: write lists runs and dispatches; pull-requests: write edits the queue comment.
+    # actions: write lists runs and dispatches; pull-requests: write edits the queue
+    # comment and sets needs-review on a pull request whose round pushed nothing.
     permissions:
       actions: write
       pull-requests: write
@@ -362,6 +363,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           FACTORY_DIR: ${{ steps.factory.outputs.dir }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          PR: ${{ needs.gate.outputs.pr }} # empty unless the gate proceeded or handed off
         run: |
           python3 "$FACTORY_DIR/scripts/rework_gate.py" next --repo "$GITHUB_REPOSITORY" \
-            --ref "$DEFAULT_BRANCH" --write
+            ${PR:+--pr "$PR"} --ref "$DEFAULT_BRANCH" --write

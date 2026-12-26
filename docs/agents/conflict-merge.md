@@ -91,7 +91,7 @@ The outcome of each fix leg, a closed list (`scripts/conflict_merge_workdir.py`)
 | `submit`'s third failed check, a marker or out-of-scope change at `bundle`, or a commit `push-bundle` rejects | `out-of-scope` | Hand-off | A person, on the pull request |
 | GitHub refused the push | `push-refused` | Hand-off | A person, on the pull request |
 | GitHub refused the push for lack of the workflows permission | `workflow-permission` | Hand-off | A person, on the pull request |
-| A leg recorded no valid outcome, or `pushed` without its comment | (none) | Without an outcome the leg's report fails with `RUN FAILED`; in both cases the `handoff` job fails; no hand-off | The [Fix task](triage-labels.md#fix-task) files it |
+| A leg recorded no valid outcome, or `pushed` without its comment | (none) | Without an outcome the leg's report fails with `RUN FAILED`; in both cases the `handoff` job fails; no hand-off. Without an outcome it sets `needs-review`, because the next try waits for a new main commit | The [Fix task](triage-labels.md#fix-task) files it |
 
 `unsure` carries a category: `protected-path` from `classify`, or the
 model's `conflicting-intent`, `needs-context` or `unreadable-file`. A

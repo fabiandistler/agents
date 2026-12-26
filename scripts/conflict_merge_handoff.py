@@ -13,8 +13,9 @@ closes its issue, ``ready-for-agent`` swapped for ``ready-for-human`` on that
 issue; ``needs-review`` on the pull request; last, one bot comment with the
 hand-off marker for the head, which the gate reads as "skip this head". A
 head that already has a bot hand-off marker gets nothing new. Any other
-outcome writes nothing. A leg without a valid outcome, with two records, or a push whose
-resolution comment failed, is an error, never a hand-off.
+outcome writes nothing. A leg without one valid outcome is an error, never a hand-off:
+its pull request gets ``needs-review`` alone, because no agent comes back to it before
+main moves. A push whose resolution comment failed is an error without a label.
 
 Runs with GITHUB_TOKEN. Standard library only. Prints one JSON object; errors
 name the pull request, file or API call, never pull request text.
@@ -62,8 +63,8 @@ stdout: {"handoffs": [{"number", "outcome", "issue"}], "skipped": [{"number",
 --outcomes holds one outcome.json per leg, at any depth: a lone artifact sits
   in the directory itself, several in conflict-merge-<pr>/. Each leg's file is
   the one whose pull_request names it. Without --write nothing is written.
-exit codes: 0 every leg handled; 1 a leg has no valid outcome, two outcome
-  files, or pushed without
+exit codes: 0 every leg handled; 1 a leg has no valid outcome or two outcome
+  files (--write sets needs-review), or pushed without
   its resolution comment (the others are still handed off), or a GitHub API
   error; 2 usage error.
 env: GITHUB_TOKEN.
@@ -89,18 +90,15 @@ def hand_off(client: GitHubClient, run: HandoffRun, fixes: list[dict], *, write:
     repo, main_sha = run.repo, run.main_sha
     report: dict[str, list[dict]] = {"handoffs": [], "skipped": [], "errors": []}
     leg_dirs = _leg_dirs(run.outcomes)
+    without_record = []
     for fix in fixes:
         number, head_sha = fix["number"], fix["head_sha"]
-        dirs = leg_dirs.get(number, [])
-        if len(dirs) != 1:
-            reason = f"{len(dirs)} {OUTCOME_FILE} files name this pull request, expected 1"
-            report["errors"].append({"number": number, "reason": reason})
-            continue
+        path = f"/repos/{repo}/issues/{number}"
         leg = {"pr": number, "head": head_sha, "main": main_sha}
-        # As the push job reads it: a ready left behind means push-bundle recorded nothing.
-        recorded, reason = leg_record(dirs[0], leg, "push")
+        recorded, reason = _final_record(leg_dirs.get(number, []), leg)
         if recorded is None:
             report["errors"].append({"number": number, "reason": reason})
+            without_record.append(path)
             continue
         outcome = recorded["outcome"]
         if outcome == PUSHED and recorded.get("comment") == "failed":
@@ -111,7 +109,6 @@ def hand_off(client: GitHubClient, run: HandoffRun, fixes: list[dict], *, write:
             continue
         if outcome not in HANDOFF_OUTCOMES:
             continue
-        path = f"/repos/{repo}/issues/{number}"
         comments = [comment_entry(entry) for entry in paginate(client, f"{path}/comments")]
         if policy.handed_off(comments, head_sha):
             report["skipped"].append(
@@ -130,7 +127,19 @@ def hand_off(client: GitHubClient, run: HandoffRun, fixes: list[dict], *, write:
         client.post(f"{path}/labels", {"labels": [NEEDS_REVIEW]})
         body = policy.handoff_comment(head_sha, main_sha, outcome, run.run_url)
         client.post(f"{path}/comments", {"body": body})
+    if write:
+        # Last, so that a label that fails holds up no hand-off.
+        for path in without_record:
+            client.post(f"{path}/labels", {"labels": [NEEDS_REVIEW]})
     return report
+
+
+def _final_record(dirs: list[Path], leg: dict) -> tuple[dict | None, str]:
+    """The one valid record of a leg, or None with the reason why there is none."""
+    if len(dirs) != 1:
+        return None, f"{len(dirs)} {OUTCOME_FILE} files name this pull request, expected 1"
+    # As the push job reads it: a ready left behind means push-bundle recorded nothing.
+    return leg_record(dirs[0], leg, "push")
 
 
 def _leg_dirs(outcomes: Path) -> dict[int, list[Path]]:

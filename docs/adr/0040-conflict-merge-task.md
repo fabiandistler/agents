@@ -12,6 +12,7 @@ bots out of `claude/` branches; 0026's decision for Rework stands. Rework
 
 Amended 2026-12-14: the maintainer revised Q2 of the spec, so agents also
 runs the gate on a daily schedule (see *Trigger*).
+Amended 2026-12-25: a leg without an outcome sets `needs-review`, no hand-off.
 
 Amended 2026-12-15: spec #1461's *Revision 2026-12-15* splits the fix into
 a fix job without a push token and a push job with the App token (see *Two

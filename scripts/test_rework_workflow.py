@@ -147,7 +147,8 @@ def test_every_gate_that_ran_ends_in_the_next_job():
     assert job["if"] == "always() && needs.gate.result != 'skipped'"
     (step,) = [s for s in job["steps"] if "rework_gate.py" in s.get("run", "")]
     assert '"$FACTORY_DIR/scripts/rework_gate.py" next' in step["run"]
-    assert '--ref "$DEFAULT_BRANCH" --write' in step["run"]
+    assert '${PR:+--pr "$PR"} --ref "$DEFAULT_BRANCH" --write' in step["run"]
+    assert step["env"]["PR"] == "${{ needs.gate.outputs.pr }}"
     assert step["env"]["DEFAULT_BRANCH"] == "${{ github.event.repository.default_branch }}"
 
 
