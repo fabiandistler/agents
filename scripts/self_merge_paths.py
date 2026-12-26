@@ -59,7 +59,12 @@ def held_files(context: dict) -> list[str]:
 
 
 def _waits_as_a_whole(context: dict) -> bool:
-    """Whether the diff holds what no path shows: a symbolic link, or a new command in a skill."""
+    """Whether the diff holds what no path shows: a symbolic link, or a new command in a skill.
+
+    A diff that was cut or is missing could hide either, so it waits too.
+    """
+    if context["diff_status"] != "complete":
+        return True
     paths = (_PLUGIN.sub("", entry["path"]) for entry in context["files"])
     if any(path.startswith("skills/") for path in paths) and _NEW_COMMAND.search(context["diff"]):
         return True

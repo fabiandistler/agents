@@ -113,6 +113,12 @@ def test_a_symbolic_link_holds_the_whole_pull_request(header):
     assert waiting(*files, diff=link.replace("120000", "100644")) == []
 
 
+# A symbolic link or a new command could stand in the part that is missing.
+@pytest.mark.parametrize("status", ["truncated", "unavailable"])
+def test_a_diff_that_was_cut_holds_the_whole_pull_request(status):
+    assert waiting(file_entry("docs/a.md"), diff_status=status) == ["docs/a.md"]
+
+
 @pytest.mark.parametrize("command", ["Now: !`git status`", "```!"])
 def test_a_command_that_a_skill_runs_while_it_loads_holds_it(command):
     without, with_it = "Old.\n", f"Old.\n{command}\n"
@@ -150,6 +156,18 @@ def test_the_list_frees_no_reach_path_and_none_that_a_risk_rule_calls_high():
 def test_a_line_frees_a_kind_of_file_never_a_whole_folder():
     # Below a free folder a new script would be free too.
     assert [line for line in patterns(OWN_LIST) if line[0] != HOLD and line.endswith("*")] == []
+
+
+def test_the_test_of_a_guard_waits():
+    for guarded in (
+        "secret_read_guard",
+        "check_secret_argv",
+        "default_branch_push_guard",
+        "task_allowlist_workflow",
+        "check_protected_skills",
+        "workflow_action_pins",
+    ):
+        assert not frees(OWN_LIST, f"scripts/test_{guarded}.py"), guarded
 
 
 def test_a_new_file_waits_unless_it_is_a_text_or_a_test():
