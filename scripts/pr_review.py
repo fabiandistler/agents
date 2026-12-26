@@ -3,8 +3,9 @@
 
 The request builder receives only the context JSON that `pr_github.py` emits:
 pull request metadata, the diff, the base content of a bounded set of changed
-text files, the linked issues and the comments by people with write access. It
-never reads a checkout of the pull request head. Before assembly it strips HTML
+text files, the linked issues and the comments, of which it shows those that
+`pr_review_comments.py` lets through. It never reads a checkout of the pull
+request head. Before assembly it strips HTML
 comments, CSS-hidden elements, zero-width characters and long base64 blobs from
 the untrusted text, then caps the diff, the base content and the total payload.
 The diff comes before the base content, so the total cap drops base content

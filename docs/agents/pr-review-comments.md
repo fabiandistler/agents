@@ -13,8 +13,9 @@ The jobs and the security model are in the [runbook](pr-review-runbook.md).
   `COLLABORATOR` (`is_trusted` in `scripts/agent_brief.py`, the rule the
   implementer's contract uses), and those by `claude[bot]`: Rework answers the
   findings as the Claude App, which GitHub marks `CONTRIBUTOR`. Only runs of the
-  factory post as the App on a pull request; the workflow that let a mention
-  start it is gone (ADR-0019). A missing association counts as untrusted.
+  factory post as the App on a pull request. Anything else that did would be
+  shown too, such as a workflow that lets a mention start the App (ADR-0019
+  removed ours). A missing association counts as untrusted.
   The review bot's own sticky comment (`is_sticky_comment` in
   `scripts/pr_comment.py`) is left out; a human comment quoting its marker is
   kept. Review comments on diff lines are not read.
