@@ -1,7 +1,11 @@
 """What the prompt of the Rework model step says (ADR-0015); split from
 test_rework_workflow.py for size."""
 
+import re
+
 from agent_run_workflow_testkit import REWORK, agent_job, model_step
+from factory_handoff import APP_LOGIN
+from pr_review_comments import is_rework_answer
 
 
 def _prompt() -> str:
@@ -62,3 +66,13 @@ def test_the_answer_is_posted_before_the_push_that_starts_the_next_review():
     push_at = step.index("`git push origin HEAD:")
     assert answer_at < push_at
     assert "If the push is refused, edit the comment" in step[push_at:]
+
+
+def test_the_review_recognises_an_answer_worded_as_the_prompt_asks():
+    # The review shows only comments that `is_rework_answer` knows. With another
+    # wording here every answer would be hidden, and no run would fail.
+    wordings = re.findall(r'starts with "([^"]+)", says "([^"]+)" in these words', _prompt())
+    assert len(wordings) == 2  # steps 6 and 7
+    for opening, words in wordings:
+        body = f"{opening}\n\n**{re.sub(r'[$]{{.+?}}', '1', words)}** for #1."
+        assert is_rework_answer({"author": APP_LOGIN, "body": body})
