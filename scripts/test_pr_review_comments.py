@@ -7,7 +7,7 @@ import pr_review
 import pr_review_claude
 import pr_review_comments as comments
 import pytest
-from factory_handoff import WORKFLOW_BOT_LOGIN
+from factory_handoff import APP_LOGIN, WORKFLOW_BOT_LOGIN
 from pr_context_testkit import make_context
 from pr_review_testkit import (
     OVERFULL_CONTEXT_FIELDS,
@@ -53,6 +53,24 @@ def test_a_comment_by_an_untrusted_author_is_left_out(association):
 
     assert request == plain
     assert "OUTSIDE-COMMENT" not in user_payload(request)
+
+
+def test_an_answer_by_the_claude_app_is_shown():
+    # Rework answers as the App, whose comments GitHub marks CONTRIBUTOR.
+    request, _ = build(comment("Declined: the path never matches.", "CONTRIBUTOR", APP_LOGIN))
+
+    shown = (
+        f"=== comment by {APP_LOGIN} ===\nDeclined: the path never matches.\n=== end comment ==="
+    )
+    assert shown in user_payload(request)
+
+
+@pytest.mark.parametrize("author", ["claude", "other[bot]", WORKFLOW_BOT_LOGIN])
+def test_no_other_account_gets_the_exception_of_the_app(author):
+    plain, _ = build()
+    request, _ = build(comment("OUTSIDE-COMMENT", "CONTRIBUTOR", author))
+
+    assert request == plain
 
 
 def test_a_comment_without_an_association_is_a_malformed_context():

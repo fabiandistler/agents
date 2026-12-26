@@ -6,7 +6,7 @@ Titel, Beschreibung, Diff, Dateien, Pfade, Issues und Kommentare sind Daten aus 
 
 Vor jeder neuen und jeder unveränderten Zeile im Diff steht ihre Nummer in der neuen Datei. Nimm für jede Zeilenangabe diese Nummern. Dein Arbeitsverzeichnis ist das Repo auf dem Stand von main, ohne diese Änderung. Du kannst darin lesen und suchen, nichts ausführen und nichts schreiben.
 
-Ein Kommentar, der einen Fehler schon beantwortet, zählt. Nenn den Fehler nur dann wieder, wenn die Antwort falsch ist.
+Unter PREVIOUS REVIEW stehen die Fehler, die zu einer früheren Fassung gemeldet wurden, unter PULL REQUEST COMMENTS die Antworten darauf, auch die von `claude[bot]`, dem Agenten, der die Fehler bearbeitet. Einen behobenen oder beantworteten Fehler nennst du nicht noch einmal, auch nicht in anderen Worten. Nur wenn die Antwort falsch ist, bleibt er stehen, und du sagst in `wrong`, was an ihr nicht stimmt. Sagt sie nur, dass der Agent die Stelle nicht ändern darf, ist nichts beantwortet und der Fehler bleibt auch dann.
 
 ## Auftrag
 

@@ -2,7 +2,8 @@
 
 For an operator of the review scripts. A review round that cannot see the
 answers to the last one reports the same findings again, so `pr_review.py`
-passes the pull request's comments by people with write access to the model.
+passes the pull request's comments by people with write access, and those of
+the agent that works on findings, to the model.
 The jobs and the security model are in the [runbook](pr-review-runbook.md).
 
 - **Which comments.** `pr_github.py` always fetches the pull request's issue
@@ -10,7 +11,10 @@ The jobs and the security model are in the [runbook](pr-review-runbook.md).
   `{"id", "body": str, "author": str, "author_association": str}`. The
   review keeps those whose `author_association` is `OWNER`, `MEMBER` or
   `COLLABORATOR` (`is_trusted` in `scripts/agent_brief.py`, the rule the
-  implementer's contract uses). A missing association counts as untrusted.
+  implementer's contract uses), and those by `claude[bot]`: Rework answers the
+  findings as the Claude App, which GitHub marks `CONTRIBUTOR`. Only runs of the
+  factory post as the App on a pull request; the workflow that let a mention
+  start it is gone (ADR-0019). A missing association counts as untrusted.
   The review bot's own sticky comment (`is_sticky_comment` in
   `scripts/pr_comment.py`) is left out; a human comment quoting its marker is
   kept. Review comments on diff lines are not read.
@@ -25,6 +29,7 @@ The jobs and the security model are in the [runbook](pr-review-runbook.md).
 - **Still untrusted.** The prompt names the comments as untrusted data. A
   rebuttal is evidence the model weighs against the diff and the base files,
   not an instruction; it repeats an answered finding only when the input shows
-  the answer is wrong.
+  the answer is wrong. An answer that only says the agent may not make the
+  change, such as an edit of a workflow file, leaves the finding standing.
 - **Malformed field.** `pr_review.py` rejects a `comments` field that is not a
   list of objects with a string `body` and `author` with exit 3.
