@@ -12,14 +12,13 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from collections import Counter
 from pathlib import Path
 
 import pr_cli
 from factory_prompt import read_criteria
 from issue_triage_answer import AnswerError, json_object_in
 from pr_card_record import BACK, PARTIAL_REASON, READ, THROUGH, parse_card
-from pr_context import Finding
+from pr_context import SEVERITIES, Finding
 from pr_diff import number_head_lines
 from pr_review import build_request
 from pr_review_claude import API_KEY_ENV, TOKEN_ENV, ProviderError, run_claude
@@ -83,9 +82,6 @@ def join_card(review: dict, card: dict) -> dict:
     They join after ``parse_response``, whose re-review rule lowers a warning that is neither on
     a newly changed line nor like an earlier finding. A card words a fault anew each time, so
     under that rule a fault nobody fixed would pass.
-
-    The review repeats every open finding word for word, the faults of an earlier card too. Those
-    this card names again go, or each review would list an open fault once more.
     """
     faults = [
         {
@@ -97,24 +93,32 @@ def join_card(review: dict, card: dict) -> dict:
         }
         for fault in card["faults"]
     ]
-    findings = _without_named_again(review["findings"], faults) + faults
+    findings = _listed_once(review["findings"], faults)
     verdict = stricter_verdict(review["verdict"], findings)
     return {**review, "verdict": verdict, "findings": findings, "card": card}
 
 
-def _without_named_again(findings: list[dict], faults: list[dict]) -> list[dict]:
-    """``findings`` without the copies of an earlier card's faults that ``faults`` replaces.
+def _listed_once(findings: list[dict], faults: list[dict]) -> list[dict]:
+    """``findings`` and ``faults``, but a fault that an earlier card named too only once.
 
-    A card words a fault anew, so only line and severity tell that it is the same one. Where it
-    names fewer than before, nothing tells which one it left out, and every copy stays.
+    The review repeats such a fault word for word while it is open, and this card words it anew,
+    so only the line tells that both mean the same one. The repeated ones stay, as the review has
+    just found them open, unless the card's are graver or, as grave, more.
     """
-    copies = [finding for finding in findings if finding["message"].startswith(FAULT_MARK)]
-    before, now = (Counter(map(_place, entries)) for entries in (copies, faults))
-    return [f for f in findings if f not in copies or now[_place(f)] < before[_place(f)]]
+    repeated = [finding for finding in findings if finding["message"].startswith(FAULT_MARK)]
+
+    def card_wins(entry: dict) -> bool:
+        return _severities_beside(entry, faults) > _severities_beside(entry, repeated)
+
+    kept = [f for f in findings if f not in repeated or not card_wins(f)]
+    return kept + [fault for fault in faults if card_wins(fault)]
 
 
-def _place(finding: dict) -> tuple[str, int | None, str]:
-    return finding["path"], finding["line"], finding["severity"]
+def _severities_beside(entry: dict, entries: list[dict]) -> list[int]:
+    """How severe the ``entries`` on the line of ``entry`` are, the gravest first."""
+    line = entry["path"], entry["line"]
+    beside = [SEVERITIES.index(e["severity"]) for e in entries if (e["path"], e["line"]) == line]
+    return sorted(beside, reverse=True)
 
 
 def _review_with_card(context: dict, review: dict, workspace: Path) -> dict:

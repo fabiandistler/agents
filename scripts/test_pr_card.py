@@ -87,27 +87,29 @@ def test_each_fault_joins_the_findings_and_can_only_raise_the_verdict(
 
 
 @pytest.mark.parametrize(
-    ("earlier", "text_only", "kept"),
+    ("earlier", "text_only", "left"),
     [
-        ([{}], [False], False),
-        ([{}, {}], [False, False], False),
-        ([{}, {}], [False], True),
-        ([{"line": 13}], [False], True),
-        ([{"path": "old.md"}], [False], True),
-        ([{}], [True], True),
-        ([{"message": "An empty list aborts the review."}], [False], True),
+        ([{}], [False], "earlier"),
+        ([{}, {}], [False], "earlier"),
+        ([{}], [False, True], "card"),
+        ([{}], [True], "earlier"),
+        ([{"severity": "info"}], [False], "card"),
+        ([{"line": 13}], [False], "both"),
+        ([{"path": "old.md"}], [False], "both"),
+        ([{"message": "An empty list aborts the review."}], [False], "both"),
     ],
     ids=[
         "named again",
-        "both on the line named again",
         "one of two on the line named again",
+        "one more on the line",
+        "now milder",
+        "now graver",
         "another line",
         "another file",
-        "now milder",
         "a finding of the review",
     ],
 )
-def test_a_card_replaces_what_the_review_repeats_from_an_earlier_card(earlier, text_only, kept):
+def test_a_fault_that_stays_open_is_listed_once(earlier, text_only, left):
     # On #1625 two open faults were listed as two, then as four, then as six.
     repeated = [
         {
@@ -121,8 +123,10 @@ def test_a_card_replaces_what_the_review_repeats_from_an_earlier_card(earlier, t
         for number, different in enumerate(earlier)
     ]
     card = make_card(faults=[{**make_card()["faults"][0], "text_only": flag} for flag in text_only])
+    named = pr_card.join_card(make_review(findings=[]), card)["findings"]
     joined = pr_card.join_card(make_review(verdict="concerns", findings=repeated), card)
-    assert joined["findings"][: -len(text_only)] == repeated * kept
+    expected = {"earlier": repeated, "card": named, "both": repeated + named}
+    assert joined["findings"] == expected[left]
     assert joined["verdict"] == "concerns"
 
 

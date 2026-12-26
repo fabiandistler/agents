@@ -31,10 +31,13 @@ rule that lowers a re-review's late warnings, because a card words a fault that
 is still there anew each time.
 
 Amended 2026-12-26: a re-review repeats every open finding word for word, the
-faults of an earlier card too. On #1625 two open faults were so listed as two,
-then four, then six. Those copies go where the new card names as many faults on
-the line, with the same severity. Where it names fewer, nothing tells which one
-it left out, and all copies stay.
+faults of an earlier card too, and the new card names them again in other words.
+On #1625 two open faults were so listed as two, then four, then six. Now a line
+holds either the repeated faults or the card's. The repeated ones stay, unless
+the card's are graver or, as grave, more. Always taking the card's would lose a
+fault where two share a line and the card names one of them. The price: where
+the card names only a new fault on such a line, it is not listed until the
+repeated one is fixed.
 
 A card that saw only part of the diff, or says `Durch` and still asks a
 question, is put in lane `Lesen` with a fixed reason; `Zurück` stays. Too many
