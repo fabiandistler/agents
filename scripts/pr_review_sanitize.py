@@ -128,3 +128,8 @@ def truncate_text(text: str, limit: int) -> tuple[str, bool]:
 def single_line(text: str, limit: int) -> str:
     """Sanitized ``text`` on one line, within ``limit`` bytes."""
     return truncate_bytes(" ".join(sanitize_text(text).split()), limit)
+
+
+def code_path(path: str) -> str:
+    """A path as code in the sticky comment: on one line, and no backtick in it ends the code."""
+    return "`" + " ".join(path.split()).replace("`", "'") + "`"

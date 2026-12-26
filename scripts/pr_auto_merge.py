@@ -1,22 +1,20 @@
 """Decide whether the review bot enables or disables native auto-merge.
 
 Auto-merge is the one narrow exception to "only the human merges": behind the
-repository variable, for a low-risk pull request whose review passed, and with
-``PR_AUTO_MERGE=medium`` also for one in the medium tier (ADR-0038). The
+repository variable, for a pull request whose review passed, whose reading card
+is in lane `Durch` and whose changed files are all free to merge without a click
+(``self_merge_paths.py``, ADR-0044). The risk label decides no merge. The
 ``auto-merge:bot`` label marks an auto-merge the bot enabled itself.
 """
 
 from __future__ import annotations
 
 import enum
-import re
 
-import pr_risk
-import pr_risk_skills
 from factory_handoff import CONSOLIDATION_BRANCH_PREFIX
 from pr_card_record import THROUGH
-from pr_diff import diff_sections
 from pr_labels import AUTO_MERGE_BOT, DO_NOT_MERGE
+from self_merge_paths import may_merge_itself
 
 # The enablePullRequestAutoMerge mutation has no field for deleting the branch, and
 # GitHub skips the repository setting `delete_branch_on_merge` after such a merge
@@ -33,16 +31,8 @@ BOT_STATES = ("enabled", "kept")
 # The states in which the pull request merges by itself; `human` armed it without the bot.
 ARMED_STATES = (*BOT_STATES, "human")
 
-# The variable value that also arms the medium tier; `true` arms low only.
-MEDIUM_TIER_VARIABLE = "medium"
-
-# The medium tier (ADR-0038): the pr_risk path labels that hold no policy, and
-# the low ones. A skill counts only while the protected-skills list (ADR-0025)
-# is readable and does not name it.
-MEDIUM_TIER_LABELS = frozenset(
-    {"tests", "skills", "plugins", "catalogue", "docs", "maintenance-reports"}
-)
-SKILL_DIRECTORY = re.compile(rf"^skills/({pr_risk_skills.SKILL_NAME.pattern})/")
+# Both switch auto-merge on: `medium` named a wider tier (ADR-0038), and is still set somewhere.
+SWITCHED_ON = ("true", "medium")
 
 
 class AutoMergeOutcome(str, enum.Enum):
@@ -115,64 +105,12 @@ def enable_written(sent: list) -> dict[str, object]:
 # are a list of strings, and each file entry has every field.
 
 
-def _risk_allowed(context: dict, risk: str, variable: object) -> bool:
-    """Whether the repository variable lets a pull request of this risk arm.
-
-    `true` arms a low risk only; `medium` also a medium pull request in the
-    medium tier. Any other value arms nothing.
-    """
-    if variable is True or variable == "true":
-        return risk == pr_risk.LOW
-    if variable == MEDIUM_TIER_VARIABLE:
-        return risk == pr_risk.LOW or (risk == pr_risk.MEDIUM and _in_medium_tier(context))
-    return False
+def switched_on(variable: object) -> bool:
+    """Whether this value of the repository variable ``PR_AUTO_MERGE`` lets the bot arm."""
+    return variable is True or variable in SWITCHED_ON
 
 
-def _in_medium_tier(context: dict) -> bool:
-    """Whether every changed file keeps a medium pull request in the tier.
-
-    No size escalation of ``pr_risk`` applies (at most 300 changed lines and
-    20 files), no file is removed, renamed or binary, and each path carries a
-    tier label.
-    """
-    entries = context["files"]
-    changed_lines = sum(entry["additions"] + entry["deletions"] for entry in entries)
-    if pr_risk._size_escalations(entries, changed_lines):
-        return False
-    protected = pr_risk_skills.parse_protected_skills(context["protected_skills_file"])
-    sections = diff_sections(context["diff"])
-    return all(
-        not pr_risk._entry_escalations(entry)
-        and _tier_file(entry, protected, context["base_files"], sections)
-        for entry in entries
-    )
-
-
-def _tier_file(
-    entry: dict,
-    protected: frozenset[str] | None,
-    base_files: dict[str, str],
-    sections: dict[str, list[str] | None],
-) -> bool:
-    """Whether a file carries a tier label; a skill file only as ADR-0025 allows.
-
-    The skill is unprotected, and, as for a small skill edit, the file lies
-    outside the skill's scripts and keeps any SKILL.md frontmatter (maintainer,
-    2026-12-14).
-    """
-    path = entry["path"]
-    _, label = pr_risk._classify_path(path)
-    if label != "skills":
-        return label in MEDIUM_TIER_LABELS
-    skill = SKILL_DIRECTORY.match(path)
-    if protected is None or skill is None or skill[1] in protected:
-        return False
-    if pr_risk_skills.SKILL_SCRIPT.match(path):
-        return False
-    return pr_risk_skills._frontmatter_blocker(entry, base_files, sections) is None
-
-
-def _gates(context: dict, risk: str, review: dict, variable: object) -> str:
+def _gates(context: dict, review: dict, variable: object) -> str:
     """Return whether every auto-merge gate holds: hold, unknown or fail.
 
     Check results are no gate: the required checks in the default ruleset make
@@ -180,7 +118,7 @@ def _gates(context: dict, risk: str, review: dict, variable: object) -> str:
     reports mergeability as ``None`` while it is still computing it; that is
     unknown, which blocks enabling but never disables.
     """
-    if not _risk_allowed(context, risk, variable):
+    if not switched_on(variable) or not may_merge_itself(context):
         return GATES_FAIL
     if review["status"] != "ok" or review["verdict"] != "pass":
         return GATES_FAIL
@@ -201,7 +139,7 @@ def _gates(context: dict, risk: str, review: dict, variable: object) -> str:
         return GATES_FAIL
     head_ref = context.get("head_ref")
     # A Consolidation run deletes rules, so its pull request always waits for a
-    # human merge, whatever its risk (spec #1201).
+    # human merge, whatever it changes (spec #1201).
     if not isinstance(head_ref, str) or head_ref.startswith(CONSOLIDATION_BRANCH_PREFIX):
         return GATES_FAIL
     mergeable = context.get("mergeable")
@@ -244,7 +182,7 @@ def _action(context: dict, state: str) -> dict | None:
 
 
 def plan_auto_merge(
-    context: dict, risk: str, review: dict, variable: object, refused: bool
+    context: dict, review: dict, variable: object, refused: bool
 ) -> tuple[str, dict | None]:
     """Return the auto-merge state and the action it needs, if any.
 
@@ -254,7 +192,7 @@ def plan_auto_merge(
     check; the state that would enable it again becomes ``refused`` and waits
     for a human merge.
     """
-    state = _state(context, _gates(context, risk, review, variable))
+    state = _state(context, _gates(context, review, variable))
     if refused and state == "enabled":
         return AutoMergeOutcome.REFUSED, None
     return state, _action(context, state)

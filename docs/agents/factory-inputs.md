@@ -147,8 +147,8 @@ Optional repository variables of the caller: `PR_REVIEW_MODEL` (the PR
 review's model), `ISSUE_TRIAGE_MODEL` (the triage's model) and
 `TRIAGE_READY_FOR_AGENT_DAILY_CAP` (a positive integer lets the triage set
 `ready-for-agent` on that many issues a day, ADR-0039; unset is off). Leave
-`PR_AUTO_MERGE` unset in a target: auto-merge is this repository's alone
-(ADR-0011, ADR-0018).
+`PR_AUTO_MERGE` unset until the target has what
+[self-merge](pr-review-auto-merge.md#self-merge-list) needs.
 
 ## Workload identity federation
 

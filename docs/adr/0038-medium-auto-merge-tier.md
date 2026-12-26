@@ -17,6 +17,8 @@ Amended 2026-12-24 (#1607): a clean-up job finishes bot merges; see the last
 consequence.
 Amended 2026-12-25: the line of ADR-0043 on whose turn it is replaces the
 comment's own sentence.
+Superseded 2026-12-25 by [ADR-0044](0044-self-merge-by-lane.md), but for the
+clean-up job: a list of paths replaces the tier, and `medium` means `true`.
 
 ## Context
 

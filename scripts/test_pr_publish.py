@@ -11,6 +11,7 @@ import pr_plan
 import pr_publish
 import pytest
 from factory_github_fake import FakeGitHub
+from pr_context import SELF_MERGE_PATHS_PATH
 from pr_context_testkit import make_context
 from pr_github_client import FetchError
 from pr_publish_testkit import (
@@ -233,6 +234,20 @@ def test_live_plan_enables_auto_merge_on_the_fetched_node_id(monkeypatch):
             "expected_head_oid": "abc1234",
         }
     ]
+
+
+# The base commit frees docs/ only; what the head's list says does not count.
+@pytest.mark.parametrize(
+    ("changed", "head", "state"), [("a.py", "*", "off"), ("docs/a.md", "!*", "enabled")]
+)
+def test_the_self_merge_list_counts_as_the_base_commit_has_it(monkeypatch, changed, head, state):
+    monkeypatch.setenv("PR_AUTO_MERGE", "true")
+    fake = publish_github("abc1234", changed_paths=(changed,))
+    fake.trees["abc1234"] = [{"path": SELF_MERGE_PATHS_PATH, "type": "blob", "text": head}]
+
+    plan = pr_publish.publish_live(REPO, NUMBER, make_assessment(), make_review(), client=fake)
+
+    assert plan["decision"]["auto_merge"] == state
 
 
 # The enable mutation pins a commit SHA of at least seven hex digits.

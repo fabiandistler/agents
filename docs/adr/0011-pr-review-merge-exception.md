@@ -18,7 +18,11 @@ by [ADR-0032](0032-reach-concerns-human-release.md): on a reach path, a
 `concerns` or `block` verdict keeps `pr-review/verdict` red until the
 maintainer's `human:released`. Partly superseded (2026-12-14) by
 [ADR-0038](0038-medium-auto-merge-tier.md): with `PR_AUTO_MERGE=medium`, a
-medium pull request in a policy-free tier may auto-merge too.
+medium pull request in a policy-free tier may auto-merge too. Amended
+2026-12-25 ([ADR-0044](0044-self-merge-by-lane.md)): a list of paths and the
+reading card's lane decide what may auto-merge, no longer the risk. A refused
+arming (decision D) now asks by reviewer request, not with `needs-review`
+([ADR-0043](0043-reading-card.md)).
 
 ## Context
 

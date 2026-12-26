@@ -43,7 +43,6 @@ def test_malformed_entry_field_is_high_and_names_the_field(field, value):
     decision = pr_risk.classify_pull_request(make_context(files=[entry]))
 
     assert decision["risk"] == "high"
-    assert decision["auto_merge_eligible"] is False
     assert (
         f"unreadable-file-list: entry at index 0 has a malformed {field}" in (decision["reasons"])
     )
@@ -83,7 +82,6 @@ def test_malformed_fork_or_draft_flag_is_high(field, value):
     decision = pr_risk.classify_pull_request(context)
 
     assert decision["risk"] == "high"
-    assert decision["auto_merge_eligible"] is False
     assert f"unreadable-metadata: {field} is not a boolean" in decision["reasons"]
 
 
@@ -105,7 +103,6 @@ def test_a_context_field_the_policy_does_not_read_is_checked_too(field):
     decision = pr_risk.classify_pull_request(context)
 
     assert decision["risk"] == "high"
-    assert decision["auto_merge_eligible"] is False
     assert any(reason.startswith(f"unreadable-context: {field}:") for reason in decision["reasons"])
 
 
@@ -238,7 +235,6 @@ def test_deleting_a_non_critical_file_is_at_least_medium(path):
     )
 
     assert decision["risk"] == "medium"
-    assert decision["auto_merge_eligible"] is False
     assert f"deletion: {path}" in decision["reasons"]
 
 
@@ -258,7 +254,6 @@ def test_rename_is_at_least_medium_and_names_both_paths():
     )
 
     assert decision["risk"] == "medium"
-    assert decision["auto_merge_eligible"] is False
     assert "rename: docs/old.md -> docs/new.md" in decision["reasons"]
 
 
@@ -296,7 +291,6 @@ def test_binary_file_is_high_even_on_a_low_risk_path():
     )
 
     assert decision["risk"] == "high"
-    assert decision["auto_merge_eligible"] is False
     assert "binary: docs/diagram.png" in decision["reasons"]
 
 
@@ -320,7 +314,6 @@ def test_empty_or_unreadable_file_list_is_high(files):
     decision = pr_risk.classify_pull_request(context)
 
     assert decision["risk"] == "high"
-    assert decision["auto_merge_eligible"] is False
     assert decision["counts"]["files"] == 0
 
 
@@ -355,30 +348,22 @@ def test_an_unreadable_diff_is_high(status, risk):
     assert ("unreadable-diff" in str(decision["reasons"])) is (risk == "high")
 
 
-def test_fork_is_high_and_never_auto_merge_eligible():
+def test_fork_is_high():
     decision = pr_risk.classify_pull_request(
         make_context(files=[file_entry("docs/guide.md")], fork=True)
     )
 
     assert decision["risk"] == "high"
-    assert decision["auto_merge_eligible"] is False
     assert "fork: head repository differs from base" in decision["reasons"]
 
 
-def test_draft_keeps_its_risk_but_is_not_auto_merge_eligible():
+def test_draft_keeps_its_risk():
     decision = pr_risk.classify_pull_request(
         make_context(files=[file_entry("docs/guide.md")], draft=True)
     )
 
     assert decision["risk"] == "low"
-    assert decision["auto_merge_eligible"] is False
     assert "draft: auto-merge disabled" in decision["reasons"]
-
-
-def test_low_risk_non_fork_non_draft_is_auto_merge_eligible():
-    decision = pr_risk.classify_pull_request(make_context(files=[file_entry("docs/guide.md")]))
-
-    assert decision["auto_merge_eligible"] is True
 
 
 @pytest.mark.parametrize(
@@ -405,7 +390,6 @@ def test_any_change_to_the_triage_automation_is_high_even_when_small(path):
     )
 
     assert decision["risk"] == "high"
-    assert decision["auto_merge_eligible"] is False
 
 
 def write_context(tmp_path: Path, context: dict) -> Path:
@@ -422,7 +406,6 @@ def test_cli_context_prints_the_decision_json(tmp_path, capsys):
     assert code == 0
     decision = json.loads(capsys.readouterr().out)
     assert decision["risk"] == "low"
-    assert decision["auto_merge_eligible"] is True
 
 
 def test_cli_output_file_receives_the_decision(tmp_path, capsys):

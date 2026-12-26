@@ -23,6 +23,7 @@ import pr_card_comment
 import pr_review_limit
 from factory_handoff import REVIEW_STICKY, format_marker, read_markers
 from pr_review_response import SEVERITIES, name_paths
+from pr_review_sanitize import code_path
 from pr_turn import AGENT, Turn
 
 COMMENT_MARKER = format_marker(REVIEW_STICKY)
@@ -50,21 +51,16 @@ def finding_body(finding: dict, fix_separator: str = "\n\n") -> str:
     )
 
 
-def _code_path(path: str) -> str:
-    plain = _single_line(path).replace("`", "'")
-    return f"`{plain}`"
-
-
 def _partial_notice(omissions: dict) -> str:
     reasons = []
     if omissions.get("diff_cut") is True:
         last = omissions.get("diff_last_full_file")
         reason = "the diff was cut to the review limits or is unavailable"
         if last:
-            reason += f"; the last file shown in full is {_code_path(last)}"
+            reason += f"; the last file shown in full is {code_path(last)}"
         not_in_full = omissions.get("diff_files_not_in_full") or []
         if not_in_full:
-            reason += f"; not shown in full: {name_paths(not_in_full, _code_path)}"
+            reason += f"; not shown in full: {name_paths(not_in_full, code_path)}"
         reasons.append(reason)
     if omissions.get("diff_markup_removed") is True:
         reasons.append("hidden markup was removed from the diff")
@@ -79,7 +75,7 @@ def _partial_notice(omissions: dict) -> str:
 
 
 def _base_missing_notice(missing: list[str], partial: bool) -> str:
-    named = name_paths(missing, _code_path)
+    named = name_paths(missing, code_path)
     complete = "" if partial else " The diff was reviewed in full."
     return (
         f"> **Sent without base content:** {named}. It did not fit the review limits or "

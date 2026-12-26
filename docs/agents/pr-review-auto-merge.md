@@ -5,16 +5,15 @@ GitHub's native auto-merge, who owns it, and when the bot takes it back. The
 rest of the operation is in the [PR review runbook](pr-review-runbook.md).
 Why, and its limits: [ADR-0011](../adr/0011-pr-review-merge-exception.md),
 [ADR-0025](../adr/0025-small-skill-edits-low-risk.md),
-[ADR-0038](../adr/0038-medium-auto-merge-tier.md).
+[ADR-0044](../adr/0044-self-merge-by-lane.md).
 
 ## Gates
 
 `publish` enables auto-merge only when every gate holds on the re-fetched
 data:
 
-- the repository variable `PR_AUTO_MERGE` is exactly `true` or `medium`;
-- the effective risk is `low`, or, with `medium`, it is `medium` and the pull
-  request is in the medium tier below;
+- the repository variable `PR_AUTO_MERGE` is `true` or, meaning the same, `medium`;
+- every changed file is free (see the [self-merge list](#self-merge-list));
 - the review is complete (`ok`, not partial) with verdict `pass`, and its
   [reading card](../adr/0043-reading-card.md) is in lane `Durch`;
 - the pull request comes from this repository, is not a draft, targets the
@@ -23,18 +22,9 @@ data:
 - no human review requests changes, and `do-not-merge` is absent;
 - the head branch does not start with `agent/consolidation-`. A Consolidation
   run removes and rewrites rules in instruction texts, and a small edit to an
-  unprotected skill would otherwise qualify as `risk:low` under ADR-0025. Its
-  pull request always waits for a human merge, whatever its risk and verdict
+  unprotected skill would otherwise be free. Its
+  pull request always waits for a human merge, whatever its files and verdict
   (spec #1201).
-
-**Medium tier.** Every changed path carries one of
-`pr_auto_merge.MEDIUM_TIER_LABELS` (read through `pr_risk._classify_path`):
-`tests`, `skills` of a skill not in `.github/protected-skills.txt` (an
-unreadable list protects every skill), `plugins`, `catalogue`, `docs` or
-`maintenance-reports`. As for a small skill edit, no file lies under a skill's
-`scripts/` (`pr_risk_skills.SKILL_SCRIPT`) and no `SKILL.md` frontmatter may
-change. No size escalation applies (at most 300 changed lines and 20 files),
-and no file is removed, renamed or binary.
 
 The required checks are not a gate in the script (decision A). The default
 ruleset requires the six checks of [setup step 6](pr-review-runbook.md#setup); native auto-merge
@@ -70,6 +60,34 @@ enabled": the run stays green, the maintainer is asked and the sticky comment
 says auto-merge could not be armed. The maintainer merges by hand. The bot
 never merges directly.
 
+## Self-merge list
+
+`.github/self-merge-paths.txt` at the base commit names the files that may merge
+without a click. A line is one `fnmatch` pattern for the whole path, in which `*`
+also matches `/`; `!` holds what it matches; `#` begins a comment. A file is free
+when a line frees it and none holds it, in any order. So a new path waits, and
+without the list every file does. Let a line name a kind of file, such as
+`docs/*.md`, not a whole folder: a new script below it would be free too.
+
+Whatever the list says, a file waits when it lies under `.github/`, is removed,
+renamed or binary, or belongs to a skill, also below `plugins/<name>/`, that
+`.github/protected-skills.txt` names (without that file: to any skill). So do a
+skill's `scripts/` and a `SKILL.md` whose frontmatter changes. The whole pull
+request waits when its diff was cut, when it adds or changes a symbolic link, and
+when it touches a skill and adds a command that Claude Code runs while it loads
+the skill (`` !`command` `` or a block that starts with `` ```! ``).
+
+To switch it on in another repository, keep this order. An older pin still goes
+by the risk label, and GitHub waits for nothing but the required checks.
+
+1. Commit a `.github/self-merge-paths.txt` with that repository's own paths.
+2. Raise the pin of its review workflow to a commit that reads the list.
+3. Require the status `pr-review/verdict` and the repository's own checks. A
+   private repository on GitHub Free [cannot](../factory/cross-repo.md), so stop
+   there.
+4. Allow auto-merge in the repository settings.
+5. Set the variable `PR_AUTO_MERGE` to `true`.
+
 ## After a bot merge
 
 GitHub records a merge done by auto-merge that `GITHUB_TOKEN` enabled as merged
@@ -77,9 +95,8 @@ by `github-actions[bot]`. Three things that follow a person's merge do not
 happen then:
 
 - **No workflow starts.** The merge triggers no `push` workflow on `main`
-  (`ci.yml`, `maintenance-gate.yml`, `pages.yml`). Pages is built from
-  `skills.json` and `site/`, which are never low risk, so the site is
-  unaffected. CI on `main` runs again with the next human push. The closed pull
+  (`ci.yml`, `maintenance-gate.yml`, `pages.yml`). CI on `main` and
+  Pages, built from `skills.json` and `site/`, run again with the next human push. The closed pull
   request starts none either: `hand-part-follow-up.yml` had 0 runs after six
   bot merges (2026-12-24).
 - **The linked issue stays open**, in 7 of 7 cases by 2026-12-24.

@@ -40,3 +40,10 @@ def filter_activity(listed: list[dict], params: dict[str, object]) -> list[dict]
         if params.get("ref")
         in (None, activity.get("ref"), activity.get("ref", "")[len("refs/heads/") :])
     ]
+
+
+def one_page(items: list[dict], params: dict[str, object]) -> list[dict]:
+    """The page of a listing that ``params`` asks for."""
+    per_page = int(str(params.get("per_page", 30)))  # GitHub's default page size
+    page = int(str(params.get("page", 1)))
+    return items[(page - 1) * per_page : page * per_page]

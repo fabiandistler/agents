@@ -255,3 +255,10 @@ def test_an_unreadable_protected_skills_list_is_null_and_never_fails_the_fetch(s
     client = FakeClient(base=FakeBaseCommit(contents=served), errors=errors)
 
     assert fetch(client)["protected_skills_file"] is None
+
+
+def test_the_self_merge_list_is_read_the_same_way():
+    base = FakeBaseCommit(contents={pr_context.SELF_MERGE_PATHS_PATH: text_response("docs/*\n")})
+
+    assert fetch(FakeClient(base=base))["self_merge_paths_file"] == "docs/*\n"
+    assert fetch(FakeClient())["self_merge_paths_file"] is None

@@ -82,6 +82,7 @@ Rule inventory, Behavior diff, Axis, Seam, Recut.
 <a id="reach-path"></a>
 <a id="review-gate"></a>
 <a id="medium-tier"></a>
+<a id="self-merge-list"></a>
 <a id="brake"></a>
 
 ## Software factory
@@ -92,4 +93,4 @@ Forge, Loop runner, Handoff protocol, Triage recommendation, Review decision,
 Decision category, Checkpoint pause, Review round, Reading card, Lane, PR
 context, Task, Run, Rework, Fix task, Conflict merge, Retro, Consolidation,
 Consolidation candidate, Implementer claim, Implementer intake, Agent brief,
-Reach path, Review gate, Medium tier, Brake, Review criteria, Harness.
+Reach path, Review gate, Self-merge list, Brake, Review criteria, Harness.

@@ -29,8 +29,8 @@ person adds `human:released` ([review gate](pr-review-verdict-status.md#review-g
   optional and tried first
   ([ADR-0036](../adr/0036-api-key-before-subscription-token.md)), both passed
   by name under `secrets:`, never with `secrets: inherit`.
-- **Contexts.** `github` and `vars` are the caller's. `vars.PR_AUTO_MERGE` is
-  set only in this repository, so other callers never plan auto-merge.
+- **Contexts.** `github` and `vars` are the caller's, so each repository switches
+  auto-merge on itself ([what it needs](pr-review-auto-merge.md#self-merge-list)).
 - **Protected skills.** `assess` and `publish` read
   `.github/protected-skills.txt` from the caller's base commit
   ([ADR-0025](../adr/0025-small-skill-edits-low-risk.md)). A caller without the

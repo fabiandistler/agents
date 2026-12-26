@@ -82,7 +82,7 @@ class FakeBaseCommit:
     """The base commit as the REST API serves it: its recursive tree and file contents.
 
     A ``contents`` value is the payload, or a ``Response`` to serve as is, such
-    as the raw protected-skills list (``text_response``).
+    as a policy list that is read raw (``text_response``).
     """
 
     tree: object = field(
@@ -187,11 +187,11 @@ class FakeClient:
         ]
 
     def contents_calls(self) -> list[Call]:
-        """The base-file content requests; the protected-skills list is not one."""
+        """The base-file content requests; a policy list, read raw, is not one."""
         return [
             call
             for call in self.calls
-            if call.path.startswith(CONTENTS_PREFIX) and call.path != PROTECTED_SKILLS_CONTENTS
+            if call.path.startswith(CONTENTS_PREFIX) and call.accept is None
         ]
 
 

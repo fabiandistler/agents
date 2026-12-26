@@ -9,7 +9,8 @@ rest of ADR-0011 stands: the gates, the model-free publisher, native
 auto-merge behind the ruleset's required checks, `auto-merge:bot`, and
 `PR_AUTO_MERGE`. Implemented in three pull requests split from #1169: the
 list and its gate, the classifier, then the risk policy that reads the list;
-the rule applies from the third.
+the rule applies from the third. Since 2026-12-25 the risk decides no merge
+([ADR-0044](0044-self-merge-by-lane.md)); the rule for the risk label stands.
 
 ## Context
 

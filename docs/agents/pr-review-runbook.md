@@ -4,11 +4,12 @@ The maintainer operates `.github/workflows/pr-review.yml` with repository admin 
 It calls `.github/workflows/factory-pr-review.yml`. Other repositories pin that workflow
 to a commit ([ADR-0018](../adr/0018-reusable-factory-workflows.md);
 [reusable workflow and inputs](pr-review-reusable-workflow.md)). Review labels the PR,
-posts findings on diff lines as an inline review, updates a sticky comment and requests the maintainer's review. For eligible PRs it can
+posts findings on diff lines as an inline review, updates a sticky comment and requests the maintainer's review
+when it is their turn (`scripts/pr_turn.py`). For eligible PRs it can
 enable GitHub's [auto-merge](#auto-merge). It never approves, requests changes or merges
 directly: GitHub's auto-merge merges once the required checks pass.
 [ADR-0011](../adr/0011-pr-review-merge-exception.md) and
-[ADR-0025](../adr/0025-small-skill-edits-low-risk.md) define the limits.
+[ADR-0044](../adr/0044-self-merge-by-lane.md) define the limits.
 
 Related pages:
 
@@ -100,11 +101,11 @@ harness in `scripts/pr_review_prompt.md` and the pinned
 ## Auto-merge
 
 `publish` enables GitHub's native auto-merge only when every gate holds on
-the re-fetched data: `PR_AUTO_MERGE` is `true` (risk `low`) or `medium` (also
-the medium tier), the review is a complete `pass`, its card says `Durch`, the head is unchanged and
+the re-fetched data: `PR_AUTO_MERGE` is `true` or `medium`, every changed
+file is free, the review is a complete `pass`, its card says `Durch`, the head is unchanged and
 mergeable, and the head branch is not `agent/consolidation-*`. The bot owns
 only the auto-merge it labelled `auto-merge:bot`, disables it on a push or a
-worse verdict, and never merges directly. Gates, tier, ownership,
+worse verdict, and never merges directly. Gates, list, ownership,
 decision D: [PR review auto-merge](pr-review-auto-merge.md).
 
 ## Setup
@@ -315,8 +316,8 @@ pin loses its exact version. First rerun the ADR-0013 sandbox check.
 Before a step that stops reviews, remove `pr-review/verdict` from the
 ruleset, or merges wait.
 
-- **Stop auto-merge:** delete `PR_AUTO_MERGE` or set it to `false` (`true`
-  stops only the medium tier). The next run per pull request disables the
+- **Stop auto-merge:** delete `PR_AUTO_MERGE` or set it to `false`.
+  The next run per pull request disables the
   bot's own auto-merge. To stop one pull request at once, add `do-not-merge`.
 - **Stop model calls:** delete `CLAUDE_CODE_OAUTH_TOKEN`,
   `ANTHROPIC_API_KEY` and `ANTHROPIC_FEDERATION_RULE_ID` (the token also stops

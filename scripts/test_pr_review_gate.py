@@ -40,7 +40,10 @@ AFTER_HEAD = "2026-01-01T11:00:00Z"
 REACH_PATHS = [
     ".github/workflows/pr-review.yml",
     "scripts/pr_review_prompt.md",
+    "scripts/pr_card_prompt.md",
     "scripts/pr_risk.py",
+    "scripts/self_merge_paths.py",
+    "scripts/pr_auto_merge.py",
     "install.sh",
     "scripts/install/links.sh",
     "instructions/always/20-coding-standards.md",
