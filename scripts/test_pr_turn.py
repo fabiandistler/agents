@@ -8,7 +8,7 @@ import rework_policy
 import rework_testkit
 from factory_handoff import REVIEW_RETRY, format_marker
 from pr_card_record import PARTIAL_REASON
-from pr_context_testkit import make_context
+from pr_context_testkit import file_entry, make_context
 from pr_publish_testkit import make_card, make_review
 from pr_turn import AGENT, CLICK, MERGES, NOBODY, READ, Turn, turn_of
 from rework_testkit import HEAD, OTHER_HEAD, REPO, THIRD_HEAD, comment, marker
@@ -43,10 +43,12 @@ UNSEEN = {**flagged("warning"), **NO_CARD, "partial": True}
 
 
 def turn(state: str = "off", review: dict | None = None, **context):
+    self_merge_on = context.pop("self_merge_on", True)
     return turn_of(
         make_context(head_sha=HEAD, **context),
         make_review(**(review or {})),
         state,
+        self_merge_on,
     )
 
 
@@ -176,16 +178,47 @@ def test_an_armed_pull_request_merges_itself(state):
     assert turn(state) == Turn(MERGES, line)
 
 
-@pytest.mark.parametrize("state", ["off", "disabled", "refused"])
+ONE_CLICK = "**Nichts zu lesen, dein Klick genügt.**"
+REFUSAL = "GitHub nimmt den Selbst-Merge nicht an: Die Checks sind fertig, oder einer ist rot."
+NOT_FREE = "nicht für den Selbst-Merge freigegeben."
+
+
+@pytest.mark.parametrize("state", ["off", "disabled"])
 @pytest.mark.parametrize("mergeable", [True, None])
 def test_with_nothing_to_read_one_click_is_left(state, mergeable):
-    line = "**Nichts zu lesen, dein Klick genügt.**"
-    assert turn(state, mergeable=mergeable) == Turn(CLICK, line)
+    assert turn(state, mergeable=mergeable) == Turn(CLICK, ONE_CLICK)
+
+
+def test_the_click_says_that_github_refused_to_arm():
+    assert turn("refused") == Turn(CLICK, f"{ONE_CLICK} {REFUSAL}")
+
+
+@pytest.mark.parametrize(
+    ("paths", "why"),
+    [
+        (["scripts/pr_risk.py"], f"`scripts/pr_risk.py` ist {NOT_FREE}"),
+        (["a.py", "docs/b.md", "c.py"], f"`a.py` und 1 weitere Datei sind {NOT_FREE}"),
+        (["a.py", "b", "c", "d"], f"`a.py` und 3 weitere Dateien sind {NOT_FREE}"),
+        (["a`b\n@x.py"], f"`a'b @x.py` ist {NOT_FREE}"),
+    ],
+)
+def test_the_click_names_the_files_that_wait_only_while_the_switch_is_on(paths, why):
+    files = [file_entry(path) for path in paths]
+    assert turn(files=files) == Turn(CLICK, f"{ONE_CLICK} {why}")
+    assert turn(files=files, self_merge_on=False) == Turn(CLICK, ONE_CLICK)
+
+
+def test_the_click_names_the_branch_it_merges_into_unless_it_is_the_default_one():
+    line = f"{ONE_CLICK} Der Klick mergt ihn nach `agent/lower`, nicht nach `main`."
+    for files in ([file_entry("docs/a.md")], [file_entry("a.py")]):
+        assert turn(files=files, base_ref="agent/lower") == Turn(CLICK, line)
 
 
 def test_the_click_does_not_go_past_do_not_merge():
     line = "**Nichts zu lesen.** Das Label `do-not-merge` hält den Merge auf."
-    assert turn(labels=["do-not-merge"]) == Turn(CLICK, line)
+    for state in ("off", "refused"):
+        held = turn(state, labels=["do-not-merge"], files=[file_entry("a.py")])
+        assert held == Turn(CLICK, line)
 
 
 @pytest.mark.parametrize("review", [{}, flagged("warning"), FORK])
@@ -215,6 +248,7 @@ def test_the_line_promises_an_agent_exactly_when_reworks_gate_proceeds(overrides
         comments=facts["comments"],
     )
     dispatched = facts["run"]["event"] != rework_policy.REVIEW_EVENT
-    promised = turn_of(context, make_review(**facts["review"], dispatched=dispatched), "off")
+    review = make_review(**facts["review"], dispatched=dispatched)
+    promised = turn_of(context, review, "off", self_merge_on=True)
     proceeds = rework_policy.decide(**facts).action == rework_policy.PROCEED
     assert (promised.whose == AGENT) == proceeds

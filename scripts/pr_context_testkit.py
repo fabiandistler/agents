@@ -107,5 +107,7 @@ def _default_fields() -> dict[str, Any]:
         "reviews": {"changes_requested": False, "inline_review_on_head": False},
         # No list: every skill is protected, as in a repository without one.
         "protected_skills_file": None,
+        # Frees the default file, so the default pull request merges itself.
+        "self_merge_paths_file": "docs/*\n",
         "human_released": False,
     }

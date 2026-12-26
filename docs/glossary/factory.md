@@ -241,7 +241,7 @@ Not the triage bot's draft brief, which a person must post.
 ## Reach path
 
 A path whose change reaches every installed agent or steers the factory:
-workflows, the review prompt and risk policy, the installer, instructions,
+workflows, the review's prompts and risk policy, the installer, instructions,
 the guards and `scripts/check_*`. `REACH_PATHS` in `scripts/pr_risk.py` is
 the list ([ADR-0032](../adr/0032-reach-concerns-human-release.md)).
 
@@ -258,16 +258,16 @@ reach path gets `concerns` or `block`, until the maintainer adds
 
 Not a review: the gate holds a merge on the review's verdict.
 
-## Medium tier
+<a id="medium-tier"></a>
 
-The `risk:medium` pull requests that may auto-merge while `PR_AUTO_MERGE` is
-`medium`: only tests, unprotected skills (not their scripts or `SKILL.md`
-frontmatter), plugins, the catalogue and low docs, at most 300 lines in 20
-files, no deletion, rename or binary file
-([ADR-0038](../adr/0038-medium-auto-merge-tier.md)).
+## Self-merge list
 
-Not a risk level: the pull request keeps `risk:medium`, but once the bot arms
-it, it gets no `needs-review`.
+`.github/self-merge-paths.txt`: the files that may merge without the maintainer's
+click ([rule](../agents/pr-review-auto-merge.md#self-merge-list),
+[ADR-0044](../adr/0044-self-merge-by-lane.md)).
+
+Not the lane: the reading card's lane says whether the maintainer must read a
+change, the list whether it may merge without a click.
 
 ## Brake
 

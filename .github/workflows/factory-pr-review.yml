@@ -427,7 +427,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR: ${{ github.event.pull_request.number || inputs.pr }}
           WRITE: ${{ github.event_name != 'workflow_dispatch' || inputs.dry_run == false }}
-          # ADR-0038: `true` arms low risk, `medium` also the medium tier.
+          # ADR-0044: `true` or `medium` lets a free pull request merge itself.
           PR_AUTO_MERGE: ${{ vars.PR_AUTO_MERGE }}
           PR_SKIP_HEAD_PREFIXES: ${{ inputs.skip_head_prefixes }}
           QUIET_LOGS: ${{ inputs.quiet_logs }}

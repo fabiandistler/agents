@@ -297,9 +297,9 @@ def plan_publish(
 ) -> dict:
     """Return the planned actions for one pull request; never writes.
 
-    ``auto_merge`` is the repository variable: ``True`` or the string
-    ``"true"`` enables auto-merge planning for low risk, ``"medium"`` also for
-    the medium tier (ADR-0038); any other value, ``None`` (unset) too, keeps it off.
+    ``auto_merge`` is the repository variable: ``True`` or one of
+    ``pr_auto_merge.SWITCHED_ON`` enables auto-merge planning (ADR-0044); any
+    other value, ``None`` (unset) too, keeps it off.
     ``auto_merge_refused`` replans after GitHub refused to arm auto-merge on an
     already mergeable pull request or one with a failing check (decision D); a
     review marked ``inline_failed`` then keeps the sticky listing every finding.
@@ -332,9 +332,9 @@ def plan_publish(
 
     risk, policy = _effective_risk(context, review)
     auto_merge_state, auto_merge_action = pr_auto_merge.plan_auto_merge(
-        context, risk, review, auto_merge, auto_merge_refused
+        context, review, auto_merge, auto_merge_refused
     )
-    turn = pr_turn.turn_of(context, review, auto_merge_state)
+    turn = pr_turn.turn_of(context, review, auto_merge_state, pr_auto_merge.switched_on(auto_merge))
     add, remove = _plan_labels(context, risk, review, auto_merge_state, turn)
 
     actions: list[dict] = []

@@ -161,7 +161,7 @@ PATH_RULES = (
 # (pr_verdict_status.py). This is the one list of them.
 REACH_PATHS = (
     re.compile(r"^\.github/workflows/"),
-    re.compile(r"^scripts/pr_review_prompt\.md$"),
+    re.compile(r"^scripts/pr_(?:review|card)_prompt\.md$"),
     re.compile(r"^scripts/pr_risk\.py$"),
     re.compile(r"^install\.sh$"),
     re.compile(r"^scripts/install/"),
@@ -312,7 +312,7 @@ def _size_escalations(entries: list[dict], changed_lines: int) -> list[Escalatio
     return escalations
 
 
-def _entry_escalations(entry: dict) -> list[Escalation]:
+def entry_escalations(entry: dict) -> list[Escalation]:
     """Deletion, rename and binary escalations of one changed file."""
     path = entry["path"]
     status = entry.get("status")
@@ -375,7 +375,7 @@ def classify_pull_request(context: dict) -> dict:
     escalations += [(note, LOW) for note in skill_notes]
     escalations += _size_escalations(entries, changed_lines)
     for entry in entries:
-        escalations += _entry_escalations(entry)
+        escalations += entry_escalations(entry)
     escalations += _metadata_escalations(context)
     for reason, floor in escalations:
         reasons.append(reason)
@@ -391,9 +391,6 @@ def classify_pull_request(context: dict) -> dict:
         # An unreadable file list hides what it touches, so it counts as reach.
         "reach": bool(reach_paths) or bool(findings) or not entries,
         "reach_paths": reach_paths,
-        "auto_merge_eligible": (
-            risk == LOW and context.get("fork") is False and context.get("draft") is False
-        ),
         "counts": {
             "files": len(entries),
             "additions": additions,

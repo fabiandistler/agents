@@ -28,8 +28,8 @@ NOTE_PREFIX = "small-skill-edit: not applied, "
 SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 SKILL_FILE = re.compile(r"(?:^|/)SKILL\.md$")
 # A file in a scripts/ directory of a skill, at any depth, so a router member's
-# too: it runs on users' machines, so neither a small edit nor the auto-merge
-# medium tier (ADR-0038) covers it. pr_risk.SKILL_MARKDOWN excludes the same
+# too: it runs on users' machines, so it is no small edit and always waits for
+# the maintainer (ADR-0038). pr_risk.SKILL_MARKDOWN excludes the same
 # directories through SKILL_SCRIPT_DIR, so the two cannot drift apart.
 SKILL_SCRIPT_DIR = r"(?:[^/]+/)*scripts/"
 SKILL_SCRIPT = re.compile(rf"^skills/{SKILL_NAME.pattern}/{SKILL_SCRIPT_DIR}")
@@ -78,7 +78,7 @@ def small_skill_edits(
         blocker = (
             f"skill {skill} is protected"
             if skill in protected
-            else _frontmatter_blocker(entry, context["base_files"], sections)
+            else frontmatter_blocker(entry, context["base_files"], sections)
         )
         if blocker is None:
             low.add(entry["path"])
@@ -96,7 +96,7 @@ def _pull_request_blocker(context: dict, changed_lines: int) -> str | None:
     return None
 
 
-def _frontmatter_blocker(
+def frontmatter_blocker(
     entry: dict, base_files: dict[str, str], sections: dict[str, list[str] | None]
 ) -> str | None:
     """Why a candidate may change a SKILL.md frontmatter; None when it cannot."""

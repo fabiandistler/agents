@@ -54,6 +54,8 @@ BASE_PATH_LIMIT = 5000
 # into ``protected_skills_file``. A repository without the file protects every
 # skill.
 PROTECTED_SKILLS_PATH = ".github/protected-skills.txt"
+# Read the same way: what may merge without the maintainer's click (ADR-0044).
+SELF_MERGE_PATHS_PATH = ".github/self-merge-paths.txt"
 
 
 def is_line_count(value: object) -> TypeGuard[int]:
@@ -191,6 +193,7 @@ def _one_of(values: tuple[str, ...] | frozenset[str]) -> _Scalar:
 
 _STRING = _Scalar("a string", _is_string)
 _NONEMPTY_STRING = _Scalar("a non-empty string", is_nonempty_string)
+_STRING_OR_NULL = _Scalar("a string or null", lambda value: value is None or _is_string(value))
 _BOOLEAN = _Scalar("a boolean", _is_boolean)
 
 _FILE_ENTRY = _Object(
@@ -281,16 +284,16 @@ _CONTEXT = _Object(
         "base_paths_truncated": _BOOLEAN,
         "comments": _ListOf(_COMMENT_ENTRY),
         "reviews": _Object({"changes_requested": _BOOLEAN, "inline_review_on_head": _BOOLEAN}),
-        "protected_skills_file": _Scalar(
-            "a string or null", lambda value: value is None or _is_string(value)
-        ),
+        "protected_skills_file": _STRING_OR_NULL,
+        # Optional: a run of an older pin wrote none, and its readers go on.
+        "self_merge_paths_file": _STRING_OR_NULL,
         "linked_issues": _ListOf(_LINKED_ISSUE_ENTRY),
         # Whether the maintainer's own label event added the `human:released`
         # the pull request carries (pr_release.py, issue #1199).
         "human_released": _BOOLEAN,
         "previous_review": _PREVIOUS_REVIEW,
     },
-    optional=frozenset({"linked_issues", "previous_review"}),
+    optional=frozenset({"linked_issues", "previous_review", "self_merge_paths_file"}),
 )
 
 FIELDS = tuple(_CONTEXT.fields)
@@ -328,13 +331,14 @@ def build_context(
     reviews: dict,
     protected_skills_file: str | None,
     human_released: bool,
+    self_merge_paths_file: str | None = None,
     linked_issues: list[dict] | None = None,
     previous_review: dict | None = None,
 ) -> dict:
     """The PR context for these values; ``linked_issues`` and ``previous_review`` are
     left out when ``None``.
 
-    Every field is required, so a field added to the shape makes each producer
+    Every other field is required, so a field added to the shape makes each producer
     fail to build until it supplies it. The builder does not validate: run
     ``check_context`` on a context that crosses a file boundary.
     """
@@ -365,6 +369,7 @@ def build_context(
         "comments": comments,
         "reviews": reviews,
         "protected_skills_file": protected_skills_file,
+        "self_merge_paths_file": self_merge_paths_file,
         "human_released": human_released,
     }
     if linked_issues is not None:
