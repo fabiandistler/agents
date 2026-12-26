@@ -25,10 +25,13 @@ stub_python() {
 
 # resolve_with_path PATH [VAR=VALUE...]: run resolve_python with only PATH,
 # so no interpreter of the host is found.
+# --norc, here and below: with a socket as standard input, as in the shell of
+# some agents, a Bash without SHLVL reads bashrc files even for -c, and they may
+# put the host's interpreters back on PATH.
 resolve_with_path() {
   local path="$1"
   shift
-  run env -i PATH="$path" "$@" "$BASH" -c '. "$1"; resolve_python' _ "$REQUIRE_PYTHON"
+  run env -i PATH="$path" "$@" "$BASH" --norc -c '. "$1"; resolve_python' _ "$REQUIRE_PYTHON"
 }
 
 @test "python3 of 3.11 or newer is used even when a versioned name exists" {
@@ -61,7 +64,7 @@ resolve_with_path() {
 
 @test "with nothing found it prints python3 and require_python names what it tried" {
   stub_python python3 old
-  run env -i PATH="$stub_bin" "$BASH" -c \
+  run env -i PATH="$stub_bin" "$BASH" --norc -c \
     '. "$1"; py="$(resolve_python)"; echo "$py"; require_python hook "$py"' _ "$REQUIRE_PYTHON"
   assert_failure 1
   assert_line python3
@@ -71,7 +74,7 @@ resolve_with_path() {
 @test "a set PYTHON wins unchecked, and require_python rejects it by name" {
   stub_python python3.12 new
   stub_python old-python old
-  run env -i PATH="$stub_bin" PYTHON=old-python "$BASH" -c \
+  run env -i PATH="$stub_bin" PYTHON=old-python "$BASH" --norc -c \
     '. "$1"; py="$(resolve_python)"; echo "$py"; require_python hook "$py"' _ "$REQUIRE_PYTHON"
   assert_failure 1
   assert_line old-python
