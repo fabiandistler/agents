@@ -173,6 +173,12 @@ def test_the_test_of_a_guard_waits():
         assert not frees(OWN_LIST, path), path
 
 
+def test_the_pages_an_agent_follows_for_a_skill_wait():
+    # AGENTS.md sends every agent that adds or changes a skill to these two.
+    for path in ("docs/contributing.md", "docs/skill-conventions.md"):
+        assert not frees(OWN_LIST, path), path
+
+
 def test_a_new_file_waits_unless_it_is_a_text_or_a_test():
     for path in ("scripts/test_review_retry.py", "maintenance/runs/2026-12-19-deps-audit.md"):
         assert frees(OWN_LIST, path), path

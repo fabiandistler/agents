@@ -24,6 +24,8 @@ skills.json
 !docs/adr/*
 !docs/agents/*
 !docs/factory/*
+!docs/contributing.md
+!docs/skill-conventions.md
 !*AGENTS*.md
 !*CLAUDE*.md
 !*GEMINI.md
