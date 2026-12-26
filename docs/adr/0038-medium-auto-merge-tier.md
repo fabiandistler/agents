@@ -15,6 +15,8 @@ Amended 2026-12-24 (#1600): the questions for a human are gone; see the
 amendment at the end.
 Amended 2026-12-24 (#1607): a clean-up job finishes bot merges; see the last
 consequence.
+Amended 2026-12-25: the line of ADR-0043 on whose turn it is replaces the
+comment's own sentence.
 
 ## Context
 

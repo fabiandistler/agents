@@ -10,7 +10,7 @@ so two runs failing the same way share a signature and one issue.
 
 A pr-review run that failed only because ``pr_publish.py --fail-on-unavailable``
 exited 8 after a provider limit (HTTP 429 or 529) files nothing: its pull request
-already carries ``review:unavailable`` and ``needs-review``.
+already carries ``review:unavailable``, and ``needs-review`` if nothing starts the review again.
 
 ``plan`` decides the one write for a run: a comment on the open issue with the
 signature's marker, or a new issue. ``scripts/factory_failure.py`` fetches the

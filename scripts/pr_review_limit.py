@@ -99,30 +99,38 @@ def describe(limit: dict) -> str:
     return f"{cause}; it resets at {resets[:10]} {resets[11:16]} UTC."
 
 
+def _marker(review: dict, head_sha: object) -> str | None:
+    """The marker the sweep reads, or None without a well-formed limit."""
+    limit = review.get("provider_limit")
+    if review.get("status") != "unavailable" or review.get("provider_status") != 429:
+        return None
+    if not isinstance(limit, dict) or limit.get("resets_at") == UNKNOWN:
+        return None
+    resets = limit.get("resets_at") or UNKNOWN
+    try:
+        return format_marker(REVIEW_LIMIT, head=head_sha, limit=limit.get("kind"), resets=resets)
+    except ValueError:
+        return None
+
+
+def reruns_by_itself(review: dict, head_sha: object) -> bool:
+    """Whether the sweep can run this review again: a usage limit whose reset time is known."""
+    return _marker(review, head_sha) is not None and bool(review["provider_limit"]["resets_at"])
+
+
 def comment_lines(review: dict, head_sha: object) -> list[str]:
     """The retry sentence and marker for the sticky comment; none without a well-formed limit.
 
     The artifact keeps an unread reset as None, and only the marker spells it
     ``unknown``; the literal string in the artifact counts as malformed.
     """
-    limit = review.get("provider_limit")
-    if review.get("status") != "unavailable" or review.get("provider_status") != 429:
+    marker = _marker(review, head_sha)
+    if marker is None:
         return []
-    if not isinstance(limit, dict):
-        return []
-    resets = limit.get("resets_at")
-    if resets == UNKNOWN:
-        return []
-    try:
-        marker = format_marker(
-            REVIEW_LIMIT, head=head_sha, limit=limit.get("kind"), resets=resets or UNKNOWN
-        )
-    except ValueError:
-        return []
-    if resets is None:
+    if not reruns_by_itself(review, head_sha):
         return [">", "> No automatic re-run: add `review:rerun` after the reset.", marker]
-    # The publish job cannot see whether this repository runs the sweep or whether the
-    # sweep already spent this head's one re-run, so the sentence names both cases.
+    # Not known here: whether this repository runs the sweep, and whether the sweep already
+    # spent this head's one re-run. So the sentence names both cases.
     sentence = (
         "If this repository runs the review-retry sweep and it has not re-run this head yet,"
         " it re-runs this review once after the reset (ADR-0029);"

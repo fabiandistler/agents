@@ -27,7 +27,7 @@ from consolidation_gate_testkit import (
 from consolidation_signals import SIGNAL_SOURCES, GateView, collect_signals
 from factory_handoff import REVIEW_STICKY, WORKFLOW_BOT_LOGIN, format_marker
 from pr_context_testkit import file_entry, make_context
-from pr_publish_testkit import comment_action, make_assessment, make_review
+from pr_publish_testkit import comment_action, make_assessment, make_card, make_review
 from retro_gate_testkit import rework
 
 REVIEW_PROMPT = "scripts/pr_review_prompt.md"
@@ -95,9 +95,22 @@ def test_review_findings_before_the_watermark_or_not_by_the_bot_are_ignored(tmp_
     assert "no signal" in selection.reason
 
 
+def test_a_file_that_only_the_reading_card_names_is_not_cited(tmp_path):
+    root = write_tree(tmp_path, CLEAN)
+    finding = {"path": "scripts/foo.py", "line": 12, "severity": "warning", "message": "Empty."}
+    place = {"path": "docs/agents/b.md", "start": 1, "end": 1, "question": "`docs/agents/b.md`?"}
+    review = make_review(verdict="concerns", findings=[finding], card=make_card(places=[place]))
+    body = comment_action(pr_plan.plan_publish(make_context(), make_assessment(), review))["body"]
+    comments = {5: [comment(body, WORKFLOW_BOT_LOGIN)]}
+    client = FakeRepo(closed_pulls=[reviewed_pull(5, 3)], comments=comments).client()
+    selection = gate(client, root)
+    assert (selection.selected, selection.signals) == (REVIEW_PROMPT, 1)
+
+
 def test_a_passing_review_without_findings_is_no_signal(tmp_path):
     root = write_tree(tmp_path, CLEAN)
-    clean = pr_plan.plan_publish(make_context(), make_assessment(), make_review(findings=[]))
+    review = make_review(findings=[], card=make_card(before_now="**Findings** in AGENTS.md"))
+    clean = pr_plan.plan_publish(make_context(), make_assessment(), review)
     body = comment_action(clean)["body"]
     pull = reviewed_pull(5, 3, verdict="review:pass")
     client = FakeRepo(

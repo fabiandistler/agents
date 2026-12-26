@@ -14,8 +14,10 @@ from pr_context_testkit import file_entry, make_context
 from pr_publish_testkit import (
     REMOVE_BOT_LABEL,
     actions_of,
+    comment_action,
     label_action,
     make_assessment,
+    make_card,
     make_review,
 )
 
@@ -29,6 +31,9 @@ AUTO_MERGE_BLOCKERS = [
     ("verdict concerns", {}, {}, {"verdict": "concerns"}),
     ("verdict block", {}, {}, {"verdict": "block"}),
     ("partial review", {}, {}, {"partial": True}),
+    ("no reading card", {}, {}, {"card": None}),
+    ("lane Lesen", {}, {}, {"card": make_card()}),
+    ("lane Zurück", {}, {}, {"card": make_card(lane="Zurück")}),
     ("fork", {}, {"fork": True}, {}),
     ("draft", {}, {"draft": True}, {}),
     ("not mergeable", {}, {"mergeable": False}, {}),
@@ -108,7 +113,6 @@ def test_low_risk_pass_enables_native_auto_merge():
     assert [action["kind"] for action in plan["actions"]] == [
         "set_labels",
         "upsert_comment",
-        "request_reviewer",
         "enable_auto_merge",
         "set_status",
     ]
@@ -289,10 +293,9 @@ def test_a_refused_auto_merge_is_not_enabled_again_and_asks_for_a_human():
 
     assert plan["decision"]["auto_merge"] == "refused"
     assert actions_of(plan, "enable_auto_merge") == []
-    assert actions_of(plan, "set_labels") == [
-        {"kind": "set_labels", "add": ["needs-review"], "remove": []},
-        REMOVE_BOT_LABEL,
-    ]
+    assert actions_of(plan, "set_labels") == [REMOVE_BOT_LABEL]
+    assert len(actions_of(plan, "request_reviewer")) == 1
+    assert "**Nichts zu lesen, dein Klick genügt.**" in comment_action(plan)["body"]
 
 
 def test_the_comment_says_a_refused_auto_merge_could_not_be_armed():
@@ -305,7 +308,7 @@ def test_a_refusal_changes_nothing_when_the_gates_no_longer_hold():
     plan = refused_plan(mergeable=False)
 
     assert plan["decision"]["auto_merge"] == "off"
-    assert "needs-review" not in label_action(plan)["add"]
+    assert "could not be armed" not in comment_action(plan)["body"]
 
 
 def test_a_context_without_a_node_id_is_bad_input():

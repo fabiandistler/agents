@@ -32,7 +32,7 @@ def comment_entry(comment_id: int, body: str, author: str) -> dict:
 
 
 def test_comment_starts_with_the_marker_and_states_risk_and_verdict():
-    plan = pr_plan.plan_publish(make_context(), make_assessment(), make_review())
+    plan = pr_plan.plan_publish(make_context(), make_assessment(), make_review(card=None))
 
     body = comment_body(plan)
     assert body.startswith(MARKER)
@@ -87,7 +87,7 @@ def test_comment_says_the_bot_never_approves_or_merges_directly():
 
 
 def test_comment_reports_a_review_that_raised_the_risk():
-    review = make_review(risk="high", verdict="concerns")
+    review = make_review(risk="high", verdict="concerns", card=None)
 
     body = comment_body(pr_plan.plan_publish(make_context(), make_assessment(), review))
 
@@ -334,7 +334,8 @@ def test_comment_body_does_not_depend_on_the_auto_merge_decision():
         make_context(), make_assessment(), make_review(), auto_merge=True
     )
 
-    assert comment_body(quiet) == comment_body(merging)
+    # But for the third line, which says whose turn it is.
+    assert comment_body(quiet).splitlines()[3:] == comment_body(merging).splitlines()[3:]
 
 
 @pytest.mark.parametrize(

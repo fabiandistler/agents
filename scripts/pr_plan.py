@@ -13,11 +13,13 @@ Nothing here writes to GitHub; the plan is the whole output.
 from __future__ import annotations
 
 import pr_auto_merge
+import pr_card_record
 import pr_comment
 import pr_context
 import pr_inline_findings
 import pr_risk
 import pr_skip
+import pr_turn
 import pr_verdict_status
 from pr_actions import MAINTAINER_LOGIN
 from pr_labels import AUTO_MERGE_BOT, HUMAN_RELEASED, NEEDS_REVIEW, RISK_PREFIX, VERDICT_PREFIX
@@ -133,7 +135,17 @@ def validate_review(review: object) -> dict:
         if not isinstance(review.get(field), (str, type(None))):
             raise ArtifactError(f"review {field} must be a string or null")
     _validate_provider_status(review.get("provider_status"))
-    return review
+    return review if review.get("card") is None else {**review, "card": _validated_card(review)}
+
+
+def _validated_card(review: dict) -> dict:
+    """The optional reading card, its texts made safe again: the artifact is untrusted."""
+    if review["status"] != "ok" or not isinstance(review["card"], dict):
+        raise ArtifactError("review card must be an object in a review with status ok")
+    card, findings = pr_card_record.parse_card(review["card"])
+    if findings:
+        raise ArtifactError(f"review {pr_context.describe_findings(findings)}")
+    return card
 
 
 def _validate_provider_status(status: object) -> None:
@@ -160,27 +172,12 @@ def _verdict_label(review: dict) -> str | None:
     return None
 
 
-def _needs_review(context: dict, risk: str, review: dict, auto_merge_state: str) -> bool:
-    # A self-authored pull request cannot request the maintainer as a reviewer;
-    # the assignment plus this label carry the signal instead. A refused
-    # auto-merge leaves the merge to the maintainer, so it asks for him too.
-    # A pull request the bot armed in the medium tier asks for nobody (ADR-0038).
-    if pr_auto_merge.armed_in_medium_tier(risk, auto_merge_state):
-        return False
-    return (
-        auto_merge_state == pr_auto_merge.AutoMergeOutcome.REFUSED
-        or risk in (pr_risk.MEDIUM, pr_risk.HIGH)
-        or review["status"] == "unavailable"
-        or review.get("verdict") in ("concerns", "block")
-        or context.get("author") == MAINTAINER_LOGIN
-    )
-
-
 def _plan_labels(
     context: dict,
     risk: str,
     review: dict,
     auto_merge_state: str,
+    turn: pr_turn.Turn,
 ) -> tuple[list[str], list[str]]:
     existing = context["labels"]
     add: list[str] = []
@@ -205,7 +202,7 @@ def _plan_labels(
             if label.startswith(VERDICT_PREFIX) and label != desired_verdict
         )
 
-    if _needs_review(context, risk, review, auto_merge_state):
+    if turn.whose == pr_turn.READ:
         if NEEDS_REVIEW not in existing:
             add.append(NEEDS_REVIEW)
     elif NEEDS_REVIEW in existing:
@@ -232,10 +229,10 @@ def _bot_label_removal(context: dict, auto_merge_state: str) -> dict | None:
     return {"kind": "set_labels", "add": [], "remove": [AUTO_MERGE_BOT]}
 
 
-def _reviewer_action(context: dict) -> dict | None:
-    # A draft is not ready for review; the ready_for_review run asks instead.
-    if context.get("draft") is True:
+def _reviewer_action(context: dict, turn: pr_turn.Turn) -> dict | None:
+    if turn.whose not in (pr_turn.READ, pr_turn.CLICK):
         return None
+    # GitHub refuses a review request to the author.
     if context.get("author") == MAINTAINER_LOGIN:
         return {"kind": "assign", "login": MAINTAINER_LOGIN}
     return {"kind": "request_reviewer", "login": MAINTAINER_LOGIN}
@@ -337,7 +334,8 @@ def plan_publish(
     auto_merge_state, auto_merge_action = pr_auto_merge.plan_auto_merge(
         context, risk, review, auto_merge, auto_merge_refused
     )
-    add, remove = _plan_labels(context, risk, review, auto_merge_state)
+    turn = pr_turn.turn_of(context, review, auto_merge_state)
+    add, remove = _plan_labels(context, risk, review, auto_merge_state, turn)
 
     actions: list[dict] = []
     if add or remove:
@@ -354,15 +352,15 @@ def plan_publish(
     sticky_review = {**review, "findings": unplaced, "inline_findings": placed}
     comment = pr_comment.comment_action(
         context,
-        risk,
-        policy,
+        {**policy, "effective_risk": risk},
         sticky_review,
         auto_merge_state,
+        turn,
         fallback_review=review if post_inline else None,
     )
     if comment is not None:
         actions.append(comment)
-    reviewer = _reviewer_action(context)
+    reviewer = _reviewer_action(context, turn)
     if reviewer is not None:
         actions.append(reviewer)
     if auto_merge_action is not None:

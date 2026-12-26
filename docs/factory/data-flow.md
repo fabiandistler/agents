@@ -31,7 +31,7 @@ A runner keeps nothing, so every fact one run hands the next lives on GitHub:
 | Run name `implementer: issue #<n>` | the `run-name` of `implementer.yml`, as the handoff protocol module (`factory_handoff.py`) formats it; a structure test ties the two | Fix task, implementer queue, Retro gate, through the module's parser |
 | `RUN FAILED: <reason>` in the run summary | model step | `agent_run_report.py`, whose `::error::` becomes the Fix task's signature |
 | Review artifact `provider_status`; annotation `REVIEW UNAVAILABLE: provider limit (HTTP <n>)` | `pr_review.py` from the CLI's `api_error_status`; `publish` on its exit 8 for 429 or 529 | `publish`; the Fix task, which files nothing for a review red only from that annotation |
-| Review artifact `card`; its faults stand in `findings` too | `pr_card.py`, in the form `pr_card_record.py` checks | none yet; `publish` and Rework read the findings ([ADR-0043](../adr/0043-reading-card.md)) |
+| Review artifact `card`; its faults stand in `findings` too | `pr_card.py`, in the form `pr_card_record.py` checks | `publish`, for the sticky comment, whose turn it is and auto-merge; Rework reads the findings ([ADR-0043](../adr/0043-reading-card.md)) |
 | Review artifact `provider_limit`; sticky comment line `<!-- review-limit head:<sha> limit:<kind> resets:<time> -->`; PR comment `<!-- review-retry head:<sha> -->` | `pr_review.py` from the CLI's 429 message (`pr_review_limit.py`); `publish` and the sweep through `factory_handoff.py` | the review-retry sweep ([ADR-0029](../adr/0029-review-retry-after-usage-limit.md)) |
 
 Only markers in comments by `github-actions[bot]` count, so quoting one
