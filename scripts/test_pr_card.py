@@ -87,6 +87,33 @@ def test_each_fault_joins_the_findings_and_can_only_raise_the_verdict(
 
 
 @pytest.mark.parametrize(
+    ("message", "line", "text_only", "kept"),
+    [
+        ("Lesekarte: Liste ohne Eintrag → Abbruch", 12, False, False),
+        ("Lesekarte: Liste ohne Eintrag → Abbruch", 13, False, True),
+        ("Lesekarte: Liste ohne Eintrag → Abbruch", 12, True, True),
+        ("An empty list aborts the review.", 12, False, True),
+    ],
+    ids=["same place", "another line", "the new card is milder", "a finding of the review"],
+)
+def test_a_card_replaces_what_the_review_repeats_from_an_earlier_card(
+    message, line, text_only, kept
+):
+    # On #1625 two open faults were listed as two, then as four, then as six.
+    repeated = {
+        "path": CHANGED,
+        "line": line,
+        "severity": "warning",
+        "message": message,
+        "suggestion": "",
+    }
+    card = make_card(faults=[{**make_card()["faults"][0], "text_only": text_only}])
+    joined = pr_card.join_card(make_review(verdict="concerns", findings=[repeated]), card)
+    assert joined["findings"][:-1] == [repeated] * kept
+    assert joined["verdict"] == "concerns"
+
+
+@pytest.mark.parametrize(
     ("partial", "lane", "asks", "expected"),
     [
         (True, "Durch", False, ("Lesen", pr_card.PARTIAL_REASON)),
