@@ -47,8 +47,10 @@ set it. Where one click is left, the comment's first line says why.
 - From 2026-11-24 to 2026-12-24 14 pull requests merged themselves and the
   maintainer merged 357. Of those 357, 53 touch only paths that are free. The
   lane lowers that: of 14 random ones 8 were `Durch`, and 1 of the 8 was free.
-- Tests are free, except those of what guards merges, secrets, rights and pins.
-  So test code runs unread: in CI beside the job's token, and in the pre-push
+- Tests are free, except those of the review, the triage and the list, and those
+  whose name speaks of a guard, a secret, a right or a pin. A name can miss one;
+  the guard itself always waits, and the card counts a weakened test as a fault.
+- Test code then runs unread: in CI beside the job's token, and in the pre-push
   hook on the maintainer's machine.
 - A card misses faults: with the review it named 34 of 47 known ones.
 - As before, nothing fixes a red check on an armed pull request, and a branch

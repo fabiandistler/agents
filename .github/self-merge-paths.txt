@@ -28,7 +28,8 @@ skills.json
 !*CLAUDE*.md
 !*GEMINI.md
 !*/.claude/*
-# The tests of what guards merges, secrets, rights and pins. What such a test checks waits itself.
+# The tests of the review, of the triage and of this list, and those whose name speaks of a guard,
+# a secret, a right or a pin. A name can miss one; the guard itself always waits.
 !scripts/pr_*
 !scripts/test_pr_*
 !scripts/test_issue_triage*
@@ -38,3 +39,5 @@ skills.json
 !scripts/test_*allowlist*
 !scripts/test_*protected*
 !scripts/test_*pin*
+!scripts/test_agent_run_settings*
+!test/*guard*

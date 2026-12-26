@@ -159,15 +159,17 @@ def test_a_line_frees_a_kind_of_file_never_a_whole_folder():
 
 
 def test_the_test_of_a_guard_waits():
-    for guarded in (
-        "secret_read_guard",
-        "check_secret_argv",
-        "default_branch_push_guard",
-        "task_allowlist_workflow",
-        "check_protected_skills",
-        "workflow_action_pins",
+    for path in (
+        "scripts/test_secret_read_guard.py",
+        "scripts/test_check_secret_argv.py",
+        "scripts/test_default_branch_push_guard.py",
+        "scripts/test_agent_run_settings.py",
+        "scripts/test_task_allowlist_workflow.py",
+        "scripts/test_check_protected_skills.py",
+        "scripts/test_workflow_action_pins.py",
+        "test/install_guards.bats",
     ):
-        assert not frees(OWN_LIST, f"scripts/test_{guarded}.py"), guarded
+        assert not frees(OWN_LIST, path), path
 
 
 def test_a_new_file_waits_unless_it_is_a_text_or_a_test():
