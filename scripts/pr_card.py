@@ -12,13 +12,14 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from collections import Counter
 from pathlib import Path
 
 import pr_cli
 from factory_prompt import read_criteria
 from issue_triage_answer import AnswerError, json_object_in
 from pr_card_record import BACK, PARTIAL_REASON, READ, THROUGH, parse_card
-from pr_context import SEVERITIES, Finding
+from pr_context import Finding
 from pr_diff import number_head_lines
 from pr_review import build_request
 from pr_review_claude import API_KEY_ENV, TOKEN_ENV, ProviderError, run_claude
@@ -83,9 +84,8 @@ def join_card(review: dict, card: dict) -> dict:
     a newly changed line nor like an earlier finding. A card words a fault anew each time, so
     under that rule a fault nobody fixed would pass.
 
-    The review repeats every open finding word for word, the fault of an earlier card too. That
-    copy goes where this card names the place again: else each review would list the fault once
-    more.
+    The review repeats every open finding word for word, the faults of an earlier card too. Those
+    this card names again go, or each review would list an open fault once more.
     """
     faults = [
         {
@@ -97,21 +97,24 @@ def join_card(review: dict, card: dict) -> dict:
         }
         for fault in card["faults"]
     ]
-    findings = [f for f in review["findings"] if not _named_again(f, faults)] + faults
+    findings = _without_named_again(review["findings"], faults) + faults
     verdict = stricter_verdict(review["verdict"], findings)
     return {**review, "verdict": verdict, "findings": findings, "card": card}
 
 
-def _named_again(finding: dict, faults: list[dict]) -> bool:
-    """Whether an earlier card's fault is among ``faults``: same place, at least as severe.
+def _without_named_again(findings: list[dict], faults: list[dict]) -> list[dict]:
+    """``findings`` without the copies of an earlier card's faults that ``faults`` replaces.
 
-    A milder one keeps the copy, which is then the reason for the verdict.
+    A card words a fault anew, so only line and severity tell that it is the same one. Where it
+    names fewer than before, nothing tells which one it left out, and every copy stays.
     """
-    return finding["message"].startswith(FAULT_MARK) and any(
-        (fault["path"], fault["line"]) == (finding["path"], finding["line"])
-        and SEVERITIES.index(fault["severity"]) >= SEVERITIES.index(finding["severity"])
-        for fault in faults
-    )
+    copies = [finding for finding in findings if finding["message"].startswith(FAULT_MARK)]
+    before, now = (Counter(map(_place, entries)) for entries in (copies, faults))
+    return [f for f in findings if f not in copies or now[_place(f)] < before[_place(f)]]
+
+
+def _place(finding: dict) -> tuple[str, int | None, str]:
+    return finding["path"], finding["line"], finding["severity"]
 
 
 def _review_with_card(context: dict, review: dict, workspace: Path) -> dict:

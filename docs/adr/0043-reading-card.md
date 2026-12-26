@@ -31,9 +31,10 @@ rule that lowers a re-review's late warnings, because a card words a fault that
 is still there anew each time.
 
 Amended 2026-12-26: a re-review repeats every open finding word for word, the
-fault of an earlier card too. Where the new card names the same line, at least as
-severe, that copy goes. On #1625 two open faults had been listed as two, four and
-then six. A fault the new card leaves out, or puts on another line, stays.
+faults of an earlier card too. On #1625 two open faults were so listed as two,
+then four, then six. Those copies go where the new card names as many faults on
+the line, with the same severity. Where it names fewer, nothing tells which one
+it left out, and all copies stay.
 
 A card that saw only part of the diff, or says `Durch` and still asks a
 question, is put in lane `Lesen` with a fixed reason; `Zurück` stays. Too many
