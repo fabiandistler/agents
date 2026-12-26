@@ -18,7 +18,7 @@ import pr_cli
 from factory_prompt import read_criteria
 from issue_triage_answer import AnswerError, json_object_in
 from pr_card_record import BACK, PARTIAL_REASON, READ, THROUGH, parse_card
-from pr_context import Finding
+from pr_context import SEVERITIES, Finding
 from pr_diff import number_head_lines
 from pr_review import build_request
 from pr_review_claude import API_KEY_ENV, TOKEN_ENV, ProviderError, run_claude
@@ -27,6 +27,7 @@ from pr_review_response import InputCoverage, stricter_verdict
 CARD_MODEL = "sonnet"
 CARD_PROMPT_SOURCE = "skills/lesekarte/references/karte.md"
 QUESTION_REASON = "Die Karte hat noch eine Frage an dich."
+FAULT_MARK = "Lesekarte: "  # opens the message of every finding that is a fault on a card
 EXIT_NO_CARD = 1  # not the failed write that code 1 means in pr_cli
 EPILOG = """\
 examples:
@@ -81,19 +82,36 @@ def join_card(review: dict, card: dict) -> dict:
     They join after ``parse_response``, whose re-review rule lowers a warning that is neither on
     a newly changed line nor like an earlier finding. A card words a fault anew each time, so
     under that rule a fault nobody fixed would pass.
+
+    The review repeats every open finding word for word, the fault of an earlier card too. That
+    copy goes where this card names the place again: else each review would list the fault once
+    more.
     """
-    findings = review["findings"] + [
+    faults = [
         {
             "path": fault["path"],
             "line": fault["line"],
             "severity": "info" if fault["text_only"] else "warning",
-            "message": f"Lesekarte: {fault['when']} → {fault['wrong']}",
+            "message": f"{FAULT_MARK}{fault['when']} → {fault['wrong']}",
             "suggestion": "",
         }
         for fault in card["faults"]
     ]
+    findings = [f for f in review["findings"] if not _named_again(f, faults)] + faults
     verdict = stricter_verdict(review["verdict"], findings)
     return {**review, "verdict": verdict, "findings": findings, "card": card}
+
+
+def _named_again(finding: dict, faults: list[dict]) -> bool:
+    """Whether an earlier card's fault is among ``faults``: same place, at least as severe.
+
+    A milder one keeps the copy, which is then the reason for the verdict.
+    """
+    return finding["message"].startswith(FAULT_MARK) and any(
+        (fault["path"], fault["line"]) == (finding["path"], finding["line"])
+        and SEVERITIES.index(fault["severity"]) >= SEVERITIES.index(finding["severity"])
+        for fault in faults
+    )
 
 
 def _review_with_card(context: dict, review: dict, workspace: Path) -> dict:

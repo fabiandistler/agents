@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted (2026-12-25).
+Accepted (2026-12-25). Amended 2026-12-26: a fault that stays open is listed
+once.
 
 ## Context
 
@@ -28,6 +29,11 @@ what it was and what the findings allow. So the verdict, the inline comments
 and Rework work as before and know nothing of cards. The faults join after the
 rule that lowers a re-review's late warnings, because a card words a fault that
 is still there anew each time.
+
+Amended 2026-12-26: a re-review repeats every open finding word for word, the
+fault of an earlier card too. Where the new card names the same line, at least as
+severe, that copy goes. On #1625 two open faults had been listed as two, four and
+then six. A fault the new card leaves out, or puts on another line, stays.
 
 A card that saw only part of the diff, or says `Durch` and still asks a
 question, is put in lane `Lesen` with a fixed reason; `Zurück` stays. Too many
