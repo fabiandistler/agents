@@ -148,7 +148,7 @@ decides from the review run's artifacts and the live pull request:
 
 | Situation | Outcome | What the run does | Who acts next |
 | --- | --- | --- | --- |
-| Non-pass review with findings of the live head, fewer than two round markers, no other rework run working | `proceed` | Posts `<!-- rework-round:<k> head:<sha> -->`, hands the findings to the model job as a file; it fixes them, pushes, comments fixed or declined | The next review of the pushed commit |
+| Non-pass review with findings of the live head, fewer than two round markers, no other rework run working | `proceed` | Posts `<!-- rework-round:<k> head:<sha> -->`, hands the findings to the model job as a file; it fixes them, comments fixed or declined, pushes | The next review of the pushed commit |
 | Two round markers and a new non-pass verdict | `handoff` | Comments once per head on the pull request, replaces `ready-for-agent` with `ready-for-human` on the issue, if any; no model runs | A person, on the pull request |
 | The model job's checks stay red after two rounds | (model job) | Pushes nothing, comments, replaces `ready-for-agent` with `ready-for-human` on the issue, if any | A person, on the pull request |
 | The model job declines every finding | (model job) | Pushes nothing, comments every finding as declined with its reason | A person, on the pull request |
