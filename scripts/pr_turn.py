@@ -22,6 +22,7 @@ from factory_handoff import (
 )
 from pr_auto_merge import ARMED_STATES, AutoMergeOutcome
 from pr_card_record import PARTIAL_REASON, THROUGH
+from pr_context import SELF_MERGE_PATHS_PATH
 from pr_labels import DO_NOT_MERGE, NEEDS_REVIEW, RERUN
 from pr_review_sanitize import code_path
 from self_merge_paths import held_files
@@ -79,7 +80,14 @@ def _click_line(context: dict, auto_merge_state: str, self_merge_on: bool) -> st
     if base != default:
         return f"{line} Der Klick mergt ihn nach `{base}`, nicht nach `{default}`."
     # Where nothing merges itself, no pull request needs a note about it.
-    held = held_files(context) if self_merge_on else []
+    if not self_merge_on:
+        return line
+    # Either holds every file, so naming the first one would give the wrong reason.
+    if context.get("self_merge_paths_file") is None:
+        return f"{line} Die Liste `{SELF_MERGE_PATHS_PATH}` fehlt oder ist nicht lesbar."
+    if context["diff_status"] != "complete":
+        return f"{line} Der Diff ist gekürzt oder fehlt, er könnte verbergen, was wartet."
+    held = held_files(context)
     if not held:
         return line
     rest = len(held) - 1

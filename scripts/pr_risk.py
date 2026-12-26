@@ -162,7 +162,7 @@ PATH_RULES = (
 REACH_PATHS = (
     re.compile(r"^\.github/workflows/"),
     re.compile(r"^scripts/pr_(?:review|card)_prompt\.md$"),
-    re.compile(r"^scripts/pr_risk\.py$"),
+    re.compile(r"^scripts/(?:pr_risk|self_merge_paths|pr_auto_merge)\.py$"),
     re.compile(r"^install\.sh$"),
     re.compile(r"^scripts/install/"),
     re.compile(r"^instructions/"),

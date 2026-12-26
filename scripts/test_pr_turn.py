@@ -208,6 +208,25 @@ def test_the_click_names_the_files_that_wait_only_while_the_switch_is_on(paths, 
     assert turn(files=files, self_merge_on=False) == Turn(CLICK, ONE_CLICK)
 
 
+@pytest.mark.parametrize(
+    ("context", "why"),
+    [
+        (
+            {"self_merge_paths_file": None},
+            "Die Liste `.github/self-merge-paths.txt` fehlt oder ist nicht lesbar.",
+        ),
+        (
+            {"diff_status": "truncated"},
+            "Der Diff ist gekürzt oder fehlt, er könnte verbergen, was wartet.",
+        ),
+    ],
+)
+def test_the_click_names_what_holds_every_file_instead_of_a_file(context, why):
+    files = [file_entry("docs/a.md"), file_entry("b.py")]
+    assert turn(files=files, **context) == Turn(CLICK, f"{ONE_CLICK} {why}")
+    assert turn(files=files, self_merge_on=False, **context) == Turn(CLICK, ONE_CLICK)
+
+
 def test_the_click_names_the_branch_it_merges_into_unless_it_is_the_default_one():
     line = f"{ONE_CLICK} Der Klick mergt ihn nach `agent/lower`, nicht nach `main`."
     for files in ([file_entry("docs/a.md")], [file_entry("a.py")]):

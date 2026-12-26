@@ -139,9 +139,10 @@ TRACKED = git(REPO_ROOT, "ls-files", "-z").split("\0")[:-1]
 
 
 def test_every_line_of_the_list_still_matches_a_tracked_file():
-    # A line that starts with `*` holds a kind of file that may come, such as CLAUDE.md.
+    # A line that starts with `*` holds a kind of file that may come, such as CLAUDE.md, and so
+    # does one that reaches below any folder, such as a conftest.py in a new one.
     named = [line.removeprefix(HOLD) for line in patterns(OWN_LIST)]
-    paths = [name for name in named if not name.startswith("*")]
+    paths = [name for name in named if not name.startswith("*") and "*/" not in name]
     assert [p for p in paths if not any(fnmatchcase(path, p) for path in TRACKED)] == []
 
 
@@ -182,6 +183,9 @@ def test_a_new_file_waits_unless_it_is_a_text_or_a_test():
         "conftest.py",
         "docs/evals/shared/gh-stub.sh",
         "scripts/fixtures/stub.py",
+        "scripts/test_new/conftest.py",
+        "scripts/test_new/test_x.py",
+        "scripts/new/helper_testkit.py",
         "skills/x/scripts",
         "skills/x/run.py",
         "skills/x/.mcp.json",

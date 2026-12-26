@@ -28,6 +28,8 @@ skills.json
 !*CLAUDE*.md
 !*GEMINI.md
 !*/.claude/*
+# In fnmatch `*` also matches `/`: Python below a new folder in scripts/, such as a conftest.py.
+!scripts/*/*.py
 # The tests of the review, of the triage and of this list, and those whose name speaks of a guard,
 # a secret, a right or a pin. A name can miss one; the guard itself always waits.
 !scripts/pr_*
