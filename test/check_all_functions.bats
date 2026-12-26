@@ -39,7 +39,8 @@ EOF
 
 # run_setup_python CHECK... [-- VAR=VALUE...]: source check_all.sh with only
 # the stubs and tools on PATH, run setup_python for CHECKs, and print PY,
-# PYTHON and PATH.
+# PYTHON and PATH. --norc: Bash reads bashrc files even for -c when its standard
+# input is a socket, as in the shell of some agents, and they change PATH.
 run_setup_python() {
   local -a checks=() env_vars=()
   while [ $# -gt 0 ] && [ "$1" != -- ]; do
@@ -48,7 +49,7 @@ run_setup_python() {
   done
   [ $# -gt 0 ] && shift
   env_vars=("$@")
-  run env -i PATH="$stub_bin:$tools_bin" "${env_vars[@]}" "$BASH" -c '
+  run env -i PATH="$stub_bin:$tools_bin" "${env_vars[@]}" "$BASH" --norc -c '
     . "$1"; shim_dir="$2"; shift 2
     setup_python "$shim_dir" "$@" || exit
     echo "PY=$PY"; echo "PYTHON=${PYTHON:-}"; echo "PATH=$PATH"
