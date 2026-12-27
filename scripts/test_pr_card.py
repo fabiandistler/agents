@@ -87,29 +87,46 @@ def test_each_fault_joins_the_findings_and_can_only_raise_the_verdict(
 
 
 @pytest.mark.parametrize(
-    ("message", "line", "text_only", "kept"),
+    ("earlier", "text_only", "left"),
     [
-        ("Lesekarte: Liste ohne Eintrag → Abbruch", 12, False, False),
-        ("Lesekarte: Liste ohne Eintrag → Abbruch", 13, False, True),
-        ("Lesekarte: Liste ohne Eintrag → Abbruch", 12, True, True),
-        ("An empty list aborts the review.", 12, False, True),
+        ([{}], [False], "earlier"),
+        ([{}, {}], [False], "earlier"),
+        ([{}], [False, True], "card"),
+        ([{}], [True], "earlier"),
+        ([{"severity": "info"}], [False], "card"),
+        ([{"line": 13}], [False], "both"),
+        ([{"path": "old.md"}], [False], "both"),
+        ([{"message": "An empty list aborts the review."}], [False], "both"),
     ],
-    ids=["same place", "another line", "the new card is milder", "a finding of the review"],
+    ids=[
+        "named again",
+        "one of two on the line named again",
+        "one more on the line",
+        "now milder",
+        "now graver",
+        "another line",
+        "another file",
+        "a finding of the review",
+    ],
 )
-def test_a_card_replaces_what_the_review_repeats_from_an_earlier_card(
-    message, line, text_only, kept
-):
+def test_a_fault_that_stays_open_is_listed_once(earlier, text_only, left):
     # On #1625 two open faults were listed as two, then as four, then as six.
-    repeated = {
-        "path": CHANGED,
-        "line": line,
-        "severity": "warning",
-        "message": message,
-        "suggestion": "",
-    }
-    card = make_card(faults=[{**make_card()["faults"][0], "text_only": text_only}])
-    joined = pr_card.join_card(make_review(verdict="concerns", findings=[repeated]), card)
-    assert joined["findings"][:-1] == [repeated] * kept
+    repeated = [
+        {
+            "path": CHANGED,
+            "line": 12,
+            "severity": "warning",
+            "message": f"Lesekarte: früherer Fehler {number} → Abbruch",
+            "suggestion": "",
+            **different,
+        }
+        for number, different in enumerate(earlier)
+    ]
+    card = make_card(faults=[{**make_card()["faults"][0], "text_only": flag} for flag in text_only])
+    named = pr_card.join_card(make_review(findings=[]), card)["findings"]
+    joined = pr_card.join_card(make_review(verdict="concerns", findings=repeated), card)
+    expected = {"earlier": repeated, "card": named, "both": repeated + named}
+    assert joined["findings"] == expected[left]
     assert joined["verdict"] == "concerns"
 
 
