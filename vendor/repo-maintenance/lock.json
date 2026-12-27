@@ -1,6 +1,6 @@
 {
   "upstream": "https://github.com/fabiandistler/repo-maintenance",
-  "commit": "e28622f208d904027744486e862ac56cea464a66",
+  "commit": "6689b67d4b63e4664863ab68c3c5f79399ca56ad",
   "files": {
     "scripts/maintenance-scan.sh": {
       "sha256": "ca5f62207b21f3c3336edb98ae4bab2aba0813ff503477136f2e0bd1502484c6",
@@ -15,7 +15,7 @@
       "mode": "100755"
     },
     "scripts/maintenance-scan-update-automation.sh": {
-      "sha256": "65a2e31e32c177126052fd32fd0bc28c88ba84f4ac46f2bfcdeaf13390ff5bbd",
+      "sha256": "ba5ed0d1fc9e30dccdfabbd8d72060110e4b24e571332422c03a1071643f22ff",
       "mode": "100755"
     },
     "scripts/maintenance-scan-mutation.sh": {
@@ -23,7 +23,7 @@
       "mode": "100755"
     },
     "scripts/maintenance-instruction-unicode.py": {
-      "sha256": "63342d80db29439cc886f3e797aaa064e8f8a61c1f45d9995b6046e0d9664d0f",
+      "sha256": "52175464946531389f9aa6ba6e3a3d55778f814f3b982d96535ef2f711154a69",
       "mode": "100755"
     },
     "scripts/hooks/check-file-tokens.sh": {

@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # maintenance-scan-update-automation.sh - the deps-audit job, deps_audit (#380), with
 # has_dependabot_config, has_update_automation, github_origin, dependabot_check,
-# requirements_files and pip_audit_requirements, sourced by maintenance-scan.sh for
+# ci_audit_check, requirements_files and pip_audit_requirements, sourced by maintenance-scan.sh for
 # deps-audit. They live in a file of their own to keep the scanner under the token limit
 # of the check-file-tokens hook.
 #
 # bats-exempt: sourced library, not run on its own; its tests are
-# test/maintenance-scan-deps-audit.bats, test/maintenance-scan-dependabot.bats and
-# test/maintenance-scan-pip-audit.bats in the repo-maintenance plugin repo.
+# test/maintenance-scan-deps-audit.bats, test/maintenance-scan-dependabot.bats,
+# test/maintenance-scan-ci-audit.bats and test/maintenance-scan-pip-audit.bats in the
+# repo-maintenance plugin repo.
 
 # Both Dependabot file extensions (#102).
 has_dependabot_config() { [ -f .github/dependabot.yml ] || [ -f .github/dependabot.yaml ]; }
@@ -99,6 +100,30 @@ dependabot_check() {
       "${ids[0]}" "$label" "$detail"
   done <<<"$labels"
   return 1
+}
+
+# ci_audit_check OWNER/REPO - the newest completed scheduled run of the CI workflow
+# maintenance-deps-audit.yml, read through REST as dependabot_check reads its runs (#443):
+# the CI note alone does not show a weekly report exists. A missing gh or a failed query
+# is [blocked], no such run [not checked]; else it prints the run's date and conclusion.
+ci_audit_check() {
+  local check="uv audit in CI" out id created conclusion url
+  if ! has gh; then
+    blocked "$check" "tool missing - gh"
+    return
+  fi
+  if ! out="$(gh api "repos/$1/actions/workflows/maintenance-deps-audit.yml/runs?event=schedule&status=completed&per_page=1" \
+    --jq '.workflow_runs[:1][] | "\(.id) \(.created_at) \(.conclusion) \(.html_url)"' 2>&1)"; then
+    printf '%s\n' "$out"
+    blocked "$check" "unreachable - GitHub Actions API via gh (gh error above)"
+    return
+  fi
+  read -r id created conclusion url <<<"$out"
+  if [ -z "$id" ]; then
+    not_checked "$check" "no completed scheduled run of maintenance-deps-audit.yml found"
+    return
+  fi
+  echo "Latest scheduled run: $id, created $created, conclusion $conclusion ($url)"
 }
 
 # requirements_files - print, one per line, the pip requirement files at any depth (#374):
@@ -248,8 +273,10 @@ deps_audit() {
     if [ -f uv.lock ] && [ -f .github/workflows/maintenance-deps-audit.yml ]; then
       echo "Scanned in CI (uv audit, workflow maintenance-deps-audit). Triage its latest"
       echo "weekly report: artifact 'uv-audit' of the last scheduled run."
-      if has gh; then
-        gh run list --workflow maintenance-deps-audit.yml --event schedule --limit 1 2>&1 || true
+      if repo="$(github_origin)"; then
+        ci_audit_check "$repo"
+      else
+        skip "uv audit in CI: origin is not a github.com URL - no scheduled run to read"
       fi
     elif [ -f uv.lock ] && has uv; then
       uv audit --locked --preview-features audit-command 2>&1

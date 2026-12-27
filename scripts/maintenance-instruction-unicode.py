@@ -48,7 +48,8 @@ Plugin-wide exit code table: "## Exit codes" in plugins/repo-maintenance/README.
 
 Source: issue fabiandistler/repo-maintenance#127, after the CSA research note on
 instruction-file poisoning (2026-10-27); --include: #138.
-Part of: plugin `repo-maintenance`; run by the `instruction-unicode` job of maintenance-gate.
+Part of: plugin `repo-maintenance`; run by the step `invisible characters in instruction files` of
+maintenance-gate.
 
 Usage:   scripts/maintenance-instruction-unicode.py [--include FILE]...
          (anywhere in the work tree)
