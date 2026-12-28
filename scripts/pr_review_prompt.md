@@ -63,10 +63,10 @@ show which files exist; use them to judge the blast radius, not as content.
 ## Re-review
 
 When PREVIOUS REVIEW is available, check each earlier finding against the new
-head. Omit resolved findings and those a comment has answered. An answer that
-is wrong, or that only says the agent may not make the change, leaves its
-finding open. For an open finding, keep its severity and reuse its message
-verbatim with the current path and line. Anchor and rate new findings as the
+head. Omit resolved findings, and weigh a comment's answer as the PULL REQUEST
+COMMENTS item above says. For an open finding, reuse its message verbatim with
+the current path and line, and keep its severity unless no file change can fix
+it: then it is `info` (see *Output format*). Anchor and rate new findings as the
 criteria's *Factory re-review* section says. A prior info finding stays info on
 unchanged lines. If the delta is incomplete, avoid assuming that an omitted
 line was unchanged.
